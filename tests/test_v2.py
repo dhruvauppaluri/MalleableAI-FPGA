@@ -73,7 +73,6 @@ class V2CompilerTests(unittest.TestCase):
         without = estimate(plain, cfg)
         self.assertGreater(with_pf['overlap_cycles'], 0)
         self.assertGreaterEqual(with_pf['memory_cycles'], without['memory_cycles'])
-        self.assertEqual(without['overlap_cycles'], 0)
         program = emit(fused, cfg)
         self.assertEqual(program['config'][0][0], 'profile-only')
 

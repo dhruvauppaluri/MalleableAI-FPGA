@@ -26,7 +26,13 @@ def estimate(schedule, config, axi_bytes_per_cycle=64, axi_latency=20):
             pending_prefetch = max(0, pending_prefetch - cycles)
         elif instr.op == 'ATTENTION':
             seq = max(1, int(instr.meta.get('seq', 1)))
-            compute += seq
+            tile = max(1, int(instr.meta.get('tile', seq)))
+            tiles = max(1, int(instr.meta.get('tiles', (seq + tile - 1) // tile)))
+            from verification.integer_ops import dma_overlap
+            overlap_run = dma_overlap(tiles, axi_latency, tile, depth=2)
+            compute += overlap_run['compute_cycles']
+            memory += overlap_run['fill_cycles']
+            overlap += overlap_run['overlap_cycles']
         elif instr.op == 'VECTOR_OP':
             compute += 4
         elif instr.op == 'CONFIG_UPDATE':

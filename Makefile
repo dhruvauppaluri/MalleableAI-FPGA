@@ -30,7 +30,13 @@ test-rtl: \
 	$(BUILD_DIR)/malleable_runtime_config_tb.out \
 	$(BUILD_DIR)/pingpong_scratchpad_tb.out \
 	$(BUILD_DIR)/perf_counters_tb.out \
-	$(BUILD_DIR)/scheduler_lut_tb.out
+	$(BUILD_DIR)/scheduler_lut_tb.out \
+	$(BUILD_DIR)/int8_residual_tb.out \
+	$(BUILD_DIR)/int8_rope_tb.out \
+	$(BUILD_DIR)/int8_rmsnorm_tb.out \
+	$(BUILD_DIR)/streaming_attention_tb.out \
+	$(BUILD_DIR)/dma_overlap_tb.out \
+	$(BUILD_DIR)/block_scale_acc_tb.out
 	$(VVP) $(BUILD_DIR)/int8_mac_tb.out
 	$(VVP) $(BUILD_DIR)/int8_dot_product_tb.out
 	$(VVP) $(BUILD_DIR)/int8_tiled_accumulator_tb.out
@@ -40,6 +46,12 @@ test-rtl: \
 	$(VVP) $(BUILD_DIR)/pingpong_scratchpad_tb.out
 	$(VVP) $(BUILD_DIR)/perf_counters_tb.out
 	$(VVP) $(BUILD_DIR)/scheduler_lut_tb.out
+	$(VVP) $(BUILD_DIR)/int8_residual_tb.out
+	$(VVP) $(BUILD_DIR)/int8_rope_tb.out
+	$(VVP) $(BUILD_DIR)/int8_rmsnorm_tb.out
+	$(VVP) $(BUILD_DIR)/streaming_attention_tb.out
+	$(VVP) $(BUILD_DIR)/dma_overlap_tb.out
+	$(VVP) $(BUILD_DIR)/block_scale_acc_tb.out
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -70,6 +82,24 @@ $(BUILD_DIR)/perf_counters_tb.out: rtl/telemetry/perf_counters.sv sim/perf_count
 
 $(BUILD_DIR)/scheduler_lut_tb.out: rtl/controller/scheduler_lut.sv sim/scheduler_lut_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s scheduler_lut_tb -o $@ $^
+
+$(BUILD_DIR)/int8_residual_tb.out: rtl/vector/int8_residual.sv sim/int8_residual_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_residual_tb -o $@ $^
+
+$(BUILD_DIR)/int8_rope_tb.out: rtl/vector/int8_rope.sv sim/int8_rope_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_rope_tb -o $@ $^
+
+$(BUILD_DIR)/int8_rmsnorm_tb.out: rtl/vector/int8_rmsnorm.sv sim/int8_rmsnorm_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_rmsnorm_tb -o $@ $^
+
+$(BUILD_DIR)/streaming_attention_tb.out: rtl/attention/streaming_attention.sv sim/streaming_attention_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s streaming_attention_tb -o $@ $^
+
+$(BUILD_DIR)/dma_overlap_tb.out: rtl/memory/dma_overlap.sv sim/dma_overlap_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s dma_overlap_tb -o $@ $^
+
+$(BUILD_DIR)/block_scale_acc_tb.out: rtl/quantization/block_scale_acc.sv sim/block_scale_acc_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s block_scale_acc_tb -o $@ $^
 
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv
@@ -119,5 +149,5 @@ verify-evidence:
 	PYTHONPATH=. $(PYTHON) tools/verify_local_release.py --output $(BUILD_DIR)/release-evidence/verification
 
 clean:
-	rm -f $(BUILD_DIR)/int8_mac_tb.out $(BUILD_DIR)/int8_dot_product_tb.out $(BUILD_DIR)/int8_tiled_accumulator_tb.out $(BUILD_DIR)/int8_postprocess_tb.out $(BUILD_DIR)/malleable_accelerator_top_tb.out $(BUILD_DIR)/malleable_runtime_config_tb.out $(BUILD_DIR)/pingpong_scratchpad_tb.out $(BUILD_DIR)/perf_counters_tb.out $(BUILD_DIR)/scheduler_lut_tb.out
+	rm -f $(BUILD_DIR)/*_tb.out
 	@echo 'Checkpoint folders, experiments, traces and unrelated build data are preserved.'

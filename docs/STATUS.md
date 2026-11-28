@@ -13,11 +13,12 @@ Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
 existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
 hit under stress), not extra MXU columns (~1–3%).
 
-Phase 1/7/8 foundations are in tree: unified kind-7 fields, ping-pong
-scratchpad, telemetry, deterministic LUT, and a family-agnostic compiler plus
-host optimizer (`compiler/`, `optimizer/`). V1 personality `config()` is
-unchanged. OpenTPU four-personality rebuilds are unchanged. Package version
-2.0.0. Tests: `make test-rtl` (including new benches) and `tests/test_v2.py`.
+Phases 2–5 have first verified slices: DMA ping-pong overlap (73→46 cycles on
+a 4-tile 8/8 Icarus case), residual/RoPE/RMSNorm, streaming attention with
+shift-LUT online softmax, and per-block scale accumulation. Compiler attention
+nodes now carry streaming tile metadata. V1 `Personality.config()` unchanged.
+`make test-rtl` and `tests/test_v2*.py` PASS. Not IEEE softmax, not board
+bandwidth, not OpenTPU runtime masking.
 
 Handoff documents: `docs/v2/PROJECT_STATE.md`, `DESIGN_DECISIONS.md`,
 `EXPERIMENT_LOG.md`, `KNOWN_ISSUES.md`, `PERFORMANCE_SCOREBOARD.md`,

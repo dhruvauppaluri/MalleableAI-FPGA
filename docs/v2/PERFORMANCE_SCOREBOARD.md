@@ -14,6 +14,8 @@ Only measured numbers. Empty cells are unknown, not zero.
 | Ping-pong scratchpad | Bank aliasing | 0 (PASS) | Icarus 2026-11-28 |
 | Scheduler LUT | Illegal configs | 0 (PASS) | Icarus 2026-11-28 |
 | Analytical prefetch | Overlap cycles vs no-prefetch | >0 analytical | host 2026-11-28 |
+| DMA overlap 4 tiles 8/8 | serial vs ping-pong cycles | 73 vs 46 | Icarus 2026-11-28 |
+| Streaming attention | vs integer golden | PASS | Icarus 2026-11-28 |
 | Unified fabric vs four personalities (LLM) | End-to-end latency | not measured | — |
 | Learned scheduler vs analytical | End-to-end latency | not measured | — |
 | Physical FPGA tok/s | — | unavailable | — |

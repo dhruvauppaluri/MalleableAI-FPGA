@@ -41,3 +41,15 @@ estimator — not a claim of measured RTL speedup.
 
 **Negative / not claimed:** No OpenTPU single-image masking. No physical FPGA
 numbers. Learned model is not yet trained on Verilator counters.
+
+## 2026-11-28 — Datapath build (vector, attention, DMA, block scale)
+
+**Setup:** Icarus self-checking benches + Python goldens in
+`verification/integer_ops.py`.
+
+**Result:** Residual, RoPE, RMSNorm, streaming attention, block-scale acc, and
+DMA overlap PASS. DMA 4 tiles, fill=compute=8: serial 73 cycles, ping-pong 46,
+overlap 27. That hides latency; it is not extra DRAM bandwidth.
+
+**Limitation:** Online softmax is a shift LUT, not IEEE exp. Context lengths
+beyond the TB (6 tokens, dim 8) are not claimed. No OpenTPU masking.

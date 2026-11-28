@@ -19,6 +19,21 @@ def fuse_qkv_rope(graph):
     return Graph(graph.family, nodes, graph.attributes)
 
 
+def tile_attention(graph, tile=64):
+    nodes = []
+    for node in graph.nodes:
+        if node.op in ('attention', 'gqa', 'mqa'):
+            seq = int(node.meta.get('seq', graph.attributes.get('seq', 1)))
+            meta = dict(node.meta)
+            meta['tile'] = max(1, int(tile))
+            meta['tiles'] = (seq + meta['tile'] - 1) // meta['tile']
+            meta['streaming'] = True
+            nodes.append(Node(node.op, node.name, node.inputs, node.outputs, meta))
+        else:
+            nodes.append(node)
+    return Graph(graph.family, nodes, graph.attributes)
+
+
 def inject_prefetch(graph):
     nodes = []
     for node in graph.nodes:
