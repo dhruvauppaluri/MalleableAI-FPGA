@@ -1,0 +1,16 @@
+# V2 performance scoreboard
+
+Only measured numbers. Empty cells are unknown, not zero.
+
+| Artifact | Metric | Value | Provenance |
+| --- | --- | --- | --- |
+| Qwen3 short-a compact | RTL cycle sum | 30,934,852 | evidence 2026-10-03 |
+| Qwen3 short-a compute | RTL cycle sum | 30,621,539 | evidence 2026-10-03 |
+| Qwen3 short-a compact→compute | Cycle delta | −1.01% | derived |
+| Qwen3 short-a balanced stress | RTL cycle sum | 57,013,790 | evidence 2026-10-03 |
+| Qwen3.5 short-a compact→compute | Cycle delta | −3.35% | derived |
+| Qwen3.5 short-a balanced stress | vs balanced | +80.5% | derived |
+| Dense runtime fabric | Numeric mismatch vs fixed lanes | 0 (PASS) | Icarus 2026-11-28 |
+| Unified fabric vs four personalities (LLM) | End-to-end latency | not measured | — |
+| Learned scheduler vs analytical | End-to-end latency | not measured | — |
+| Physical FPGA tok/s | — | unavailable | — |

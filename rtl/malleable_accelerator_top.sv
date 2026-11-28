@@ -14,9 +14,16 @@
 //   4: positive multiplier (cfg_data[30:0], cfg_data[31] must be zero)
 //   5: right shift (0..62)
 //   6: address 0 sets active lane count (1..LANES)
+//   7: unified fabric word: [7:0]=active lanes; [31:8] reserved and must be 0
 // Every input and weight address consumed by the descriptors must be loaded
 // before start. Descriptor fields and per-output parameters carry explicit
 // validity tracking and are rejected when incomplete.
+//
+// Kinds 0-5 remain idle-only. Kinds 6 and 7 may be written while busy; the new
+// lane count is held in a pending register and commits only at a layer
+// boundary (or immediately while idle). Mid-tile updates are illegal and are
+// not applied. Unused physical lanes are operand-isolated to zero; this is
+// not ASIC-style power gating and does not generate extra clocks.
 module malleable_accelerator_top #(
     parameter integer LANES        = 4,
     parameter integer MAX_LAYERS   = 4,
@@ -50,7 +57,10 @@ module malleable_accelerator_top #(
     output reg [63:0] compute_cycles,
     output wire [63:0] controller_cycles,
     output reg [63:0] configuration_writes,
-    output reg [63:0] result_reads
+    output reg [63:0] result_reads,
+    output wire [15:0] committed_active_lanes,
+    output wire        pending_config,
+    output reg [63:0]  config_transitions
 );
 
 localparam [2:0] CFG_DESCRIPTOR = 3'd0;
@@ -59,6 +69,8 @@ localparam [2:0] CFG_WEIGHT     = 3'd2;
 localparam [2:0] CFG_BIAS       = 3'd3;
 localparam [2:0] CFG_MULTIPLIER = 3'd4;
 localparam [2:0] CFG_SHIFT      = 3'd5;
+localparam [2:0] CFG_LANES      = 3'd6;
+localparam [2:0] CFG_FABRIC     = 3'd7;
 
 localparam [2:0] STATE_IDLE       = 3'd0;
 localparam [2:0] STATE_ACC_START  = 3'd1;
@@ -84,9 +96,20 @@ reg        descriptor_relu         [0:MAX_LAYERS-1];
 reg [4:0]  descriptor_valid         [0:MAX_LAYERS-1];
 reg [15:0] layer_count;
 reg        layer_count_valid;
-// Kind 6/address 0: active lanes. Reset preserves historical all-lane behavior.
+// Kind 6/address 0 and kind 7: active lanes. Reset preserves historical
+// all-lane behavior. Pending updates commit only while idle or at a layer
+// boundary so in-flight tiles keep a constant stride.
 reg [15:0] active_lanes;
+reg [15:0] pending_active_lanes;
+reg        pending_valid;
 assign controller_cycles = cycles - compute_cycles;
+assign committed_active_lanes = active_lanes;
+assign pending_config = pending_valid;
+wire fabric_kind = (cfg_kind == CFG_LANES) || (cfg_kind == CFG_FABRIC);
+wire [15:0] requested_lanes = (cfg_kind == CFG_FABRIC) ? {8'd0, cfg_data[7:0]} : cfg_data[15:0];
+wire fabric_request_legal = (cfg_addr == 16'd0) &&
+    (requested_lanes != 16'd0) && (requested_lanes <= LANES) &&
+    ((cfg_kind != CFG_FABRIC) || (cfg_data[31:8] == 24'd0));
 
 reg [2:0] state;
 reg [15:0] layer_index;
@@ -126,7 +149,9 @@ assign descriptor_write_offset = cfg_addr - 16'd1;
 assign descriptor_write_layer = descriptor_write_offset >> 3;
 assign descriptor_write_field = descriptor_write_offset[2:0];
 
-assign cfg_ready = !busy;
+// Descriptor/weight/activation programming remains idle-only. Lane/fabric
+// writes may assert ready during execution; they never commit mid-tile.
+assign cfg_ready = !busy || fabric_kind;
 
 int8_tiled_accumulator #(
     .LANES(LANES)
@@ -270,6 +295,9 @@ begin
         final_bank        <= 1'b0;
         layer_count_valid <= 1'b0;
         active_lanes <= LANES;
+        pending_active_lanes <= LANES;
+        pending_valid <= 1'b0;
+        config_transitions <= 64'd0;
         cycles <= 0;
         tiles <= 0;
         useful_macs <= 0;
@@ -305,12 +333,29 @@ begin
         begin
             configuration_writes <= configuration_writes + 1'b1;
             case (cfg_kind)
-                3'd6: begin
-                    if (cfg_addr == 0 && cfg_data > 0 && cfg_data <= LANES)
-                        active_lanes <= cfg_data[15:0];
-                    else begin
-                        active_lanes <= 0;
+                CFG_LANES,
+                CFG_FABRIC: begin
+                    if (fabric_request_legal)
+                    begin
+                        if (!busy)
+                        begin
+                            active_lanes <= requested_lanes;
+                            pending_valid <= 1'b0;
+                        end
+                        else
+                        begin
+                            pending_active_lanes <= requested_lanes;
+                            pending_valid <= 1'b1;
+                        end
+                    end
+                    else
+                    begin
                         config_error <= 1'b1;
+                        if (!busy)
+                        begin
+                            active_lanes <= 16'd0;
+                            pending_valid <= 1'b0;
+                        end
                     end
                 end
                 CFG_DESCRIPTOR:
@@ -441,6 +486,11 @@ begin
                 begin
                     if (configuration_valid)
                     begin
+                        if (pending_valid)
+                        begin
+                            active_lanes <= pending_active_lanes;
+                            pending_valid <= 1'b0;
+                        end
                         busy           <= 1'b1;
                         cycles <= 0;
                         tiles <= 0;
@@ -503,6 +553,12 @@ begin
                     layer_index  <= layer_index + 1'b1;
                     output_index <= 16'd0;
                     source_bank  <= !source_bank;
+                    if (pending_valid)
+                    begin
+                        active_lanes <= pending_active_lanes;
+                        pending_valid <= 1'b0;
+                        config_transitions <= config_transitions + 1'b1;
+                    end
                     state        <= STATE_ACC_START;
                 end
                 else

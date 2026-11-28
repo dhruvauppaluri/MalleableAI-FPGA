@@ -30,6 +30,10 @@ acceptance evidence. Recorded Mac baseline results (September 28, 2026):
 | Optimization / learning | Infrastructure exists; staged real-model benchmarks and held-out predictor/RL evaluations remain outstanding. RL superiority is not established. |
 | CUDA / hybrid | Commands are gated; Zephyrus acceptance evidence remains outstanding. |
 
+V2 (runtime-adaptive transformer fabric) is documented under
+[docs/v2/](docs/v2/PROJECT_STATE.md). V1 four-personality sources are tagged
+`v1-four-personality-baseline`.
+
 [docs/STATUS.md](docs/STATUS.md) is the authoritative handoff with evidence paths,
 caveats, and open tasks. Work is on `codex/local-llm-platform` in
 [draft PR #3](https://github.com/dhruvauppaluri/MalleableAI-FPGA/pull/3), targeting

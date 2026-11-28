@@ -1,5 +1,30 @@
 # Status
 
+## Current program — MalleableAI-FPGA V2 (2026-11-28)
+
+The user authorized the V2 intelligent adaptive transformer plan. This
+**supersedes** quality-recovery overnight windows and “do not edit tracked
+files during benchmark units” for this new work. It does **not** authorize
+rerunning consumed held-out splits, LFM’s ten benchmarks, or merging to
+`main`. The dedicated Qwen accelerator remains a separate repository.
+
+Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
+(`d5069b3`), baselines, reuse map, roadmap under `docs/v2/`. Highest-impact
+existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
+hit under stress), not extra MXU columns (~1–3%).
+
+Phase 1 started on the dense fabric we own: pending active-lane / kind-7
+writes commit at layer boundaries without reset or activation wipe. Tests:
+`make test-rtl` PASS including `sim/malleable_runtime_config_tb.sv`; dense
+host lane tests PASS. OpenTPU four-personality rebuilds are unchanged.
+
+Handoff documents: `docs/v2/PROJECT_STATE.md`, `DESIGN_DECISIONS.md`,
+`EXPERIMENT_LOG.md`, `KNOWN_ISSUES.md`, `PERFORMANCE_SCOREBOARD.md`,
+`NEXT_STEPS.md`. ADR-0008 records the interface change.
+
+Next: single-image OpenTPU masking or a documented impossibility; then Phase 2
+memory overlap measurements. No LLM quality job is in flight.
+
 ## Benchmark collection complete (2026-10-03)
 
 All 20 Qwen3/Qwen3.5 indices verified; LFM ten preserved: 30 total. Final evidence delta: docs/evidence/benchmarks-20261003-complete (base snapshot benchmarks-20261003-14of20). Both complete reports exported, all workers stopped, and 20-minute monitor DELETED at user request. Do not restart benchmarks or consumed held-out evaluations. Next: complete controller quality coverage and predictor/policy evaluation with Qwen3/Qwen3.5 training and LFM held out; then browser, CUDA/hybrid and final release verification per continuation plan. Choose run mode before new heavy work. No full-release pass claimed.

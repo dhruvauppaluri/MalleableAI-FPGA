@@ -90,7 +90,10 @@ without a host copy.
 
 The top-level status contract is:
 
-- `cfg_valid` and `cfg_ready` accept configuration writes only while idle.
+- `cfg_valid` and `cfg_ready` accept descriptor, activation, weight, and
+  parameter writes only while idle. Kinds 6 and 7 (active lanes / unified
+  fabric word) may be written while busy; they commit immediately when idle
+  and at the next layer boundary when busy. See ADR-0008.
 - `start` begins a structurally valid, fully parameterized network.
 - `busy` remains asserted for the complete network.
 - `done` pulses for one cycle after the final output is stored.

@@ -1,5 +1,15 @@
 # Agent guidance
 
+## Current program — MalleableAI-FPGA V2 (2026-11-28)
+
+Execute the V2 plan in `docs/v2/`. Start from `docs/v2/PROJECT_STATE.md` and
+`docs/v2/NEXT_STEPS.md`. V1 is frozen as tag `v1-four-personality-baseline`.
+Do not depend on the separate Qwen accelerator. Do not rerun consumed held-out
+or LFM ten-run evidence. Do not present simulated tok/s as board measurements.
+Preserve the dense numeric contract and the pinned OpenTPU numeric boundary.
+Older overnight/benchmark-window instructions below are historical and do not
+block V2 source work on a feature branch.
+
 ## Benchmark collection complete (2026-10-03)
 
 All 20 Qwen3/Qwen3.5 indices verified; LFM ten preserved: 30 total. Final evidence delta: docs/evidence/benchmarks-20261003-complete (base snapshot benchmarks-20261003-14of20). Both complete reports exported, all workers stopped, and 20-minute monitor DELETED at user request. Do not restart benchmarks or consumed held-out evaluations. Next: complete controller quality coverage and predictor/policy evaluation with Qwen3/Qwen3.5 training and LFM held out; then browser, CUDA/hybrid and final release verification per continuation plan. Choose run mode before new heavy work. No full-release pass claimed.
