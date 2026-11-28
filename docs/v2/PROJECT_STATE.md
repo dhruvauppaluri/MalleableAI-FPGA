@@ -4,8 +4,7 @@ Last updated: 2026-11-28 (America/Los_Angeles).
 
 ## Mission
 
-Build the unified, runtime-adaptive transformer accelerator. Not the dedicated
-Qwen accelerator.
+Unified runtime-adaptive transformer fabric. Not the dedicated Qwen accelerator.
 
 ## Current source
 
@@ -13,22 +12,17 @@ Qwen accelerator.
 - V1 freeze: tag `v1-four-personality-baseline` (`d5069b3`)
 - Package version: 2.0.0
 
-## Now in tree
+## Plan execution (in-repo)
 
-- Compiler/optimizer, dense kind-7 fabric, vector + streaming attention RTL
-- Integer SwiGLU (16-bin Q8 sigmoid, not IEEE)
-- Frozen-tape DMA ping-pong projection (`compiler/tape_overlap.py`)
-- DIM=64 LUT-vs-float softmax gap (host)
-- OpenTPU runtime masks: **documented fail** (ADR-0010)
-- Tests: `make test-rtl` (incl. SwiGLU), `tests/test_v2*.py`
+Phases 0–11 have in-repo artifacts and tests. Phase 12 is unavailable (no
+Quartus/board). Phase 9 speculative decode is gated **off** because frozen
+tapes are memory-bound. OpenTPU runtime masks remain illegal (ADR-0010).
+V1 `Personality.config()` unchanged. No held-out/LFM reruns. No board tokens/s.
 
-## Limitations
+See `docs/v2/architecture_comparison.md` and `docs/v2/physical_fpga.md`.
 
-- Tape overlap is an analytical projection, not a new Verilator run
-- LUT softmax error is host-measured; DIM=8 Icarus TB is still the RTL check
-- No on-chip MLP policy, no new LLM quality runs, no board tokens/s
+## Next (outside this plan close-out)
 
-## Next
-
-KV-cache banks on the dense path; feed tape-derived fill/compute into the
-scheduler as optional labels; still no held-out/LFM reruns.
+Board bring-up if Quartus exists; a real OpenTPU DMA double-buffer only with
+new RTL + identity ADR; Qwen INT4 only after a new validation (not held-out
+replay).

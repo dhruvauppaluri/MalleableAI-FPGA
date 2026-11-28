@@ -16,3 +16,5 @@
 | D12 | V1 personality `config()` unchanged | Frozen quality/benchmark IDs | Only with a new identity ADR |
 | D13 | Kind-7 tile_log2 actually changes tile width | Real scheduling knob | After DMA tiles exist |
 | D14 | OpenTPU runtime MXU masks are illegal on pinned RTL | Parameters + ConfigMismatch + frozen traces | Only with new OpenTPU RTL and a new identity ADR |
+| D15 | LUT scheduler stays default even if a linear tape fit beats a mean predictor | Plan: deterministic baseline first; fit is optional | After measured RTL labels on a new authorized tape |
+| D16 | Speculative decode stays off while tapes are memory-bound | Phase 9: only if bottlenecks say so | If compute-bound evidence appears |

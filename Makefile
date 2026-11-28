@@ -37,7 +37,9 @@ test-rtl: \
 	$(BUILD_DIR)/streaming_attention_tb.out \
 	$(BUILD_DIR)/dma_overlap_tb.out \
 	$(BUILD_DIR)/block_scale_acc_tb.out \
-	$(BUILD_DIR)/int8_swiglu_tb.out
+	$(BUILD_DIR)/int8_swiglu_tb.out \
+	$(BUILD_DIR)/kv_cache_tb.out \
+	$(BUILD_DIR)/int4_unpack_tb.out
 	$(VVP) $(BUILD_DIR)/int8_mac_tb.out
 	$(VVP) $(BUILD_DIR)/int8_dot_product_tb.out
 	$(VVP) $(BUILD_DIR)/int8_tiled_accumulator_tb.out
@@ -54,6 +56,8 @@ test-rtl: \
 	$(VVP) $(BUILD_DIR)/dma_overlap_tb.out
 	$(VVP) $(BUILD_DIR)/block_scale_acc_tb.out
 	$(VVP) $(BUILD_DIR)/int8_swiglu_tb.out
+	$(VVP) $(BUILD_DIR)/kv_cache_tb.out
+	$(VVP) $(BUILD_DIR)/int4_unpack_tb.out
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -105,6 +109,12 @@ $(BUILD_DIR)/block_scale_acc_tb.out: rtl/quantization/block_scale_acc.sv sim/blo
 
 $(BUILD_DIR)/int8_swiglu_tb.out: rtl/vector/int8_swiglu.sv sim/int8_swiglu_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s int8_swiglu_tb -o $@ $^
+
+$(BUILD_DIR)/kv_cache_tb.out: rtl/memory/kv_cache.sv sim/kv_cache_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s kv_cache_tb -o $@ $^
+
+$(BUILD_DIR)/int4_unpack_tb.out: rtl/quantization/int4_unpack.sv sim/int4_unpack_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int4_unpack_tb -o $@ $^
 
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv

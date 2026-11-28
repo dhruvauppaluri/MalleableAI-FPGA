@@ -28,14 +28,19 @@ def _lower(node, config, attrs):
     gemm = 'GEMM' if (config.exec_mode == 'gemm' and phase == 'prefill') else 'GEMV'
     if node.op == 'prefetch':
         return [Instr('PREFETCH', node.meta['for'], {'bytes': node.meta['bytes']})]
-    if node.op in ('qkv', 'out_proj', 'swiglu', 'lm_head', 'embed'):
+    if node.op == 'swiglu':
+        return [Instr('DMA_LOAD', node.name, {'op': node.op}),
+                Instr(gemm, node.name, {'op': node.op, **node.meta}),
+                Instr('VECTOR_OP', node.name + '+silu', {'op': 'swiglu', **node.meta}),
+                Instr('DMA_STORE', node.name, {'op': node.op})]
+    if node.op in ('qkv', 'out_proj', 'lm_head', 'embed'):
         return [Instr('DMA_LOAD', node.name, {'op': node.op}),
                 Instr(gemm, node.name, {'op': node.op, **node.meta}),
                 Instr('DMA_STORE', node.name, {'op': node.op})]
     if node.op in ('attention', 'gqa', 'mqa'):
-        return [Instr('CACHE_READ', node.name, {'op': node.op}),
+        return [Instr('CACHE_READ', node.name, {'op': node.op, 'kv': True}),
                 Instr('ATTENTION', node.name, {'op': node.op, **node.meta}),
-                Instr('CACHE_WRITE', node.name, {'op': node.op})]
+                Instr('CACHE_WRITE', node.name, {'op': node.op, 'kv_append': phase == 'decode'})]
     if node.op in ('rms_norm', 'layer_norm', 'rope', 'gelu', 'residual', 'argmax'):
         return [Instr('VECTOR_OP', node.name, {'op': node.op, **node.meta})]
     raise ValueError('no lowering for ' + node.op)

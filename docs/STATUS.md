@@ -13,19 +13,16 @@ Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
 existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
 hit under stress), not extra MXU columns (~1–3%).
 
-Phases 1–7 have first slices in tree. DMA ping-pong is both an Icarus engine
-(73→46 on 4×8/8) and a frozen-tape projection (Qwen3 compact short-a residual
-model 38% vs serial; AXI-stress 10.3% — not a new RTL run). Streaming
-attention LUT vs float at dim 64 / seq 256 scaled max-abs 9. Integer SwiGLU
-added. OpenTPU runtime masks are a **documented fail** (ADR-0010). V1
-`Personality.config()` unchanged. `tests/test_v2*.py` PASS. Not board
-tokens/s. No LLM quality job is in flight.
+The V2 12-phase **in-repo plan is executed** on this branch. KV cache (config
+strobe does not clear tokens), INT4 unpack, tape metrics, optional tape-labeled
+cost model, host linear fit on frozen cycles (LUT remains default), eight-row
+comparison, speculative decode gated off. OpenTPU masks remain illegal
+(ADR-0010). Phase 12 physical FPGA is **unavailable** (no Quartus). V1
+`Personality.config()` unchanged. `tests/test_v2*.py` PASS. Not board tokens/s.
+No LLM quality job is in flight.
 
-Handoff documents: `docs/v2/PROJECT_STATE.md`, `DESIGN_DECISIONS.md`,
-`EXPERIMENT_LOG.md`, `KNOWN_ISSUES.md`, `PERFORMANCE_SCOREBOARD.md`,
-`NEXT_STEPS.md`. ADR-0008/0009/0010.
-
-Next: dense KV-cache banks; optional tape latencies in the cost model.
+Handoff: `docs/v2/PROJECT_STATE.md`, `architecture_comparison.md`,
+`physical_fpga.md`, ADR-0008/0009/0010.
 
 ## Benchmark collection complete (2026-10-03)
 

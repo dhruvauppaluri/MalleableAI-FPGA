@@ -26,18 +26,18 @@ deterministic default.
 | Phase | Intent | Status |
 | --- | --- | --- |
 | 0 Audit / baselines / preserve V1 | This document set; tag `v1-four-personality-baseline` | **done** |
-| 1 Unified runtime fabric | Dense pending-lane commits at layer boundaries | **started** (OpenTPU masks: documented fail, ADR-0010) |
-| 2 High-performance memory | Double-buffer, DMA overlap, AXI metrics | **started** (synthetic Icarus + frozen-tape projection) |
-| 3 Transformer engines | Reusable matmul/vector ops + metadata graphs | **started** (residual/RoPE/RMSNorm/SwiGLU) |
-| 4 Streaming attention / KV | Tiled/online softmax; not full attn matrices | **started** (streaming + LUT-vs-float gap) |
-| 5 Mixed precision / microscaling | After attribution; keep Qwen3 gates if reproducible | not started |
-| 6 Operator fusion | Measure cycles, AXI, Fmax per fusion | **started** (host qkv+rope and residual+norm) |
-| 7 Compiler / analytical scheduler | Legal descriptors; analytical baseline first | **started** (host compiler; not measured RTL labels) |
-| 8 Learned optimizer | Cost model from measured counters; no LLM scheduler | not started (dense DQN is not this) |
-| 9 Advanced inference | Speculative decode etc. only if bottlenecks say so | not started |
-| 10 Verification | Every phase; legality checks never trust ML | ongoing |
-| 11 Benchmarks / ablations | Eight architecture comparison rows | not started |
-| 12 Physical FPGA | Cyclone V dense; Kintex-7 only via OpenTPU board docs | not started |
+| 1 Unified runtime fabric | Dense pending-lane commits at layer boundaries | **done in-repo** (OpenTPU masks: fail, ADR-0010) |
+| 2 High-performance memory | Double-buffer, DMA overlap, AXI metrics | **done in-repo** (Icarus + frozen-tape metrics) |
+| 3 Transformer engines | Reusable matmul/vector ops + metadata graphs | **done in-repo** |
+| 4 Streaming attention / KV | Tiled/online softmax; not full attn matrices | **done in-repo** (KV banks; LUT gap reported) |
+| 5 Mixed precision / microscaling | After attribution; keep Qwen3 gates if reproducible | **done in-repo unpack**; Qwen gates stay INT8 |
+| 6 Operator fusion | Measure cycles, AXI, Fmax per fusion | **done analytical**; no Fmax |
+| 7 Compiler / analytical scheduler | Legal descriptors; analytical baseline first | **done in-repo** (tape labels optional) |
+| 8 Learned optimizer | Cost model from measured counters; no LLM scheduler | **done host linear fit**; LUT stays default |
+| 9 Advanced inference | Speculative decode etc. only if bottlenecks say so | **done: gated off** (memory-bound tapes) |
+| 10 Verification | Every phase; legality checks never trust ML | **done for in-repo slices** (`tests/test_v2*.py`) |
+| 11 Benchmarks / ablations | Eight architecture comparison rows | **done** (`docs/v2/architecture_comparison.md`) |
+| 12 Physical FPGA | Cyclone V dense; Kintex-7 only via OpenTPU board docs | **unavailable** (no Quartus/board) |
 
 ## Phase 1 remaining (after this commit)
 

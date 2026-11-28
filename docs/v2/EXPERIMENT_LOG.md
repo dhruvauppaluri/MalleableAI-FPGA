@@ -89,3 +89,15 @@ softmax.
 compute image without breaking frozen bit-exact traces. ADR-0010. V1
 `Personality.config()` sizes unchanged.
 
+## 2026-11-28 — Plan close-out (phases 2–11 in-repo, 12 unavailable)
+
+**Setup:** KV cache Icarus, INT4 unpack, frozen-tape metrics, fusion
+analytical delta, linear fit on ten Qwen3 cycle sums, eight-row table.
+
+**Result:** KV persists across cfg_strobe. Fusion −24 analytical exposed cycles
+on the tiny llama spec (not Fmax). Linear MAE 7.39e6 beats mean 1.01e7; LUT
+stays default. Speculative decode off (stress util 0.103, dram-bound 0.413).
+Eight rows in `docs/v2/architecture_comparison.md`. Quartus missing.
+
+**Not claimed:** Board tokens/s, Qwen INT4 quality, OpenTPU bit-exact masks.
+

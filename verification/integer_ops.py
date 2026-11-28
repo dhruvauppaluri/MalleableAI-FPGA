@@ -80,6 +80,16 @@ def streaming_attention(q, keys, values, causal=None):
     return [clamp_i8(a // sumw) for a in acc]
 
 
+def int4_unpack(packed):
+    lo = int(packed) & 0xF
+    hi = (int(packed) >> 4) & 0xF
+    if lo >= 8:
+        lo -= 16
+    if hi >= 8:
+        hi -= 16
+    return lo, hi
+
+
 def block_scaled_dot(partials, scales, shift=8):
     """Apply per-block scale before the reduction, not one shift at the end."""
     total = 0

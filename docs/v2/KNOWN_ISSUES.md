@@ -16,3 +16,7 @@
 - Full-release schema-v2 remains incomplete. V2 does not claim it passed.
 - Icarus 12.0 is required for `make test-rtl`. Verilator/Yosys were not used
   for a claimed `make verify` pass in this cloud image.
+- Phase 12: Quartus is not installed; no board tokens/s.
+- Host analytical cycles on a tiny llama spec are not Qwen RTL tape cycles.
+- `bytes_per_token` uses prompt_tokens + generated steps on the frozen tapes
+  (weight traffic dominates).
