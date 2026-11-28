@@ -13,19 +13,19 @@ Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
 existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
 hit under stress), not extra MXU columns (~1–3%).
 
-Phases 2–5 have first verified slices: DMA ping-pong overlap (73→46 cycles on
-a 4-tile 8/8 Icarus case), residual/RoPE/RMSNorm, streaming attention with
-shift-LUT online softmax, and per-block scale accumulation. Compiler attention
-nodes now carry streaming tile metadata. V1 `Personality.config()` unchanged.
-`make test-rtl` and `tests/test_v2*.py` PASS. Not IEEE softmax, not board
-bandwidth, not OpenTPU runtime masking.
+Phases 1–7 have first slices in tree. DMA ping-pong is both an Icarus engine
+(73→46 on 4×8/8) and a frozen-tape projection (Qwen3 compact short-a residual
+model 38% vs serial; AXI-stress 10.3% — not a new RTL run). Streaming
+attention LUT vs float at dim 64 / seq 256 scaled max-abs 9. Integer SwiGLU
+added. OpenTPU runtime masks are a **documented fail** (ADR-0010). V1
+`Personality.config()` unchanged. `tests/test_v2*.py` PASS. Not board
+tokens/s. No LLM quality job is in flight.
 
 Handoff documents: `docs/v2/PROJECT_STATE.md`, `DESIGN_DECISIONS.md`,
 `EXPERIMENT_LOG.md`, `KNOWN_ISSUES.md`, `PERFORMANCE_SCOREBOARD.md`,
-`NEXT_STEPS.md`. ADR-0008 records the interface change.
+`NEXT_STEPS.md`. ADR-0008/0009/0010.
 
-Next: single-image OpenTPU masking or a documented impossibility; then Phase 2
-memory overlap measurements. No LLM quality job is in flight.
+Next: dense KV-cache banks; optional tape latencies in the cost model.
 
 ## Benchmark collection complete (2026-10-03)
 

@@ -53,3 +53,39 @@ overlap 27. That hides latency; it is not extra DRAM bandwidth.
 
 **Limitation:** Online softmax is a shift LUT, not IEEE exp. Context lengths
 beyond the TB (6 tokens, dim 8) are not claimed. No OpenTPU masking.
+
+## 2026-11-28 — Frozen-tape DMA overlap projection
+
+**Setup:** `compiler/tape_overlap.py` reads published 2026-10-03 Qwen3/Qwen3.5
+JSON. Per step: `compute_floor = useful_macs / (MCOLS*D)`, fill from
+`dram_bound_cycles` and from `cycles - compute_floor`. Tile count =
+`dependency_gap_count`. Closed-form ping-pong vs serial. No inference rerun.
+
+**Result (per-step mean, not a new RTL tape):** Qwen3 compact short-a residual
+model 38.0% cycle cut vs serial (6,186,768→3,836,408). Balanced AXI-stress
+10.3% (11,402,622→10,229,881). Compute personality saves less because the MAC
+floor is a smaller slice of the wall. Extra columns still do not remove the
+~80% AXI-stress hit.
+
+**Not claimed:** Board tokens/s, or that Verilator would match these percents
+once a real double-buffer DMA exists.
+
+## 2026-11-28 — LUT softmax vs float (dim 64)
+
+**Setup:** Random int8 q/k/v, causal prefix, seed 20261128. Integer shift-LUT
+vs `exp` softmax. Raw dots (RTL-like) and scaled (`dots>>6` vs `dots/sqrt(d)`).
+
+**Result:** Raw unscaled dots often collapse both paths to argmax (seq 64/256
+exact on this seed; seq 128 max abs 2). Scaled logits, where the LUT's 16-count
+window matters: seq 64/128/256 max abs 8/6/9, mean abs 3.64/2.38/3.94, none
+exact. The LUT gap is real; do not treat winner-take-all collapse as IEEE
+softmax.
+
+## 2026-11-28 — OpenTPU mask fail
+
+**Setup:** Inspect pinned `otpu_mxu.sv` parameters and `ConfigMismatch`.
+
+**Result:** Compact/balanced/buffered cannot be legal runtime masks of a
+compute image without breaking frozen bit-exact traces. ADR-0010. V1
+`Personality.config()` sizes unchanged.
+

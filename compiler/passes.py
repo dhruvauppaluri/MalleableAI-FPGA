@@ -34,6 +34,24 @@ def tile_attention(graph, tile=64):
     return Graph(graph.family, nodes, graph.attributes)
 
 
+def fuse_residual_norm(graph):
+    nodes = []
+    skip = set()
+    for i, node in enumerate(graph.nodes):
+        if i in skip:
+            continue
+        nxt = graph.nodes[i + 1] if i + 1 < len(graph.nodes) else None
+        if (node.op == 'residual' and nxt is not None and nxt.op in ('rms_norm', 'layer_norm')
+                and nxt.inputs[0] == node.outputs[0]):
+            meta = dict(nxt.meta)
+            meta['fused'] = ('residual', nxt.op)
+            nodes.append(Node(nxt.op, node.name + '+' + nxt.op, node.inputs, nxt.outputs, meta))
+            skip.add(i + 1)
+        else:
+            nodes.append(node)
+    return Graph(graph.family, nodes, graph.attributes)
+
+
 def inject_prefetch(graph):
     nodes = []
     for node in graph.nodes:

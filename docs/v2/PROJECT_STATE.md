@@ -15,20 +15,20 @@ Qwen accelerator.
 
 ## Now in tree
 
-- `compiler/`, `optimizer/`, dense runtime fabric (kind 7)
-- Vector RTL: residual, RoPE, integer RMSNorm
-- Streaming attention with shift-LUT online softmax (not IEEE-754)
-- Per-block scale accumulator
-- DMA double-buffer overlap (Icarus 4×8/8: serial 73, ping-pong 46, overlap 27)
-- Tests: `make test-rtl`, `tests/test_v2.py`, `tests/test_v2_datapath.py`
+- Compiler/optimizer, dense kind-7 fabric, vector + streaming attention RTL
+- Integer SwiGLU (16-bin Q8 sigmoid, not IEEE)
+- Frozen-tape DMA ping-pong projection (`compiler/tape_overlap.py`)
+- DIM=64 LUT-vs-float softmax gap (host)
+- OpenTPU runtime masks: **documented fail** (ADR-0010)
+- Tests: `make test-rtl` (incl. SwiGLU), `tests/test_v2*.py`
 
 ## Limitations
 
-- OpenTPU personalities still rebuild Verilator
-- No on-chip MLP, no new LLM quality runs, no board tokens/s
-- Attention TB is DIM=8 / 6 tokens
+- Tape overlap is an analytical projection, not a new Verilator run
+- LUT softmax error is host-measured; DIM=8 Icarus TB is still the RTL check
+- No on-chip MLP policy, no new LLM quality runs, no board tokens/s
 
 ## Next
 
-Drive DMA overlap from real AXI beats; longer-context attention vs float
-softmax (report LUT error); OpenTPU single-image masks or a documented fail.
+KV-cache banks on the dense path; feed tape-derived fill/compute into the
+scheduler as optional labels; still no held-out/LFM reruns.

@@ -1,12 +1,14 @@
 from .fabric import FabricConfig, legal_config
 from .isa import Instr
-from .passes import fuse_qkv_rope, inject_prefetch, tile_attention
+from .passes import fuse_qkv_rope, fuse_residual_norm, inject_prefetch, tile_attention
 
 
 def compile_model(graph, config, prefetch=True, fuse=True):
     if not legal_config(config):
         raise ValueError('compiler refused illegal fabric configuration')
     work = fuse_qkv_rope(graph) if fuse else graph
+    if fuse:
+        work = fuse_residual_norm(work)
     work = tile_attention(work)
     work = inject_prefetch(work) if prefetch else work
     schedule = [Instr('CONFIG_UPDATE', 'fabric', {

@@ -16,6 +16,10 @@ Only measured numbers. Empty cells are unknown, not zero.
 | Analytical prefetch | Overlap cycles vs no-prefetch | >0 analytical | host 2026-11-28 |
 | DMA overlap 4 tiles 8/8 | serial vs ping-pong cycles | 73 vs 46 | Icarus 2026-11-28 |
 | Streaming attention | vs integer golden | PASS | Icarus 2026-11-28 |
+| Qwen3 compact short-a residual ping-pong | Model save vs serial | 38.0% | frozen-tape closed form, not new RTL |
+| Qwen3 balanced AXI-stress residual ping-pong | Model save vs serial | 10.3% | frozen-tape closed form, not new RTL |
+| LUT vs float softmax dim64 seq256 scaled | max abs i8 | 9 | host 2026-11-28, seed 20261128 |
+| OpenTPU compact-on-compute mask | bit-exact legal | false | ADR-0010 |
 | Unified fabric vs four personalities (LLM) | End-to-end latency | not measured | — |
 | Learned scheduler vs analytical | End-to-end latency | not measured | — |
 | Physical FPGA tok/s | — | unavailable | — |

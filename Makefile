@@ -36,7 +36,8 @@ test-rtl: \
 	$(BUILD_DIR)/int8_rmsnorm_tb.out \
 	$(BUILD_DIR)/streaming_attention_tb.out \
 	$(BUILD_DIR)/dma_overlap_tb.out \
-	$(BUILD_DIR)/block_scale_acc_tb.out
+	$(BUILD_DIR)/block_scale_acc_tb.out \
+	$(BUILD_DIR)/int8_swiglu_tb.out
 	$(VVP) $(BUILD_DIR)/int8_mac_tb.out
 	$(VVP) $(BUILD_DIR)/int8_dot_product_tb.out
 	$(VVP) $(BUILD_DIR)/int8_tiled_accumulator_tb.out
@@ -52,6 +53,7 @@ test-rtl: \
 	$(VVP) $(BUILD_DIR)/streaming_attention_tb.out
 	$(VVP) $(BUILD_DIR)/dma_overlap_tb.out
 	$(VVP) $(BUILD_DIR)/block_scale_acc_tb.out
+	$(VVP) $(BUILD_DIR)/int8_swiglu_tb.out
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -100,6 +102,9 @@ $(BUILD_DIR)/dma_overlap_tb.out: rtl/memory/dma_overlap.sv sim/dma_overlap_tb.sv
 
 $(BUILD_DIR)/block_scale_acc_tb.out: rtl/quantization/block_scale_acc.sv sim/block_scale_acc_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s block_scale_acc_tb -o $@ $^
+
+$(BUILD_DIR)/int8_swiglu_tb.out: rtl/vector/int8_swiglu.sv sim/int8_swiglu_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_swiglu_tb -o $@ $^
 
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv

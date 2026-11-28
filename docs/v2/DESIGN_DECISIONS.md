@@ -15,3 +15,4 @@
 | D11 | Compiler default is analytical + LUT; linear model optional | Plan: deterministic baseline first | After measured RTL labels beat LUT |
 | D12 | V1 personality `config()` unchanged | Frozen quality/benchmark IDs | Only with a new identity ADR |
 | D13 | Kind-7 tile_log2 actually changes tile width | Real scheduling knob | After DMA tiles exist |
+| D14 | OpenTPU runtime MXU masks are illegal on pinned RTL | Parameters + ConfigMismatch + frozen traces | Only with new OpenTPU RTL and a new identity ADR |

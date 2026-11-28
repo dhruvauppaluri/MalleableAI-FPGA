@@ -26,13 +26,13 @@ deterministic default.
 | Phase | Intent | Status |
 | --- | --- | --- |
 | 0 Audit / baselines / preserve V1 | This document set; tag `v1-four-personality-baseline` | **done** |
-| 1 Unified runtime fabric | Dense pending-lane commits at layer boundaries | **started** |
-| 2 High-performance memory | Double-buffer, DMA overlap, AXI metrics | next performance target |
-| 3 Transformer engines | Reusable matmul/vector ops + metadata graphs | not started |
-| 4 Streaming attention / KV | Tiled/online softmax; not full attn matrices | not started |
+| 1 Unified runtime fabric | Dense pending-lane commits at layer boundaries | **started** (OpenTPU masks: documented fail, ADR-0010) |
+| 2 High-performance memory | Double-buffer, DMA overlap, AXI metrics | **started** (synthetic Icarus + frozen-tape projection) |
+| 3 Transformer engines | Reusable matmul/vector ops + metadata graphs | **started** (residual/RoPE/RMSNorm/SwiGLU) |
+| 4 Streaming attention / KV | Tiled/online softmax; not full attn matrices | **started** (streaming + LUT-vs-float gap) |
 | 5 Mixed precision / microscaling | After attribution; keep Qwen3 gates if reproducible | not started |
-| 6 Operator fusion | Measure cycles, AXI, Fmax per fusion | not started |
-| 7 Compiler / analytical scheduler | Legal descriptors; analytical baseline first | not started (host selector exists) |
+| 6 Operator fusion | Measure cycles, AXI, Fmax per fusion | **started** (host qkv+rope and residual+norm) |
+| 7 Compiler / analytical scheduler | Legal descriptors; analytical baseline first | **started** (host compiler; not measured RTL labels) |
 | 8 Learned optimizer | Cost model from measured counters; no LLM scheduler | not started (dense DQN is not this) |
 | 9 Advanced inference | Speculative decode etc. only if bottlenecks say so | not started |
 | 10 Verification | Every phase; legality checks never trust ML | ongoing |
