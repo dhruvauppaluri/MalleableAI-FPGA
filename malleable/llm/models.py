@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from . import upstream
 from .records import PERSONALITIES, CONTRACT
+from compiler.frontend import from_transformer_spec
+from compiler.scheduling import compile_model
 from ..records import identity
 
 SUPPORTED = {'qwen3':'qwen3','qwen3_5':'qwen35','qwen3_5_text':'qwen35','lfm2':'lfm2'}
@@ -63,6 +65,33 @@ def checkpoint(root):
         name=str(file.relative_to(root)); tok[name]=digest(local_file(root,name))
     return root,c,files,tensors,bytes32,weights,tok
 
+def transformer_spec_from_config(c, context=2048, phase='prefill'):
+    """HF config.json -> V2 compiler spec. Not an OpenTPU Spec object."""
+    text = c.get('text_config') if isinstance(c.get('text_config'), dict) else c
+    model_type = c.get('model_type')
+    family = {'qwen3': 'qwen', 'qwen3_5': 'qwen', 'qwen3_5_text': 'qwen',
+              'lfm2': 'lfm'}.get(model_type)
+    if family is None:
+        raise ValueError('unsupported architecture; add an operator/compiler adapter')
+    heads = int(text.get('num_attention_heads') or text.get('n_heads') or 1)
+    kv = int(text.get('num_key_value_heads') or text.get('num_kv_heads') or heads)
+    hidden = int(text.get('hidden_size') or text.get('d_model') or 1)
+    head_dim = int(text.get('head_dim') or max(1, hidden // max(1, heads)))
+    return dict(
+        family=family,
+        n_layers=int(text.get('num_hidden_layers') or text.get('n_layers') or 1),
+        d_model=hidden,
+        n_heads=heads,
+        n_kv_heads=kv,
+        head_dim=head_dim,
+        d_ff=int(text.get('intermediate_size') or text.get('d_ff') or hidden * 4),
+        vocab=int(text.get('vocab_size') or 1),
+        seq=int(context),
+        batch=1,
+        phase=phase,
+    )
+
+
 def inspect(root,context=2048):
     if type(context) is not int or not 2<=context<=2048 or context%128:
         raise ValueError('context allocation must be a multiple of 128, up to 2048')
@@ -75,23 +104,17 @@ def inspect(root,context=2048):
         errors.append('Qwen3 bias/window/scaled-RoPE setting not implemented')
     if family and not errors:
         try:
-            from opentpu.llm import load_spec
-            spec=load_spec(root)
+            spec=transformer_spec_from_config(c, context)
+            graph=from_transformer_spec(spec)
             for name,p in PERSONALITIES.items():
                 try:
-                    cfg=p.config(spec,context); spec.check(cfg)
-                    image=spec.image(cfg,context,1,1,'int8','int8')
-                    from opentpu.isa import assemble
-                    programs=image.compile_step(context-1)
-                    instruction_words=max(len(assemble(p)) for p in programs)
-                    if instruction_words>cfg.IMEM_WORDS: raise ValueError('compiled program exceeds instruction capacity')
-                    configs[name]={'legal':True,'config':cfg.__dict__,
-                                   'image_bytes':image.nbytes,'simulated_memory_bytes':cfg.DRAM_BYTES,
-                                   'memory_requirements':{'weights_scales_norms_padding':image.nbytes-image.kv_bytes-image.layer0,
-                                       'kv_or_recurrent_state':image.kv_bytes,'io_activation_logits':image.layer0,
-                                       'instruction_bytes':instruction_words*4,'tmem_scratch_bytes':cfg.TMEM_WORDS*4,
-                                       'quantized_activation_ram_bytes':cfg.ACT_BLOCKS*cfg.D},
-                                   'estimated_peak_host_bytes':bytes32+6*cfg.DRAM_BYTES}
+                    cfg=p.fabric_profile()
+                    schedule=compile_model(graph, cfg)
+                    device=p.config(spec, context)
+                    configs[name]={'legal':True,'config':device.__dict__,
+                                   'schedule_ops':len(schedule),
+                                   'simulated_memory_bytes':device.DRAM_BYTES,
+                                   'estimated_peak_host_bytes':bytes32+device.DRAM_BYTES}
                 except (ValueError,AssertionError,KeyError) as error:
                     configs[name]={'legal':False,'reason':str(error)}
         except (ValueError,KeyError,AssertionError) as error: errors.append(str(error))

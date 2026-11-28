@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-.PHONY: all test test-rtl test-host lint synth verify verify-llm test-upstream ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-host lint synth verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -132,20 +132,14 @@ synth: | $(BUILD_DIR)
 
 verify: test lint synth
 
-test-upstream:
-	PYTHONPATH=third_party/opentpu $(PYTHON) -m pytest -q third_party/opentpu/tests/test_isa.py third_party/opentpu/tests/test_fp.py third_party/opentpu/tests/test_rtl.py third_party/opentpu/tests/test_quant.py third_party/opentpu/tests/test_compiler.py
-	PYTHONPATH=third_party/opentpu $(PYTHON) -m pytest -q third_party/opentpu/tests/test_qwen3.py third_party/opentpu/tests/test_qwen35.py third_party/opentpu/tests/test_lfm2.py -k 'tiny or plan or one_sequence'
-	$(PYTHON) -m pytest -q tests/test_llm_rtl.py
-
 ui:
 	npm --prefix frontend ci
 	npm --prefix frontend run build
 
 verify-llm:
-	$(PYTHON) -c "import torch, transformers, safetensors, fastapi, httpx, pytest"
+	$(PYTHON) -c "import torch, transformers, safetensors, fastapi, httpx"
 	$(MAKE) verify PYTHON=$(PYTHON)
-	$(PYTHON) -m pytest -q tests/test_diagnostics.py tests/test_precision.py tests/test_int8_candidates.py tests/test_candidate_integration.py tests/test_release_implementation.py tests/test_cuda_cache.py
-	$(MAKE) test-upstream PYTHON=$(PYTHON)
+	$(PYTHON) -m unittest tests.test_v2 tests.test_v2_datapath tests.test_v2_phase2 tests.test_v2_plan tests.test_llm_rtl tests.test_system
 	npm --prefix frontend run check
 	npm --prefix frontend run build
 

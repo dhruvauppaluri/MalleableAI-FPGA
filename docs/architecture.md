@@ -16,11 +16,11 @@ model spec --> compiler (legal graph + analytical schedule)
 ```
 
 Host packages: `compiler/`, `optimizer/`, `verification/`. Dense INT8 MAC
-contract and pinned OpenTPU numeric boundary stay distinct. OpenTPU profile
-sizes still compile separately until MXU masking is measured bit-exact.
+contract is the numeric boundary. OpenTPU is retired (ADR-0011). Named
+profiles are subsets of one fabric, not four bitstreams.
 The dedicated Qwen accelerator is a different repository.
 
-Details: `docs/v2/`, ADR-0008, ADR-0009.
+Details: `docs/v2/`, ADR-0008, ADR-0009, ADR-0011.
 
 ## System boundary
 

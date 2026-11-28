@@ -27,7 +27,7 @@ class V2CompilerTests(unittest.TestCase):
         self.assertEqual(tuple(PROFILES), ('compact', 'balanced', 'compute', 'buffered'))
         compact = profile('compact')
         self.assertEqual((compact.active_columns, compact.active_lanes, compact.fifo_depth), (2, 8, 128))
-        self.assertTrue(PROFILES['compact']['compile_time'])
+        self.assertFalse(PROFILES['compact']['compile_time'])
         self.assertTrue(legal_config(compact))
         self.assertTrue(legality(FabricConfig()))
         with self.assertRaises(ValueError):

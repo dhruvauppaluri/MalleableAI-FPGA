@@ -530,9 +530,10 @@ def _load_batch(root):
 
 def run_calibration(root,source=None):
     from .models import inspect,load
-    from opentpu.llm import load_spec
+    from .retired import refuse
+    refuse('OpenTPU calibration')
     root=Path(root); batch,identity_fields=_load_batch(root)
-    info=inspect(batch['model'],128); spec=load_spec(Path(batch['model'])); weights=load(batch['model'])
+    info=inspect(batch['model'],128); spec=None; weights=load(batch['model'])
     sequences,split_hash=calibration_inputs(batch['suite'],batch['calibration_tokens'],spec.vocab)
     started=time.monotonic()
     statistics=collect_statistics(spec,weights,sequences,dict(identity_fields,weight_files=info['weight_files']),split_hash)
@@ -546,7 +547,8 @@ def run_case(root,index,source=None,emit=lambda *_:None):
     from .models import inspect,load
     from .precision import GROUPS,diagnose_precision
     from ..store import Store
-    from opentpu.llm import load_spec
+    from .retired import refuse
+    refuse('OpenTPU candidate case')
     root=Path(root); batch,identity_fields=_load_batch(root); record=batch['candidates'][index]
     candidate=Candidate(record['strength'],record['clip_percentile'],tuple(record['sites']),tuple(record['clip_groups']))
     if candidate.record()!=record: raise ValueError('candidate record tampered')

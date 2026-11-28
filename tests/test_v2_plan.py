@@ -7,7 +7,7 @@ from compiler.frontend import from_transformer_spec
 from compiler.scheduling import compile_model
 from compiler.cost_model import estimate
 from compiler.fabric import FabricConfig
-from compiler.opentpu_masks import all_mask_failures
+from pathlib import Path
 from optimizer.advanced import speculative_justified
 from optimizer.tape_fit import fit_tape
 from optimizer.runtime import lut_policy, select_config
@@ -88,12 +88,13 @@ class PlanCompletionTests(unittest.TestCase):
         self.assertEqual(rows[7]['default_scheduler'], 'lut')
         self.assertFalse(rows[7]['speculative_decode'])
 
-    def test_opentpu_masks_and_v1_identity(self):
-        self.assertTrue(all(not row['legal'] for row in all_mask_failures()))
+    def test_opentpu_removed_and_v1_names_remain(self):
+        self.assertFalse((Path(__file__).resolve().parents[1] / 'third_party' / 'opentpu').exists())
         self.assertEqual(
             [p.matrix_columns for p in PERSONALITIES.values()],
             [2, 4, 8, 4],
         )
+        self.assertEqual(PERSONALITIES['balanced'].config().numeric_contract, 'malleable-v2-int8-int32')
 
 
 if __name__ == '__main__':

@@ -153,9 +153,9 @@ def hybrid_generate(draft_model, verifier_model, prompt, max_new=16, context=204
                     trace_root='build/hybrid-traces', cancel=lambda:False, emit=lambda *_:None,
                     candidate_case=None):
     """Run GPU greedy baseline and compatible speculative draft, then compare."""
+    from .retired import refuse
+    refuse('OpenTPU hybrid Engine')
     import torch
-    from opentpu.llm import load_spec
-    from opentpu.llm.qwen3 import Engine
     gate=_standalone_gate(standalone_manifest)
     if not torch.cuda.is_available():
         raise ValueError('CUDA device required; CPU is not GPU performance evidence')

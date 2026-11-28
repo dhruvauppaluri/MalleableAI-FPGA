@@ -1,7 +1,7 @@
 """Architecture-family frontend. Dimensions come from metadata, not Qwen RTL."""
 from .graph import Graph, Node
 
-FAMILIES = ('qwen', 'llama', 'gemma', 'mistral', 'tiny-dense')
+FAMILIES = ('qwen', 'llama', 'gemma', 'mistral', 'lfm', 'tiny-dense')
 
 
 def from_transformer_spec(spec):

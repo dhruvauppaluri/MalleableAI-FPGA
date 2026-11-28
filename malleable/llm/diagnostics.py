@@ -92,6 +92,8 @@ def _captured_qwen35(function,captured):
 
 def diagnose_reference_rounding(model,suite,limit_targets=16,max_host_gib=16,emit=lambda *_:None,selection='prefix'):
     """Validation-only control; ordinary Transformers quality reference stays unchanged."""
+    from .retired import refuse
+    refuse('OpenTPU Qwen3.5 reference')
     import numpy as np
     import torch
     from safetensors import safe_open
@@ -160,6 +162,8 @@ def diagnose_reference_rounding(model,suite,limit_targets=16,max_host_gib=16,emi
 
 def diagnose(model, suite, limit_targets=16, personality='balanced', wformat='int8',
              context=128, split='validation', max_host_gib=16, emit=lambda *_: None,candidate_case=None):
+    from .retired import refuse
+    refuse('OpenTPU independent-reference diagnostic')
     if split != 'validation': raise ValueError('diagnostics are validation-only; held-out is never a search input')
     if type(limit_targets) is not int or not 1 <= limit_targets <= 128:
         raise ValueError('diagnostic limit must be 1..128 targets')

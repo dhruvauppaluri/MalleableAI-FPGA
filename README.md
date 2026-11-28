@@ -55,8 +55,8 @@ make test
 | Deterministic scheduler LUT (RTL + Python) | done, tested |
 | Analytical compiler for Qwen/Llama/Gemma/Mistral metadata | done, tested |
 | Linear host cost model + hysteresis | done, synthetic labels |
-| OpenTPU runtime column masking on one image | not done (profiles still compile-time) |
-| Streaming attention / FlashAttention-style engine | not done |
+| OpenTPU | **removed** (ADR-0011); V2 fabric is the architecture |
+| Streaming attention / KV / SwiGLU | done (Icarus + host goldens) |
 | On-chip MLP scheduler | not done; LUT is the default |
 | Physical FPGA tokens/s | unavailable |
 
@@ -65,12 +65,11 @@ and must not be rerun. Those numbers are simulation RTL, not board speed.
 
 ## V1 compatibility
 
-Quality, release, and OpenTPU personality tables still use compact/balanced/
-compute/buffered with the same column/lane/FIFO sizes. `Personality.config()` is
-unchanged so frozen identities stay valid. V2 `compiler.fabric.profile(name)`
-is the same table viewed as fabric profiles.
+Named compact/balanced/compute/buffered profiles keep the same column/lane/FIFO
+**sizes** as names of the unified fabric. `Personality.config()` now returns a
+V2 `FabricConfig` view (ADR-0011), not an OpenTPU device. Frozen OpenTPU
+quality/tape JSON under `docs/evidence/` is historical and is not regenerated.
 
-Pinned OpenTPU (`third_party/opentpu`) keeps its own FP32/block-quant contract.
 Dense INT8/INT32 is `docs/numeric-contract.md`.
 
 ## Evidence (do not treat as physical FPGA)
@@ -85,8 +84,7 @@ Work is on a feature branch; no automatic merge to `main`.
 
 ## V1 platform commands (still present)
 
-The workbench, OpenTPU full-RTL generate path, and quality/release checkers are
-unchanged for frozen evidence:
+The workbench compiles V2 fabric programs. OpenTPU full-RTL generate is retired:
 
 ```sh
 malleable-llm generate --model build/models/Qwen3-0.6B --prompt Hello

@@ -547,13 +547,10 @@ def create_app(model_root='build/models',job_root='build/ide-jobs',start_worker=
         try: path=jobs.trace_directory(identifier,step)/'prog_0.hex'
         except ValueError as e: raise HTTPException(400,str(e))
         if not path.is_file(): raise HTTPException(404,'awaiting compiled instructions')
-        from .llm import upstream
-        from opentpu import isa
         import numpy as np
         words=np.fromiter((int(t,16) for t in path.read_text().split()),dtype=np.uint32)
-        return {'mode':'recorded','step':step,'source':'compiler instruction stream',
-            'instructions':[f'{index//8}: {isa.Instr.decode(words[index:index+8])}'
-                for index in range(0,min(len(words),2048*8),8)]}
+        return {'mode':'recorded','step':step,'source':'v2 fabric program.json or hex dump',
+            'words':[int(w) for w in words[:256]]}
     @app.get('/lens')
     def lens(run:str='',step:int=0):
         url=None
@@ -562,12 +559,8 @@ def create_app(model_root='build/models',job_root='build/ide-jobs',start_worker=
             except ValueError as e: raise HTTPException(400,str(e))
             if not 0<=step<2048: raise HTTPException(400,'invalid step')
             url=f'/api/job/{run}/profile/{step}'
-        html=(Path(__file__).parents[1]/'third_party/opentpu/opentpu/lens_app.html').read_text()
-        html=html.replace('/*__URL__*/null',json.dumps(url))
-        html=html.replace('at ${p.clock_mhz || 100} MHz','assumed ${p.clock_mhz || 100} MHz (projection)')
-        html=html.replace('at the board clock','at an assumed clock (not board measurement)')
-        html=html.replace('MHz core clock.','MHz assumed clock; not physical timing.')
-        return HTMLResponse(html)
+        return JSONResponse({'detail':'OpenTPU Lens retired (ADR-0011). Use /api job program.json.',
+                             'profile_url':url}, status_code=410)
     dist=Path(__file__).parent/'web/dist'
     if dist.exists(): app.mount('/assets',StaticFiles(directory=dist/'assets'),name='assets')
     @app.get('/')

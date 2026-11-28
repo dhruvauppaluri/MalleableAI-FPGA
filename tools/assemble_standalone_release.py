@@ -96,7 +96,7 @@ def main():
     manifest['tiny_rtl']=copy(tiny,'tiny-rtl.json')
     # Review baseline predates accepted historical generations; no execution math changed.
     baseline='0df744eb8f7dd906c434b6f5340dcd39ee000e16'
-    paths=['third_party/opentpu','rtl','malleable/llm/runtime.py','malleable/llm/backend.py','malleable/llm/models.py']
+    paths=['compiler','rtl','malleable/llm/runtime.py','malleable/llm/backend.py','malleable/llm/models.py']
     changes=subprocess.check_output(['git','diff','--name-only',baseline,source['commit'],'--',*paths],cwd=ROOT,text=True)
     if changes.strip():raise ValueError('execution dependency changes need a new compatibility review')
     write(out/'source-compatibility.json',{'review_source':source,'comparison_baseline':baseline,

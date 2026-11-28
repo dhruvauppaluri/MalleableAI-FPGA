@@ -12,13 +12,13 @@ UNIFIED_FABRIC = {
     'scratchpad_banks': 2,
 }
 
-# Historical OpenTPU builds. compile_time=True means the pinned backend still
-# instantiates these sizes; they are not yet runtime masks of one image.
+# Named subsets of UNIFIED_FABRIC. compile_time=False: one architecture, not
+# four OpenTPU rebuilds (ADR-0011).
 PROFILES = {
-    'compact':  {'active_columns': 2, 'active_lanes': 8,  'fifo_depth': 128,  'compile_time': True},
-    'balanced': {'active_columns': 4, 'active_lanes': 8,  'fifo_depth': 512,  'compile_time': True},
-    'compute':  {'active_columns': 8, 'active_lanes': 16, 'fifo_depth': 512,  'compile_time': True},
-    'buffered': {'active_columns': 4, 'active_lanes': 8,  'fifo_depth': 1024, 'compile_time': True},
+    'compact':  {'active_columns': 2, 'active_lanes': 8,  'fifo_depth': 128,  'compile_time': False},
+    'balanced': {'active_columns': 4, 'active_lanes': 8,  'fifo_depth': 512,  'compile_time': False},
+    'compute':  {'active_columns': 8, 'active_lanes': 16, 'fifo_depth': 512,  'compile_time': False},
+    'buffered': {'active_columns': 4, 'active_lanes': 8,  'fifo_depth': 1024, 'compile_time': False},
 }
 
 

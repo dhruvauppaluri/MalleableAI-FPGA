@@ -3,7 +3,7 @@ import math
 
 from ..records import identity
 
-CONTRACT = 'opentpu-isa-v1-fp32-rne-ftz-block-quantized'
+CONTRACT = 'malleable-v2-int8-int32'
 
 @dataclass(frozen=True)
 class Personality:
@@ -13,21 +13,37 @@ class Personality:
     fifo_depth: int
     schema_version: int = 1
 
-    def config(self, spec, context=2048, wformat='int8'):
-        from . import upstream
-        from opentpu.llm.qwen3 import device_config
-        if self not in PERSONALITIES.values(): raise ValueError('unregistered personality')
-        return device_config(spec, context, rows=1, wformat=wformat, head_format='int8',
-                             S=1,D=128,MCOLS=self.matrix_columns,LANES=self.vector_lanes,
-                             ACT_BLOCKS=128,TMEM_WORDS=65536,IMEM_WORDS=65536,PAIR=False)
+    def config(self, spec=None, context=2048, wformat='int8'):
+        """Named subset of the V2 unified fabric (ADR-0011). Not an OpenTPU device_config."""
+        if self not in PERSONALITIES.values():
+            raise ValueError('unregistered personality')
+        if wformat not in ('int8', 'int4', 'fp4'):
+            raise ValueError('unsupported numeric variant')
+        from types import SimpleNamespace
+        cfg = self.fabric_profile()
+        return SimpleNamespace(
+            **{k: getattr(cfg, k) for k in cfg.__dataclass_fields__},
+            MCOLS=cfg.active_columns,
+            LANES=cfg.active_lanes,
+            FIFO_DEPTH=cfg.fifo_depth,
+            D=128,
+            DRAM_BYTES=1 << 30,
+            IMEM_WORDS=65536,
+            TMEM_WORDS=65536,
+            ACT_BLOCKS=128,
+            PAIR=False,
+            context=context,
+            wformat=wformat,
+            spec=spec,
+            numeric_contract=CONTRACT,
+        )
 
     @property
     def uarch(self):
-        return dict(WIN=16,RPB=4,WPB=2,FIFO_DEPTH=self.fifo_depth,MXU_IMPL=0,
-                    VPU_CL=self.vector_lanes//4,ULANES=self.vector_lanes)
+        return dict(matrix_columns=self.matrix_columns, vector_lanes=self.vector_lanes,
+                    fifo_depth=self.fifo_depth, fabric='malleable-v2-unified')
 
     def fabric_profile(self):
-        """V2 named profile. OpenTPU `config()` still uses compile-time sizes."""
         from compiler.fabric import profile
         return profile(self.name)
 

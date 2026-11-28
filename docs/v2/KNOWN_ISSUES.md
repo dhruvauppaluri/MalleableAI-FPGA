@@ -1,10 +1,8 @@
 # V2 known issues
 
-- OpenTPU personalities still require a Verilator rebuild. ADR-0010: runtime
-  MXU column/lane/FIFO masks are not legal on the pinned RTL.
-- Dense kind-7 encodes 0/1 columns only; OpenTPU 2/4/8 columns stay profiles.
-- Dense top still has no AXI/DMA/KV. Ping-pong is on-chip plus an analytical
-  tape projection, not a hooked OpenTPU DMA.
+- OpenTPU is deleted (ADR-0011). Do not re-vendor it.
+- Dense kind-7 encodes 0/1 columns only; 2/4/8 are compiler profile names.
+- Dense top still has no external AXI. KV is on-chip. Tape overlap is analytical.
 - Tape overlap percents are closed-form models from frozen counters, not a
   new simulator run.
 - LUT softmax disagrees with float softmax once scores sit in the LUT window

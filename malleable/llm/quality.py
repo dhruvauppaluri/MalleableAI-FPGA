@@ -94,9 +94,8 @@ def evaluate(model,path,wformat='int8',split='validation',personality='balanced'
     import transformers
     import platform
     from ..store import Store
-    from . import upstream
-    from opentpu.llm import load_spec
-    from opentpu.llm.qwen3 import Engine
+    from .retired import refuse
+    refuse('OpenTPU quality Engine')
     if split not in ('validation','held-out'): raise ValueError('invalid quality split')
     data,hashes=suites(path); info=inspect(model,context)
     derived=None

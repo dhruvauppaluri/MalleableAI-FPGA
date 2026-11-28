@@ -101,3 +101,13 @@ Eight rows in `docs/v2/architecture_comparison.md`. Quartus missing.
 
 **Not claimed:** Board tokens/s, Qwen INT4 quality, OpenTPU bit-exact masks.
 
+## 2026-11-28 — OpenTPU removed (ADR-0011)
+
+**Setup:** Delete `third_party/opentpu`. `Personality.config()` returns a V2
+fabric device. Generate compiles a legal schedule. Quality/Engine paths refuse.
+
+**Result:** `tests.test_v2*` and `tests.test_llm_rtl` PASS. Named personality
+sizes unchanged as fabric profiles. Historical evidence JSON is not rewritten.
+
+**Not claimed:** Checkpoint greedy decode on V2 RTL. Board tokens/s.
+

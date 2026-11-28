@@ -9,7 +9,8 @@ The project is MalleableAI-FPGA V2. Execute the plan in `docs/v2/`. Start from
 frozen as tag `v1-four-personality-baseline`.
 Do not depend on the separate Qwen accelerator. Do not rerun consumed held-out
 or LFM ten-run evidence. Do not present simulated tok/s as board measurements.
-Preserve the dense numeric contract and the pinned OpenTPU numeric boundary.
+Preserve the dense INT8/INT32 numeric contract. OpenTPU is retired (ADR-0011);
+do not vendor it back. Do not change `Personality.config()` sizes without an ADR.
 Older overnight/benchmark-window instructions below are historical and do not
 block V2 source work on a feature branch.
 

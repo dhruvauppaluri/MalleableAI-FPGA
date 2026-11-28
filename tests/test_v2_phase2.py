@@ -2,7 +2,6 @@ import random
 import unittest
 
 from compiler.frontend import from_transformer_spec
-from compiler.opentpu_masks import all_mask_failures, inspect_pinned_rtl, can_emulate_profile_on_image
 from compiler.scheduling import compile_model
 from compiler.fabric import FabricConfig
 from compiler.tape_overlap import project_model, REPORTS
@@ -70,21 +69,16 @@ class LutSoftmaxGapTests(unittest.TestCase):
         self.assertEqual(swiglu_i8(20, -3), (silu_i8(20) * -3) >> 8)
 
 
-class OpenTpuMaskTests(unittest.TestCase):
-    def test_pinned_rtl_sizes_are_parameters(self):
-        info = inspect_pinned_rtl()
-        self.assertTrue(info['mxu_mcols_is_parameter'])
-        self.assertTrue(info['mxu_lanes_is_parameter'])
-        self.assertTrue(info['host_rejects_env_mismatch'])
+class FabricIdentityTests(unittest.TestCase):
+    def test_opentpu_tree_is_gone(self):
+        from pathlib import Path
+        self.assertFalse((Path(__file__).resolve().parents[1] / 'third_party' / 'opentpu').exists())
 
-    def test_runtime_mask_is_illegal_on_compute_image(self):
-        for row in all_mask_failures('compute'):
-            self.assertFalse(row['legal'])
-            self.assertFalse(row['bit_exact_with_frozen_tapes'])
-            self.assertTrue(row['reasons'])
-        compact = can_emulate_profile_on_image('compact', 'compute')
-        self.assertIn('MCOLS', ' '.join(compact['reasons']))
-        self.assertEqual(compact['v1_config_unchanged'], (2, 8, 128))
+    def test_personality_config_is_fabric(self):
+        cfg = PERSONALITIES['compact'].config(context=128)
+        self.assertEqual(cfg.MCOLS, 2)
+        self.assertEqual(cfg.active_columns, 2)
+        self.assertEqual(cfg.numeric_contract, 'malleable-v2-int8-int32')
 
     def test_personality_config_sizes_unchanged(self):
         self.assertEqual(

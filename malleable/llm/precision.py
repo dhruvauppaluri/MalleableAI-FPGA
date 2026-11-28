@@ -142,8 +142,9 @@ class OperatorStats:
 
 def controlled_reference(policy,stats=None,family='qwen3'):
     """Instrument the pinned independent emulation, asserting every quantization site."""
+    from .retired import refuse
+    refuse('OpenTPU emulated_logits')
     import numpy as np
-    from opentpu.llm.qwen3 import emulated_logits,_fake_q,_fake_w
     sites=_SITES
     if family=='qwen35':
         from opentpu.llm.qwen35 import emulated_logits
@@ -208,12 +209,9 @@ def token_summary(logits,target):
 def diagnose_precision(model,suite,policy,panel,reference_root,max_host_gib=16,emit=lambda *_:None,
                        candidate_weights=None):
     """Optional derived tensors override the candidate only, never the original reference."""
+    from .retired import refuse
+    refuse('OpenTPU precision attribution')
     import numpy as np
-    import torch
-    import transformers
-    from ..store import Store
-    from opentpu.llm import load_spec
-    from opentpu.llm.qwen3 import reference_logits
     policy=validate_policy(policy)
     expected=make_panel(suite,panel.get('target_count'),panel.get('selection'),panel.get('context'))
     if panel!=expected: raise ValueError('frozen validation diagnostic panel mismatch')

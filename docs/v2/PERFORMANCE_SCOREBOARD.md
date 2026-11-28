@@ -19,7 +19,7 @@ Only measured numbers. Empty cells are unknown, not zero.
 | Qwen3 compact short-a residual ping-pong | Model save vs serial | 38.0% | frozen-tape closed form, not new RTL |
 | Qwen3 balanced AXI-stress residual ping-pong | Model save vs serial | 10.3% | frozen-tape closed form, not new RTL |
 | LUT vs float softmax dim64 seq256 scaled | max abs i8 | 9 | host 2026-11-28, seed 20261128 |
-| OpenTPU compact-on-compute mask | bit-exact legal | false | ADR-0010 |
+| OpenTPU in tree | present | false | ADR-0011 deleted `third_party/opentpu` |
 | KV cache cfg strobe | tokens cleared | 0 (PASS) | Icarus 2026-11-28 |
 | Host fusion (tiny llama spec) | exposed cycle delta | −24 | analytical, not Fmax |
 | Linear tape fit vs mean | MAE | 7.39e6 vs 1.01e7 | frozen Qwen3 cycles |
