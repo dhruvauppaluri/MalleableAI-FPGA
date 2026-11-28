@@ -9,6 +9,7 @@ ACCELERATOR_RTL := \
 	rtl/int8_dot_product.sv \
 	rtl/int8_tiled_accumulator.sv \
 	rtl/int8_postprocess.sv \
+	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
 .PHONY: all test test-rtl test-host lint synth verify verify-llm test-upstream ui clean release-tiny release-check full-release-check verify-evidence
@@ -26,13 +27,19 @@ test-rtl: \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
 	$(BUILD_DIR)/int8_postprocess_tb.out \
 	$(BUILD_DIR)/malleable_accelerator_top_tb.out \
-	$(BUILD_DIR)/malleable_runtime_config_tb.out
+	$(BUILD_DIR)/malleable_runtime_config_tb.out \
+	$(BUILD_DIR)/pingpong_scratchpad_tb.out \
+	$(BUILD_DIR)/perf_counters_tb.out \
+	$(BUILD_DIR)/scheduler_lut_tb.out
 	$(VVP) $(BUILD_DIR)/int8_mac_tb.out
 	$(VVP) $(BUILD_DIR)/int8_dot_product_tb.out
 	$(VVP) $(BUILD_DIR)/int8_tiled_accumulator_tb.out
 	$(VVP) $(BUILD_DIR)/int8_postprocess_tb.out
 	$(VVP) $(BUILD_DIR)/malleable_accelerator_top_tb.out
 	$(VVP) $(BUILD_DIR)/malleable_runtime_config_tb.out
+	$(VVP) $(BUILD_DIR)/pingpong_scratchpad_tb.out
+	$(VVP) $(BUILD_DIR)/perf_counters_tb.out
+	$(VVP) $(BUILD_DIR)/scheduler_lut_tb.out
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -54,6 +61,15 @@ $(BUILD_DIR)/malleable_accelerator_top_tb.out: $(ACCELERATOR_RTL) sim/malleable_
 
 $(BUILD_DIR)/malleable_runtime_config_tb.out: $(ACCELERATOR_RTL) sim/malleable_runtime_config_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s malleable_runtime_config_tb -o $@ $^
+
+$(BUILD_DIR)/pingpong_scratchpad_tb.out: rtl/memory/pingpong_scratchpad.sv sim/pingpong_scratchpad_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s pingpong_scratchpad_tb -o $@ $^
+
+$(BUILD_DIR)/perf_counters_tb.out: rtl/telemetry/perf_counters.sv sim/perf_counters_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s perf_counters_tb -o $@ $^
+
+$(BUILD_DIR)/scheduler_lut_tb.out: rtl/controller/scheduler_lut.sv sim/scheduler_lut_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s scheduler_lut_tb -o $@ $^
 
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv
@@ -103,5 +119,5 @@ verify-evidence:
 	PYTHONPATH=. $(PYTHON) tools/verify_local_release.py --output $(BUILD_DIR)/release-evidence/verification
 
 clean:
-	rm -f $(BUILD_DIR)/int8_mac_tb.out $(BUILD_DIR)/int8_dot_product_tb.out $(BUILD_DIR)/int8_tiled_accumulator_tb.out $(BUILD_DIR)/int8_postprocess_tb.out $(BUILD_DIR)/malleable_accelerator_top_tb.out $(BUILD_DIR)/malleable_runtime_config_tb.out
+	rm -f $(BUILD_DIR)/int8_mac_tb.out $(BUILD_DIR)/int8_dot_product_tb.out $(BUILD_DIR)/int8_tiled_accumulator_tb.out $(BUILD_DIR)/int8_postprocess_tb.out $(BUILD_DIR)/malleable_accelerator_top_tb.out $(BUILD_DIR)/malleable_runtime_config_tb.out $(BUILD_DIR)/pingpong_scratchpad_tb.out $(BUILD_DIR)/perf_counters_tb.out $(BUILD_DIR)/scheduler_lut_tb.out
 	@echo 'Checkpoint folders, experiments, traces and unrelated build data are preserved.'

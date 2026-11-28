@@ -13,10 +13,11 @@ Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
 existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
 hit under stress), not extra MXU columns (~1–3%).
 
-Phase 1 started on the dense fabric we own: pending active-lane / kind-7
-writes commit at layer boundaries without reset or activation wipe. Tests:
-`make test-rtl` PASS including `sim/malleable_runtime_config_tb.sv`; dense
-host lane tests PASS. OpenTPU four-personality rebuilds are unchanged.
+Phase 1/7/8 foundations are in tree: unified kind-7 fields, ping-pong
+scratchpad, telemetry, deterministic LUT, and a family-agnostic compiler plus
+host optimizer (`compiler/`, `optimizer/`). V1 personality `config()` is
+unchanged. OpenTPU four-personality rebuilds are unchanged. Package version
+2.0.0. Tests: `make test-rtl` (including new benches) and `tests/test_v2.py`.
 
 Handoff documents: `docs/v2/PROJECT_STATE.md`, `DESIGN_DECISIONS.md`,
 `EXPERIMENT_LOG.md`, `KNOWN_ISSUES.md`, `PERFORMANCE_SCOREBOARD.md`,

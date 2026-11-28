@@ -2,8 +2,11 @@
 
 ## Current program — MalleableAI-FPGA V2 (2026-11-28)
 
-Execute the V2 plan in `docs/v2/`. Start from `docs/v2/PROJECT_STATE.md` and
-`docs/v2/NEXT_STEPS.md`. V1 is frozen as tag `v1-four-personality-baseline`.
+The project is MalleableAI-FPGA V2. Execute the plan in `docs/v2/`. Start from
+`docs/v2/PROJECT_STATE.md` and `docs/v2/NEXT_STEPS.md`. New work goes in
+`compiler/`, `optimizer/`, `rtl/{controller,memory,telemetry,attention}`, and
+`docs/v2/`. Do not change `Personality.config()` sizes without an ADR. V1 is
+frozen as tag `v1-four-personality-baseline`.
 Do not depend on the separate Qwen accelerator. Do not rerun consumed held-out
 or LFM ten-run evidence. Do not present simulated tok/s as board measurements.
 Preserve the dense numeric contract and the pinned OpenTPU numeric boundary.

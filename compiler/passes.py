@@ -1,0 +1,40 @@
+from .graph import Graph, Node
+
+
+def fuse_qkv_rope(graph):
+    nodes = []
+    skip = set()
+    for i, node in enumerate(graph.nodes):
+        if i in skip:
+            continue
+        nxt = graph.nodes[i + 1] if i + 1 < len(graph.nodes) else None
+        if node.op == 'qkv' and nxt is not None and nxt.op == 'rope' and nxt.inputs == node.outputs:
+            meta = dict(node.meta)
+            meta.update(nxt.meta)
+            meta['fused'] = ('qkv', 'rope')
+            nodes.append(Node('qkv', node.name + '+rope', node.inputs, nxt.outputs, meta))
+            skip.add(i + 1)
+        else:
+            nodes.append(node)
+    return Graph(graph.family, nodes, graph.attributes)
+
+
+def inject_prefetch(graph):
+    nodes = []
+    for node in graph.nodes:
+        if node.op in ('qkv', 'out_proj', 'swiglu', 'lm_head', 'attention', 'gqa', 'mqa'):
+            nodes.append(Node('prefetch', node.name + '_pf', node.inputs, node.inputs,
+                              {'for': node.name, 'bytes': _bytes(node, graph)}))
+        nodes.append(node)
+    return Graph(graph.family, nodes, graph.attributes)
+
+
+def _bytes(node, graph):
+    d = int(graph.attributes.get('d_model', 1))
+    seq = int(graph.attributes.get('seq', 1))
+    batch = int(graph.attributes.get('batch', 1))
+    if node.op == 'lm_head':
+        return batch * d * int(node.meta.get('vocab', 1))
+    if node.op in ('attention', 'gqa', 'mqa'):
+        return batch * seq * d
+    return batch * d * d

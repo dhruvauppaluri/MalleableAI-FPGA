@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "malleable-fpga"
-version = "0.1.0"
-description = "Local model-aware dense and OpenTPU LLM simulation experiments"
+version = "2.0.0"
+description = "Runtime-adaptive transformer inference accelerator (MalleableAI-FPGA V2)"
 requires-python = ">=3.10"
 dependencies = []
 
@@ -18,9 +18,10 @@ test = ["httpx>=0.27", "pytest>=8", "numpy>=1.26", "safetensors>=0.4"]
 malleable = "malleable.__main__:main"
 malleable-llm = "malleable.llm.cli:main"
 malleable-ide = "malleable.ide:main"
+malleable-compile = "compiler.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["malleable*"]
+include = ["malleable*", "compiler*", "optimizer*", "verification*"]
 
 [tool.setuptools.package-data]
 malleable = ["web/dist/index.html", "web/dist/assets/*"]

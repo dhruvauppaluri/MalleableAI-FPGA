@@ -414,10 +414,33 @@ begin
         errors = errors + 1;
     end
 
-    idle_write(CFG_FABRIC, 0, 32'h00000102);
-    if (!config_error || committed_active_lanes == 16'd2)
+    idle_write(CFG_FABRIC, 0, 32'h02000004);
+    if (!config_error)
     begin
         $display("ERROR: reserved fabric bits were accepted");
+        errors = errors + 1;
+    end
+    idle_write(CFG_FABRIC, 0, 32'h00002104);
+    if (!config_error)
+    begin
+        $display("ERROR: illegal exec_mode was accepted");
+        errors = errors + 1;
+    end
+
+    reset = 1;
+    repeat (2) @(posedge clk);
+    reset = 0;
+    idle_write(CFG_FABRIC, 0, 4);
+    if (config_error || dut.committed_tile_width != 16'd4)
+    begin
+        $display("ERROR: default tile width should equal lanes");
+        errors = errors + 1;
+    end
+    idle_write(CFG_FABRIC, 0, 32'h00000104);
+    if (config_error || dut.committed_tile_width != 16'd2)
+    begin
+        $display("ERROR: tile_log2=1 should cap width at 2, width=%0d err=%0d",
+                 dut.committed_tile_width, config_error);
         errors = errors + 1;
     end
 

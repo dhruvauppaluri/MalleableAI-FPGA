@@ -9,7 +9,8 @@ from .model import reference
 
 ROOT = Path(__file__).resolve().parents[1]
 RTL = ['int8_dot_product.sv', 'int8_tiled_accumulator.sv',
-       'int8_postprocess.sv', 'malleable_accelerator_top.sv']
+       'int8_postprocess.sv', 'controller/fabric_config.sv',
+       'malleable_accelerator_top.sv']
 
 
 def writes(model):

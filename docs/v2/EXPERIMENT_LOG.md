@@ -27,3 +27,17 @@ unchanged, output matches the lane-independent integer reference (−24).
 Historical 1000/100 autonomous bench still PASS.
 
 **Limitation:** Does not move LLM tokens/s. Does not reconfigure OpenTPU.
+
+## 2026-11-28 — Project revamp (compiler/optimizer/fabric)
+
+**Setup:** Host compiler on llama/qwen/gemma/mistral metadata; LUT vs analytical
+select; linear model fit on analytical labels; Icarus ping-pong, telemetry, LUT.
+
+**Result:** Recorded in `tests/test_v2.py` and `make test-rtl`. Prefetch
+schedules show nonzero analytical overlap. LUT matches the RTL policy
+(prefill = full fabric, decode = 2×8 GEMV). Linear model trained on
+analytical labels ranks 8×16 below 2×8 predicted latency on that same
+estimator — not a claim of measured RTL speedup.
+
+**Negative / not claimed:** No OpenTPU single-image masking. No physical FPGA
+numbers. Learned model is not yet trained on Verilator counters.

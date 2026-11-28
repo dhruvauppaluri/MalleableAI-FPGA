@@ -11,6 +11,9 @@ Only measured numbers. Empty cells are unknown, not zero.
 | Qwen3.5 short-a compact→compute | Cycle delta | −3.35% | derived |
 | Qwen3.5 short-a balanced stress | vs balanced | +80.5% | derived |
 | Dense runtime fabric | Numeric mismatch vs fixed lanes | 0 (PASS) | Icarus 2026-11-28 |
+| Ping-pong scratchpad | Bank aliasing | 0 (PASS) | Icarus 2026-11-28 |
+| Scheduler LUT | Illegal configs | 0 (PASS) | Icarus 2026-11-28 |
+| Analytical prefetch | Overlap cycles vs no-prefetch | >0 analytical | host 2026-11-28 |
 | Unified fabric vs four personalities (LLM) | End-to-end latency | not measured | — |
 | Learned scheduler vs analytical | End-to-end latency | not measured | — |
 | Physical FPGA tok/s | — | unavailable | — |

@@ -4,33 +4,33 @@ Last updated: 2026-11-28 (America/Los_Angeles).
 
 ## Mission
 
-MalleableAI-FPGA V2 is a runtime-adaptive transformer inference accelerator
-with a later ML scheduling loop. It is not the dedicated Qwen accelerator.
+Revamp MalleableAI-FPGA into a unified, runtime-adaptive transformer
+accelerator with an analytical compiler and a host optimizer. Not the
+dedicated Qwen accelerator.
 
 ## Current source
 
-- Working branch: `cursor/v2-phase0-unified-fabric-b45c`
-- V1 freeze: tag `v1-four-personality-baseline` =
-  `d5069b35ba9790c08e7fdf776336c1de4fa9ec76`
+- Branch: `cursor/v2-phase0-unified-fabric-b45c`
+- V1 freeze: tag `v1-four-personality-baseline` (`d5069b3`)
+- Package version: 2.0.0
 
-## Completed this session
+## Now in tree
 
-- Phase 0 audit of RTL, personalities, OpenTPU, compiler, AXI, quantization,
-  tests, Quartus, and published benchmarks.
-- Phase 1 start: dense `malleable_accelerator_top` pending-lane commits at
-  layer boundaries (kinds 6/7). Icarus runtime bench PASS. Dense host lane
-  tests PASS.
+- `compiler/`: family-agnostic graphs, fusion, prefetch, legal ISA, roofline
+- `optimizer/`: LUT policy, linear cost model, hysteresis, dataset records
+- `rtl/controller`: fabric decode, scheduler LUT
+- `rtl/memory`: ping-pong exclusive ownership
+- `rtl/telemetry`: freezeable counters
+- Dense top: kind-7 tile_log2 / exec_mode / columns with boundary commit
+- Tests: `tests/test_v2.py` plus new Icarus benches
 
-## Not done
+## Still true (limitations)
 
-- OpenTPU single-image runtime column/lane masking
-- DMA/double-buffer performance work
-- Transformer-specific Malleable engines
-- Learned cost model / on-chip MLP
-- Physical FPGA of the unified top
-- Any new LLM quality or held-out run
+- OpenTPU compact/balanced/compute/buffered still rebuild Verilator.
+- No streaming-attention RTL, no on-chip MLP, no new LLM quality runs.
+- Analytical/LUT costs are not board tokens/s.
 
-## Worker / evidence rules
+## Next
 
-No heavy LLM jobs are authorized by this V2 start. Do not rerun consumed
-held-out or LFM’s ten benchmarks. Do not merge to `main` automatically.
+Phase 2: measure overlap/bytes-per-token on a frozen tape; then attempt one
+OpenTPU image with legal masks or document why it cannot be bit-exact.

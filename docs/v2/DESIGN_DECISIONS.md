@@ -12,3 +12,6 @@
 | D8 | Treat AXI-stress ~80% cycle hit as the primary LLM bottleneck | Published 2026-10-03 tapes | After Phase 2 measurements |
 | D9 | Analytical / existing legal selector is the scheduler baseline | Prompt: deterministic scheduler before learned | After a measured cost model exists |
 | D10 | Do not use an LLM as the hardware scheduler | Overhead | Unlikely |
+| D11 | Compiler default is analytical + LUT; linear model optional | Plan: deterministic baseline first | After measured RTL labels beat LUT |
+| D12 | V1 personality `config()` unchanged | Frozen quality/benchmark IDs | Only with a new identity ADR |
+| D13 | Kind-7 tile_log2 actually changes tile width | Real scheduling knob | After DMA tiles exist |

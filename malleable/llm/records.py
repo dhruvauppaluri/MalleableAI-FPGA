@@ -26,6 +26,11 @@ class Personality:
         return dict(WIN=16,RPB=4,WPB=2,FIFO_DEPTH=self.fifo_depth,MXU_IMPL=0,
                     VPU_CL=self.vector_lanes//4,ULANES=self.vector_lanes)
 
+    def fabric_profile(self):
+        """V2 named profile. OpenTPU `config()` still uses compile-time sizes."""
+        from compiler.fabric import profile
+        return profile(self.name)
+
 PERSONALITIES = {p.name:p for p in [Personality('compact',2,8,128),
     Personality('balanced',4,8,512),Personality('compute',8,16,512),
     Personality('buffered',4,8,1024)]}

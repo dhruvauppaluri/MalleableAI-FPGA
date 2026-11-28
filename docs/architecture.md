@@ -1,5 +1,27 @@
 # Architecture
 
+## V2 unified fabric (current)
+
+The product is a **runtime-adaptive transformer inference accelerator**. One
+logical fabric (8 matrix columns, 16 vector lanes, 1024-deep FIFO envelope)
+serves Qwen, Llama, Gemma, and Mistral-class graphs through compiler metadata.
+Named compact/balanced/compute/buffered settings are **profiles**, not four
+bitstreams. Adaptation must not require reload, global reset, or KV wipe.
+
+```text
+model spec --> compiler (legal graph + analytical schedule)
+            --> optimizer (rank legal configs; LUT default)
+            --> RTL controller (cycle-accurate; rejects illegal writes)
+            --> telemetry (counters; freeze for readout)
+```
+
+Host packages: `compiler/`, `optimizer/`, `verification/`. Dense INT8 MAC
+contract and pinned OpenTPU numeric boundary stay distinct. OpenTPU profile
+sizes still compile separately until MXU masking is measured bit-exact.
+The dedicated Qwen accelerator is a different repository.
+
+Details: `docs/v2/`, ADR-0008, ADR-0009.
+
 ## System boundary
 
 MalleableAI-FPGA is an inference research platform. A host computer prepares a
