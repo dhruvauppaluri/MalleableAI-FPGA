@@ -19,7 +19,7 @@ def emit(schedule, config):
 HARDWARE_VERSION = 1
 _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
-    'PREFETCH': 6, 'VECTOR_OP': 7,
+    'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
 }
 
 
@@ -45,7 +45,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
                 raise ValueError('CONFIG_UPDATE requires a hardware configuration')
             config = meta['config']
             if (not legal_config(config) or config.active_columns > matrix_columns
-                    or config.active_lanes > lanes or config.exec_mode != 'gemv'
+                    or config.active_lanes > lanes
                     or config.tile_log2 != 0 or config.precision != 'int8'):
                 raise ValueError('configuration is unsupported by hardware v1')
             word |= kind7_word(config, max_columns=matrix_columns) << 16
@@ -60,20 +60,34 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
             elif not initialized.issuperset(region):
                 raise ValueError('DMA_STORE reads uninitialized scratchpad words')
             word |= (address << 16) | (base << 48) | (count << 64)
-        elif op == 'GEMV':
-            activation, weight, output, rows, columns = _hardware_fields(
-                meta, ('activation', 'weight', 'output', 'rows', 'columns'), (16,) * 5)
-            if not rows or not columns:
-                raise ValueError('GEMV dimensions must be positive')
+        elif op in ('GEMM', 'GEMV'):
+            fields = ('activation', 'weight', 'output', 'rows', 'columns')
+            if op == 'GEMM':
+                fields += ('batch',)
+            activation, weight, output, rows, columns, *batches = _hardware_fields(
+                meta, fields, (16,) * len(fields))
+            batch = batches[0] if batches else 1
+            if not rows or not columns or not batch:
+                raise ValueError('matrix dimensions must be positive')
             stride = (columns + 3) // 4
-            inputs = set(_hardware_region(activation, stride, local_words))
+            inputs = set(_hardware_region(activation, batch * stride, local_words))
             inputs.update(_hardware_region(weight, rows * stride, local_words))
-            outputs = _hardware_region(output, rows, local_words)
+            outputs = _hardware_region(output, batch * rows, local_words)
             if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
-                raise ValueError('invalid GEMV scratchpad dependencies')
+                raise ValueError('invalid matrix scratchpad dependencies')
             initialized.update(outputs)
             word |= (activation << 16) | (weight << 32) | (output << 48)
             word |= (rows << 64) | (columns << 80)
+            if batches:
+                word |= batch << 96
+        elif op in ('ATTENTION', 'CACHE_READ', 'CACHE_WRITE') or (
+                op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
+            payload, inputs, output = _transform_payload(op, meta, local_words)
+            if any(not initialized.issuperset(region) or not set(region).isdisjoint(output)
+                   for region in inputs):
+                raise ValueError('invalid transformer scratchpad dependencies')
+            initialized.update(output)
+            word |= payload
         elif op == 'VECTOR_OP':
             vector_op = meta.get('op')
             fields = {key: value for key, value in meta.items() if key != 'op'}
@@ -102,6 +116,37 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
             raise ValueError('SYNC accepts no fields in hardware v1')
         program.append(word)
     return tuple(program)
+
+
+_TRANSFORMERS = {'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7}
+
+
+def _transform_payload(op, meta, capacity):
+    fields = {key: value for key, value in meta.items() if key != 'op'}
+    vector = op == 'VECTOR_OP'
+    subtype = _TRANSFORMERS[meta['op']] if vector else (9 if op == 'ATTENTION' else 8)
+    names = ('source', 'output', 'count', 'auxiliary', 'extra')
+    expected = names if subtype in (3, 9) else names[:4] if vector else names[:3]
+    values = _hardware_fields(fields if vector else meta, expected, (16,) * len(expected))
+    source, output, count, auxiliary, extra = (*values, *([0] * (5 - len(values))))
+    if not count or (subtype == 3 and not extra) or (subtype == 9 and count > 4096):
+        raise ValueError('invalid transformer shape')
+    inputs = []
+    output_count = count
+    if subtype == 3:
+        inputs = [(source, count * extra), (auxiliary, 1)]
+    elif subtype == 9:
+        inputs = [(source, 1), (auxiliary, count), (extra, count)]
+        output_count = 1
+    else:
+        inputs = [(source, count)]
+        if subtype in (4, 5, 6, 7):
+            auxiliary_count = 2 * count if subtype == 4 else 2 if subtype == 5 else count
+            inputs.append((auxiliary, auxiliary_count))
+    payload = ((subtype << 16) | (source << 24) | (output << 40) | (count << 56)
+               | (auxiliary << 72) | (extra << 88))
+    regions = [_hardware_region(base, size, capacity) for base, size in inputs]
+    return payload, regions, _hardware_region(output, output_count, capacity)
 
 
 def _hardware_fields(meta, names, widths):

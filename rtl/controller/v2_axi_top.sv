@@ -45,10 +45,11 @@ module v2_axi_top #(
     output wire m_axi_bready
 );
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
-                     DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7;
-    localparam [7:0] ARGMAX = 1, REQUANTIZE = 2;
+                     DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
+    localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
+                     RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [2:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
-                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6;
+                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7;
 
     reg [2:0] state;
     reg halted;
@@ -66,7 +67,7 @@ module v2_axi_top #(
     reg [31:0] scratch [0:LOCAL_WORDS-1];
     reg [15:0] activation_base, weight_base, output_base;
     reg [15:0] rows, columns, row, column;
-    reg [15:0] weight_stride;
+    reg [15:0] weight_stride, matrix_weight_base, activations_remaining;
     reg signed [31:0] best_value;
     reg [15:0] best_index;
     reg [30:0] requant_multiplier;
@@ -92,9 +93,10 @@ module v2_axi_top #(
     wire [15:0] gemv_rows = command[79:64];
     wire [15:0] gemv_columns = command[95:80];
     wire [15:0] stride = ({2'b0, gemv_columns} + 18'd3) >> 2;
-    wire [31:0] activation_end = {16'b0, gemv_a} + {16'b0, stride};
+    wire [15:0] matrix_batch = opcode == GEMM ? command[111:96] : 16'd1;
+    wire [31:0] activation_end = {16'b0, gemv_a} + matrix_batch * {16'b0, stride};
     wire [31:0] weight_end = {16'b0, gemv_w} + gemv_rows * {16'b0, stride};
-    wire [31:0] output_end = {16'b0, gemv_y} + {16'b0, gemv_rows};
+    wire [31:0] output_end = {16'b0, gemv_y} + matrix_batch * {16'b0, gemv_rows};
 
     wire config_legal;
     wire [15:0] requested_lanes;
@@ -215,7 +217,8 @@ module v2_axi_top #(
         );
     end endgenerate
 
-    wire gemv_legal = command[127:96] == 0 && gemv_rows != 0 && gemv_columns != 0 &&
+    wire gemv_legal = command[127:112] == 0 && (opcode == GEMM || command[111:96] == 0) &&
+                      gemv_rows != 0 && gemv_columns != 0 && matrix_batch != 0 &&
                       activation_end <= LOCAL_WORDS && weight_end <= LOCAL_WORDS &&
                       output_end <= LOCAL_WORDS &&
                       (output_end <= gemv_a || gemv_y >= activation_end) &&
@@ -235,6 +238,79 @@ module v2_axi_top #(
                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
                         vector_output < LOCAL_WORDS &&
                         (vector_output < vector_input || vector_output >= vector_end);
+
+    wire [7:0] transform_op = command[23:16];
+    wire [15:0] auxiliary = command[87:72];
+    wire [15:0] extra = command[103:88];
+    reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
+    reg transform_shape;
+    always @* begin
+        source_words = vector_count;
+        destination_words = vector_count;
+        auxiliary_words = 0;
+        extra_words = 0;
+        transform_shape = 0;
+        case (opcode)
+            VECTOR_OP: case (transform_op)
+                EMBED: begin
+                    source_words = vector_count * {16'b0, extra};
+                    auxiliary_words = 1;
+                    transform_shape = extra != 0;
+                end
+                RMS: begin
+                    auxiliary_words = {16'b0, vector_count} << 1;
+                    transform_shape = extra == 0;
+                end
+                ROPE: begin
+                    auxiliary_words = 2;
+                    transform_shape = extra == 0;
+                end
+                RESIDUAL, SWIGLU: begin
+                    auxiliary_words = vector_count;
+                    transform_shape = extra == 0;
+                end
+                default: transform_shape = 0;
+            endcase
+            CACHE_WRITE, CACHE_READ: transform_shape = transform_op == COPY && auxiliary == 0 && extra == 0;
+            ATTENTION: begin
+                source_words = 1;
+                destination_words = 1;
+                auxiliary_words = vector_count;
+                extra_words = vector_count;
+                transform_shape = transform_op == ATTEND && vector_count <= 4096;
+            end
+            default: transform_shape = 0;
+        endcase
+    end
+
+    wire [31:0] transform_end = {16'b0, vector_output} + destination_words;
+    function automatic legal_source;
+        input [15:0] address;
+        input [31:0] words;
+        input [15:0] target;
+        input [31:0] target_end;
+        reg [31:0] endpoint;
+        begin
+            endpoint = {16'b0, address} + words;
+            legal_source = words == 0 || (endpoint <= LOCAL_WORDS &&
+                           (endpoint <= target || address >= target_end));
+        end
+    endfunction
+    wire transform_legal = command[127:104] == 0 && transform_shape && vector_count != 0 &&
+                           transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
+                           legal_source(auxiliary, auxiliary_words, vector_output, transform_end) && legal_source(extra, extra_words, vector_output, transform_end);
+    wire [15:0] transform_read_a, transform_read_b, transform_read_c, transform_write_address;
+    wire [31:0] transform_write_data;
+    wire transform_done, transform_error, transform_write_enable;
+    v2_transformer_ops transform (
+        .clk(clk), .reset(reset), .start(dispatch && transform_legal), .operation(transform_op),
+        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
+        .extra(extra), .count(vector_count), .done(transform_done), .error(transform_error),
+        .read_a(transform_read_a), .read_b(transform_read_b), .read_c(transform_read_c),
+        .data_a(scratch[transform_read_a]), .data_b(scratch[transform_read_b]),
+        .data_c(scratch[transform_read_c]), .write_enable(transform_write_enable),
+        .write_address(transform_write_address), .write_data(transform_write_data)
+    );
 
     task finish_command;
         input failed;
@@ -271,6 +347,8 @@ module v2_axi_top #(
             row <= 0;
             column <= 0;
             weight_stride <= 0;
+            matrix_weight_base <= 0;
+            activations_remaining <= 0;
             best_value <= 0;
             best_index <= 0;
             requant_multiplier <= 0;
@@ -290,13 +368,15 @@ module v2_axi_top #(
             end
             if (local_write)
                 scratch[dma_local] <= local_write_data;
+            if (transform_write_enable)
+                scratch[transform_write_address] <= transform_write_data;
             case (state)
                 IDLE: if (dispatch) begin
                     foreground_tag <= command[15:8];
                     case (opcode)
                         CONFIG_UPDATE: begin
                             if (config_legal && requested_columns != 0 &&
-                                requested_mode == 1 && requested_tile == 0 &&
+                                requested_mode <= 1 && requested_tile == 0 &&
                                 command[127:48] == 0) begin
                                 active_lanes <= requested_lanes;
                                 active_columns <= requested_columns;
@@ -319,10 +399,12 @@ module v2_axi_top #(
                             end else
                                 finish_command(1'b1);
                         end
-                        GEMV: begin
+                        GEMV, GEMM: begin
                             if (gemv_legal) begin
                                 activation_base <= gemv_a;
                                 weight_base <= gemv_w;
+                                matrix_weight_base <= gemv_w;
+                                activations_remaining <= matrix_batch;
                                 output_base <= gemv_y;
                                 rows <= gemv_rows;
                                 columns <= gemv_columns;
@@ -347,7 +429,15 @@ module v2_axi_top #(
                                     packed_word <= 0;
                                     state <= VECTOR_REQUANTIZE;
                                 end
-                            end else
+                            end else if (transform_legal)
+                                state <= TRANSFORMER_WAIT;
+                            else
+                                finish_command(1'b1);
+                        end
+                        ATTENTION, CACHE_READ, CACHE_WRITE: begin
+                            if (transform_legal)
+                                state <= TRANSFORMER_WAIT;
+                            else
                                 finish_command(1'b1);
                         end
                         SYNC: finish_command(command[127:16] != 0);
@@ -371,9 +461,19 @@ module v2_axi_top #(
                              result_column = result_column + 1)
                             if (enabled[result_column])
                                 scratch[output_base + row + result_column] <= dot_result[result_column];
-                        if (last_row_group)
-                            finish_command(1'b0);
-                        else begin
+                        if (last_row_group) begin
+                            if (activations_remaining == 1)
+                                finish_command(1'b0);
+                            else begin
+                                activations_remaining <= activations_remaining - 1'b1;
+                                activation_base <= activation_base + weight_stride;
+                                output_base <= output_base + rows;
+                                weight_base <= matrix_weight_base;
+                                row <= 0;
+                                column <= 0;
+                                state <= DOT_START;
+                            end
+                        end else begin
                             row <= next_row[15:0];
                             column <= 0;
                             weight_base <= weight_base + active_columns * weight_stride;
@@ -404,6 +504,7 @@ module v2_axi_top #(
                     else
                         row <= row + 1'b1;
                 end
+                TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
                 default: finish_command(1'b1);
             endcase
         end

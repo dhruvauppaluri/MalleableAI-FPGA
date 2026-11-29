@@ -1,5 +1,7 @@
 `timescale 1ns/1ps
-module v2_axi_top_tb;
+module v2_axi_top_tb #(
+    parameter integer SCRATCH_WORDS = 256
+);
     reg clk = 0;
     always #5 clk = !clk;
     reg reset = 1;
@@ -33,10 +35,23 @@ module v2_axi_top_tb;
     wire [1:0] m_axi_bresp;
     wire m_axi_bvalid;
     wire m_axi_bready;
-    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8)) dut (.*);
+    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS)) dut (.*);
 
-    reg [127:0] program_words [0:32];
-    reg [31:0] memory [0:3071];
+    reg [127:0] program_words [0:38];
+    reg [31:0] memory [0:8191];
+    reg [127:0] decoder_program [0:2047];
+    reg [63:0] decoder_checks [0:4095];
+    reg [31:0] decoder_sizes [0:3];
+    string decoder_path;
+    reg [31:0] decoder_seed = 32'h581fcd29;
+    integer stall_mode = 1;
+    reg replay_epochs = 0;
+    reg [31:0] epoch_seed;
+    reg [7:0] epoch_clock = 0;
+    wire congested = epoch_clock[5] ^ epoch_seed[9];
+    wire pressure_gate = stall_mode == 1 || (stall_mode == 3 && !congested);
+    wire read_address_eligible = stall_mode == 0 || (entropy[0] && (pressure_gate || entropy[5]));
+    wire read_data_eligible = stall_mode == 0 || (entropy[1] && (pressure_gate || (entropy[6] && (stall_mode != 3 || entropy[7]))));
     reg [31:0] entropy = 32'h100c080b;
     reg [31:0] read_address, write_address;
     reg [8:0] read_left = 0, write_left = 0;
@@ -54,20 +69,21 @@ module v2_axi_top_tb;
     reg [4095:0] fixture;
     reg [31:0] overlap_seed = 32'h2847be65;
 
-    assign m_axi_arready = read_left == 0 && entropy[0];
-    assign m_axi_rvalid = read_left != 0 && entropy[1];
+    assign m_axi_arready = read_left == 0 && read_address_eligible;
+    assign m_axi_rvalid = read_left != 0 && read_data_eligible;
     assign m_axi_rdata = memory[read_address >> 2];
     assign m_axi_rlast = read_left == 1;
     assign m_axi_rresp = read_fault ? 2'b10 : 2'b00;
     // Accept AW only with WVALID to exercise independent channel generation.
     assign m_axi_awready = write_left == 0 && !pending_write_response &&
-                           m_axi_wvalid && entropy[2];
-    assign m_axi_wready = write_left != 0 && entropy[3];
-    assign m_axi_bvalid = pending_write_response && entropy[4];
+                           m_axi_wvalid && (stall_mode == 0 || entropy[2]);
+    assign m_axi_wready = write_left != 0 && (stall_mode == 0 || entropy[3]);
+    assign m_axi_bvalid = pending_write_response && (stall_mode == 0 || entropy[4]);
     assign m_axi_bresp = write_fault ? 2'b10 : 2'b00;
 
     always @(posedge clk) begin
         cycle <= cycle + 1;
+        epoch_clock <= epoch_clock + 1'b1;
         if (window_active && dut.local_write && dut.state == 3 && dut.tile_accept)
             overlap_beats <= overlap_beats + 1;
         if (window_active && command_valid && dut.prefetch_pending && dut.prefetch_conflicts) begin
@@ -145,7 +161,111 @@ module v2_axi_top_tb;
         end
     endtask
 
+    task automatic run_decoder;
+        integer num_steps, step_cycle, step_reads, step_writes, word_address, j;
+        integer issued, completed, tag, step_overlap, stall_cycles, conflict_cycles;
+        reg epoch_pending;
+        reg [255:0] pending;
+        reg [7:0] pending_opcode [0:255];
+        begin
+            $readmemh({decoder_path, ".sizes"}, decoder_sizes);
+            if (decoder_sizes[0] > 2048 || decoder_sizes[1] > 8192 ||
+                decoder_sizes[2] > 4096 || decoder_sizes[3] > SCRATCH_WORDS)
+                $fatal(1, "decoder fixture exceeds testbench capacity");
+            $readmemh({decoder_path, ".commands"}, decoder_program, 0, decoder_sizes[0] - 1);
+            $readmemh({decoder_path, ".memory"}, memory, 0, decoder_sizes[1] - 1);
+            $readmemh({decoder_path, ".checks"}, decoder_checks, 0, decoder_sizes[2] - 1);
+            if ($value$plusargs("decoder_seed=%h", decoder_seed) && decoder_seed == 0)
+                $fatal(1, "decoder seed must be nonzero");
+            replay_epochs = $test$plusargs("replay_epochs");
+            if ($value$plusargs("stall_mode=%d", stall_mode) && (stall_mode < 0 || stall_mode > 3))
+                $fatal(1, "invalid decoder stall mode");
+            repeat (3) @(negedge clk);
+            reset = 0;
+            entropy = decoder_seed;
+            epoch_seed = decoder_seed;
+            epoch_clock = 0;
+            num_steps = 0;
+            step_cycle = cycle;
+            step_reads = read_beats;
+            step_writes = write_beats;
+            step_overlap = 0;
+            stall_cycles = 0;
+            conflict_cycles = 0;
+            pending = 0;
+            issued = 0;
+            completed = 0;
+            completion_ready = 1;
+            epoch_pending = 0;
+            while (completed < decoder_sizes[0]) begin
+                command_valid = issued < decoder_sizes[0];
+                if (command_valid)
+                    command = decoder_program[issued];
+                @(posedge clk);
+                if (m_axi_rvalid && m_axi_rready && dut.state == 3 && dut.tile_accept)
+                    step_overlap = step_overlap + 1;
+                if ((m_axi_arvalid && !m_axi_arready) || (m_axi_rready && !m_axi_rvalid) ||
+                    (m_axi_awvalid && !m_axi_awready) || (m_axi_wvalid && !m_axi_wready) ||
+                    (m_axi_bready && !m_axi_bvalid))
+                    stall_cycles = stall_cycles + 1;
+                if (command_valid && command[7:0] == 3 && dut.prefetch_pending &&
+                    dut.prefetch_conflicts)
+                    conflict_cycles = conflict_cycles + 1;
+                if (command_valid && command_ready) begin
+                    tag = int'(command[15:8]);
+                    if (pending[tag])
+                        $fatal(1, "duplicate outstanding tag %0d", tag);
+                    pending[tag] = 1;
+                    pending_opcode[tag] = command[7:0];
+                    issued = issued + 1;
+                end
+                if (completion_valid) begin
+                    tag = int'(completion_tag);
+                    if (!pending[tag] || completion_error)
+                        $fatal(1, "unexpected decoder completion tag %0d opcode %0d",
+                               tag, pending_opcode[tag]);
+                    pending[tag] = 0;
+                    completed = completed + 1;
+                    if (pending_opcode[tag] == 5) begin
+                        if (pending != 0)
+                            $fatal(1, "SYNC completed with outstanding commands");
+                        $display("TOKEN step=%0d cycles=%0d read_bytes=%0d write_bytes=%0d overlap=%0d axi_stalls=%0d conflict=%0d",
+                                 num_steps, cycle-step_cycle, 4*(read_beats-step_reads),
+                                 4*(write_beats-step_writes), step_overlap, stall_cycles, conflict_cycles);
+                        num_steps = num_steps + 1;
+                        epoch_pending = replay_epochs;
+                        step_cycle = cycle;
+                        step_reads = read_beats;
+                        step_writes = write_beats;
+                        step_overlap = 0;
+                        stall_cycles = 0;
+                        conflict_cycles = 0;
+                    end
+                end
+                @(negedge clk);
+                if (epoch_pending) begin
+                    epoch_seed = epoch_seed * 32'd1664525 + 32'd1013904223;
+                    entropy = epoch_seed;
+                    epoch_clock = 0;
+                    epoch_pending = 0;
+                end
+            end
+            command_valid = 0;
+            for (j = 0; j < decoder_sizes[2]; j = j + 1) begin
+                word_address = decoder_checks[j][63:32];
+                if (memory[word_address] !== decoder_checks[j][31:0])
+                    $fatal(1, "decoder word %0d at AXI byte address %0d got %h expected %h",
+                           j, 4*word_address, memory[word_address], decoder_checks[j][31:0]);
+            end
+            $display("PASS: RTL decoder verified %0d tokens and %0d reference words",
+                     num_steps, decoder_sizes[2]);
+            $finish;
+        end
+    endtask
+
     initial begin
+        if ($value$plusargs("decoder=%s", decoder_path))
+            run_decoder();
         if (!$value$plusargs("fixture=%s", fixture))
             $fatal(1, "missing hardware program fixture");
         $readmemh(fixture, program_words);
@@ -310,11 +430,25 @@ module v2_axi_top_tb;
             memory['h2208 >> 2] !== -32'sd61)
             $fatal(1, "incorrect signed argmax or requantized projection chain");
         $display("PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV");
+        memory['h2300 >> 2] = 32'h04030201;
+        memory['h2304 >> 2] = 32'hcccccc05;
+        memory['h2308 >> 2] = 32'hfcfdfeff;
+        memory['h230c >> 2] = 32'hccccccfb;
+        memory['h1100 >> 2] = 32'h01010101;
+        memory['h1104 >> 2] = 32'hcccccc01;
+        memory['h1108 >> 2] = 32'hffffffff;
+        memory['h110c >> 2] = 32'hccccccff;
+        for (i = 33; i < 39; i = i + 1)
+            run_command(program_words[i], 0);
+        if (memory['h2400 >> 2] !== 32'sd15 || memory['h2404 >> 2] !== -32'sd15 ||
+            memory['h2408 >> 2] !== -32'sd15 || memory['h240c >> 2] !== 32'sd15)
+            $fatal(1, "GEMM did not reuse the matrix for both activation rows");
+        $display("PASS: GEMM reuses weights across two packed activation rows");
         $finish;
     end
 
     initial begin
-        #40000;
+        #2000000;
         $fatal(1, "AXI/GEMV watchdog expired");
     end
 endmodule

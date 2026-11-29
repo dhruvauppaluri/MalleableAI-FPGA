@@ -170,4 +170,60 @@ module axi_word_dma (
             endcase
         end
     end
+`ifdef FORMAL
+    reg past_valid = 0;
+    reg read_outstanding, address_outstanding;
+    always @(posedge clk) begin
+        past_valid <= 1;
+        if (reset) begin
+            read_outstanding <= 0;
+            address_outstanding <= 0;
+        end else begin
+            if (past_valid) begin
+                assert (!(m_axi_arvalid && m_axi_awvalid));
+                if (m_axi_arvalid) begin
+                    assert (!read_outstanding);
+                    assert ({1'b0, m_axi_araddr[11:0]} +
+                            (({5'b0, m_axi_arlen} + 13'd1) << 2) <= 13'd4096);
+                end
+                if (m_axi_awvalid) begin
+                    assert (!address_outstanding);
+                    assert ({1'b0, m_axi_awaddr[11:0]} +
+                            (({5'b0, m_axi_awlen} + 13'd1) << 2) <= 13'd4096);
+                end
+                if (m_axi_rready)
+                    assert (read_outstanding);
+                if (m_axi_bready)
+                    assert (address_outstanding && !m_axi_wvalid);
+                if (local_write)
+                    assert (m_axi_rvalid && m_axi_rready && m_axi_rresp == 0);
+            end
+            if (m_axi_arvalid && m_axi_arready)
+                read_outstanding <= 1;
+            if (m_axi_rvalid && m_axi_rready && m_axi_rlast)
+                read_outstanding <= 0;
+            if (m_axi_awvalid && m_axi_awready)
+                address_outstanding <= 1;
+            if (m_axi_bvalid && m_axi_bready)
+                address_outstanding <= 0;
+            if (past_valid && !$past(reset)) begin
+                if ($past(m_axi_arvalid && !m_axi_arready)) begin
+                    assert (m_axi_arvalid);
+                    assert ({m_axi_araddr, m_axi_arlen} == $past({m_axi_araddr, m_axi_arlen}));
+                end
+                if ($past(m_axi_awvalid && !m_axi_awready)) begin
+                    assert (m_axi_awvalid);
+                    assert ({m_axi_awaddr, m_axi_awlen} == $past({m_axi_awaddr, m_axi_awlen}));
+                end
+                if ($past(m_axi_wvalid && !m_axi_wready)) begin
+                    assert (m_axi_wvalid && m_axi_wlast == $past(m_axi_wlast));
+                    assert (local_address == $past(local_address));
+                    // Scratch ownership fixes the data at a stalled write address.
+                    assume (local_read_data == $past(local_read_data));
+                    assert (m_axi_wdata == $past(m_axi_wdata));
+                end
+            end
+        end
+    end
+`endif
 endmodule

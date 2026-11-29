@@ -48,12 +48,26 @@ def greedy_and_requant_commands():
     return schedule
 
 
+def gemm_commands():
+    config = FabricConfig(active_columns=2, active_lanes=3, exec_mode='gemm')
+    return [
+        Instr('CONFIG_UPDATE', 'fabric', {'config': config}),
+        Instr('DMA_LOAD', 'activation', {'address': 0x2300, 'local': 0, 'words': 4}),
+        Instr('DMA_LOAD', 'weights', {'address': 0x1100, 'local': 4, 'words': 4}),
+        Instr('GEMM', 'projection', {'activation': 0, 'weight': 4, 'output': 8,
+                                     'rows': 2, 'columns': 5, 'batch': 2}),
+        Instr('DMA_STORE', 'projection', {'address': 0x2400, 'local': 8, 'words': 4}),
+        Instr('SYNC', 'end', {}),
+    ]
+
+
 if __name__ == '__main__':
     fixtures = (
         emit_hardware_v1(commands(5, 2, 3, 1)),
         emit_hardware_v1(commands(17, 9, 16, 8), lanes=16, matrix_columns=8),
         emit_hardware_v1(overlap_commands(), lanes=16),
         emit_hardware_v1(greedy_and_requant_commands()),
+        emit_hardware_v1(gemm_commands(), matrix_columns=8),
     )
     for fixture in fixtures:
         for word in fixture:

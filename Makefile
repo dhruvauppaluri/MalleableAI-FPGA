@@ -13,9 +13,11 @@ ACCELERATOR_RTL := \
 	rtl/malleable_accelerator_top.sv
 
 V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
-	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv
+	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
+	rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv \
+	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
-.PHONY: all test test-rtl test-v2-axi test-host lint synth synth-v2-axi verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -24,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi \
+test-rtl: test-v2-axi test-v2-decoder \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -64,6 +66,13 @@ test-rtl: test-v2-axi \
 
 test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
 	$(VVP) $(BUILD_DIR)/v2_axi_top_tb.out +fixture=$(BUILD_DIR)/v2_axi_fixture.hex
+
+test-v2-decoder: $(BUILD_DIR)/v2_decoder_tb.out
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_fixture
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_fixture
+
+$(BUILD_DIR)/v2_decoder_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
 
 $(BUILD_DIR)/v2_axi_top_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -o $@ $^
@@ -148,6 +157,9 @@ synth-v2-axi: | $(BUILD_DIR)
 		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-$$1x$$2.log -p \
 		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat" || exit 1; \
 	done
+
+formal-v2-dma: | $(BUILD_DIR)
+	$(YOSYS) -q -l $(BUILD_DIR)/formal-v2-dma.log -p 'read_verilog -formal -sv rtl/memory/axi_word_dma.sv; prep -top axi_word_dma; async2sync; chformal -lower; sat -seq 16 -set-at 1 reset 1 -set-assumes -prove-asserts -verify'
 
 verify: test lint synth
 
