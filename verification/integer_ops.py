@@ -118,6 +118,90 @@ def swiglu_i8(gate, up):
     return clamp_i8((silu_i8(gate) * int(up)) >> 8)
 
 
+def round_ties_away(value, shift):
+    """Numeric contract 0.2: divide by 2^shift, halfway magnitudes away from zero."""
+    value = int(value)
+    shift = int(shift)
+    if shift <= 0:
+        return value
+    denom = 1 << shift
+    sign = 1 if value >= 0 else -1
+    mag = abs(value)
+    q, r = divmod(mag, denom)
+    half = denom >> 1
+    if r > half or r == half:
+        q += 1
+    return sign * q
+
+
+def requant_params(weight_rows):
+    """Per-tensor shift so worst-case |W|·|x| with |x|<=127 maps into INT8."""
+    peak = 0
+    for row in weight_rows:
+        s = 0
+        for v in row:
+            s += abs(int(v))
+        if s > peak:
+            peak = s
+    peak *= 127
+    if peak <= 127:
+        return 1, 0
+    shift = 0
+    while (peak >> shift) > 127:
+        shift += 1
+        if shift > 62:
+            break
+    return 1, shift
+
+
+def matvec_i8(weight_rows, x, multiplier=1, shift=0):
+    """INT8×INT8 → INT32 accumulate → contract 0.2 requant to INT8."""
+    try:
+        import numpy as np
+        accs = np.asarray(weight_rows, dtype=np.int32) @ np.asarray(list(x), dtype=np.int32)
+        return [clamp_i8(round_ties_away(int(a) * int(multiplier), shift)) for a in accs]
+    except ImportError:
+        out = []
+        for row in weight_rows:
+            acc = 0
+            for a, b in zip(row, x):
+                acc += int(a) * int(b)
+            out.append(clamp_i8(round_ties_away(acc * int(multiplier), shift)))
+        return out
+
+
+def logits_i32(weight_rows, x):
+    """LM head: INT32 dots, no requant (argmax on the accumulator)."""
+    try:
+        import numpy as np
+        accs = np.asarray(weight_rows, dtype=np.int32) @ np.asarray(list(x), dtype=np.int32)
+        return [int(a) for a in accs]
+    except ImportError:
+        return [sum(int(a) * int(b) for a, b in zip(row, x)) for row in weight_rows]
+
+
+def rmsnorm_gains(xs, gains):
+    n = len(xs)
+    sumsq = sum(int(x) * int(x) for x in xs)
+    rms = isqrt(sumsq // n) or 1
+    return [clamp_i8((int(x) * int(g)) // rms) for x, g in zip(xs, gains)]
+
+
+def apply_rope(vec, position, theta=1000000.0, rotary_dim=None):
+    import math
+    n = len(vec)
+    rd = n if rotary_dim is None else min(int(rotary_dim), n)
+    rd -= rd % 2
+    out = [int(v) for v in vec]
+    for i in range(0, rd, 2):
+        freq = 1.0 / (float(theta) ** (i / max(1, rd)))
+        angle = int(position) * freq
+        cos_q15 = int(round(math.cos(angle) * 32767.0))
+        sin_q15 = int(round(math.sin(angle) * 32767.0))
+        out[i], out[i + 1] = rope_pair(out[i], out[i + 1], cos_q15, sin_q15)
+    return out
+
+
 def float_softmax_attention(q, keys, values, causal=None, score_div=1.0):
     """IEEE-style softmax on the same int8 q/k/v. Host reference only."""
     import math

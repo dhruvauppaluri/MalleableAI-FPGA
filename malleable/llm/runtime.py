@@ -28,13 +28,15 @@ def prompt_tokens(tokenizer, workload):
 def generate(model, workload, root, emit=lambda *_: None):
     import transformers
     from transformers import AutoTokenizer
-    from .models import transformer_spec_from_config
+    from .models import transformer_spec_from_config, load
     from .backend import FabricBackend
+    from .fabric_execute import FabricEngine, greedy_token
     root=Path(root); root.mkdir(parents=True,exist_ok=True)
     emit('phase',{'phase':'inspection'})
     info=inspect(model,workload.context)
     if not info['supported']: raise ValueError('; '.join(info['errors']) or 'no legal personality')
     spec=transformer_spec_from_config(info['config'], workload.context, 'prefill')
+    decode_spec=dict(spec, phase='decode')
     cfg=PERSONALITIES[workload.personality].config(spec,workload.context,workload.wformat)
     derived=None
     if workload.candidate_case is not None:
@@ -50,8 +52,46 @@ def generate(model, workload, root, emit=lambda *_: None):
     emit('model',info); emit('phase',{'phase':'compiling','prompt_tokens':len(tokens)})
     start=time.monotonic()
     backend=FabricBackend(spec, workload, root/'traces', emit)
+    FabricBackend(decode_spec, workload, root/'traces'/'decode', emit)
+    compile_s=time.monotonic()-start
+    emit('phase',{'phase':'loading'})
+    start=time.monotonic()
+    weights=load(model)
+    if derived:
+        from .candidates import apply_derived_candidate
+        weights=apply_derived_candidate(weights,derived)
     loading=time.monotonic()-start
-    counters=[backend.stats_row()]
+    generated=[]; counters=[backend.stats_row()]; decode_ok=workload.wformat in ('int8','int4')
+    if decode_ok:
+        emit('phase',{'phase':'prefill','backend':'v2-fabric-int'})
+        engine=FabricEngine(decode_spec, weights, workload.wformat)
+        start=time.monotonic()
+        logits=None
+        for index,token in enumerate(tokens):
+            logits=engine.step(token)
+            emit('prefill',{'completed':index+1,'total':len(tokens)})
+            counters.append({'validation':'v2-fabric-int-step','pos':engine.pos-1,'kv_len':engine.pos})
+        prefill=time.monotonic()-start; start=time.monotonic()
+        emit('phase',{'phase':'decode','backend':'v2-fabric-int'})
+        eos_config=info['config'].get('text_config',info['config']).get('eos_token_id',tok.eos_token_id)
+        eos=set(eos_config if isinstance(eos_config,list) else [eos_config])
+        if tok.eos_token_id is not None: eos.add(tok.eos_token_id)
+        n_new=workload.max_new if workload.input_tokens is None else 0
+        for index in range(n_new):
+            token=greedy_token(logits, spec['vocab']); generated.append(token)
+            emit('token',{'index':index,'token_id':token,'text':tok.decode(generated,skip_special_tokens=True),
+                          'state':'committed'})
+            if token in eos or index+1==n_new: break
+            logits=engine.step(token)
+            counters.append({'validation':'v2-fabric-int-step','pos':engine.pos-1,'kv_len':engine.pos})
+        decode=time.monotonic()-start
+        mode='v2-fabric-int-greedy'
+        quality={'status':'not-evaluated','selectable':False,
+                 'note':'INT8/INT4 fabric greedy; not held-out quality evidence'}
+    else:
+        prefill=decode=0.0
+        mode='v2-fabric-compile'
+        quality={'status':'compile-only','selectable':False,'note':'fp4 decode not on V2 fabric'}
     workload_record={k:v for k,v in asdict(workload).items() if k!='candidate_case' or v is not None}
     result=dict(schema_version=1,base_model_id=info['base_model_id'],tokenizer_id=info['tokenizer_id'],
         variant_id=variant_id(info['base_model_id'],workload.wformat,derived),
@@ -60,17 +100,19 @@ def generate(model, workload, root, emit=lambda *_: None):
         microarchitecture={'schema_version':1,'parameters':PERSONALITIES[workload.personality].uarch,
             'provenance':'v2-unified-fabric'},
         input_token_hash=identity(tokens),status='completed',
-        generation_mode='v2-fabric-compile',
+        generation_mode=mode,
         workload_identity_v2=identity({'input':tokens,'seed':workload.seed,'context':workload.context,
-            'max_new':workload.max_new if workload.input_tokens is None else 0,'mode':'v2-fabric-compile',
+            'max_new':workload.max_new if workload.input_tokens is None else 0,'mode':mode,
             'memory':{'latency':workload.latency,'stalls':workload.stall_percent,'bandwidth':workload.bandwidth_percent}}),
         personality=workload.personality,backend=workload.backend,seed=workload.seed,
-        tokens=[],text='',prompt_tokens=len(tokens),
+        tokens=generated,text=tok.decode(generated,skip_special_tokens=True) if generated else '',
+        prompt_tokens=len(tokens),
         counters=counters,valid=True,
-        quality={'status':'compile-only','selectable':False,
-                 'note':'OpenTPU greedy decode retired; schedule is V2 fabric ISA'},
+        quality=quality,
         metrics={'host_loading_seconds':{'value':loading,'provenance':'measured-host'},
-                 'host_build_lookup_seconds':{'value':backend.compilation_seconds,'provenance':'measured-host'},
+                 'host_build_lookup_seconds':{'value':compile_s,'provenance':'measured-host'},
+                 'host_prefill_seconds':{'value':prefill,'provenance':'measured-host'},
+                 'host_decode_seconds':{'value':decode,'provenance':'measured-host'},
                  'rtl_cycles':{'value':backend.cost['exposed_cycles'],'provenance':'analytical-v2'},
                  'physical_timing':{'value':None,'provenance':'unavailable'},
                  'power':{'value':None,'provenance':'unavailable'}},

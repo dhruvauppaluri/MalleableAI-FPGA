@@ -15,6 +15,8 @@
 - Icarus 12.0 is required for `make test-rtl`. Verilator/Yosys were not used
   for a claimed `make verify` pass in this cloud image.
 - Phase 12: Quartus is not installed; no board tokens/s.
+- Host fabric greedy is integer-ops decode, not cycle-accurate Icarus of a full
+  transformer, and not Qwen held-out quality.
 - Host analytical cycles on a tiny llama spec are not Qwen RTL tape cycles.
 - `bytes_per_token` uses prompt_tokens + generated steps on the frozen tapes
   (weight traffic dominates).

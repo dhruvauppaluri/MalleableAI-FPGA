@@ -57,6 +57,7 @@ make test
 | Linear host cost model + hysteresis | done, synthetic labels |
 | OpenTPU | **removed** (ADR-0011); V2 fabric is the architecture |
 | Streaming attention / KV / SwiGLU | done (Icarus + host goldens) |
+| INT8/INT4 greedy decode on fabric ops | done (host integer engine; not board RTL) |
 | On-chip MLP scheduler | not done; LUT is the default |
 | Physical FPGA tokens/s | unavailable |
 
@@ -84,7 +85,8 @@ Work is on a feature branch; no automatic merge to `main`.
 
 ## V1 platform commands (still present)
 
-The workbench compiles V2 fabric programs. OpenTPU full-RTL generate is retired:
+The workbench compiles V2 fabric programs and runs integer greedy decode.
+OpenTPU full-RTL generate is retired:
 
 ```sh
 malleable-llm generate --model build/models/Qwen3-0.6B --prompt Hello

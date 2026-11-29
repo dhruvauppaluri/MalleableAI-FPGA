@@ -139,7 +139,7 @@ ui:
 verify-llm:
 	$(PYTHON) -c "import torch, transformers, safetensors, fastapi, httpx"
 	$(MAKE) verify PYTHON=$(PYTHON)
-	$(PYTHON) -m unittest tests.test_v2 tests.test_v2_datapath tests.test_v2_phase2 tests.test_v2_plan tests.test_llm_rtl tests.test_system
+	$(PYTHON) -m unittest tests.test_v2 tests.test_v2_datapath tests.test_v2_phase2 tests.test_v2_plan tests.test_llm_rtl tests.test_fabric_decode tests.test_system
 	npm --prefix frontend run check
 	npm --prefix frontend run build
 

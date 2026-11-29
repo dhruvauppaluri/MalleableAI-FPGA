@@ -77,7 +77,10 @@ def transformer_spec_from_config(c, context=2048, phase='prefill'):
     kv = int(text.get('num_key_value_heads') or text.get('num_kv_heads') or heads)
     hidden = int(text.get('hidden_size') or text.get('d_model') or 1)
     head_dim = int(text.get('head_dim') or max(1, hidden // max(1, heads)))
-    return dict(
+    rope = text.get('rope_parameters') if isinstance(text.get('rope_parameters'), dict) else {}
+    theta = text.get('rope_theta', rope.get('rope_theta', 1000000.0))
+    partial = rope.get('partial_rotary_factor', 1.0)
+    spec = dict(
         family=family,
         n_layers=int(text.get('num_hidden_layers') or text.get('n_layers') or 1),
         d_model=hidden,
@@ -90,6 +93,9 @@ def transformer_spec_from_config(c, context=2048, phase='prefill'):
         batch=1,
         phase=phase,
     )
+    spec['rope_theta'] = float(theta) if theta is not None else 1000000.0
+    spec['partial_rotary_factor'] = float(partial) if partial is not None else 1.0
+    return spec
 
 
 def inspect(root,context=2048):

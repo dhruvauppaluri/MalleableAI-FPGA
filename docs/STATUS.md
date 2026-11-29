@@ -14,14 +14,15 @@ existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
 hit under stress), not extra MXU columns (~1–3%).
 
 The V2 12-phase **in-repo plan is executed** on this branch. **OpenTPU is
-removed** (ADR-0011): `third_party/opentpu` is gone; personalities and generate
-compile the Malleable fabric. Historical OpenTPU tapes/quality JSON stay under
-`docs/evidence/` and are not rerun. Phase 12 physical FPGA is **unavailable**.
-Named compact/balanced/compute/buffered sizes are fabric profiles. Not board
-tokens/s. No LLM quality job is in flight.
+removed** (ADR-0011). `generate()` compiles a legal fabric program **and**
+runs INT8/INT4 greedy decode on V2 integer ops (RMSNorm, RoPE, streaming
+attention, KV, SwiGLU, contract-0.2 matvec). Historical quality/tape JSON
+stays under `docs/evidence/` and is not rerun. Phase 12 physical FPGA is
+**unavailable**. Not board tokens/s. Not held-out evidence. No quality job
+is in flight.
 
 Handoff: `docs/v2/PROJECT_STATE.md`, `architecture_comparison.md`,
-`physical_fpga.md`, ADR-0008/0009/0010.
+`physical_fpga.md`, ADR-0008/0009/0011.
 
 ## Benchmark collection complete (2026-10-03)
 

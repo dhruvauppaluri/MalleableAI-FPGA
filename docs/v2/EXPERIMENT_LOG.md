@@ -109,5 +109,16 @@ fabric device. Generate compiles a legal schedule. Quality/Engine paths refuse.
 **Result:** `tests.test_v2*` and `tests.test_llm_rtl` PASS. Named personality
 sizes unchanged as fabric profiles. Historical evidence JSON is not rewritten.
 
-**Not claimed:** Checkpoint greedy decode on V2 RTL. Board tokens/s.
+**Not claimed (this entry):** Board tokens/s. Decode landed in the following entry.
+
+## 2026-11-28 — Fabric integer greedy decode
+
+**Setup:** `FabricEngine` quantizes HF-style tensors to INT8/INT4, then steps
+RMSNorm, QKV, RoPE, streaming attention with append-only KV, SwiGLU, LM-head
+argmax. `generate()` compiles prefill+decode schedules and runs this engine.
+
+**Result:** `tests.test_fabric_decode` PASS (deterministic greedy, GQA, INT4,
+Qwen q/k-norm). Not held-out. Not board.
+
+**Not claimed:** Physical FPGA, IEEE softmax, Qwen3.5 DeltaNet / LFM conv.
 
