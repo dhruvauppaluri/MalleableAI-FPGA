@@ -71,10 +71,13 @@ def main():
 
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(run, cases))
+    version = subprocess.run([*shlex.split(args.vvp), '-V'], capture_output=True,
+                             text=True, check=True)
+    version_text = (version.stdout + version.stderr).splitlines()
     provenance = {
         'source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
-        'tool': subprocess.run([*shlex.split(args.vvp), '-V'], capture_output=True, text=True,
-                               check=True).stdout.splitlines()[0],
+        'tool': next(line for line in version_text if line.strip()),
+        'working_tree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'])),
         'precision': 'packed INT8, signed INT32 accumulators',
         'clock_source': 'simulation cycles, no Fmax assumption',
         'memory_model': '32-bit single outstanding AXI, deterministic per-token replay epochs',

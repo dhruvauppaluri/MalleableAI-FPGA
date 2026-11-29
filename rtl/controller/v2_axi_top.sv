@@ -173,37 +173,49 @@ module v2_axi_top #(
     wire tile_accept = &(tile_ready | ~enabled);
     wire group_done = &(dot_done | ~enabled);
     wire group_overflow = |(dot_overflow & enabled);
+    // Each packed word is fetched once for a tile. One extra word covers
+    // an activation setting that advances by a non-multiple of four lanes.
+    localparam integer TILE_WORDS = (LANES + 6) / 4;
+    wire [15:0] first_tile_word = column >> 2;
+    reg [32*TILE_WORDS-1:0] activation_words;
     reg [8*LANES-1:0] activations;
-    integer lane, element;
+    integer word_index, lane;
     always @* begin
+        activation_words = 0;
         activations = 0;
-        element = 0;
         if (state == DOT_TILE) begin
-            for (lane = 0; lane < LANES; lane = lane + 1) begin
-                element = int'(column) + lane;
-                if (lane < active_lanes && element < columns)
-                    activations[8*lane +: 8] = scratch[activation_base + element / 4][8*(element % 4) +: 8];
-            end
+            for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
+                if (first_tile_word + word_index < weight_stride)
+                    activation_words[32*word_index +: 32] =
+                        scratch[activation_base + first_tile_word + word_index];
+            for (lane = 0; lane < LANES; lane = lane + 1)
+                if (lane < active_lanes && int'(column) + lane < columns)
+                    activations[8*lane +: 8] =
+                        activation_words[8*(int'(column[1:0]) + lane) +: 8];
         end
     end
 
     genvar matrix_column;
     generate for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : compute_column
+        reg [32*TILE_WORDS-1:0] weight_words;
         reg [8*LANES-1:0] weights;
-        integer lane, element;
+        integer word_index, lane;
         wire [16:0] output_row = {1'b0, row} + matrix_column;
         wire [31:0] row_weights = {16'b0, weight_base} + matrix_column * {16'b0, weight_stride};
         assign enabled[matrix_column] = matrix_column < active_columns &&
                                         output_row < {1'b0, rows};
         always @* begin
+            weight_words = 0;
             weights = 0;
-            element = 0;
             if (state == DOT_TILE && enabled[matrix_column]) begin
-                for (lane = 0; lane < LANES; lane = lane + 1) begin
-                    element = int'(column) + lane;
-                    if (lane < active_lanes && element < columns)
-                        weights[8*lane +: 8] = scratch[row_weights + element / 4][8*(element % 4) +: 8];
-                end
+                for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
+                    if (first_tile_word + word_index < weight_stride)
+                        weight_words[32*word_index +: 32] =
+                            scratch[row_weights + first_tile_word + word_index];
+                for (lane = 0; lane < LANES; lane = lane + 1)
+                    if (lane < active_lanes && int'(column) + lane < columns)
+                        weights[8*lane +: 8] =
+                            weight_words[8*(int'(column[1:0]) + lane) +: 8];
             end
         end
 
