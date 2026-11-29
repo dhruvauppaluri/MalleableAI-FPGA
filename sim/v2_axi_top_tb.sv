@@ -35,7 +35,7 @@ module v2_axi_top_tb;
     wire m_axi_bready;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8)) dut (.*);
 
-    reg [127:0] program_words [0:27];
+    reg [127:0] program_words [0:32];
     reg [31:0] memory [0:3071];
     reg [31:0] entropy = 32'h100c080b;
     reg [31:0] read_address, write_address;
@@ -301,13 +301,15 @@ module v2_axi_top_tb;
             memory[('h1100 >> 2) + r*2 + 1] = {24'hcccccc, weight};
         end
         memory['h2200 >> 2] = 32'hdeadbeef;
-        for (i = 20; i < 28; i = i + 1)
+        memory['h2300 >> 2] = 32'hcc010101;
+        for (i = 20; i < 33; i = i + 1)
             run_command(program_words[i], 0);
         if (memory['h1ffc >> 2] !== -32'sd60 || memory['h2000 >> 2] !== -32'sd45 ||
             memory['h2004 >> 2] !== -32'sd15 || memory['h2008 >> 2] !== -32'sd15 ||
-            memory['h2200 >> 2] !== 32'd2)
-            $fatal(1, "signed greedy argmax or first-index tie break failed");
-        $display("PASS: compiler-lowered vocabulary projection and greedy selection");
+            memory['h2200 >> 2] !== 32'd2 || memory['h2204 >> 2] !== 32'h00f8e9e2 ||
+            memory['h2208 >> 2] !== -32'sd61)
+            $fatal(1, "incorrect signed argmax or requantized projection chain");
+        $display("PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV");
         $finish;
     end
 

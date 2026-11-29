@@ -24,12 +24,36 @@ def overlap_commands():
     return [configure, activation, weights, prefetch, dot, next_dot, store, sync]
 
 
+def greedy_and_requant_commands():
+    schedule = commands(5, 4, 3, 1, token_address=0x2200)
+    logits = schedule[3].meta['output']
+    packed = schedule[6].meta['local'] + 1
+    schedule[-1:-1] = [
+        Instr('VECTOR_OP', 'pack_projection', {
+            'op': 'requantize', 'source': logits, 'output': packed,
+            'count': 3, 'multiplier': 1, 'shift': 1,
+        }),
+        Instr('DMA_STORE', 'packed_projection', {'address': 0x2204, 'local': packed, 'words': 1}),
+        Instr('DMA_LOAD', 'next_projection_weights', {
+            'address': 0x2300, 'local': packed + 1, 'words': 1,
+        }),
+        Instr('GEMV', 'next_projection', {
+            'activation': packed, 'weight': packed + 1, 'output': packed + 2,
+            'rows': 1, 'columns': 3,
+        }),
+        Instr('DMA_STORE', 'next_projection', {
+            'address': 0x2208, 'local': packed + 2, 'words': 1,
+        }),
+    ]
+    return schedule
+
+
 if __name__ == '__main__':
     fixtures = (
         emit_hardware_v1(commands(5, 2, 3, 1)),
         emit_hardware_v1(commands(17, 9, 16, 8), lanes=16, matrix_columns=8),
         emit_hardware_v1(overlap_commands(), lanes=16),
-        emit_hardware_v1(commands(5, 4, 3, 1, token_address=0x2200)),
+        emit_hardware_v1(greedy_and_requant_commands()),
     )
     for fixture in fixtures:
         for word in fixture:

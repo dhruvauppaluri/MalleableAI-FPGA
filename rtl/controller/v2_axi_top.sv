@@ -46,9 +46,9 @@ module v2_axi_top #(
 );
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7;
-    localparam [7:0] ARGMAX = 1;
+    localparam [7:0] ARGMAX = 1, REQUANTIZE = 2;
     localparam [2:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
-                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5;
+                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6;
 
     reg [2:0] state;
     reg halted;
@@ -69,9 +69,18 @@ module v2_axi_top #(
     reg [15:0] weight_stride;
     reg signed [31:0] best_value;
     reg [15:0] best_index;
-    wire signed [31:0] argmax_value = scratch[activation_base + row];
-    wire argmax_update = row == 0 || argmax_value > best_value;
+    reg [30:0] requant_multiplier;
+    reg [5:0] requant_shift;
+    reg [31:0] packed_word;
+    wire signed [31:0] vector_value = scratch[activation_base + row];
+    wire argmax_update = row == 0 || vector_value > best_value;
     wire [15:0] winning_index = argmax_update ? row : best_index;
+    wire signed [7:0] quantized;
+    wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
+    int8_postprocess requantize (
+        .accumulator(vector_value), .bias(32'sd0), .multiplier(requant_multiplier),
+        .shift(requant_shift), .relu_enable(1'b0), .result(quantized)
+    );
 
     wire [7:0] opcode = command[7:0];
     wire [31:0] external_address = command[47:16];
@@ -216,6 +225,12 @@ module v2_axi_top #(
     wire [15:0] vector_output = command[55:40];
     wire [15:0] vector_count = command[71:56];
     wire [16:0] vector_end = {1'b0, vector_input} + {1'b0, vector_count};
+    wire [16:0] packed_end = {1'b0, vector_output} +
+                             (({1'b0, vector_count} + 17'd3) >> 2);
+    wire requant_legal = command[127:109] == 0 && command[23:16] == REQUANTIZE &&
+                        command[102:72] != 0 && vector_count != 0 &&
+                        vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
+                        (packed_end <= vector_input || vector_output >= vector_end);
     wire argmax_legal = command[127:72] == 0 && command[23:16] == ARGMAX &&
                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
                         vector_output < LOCAL_WORDS &&
@@ -258,6 +273,9 @@ module v2_axi_top #(
             weight_stride <= 0;
             best_value <= 0;
             best_index <= 0;
+            requant_multiplier <= 0;
+            requant_shift <= 0;
+            packed_word <= 0;
         end else begin
             if (foreground_valid && completion_ready)
                 foreground_valid <= 0;
@@ -316,12 +334,19 @@ module v2_axi_top #(
                                 finish_command(1'b1);
                         end
                         VECTOR_OP: begin
-                            if (argmax_legal) begin
+                            if (argmax_legal || requant_legal) begin
                                 activation_base <= vector_input;
                                 output_base <= vector_output;
                                 rows <= vector_count;
                                 row <= 0;
-                                state <= VECTOR_ARGMAX;
+                                if (argmax_legal)
+                                    state <= VECTOR_ARGMAX;
+                                else begin
+                                    requant_multiplier <= command[102:72];
+                                    requant_shift <= command[108:103];
+                                    packed_word <= 0;
+                                    state <= VECTOR_REQUANTIZE;
+                                end
                             end else
                                 finish_command(1'b1);
                         end
@@ -362,11 +387,22 @@ module v2_axi_top #(
                         finish_command(1'b0);
                     end else begin
                         if (argmax_update) begin
-                            best_value <= argmax_value;
+                            best_value <= vector_value;
                             best_index <= row;
                         end
                         row <= row + 1'b1;
                     end
+                end
+                VECTOR_REQUANTIZE: begin
+                    if (row[1:0] == 2'd3 || row + 1'b1 == rows) begin
+                        scratch[output_base + (row >> 2)] <= packed_next;
+                        packed_word <= 0;
+                    end else
+                        packed_word <= packed_next;
+                    if (row + 1'b1 == rows)
+                        finish_command(1'b0);
+                    else
+                        row <= row + 1'b1;
                 end
                 default: finish_command(1'b1);
             endcase

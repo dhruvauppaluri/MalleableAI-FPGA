@@ -26,6 +26,7 @@ cycle scaling at 1, 2, 4 and 8 active columns in the same elaborated design.
 | SYNC | 5 | Zero payload |
 | PREFETCH | 6 | Same layout as DMA_LOAD, with asynchronous completion |
 | VECTOR_OP | 7 | `[23:16]` subtype 1 for signed INT32 argmax, three 16-bit fields from bit 24 for input index, token index and element count |
+| VECTOR_OP | 7 | Subtype 2 uses the same range fields for INT32-to-packed-INT8 requantization, with `[102:72]` positive multiplier and `[108:103]` shift |
 
 Opcode uses bits 7:0, completion tag uses bits 15:8, and reserved bits are
 zero. An input handshakes on command valid and ready. A tagged completion
@@ -46,8 +47,14 @@ slice and receives logits and an optional token ID through AXI. A 16-bit
 descriptor and finite scratchpad cap the resident vocabulary and require
 tiled reduction for a large checkpoint.
 
-GEMM, ATTENTION, CACHE_READ, CACHE_WRITE, requantized projections and vector
-operators other than argmax still need integrated command paths. The
+GEMV output can be requantized with the dense ties-away rounding and
+saturation contract and consumed directly by the next GEMV. The final
+packed word zero-fills unused high bytes. The controller test checks
+this composition through external memory readback. The first version
+supports one multiplier and shift per command, with zero bias.
+
+GEMM, ATTENTION, CACHE_READ, CACHE_WRITE, graph lowering for Q/K/V and MLP,
+and vector operations other than argmax and requantization remain open. The
 attention, normalization, quantization and KV modules remain separately
 verified. Device-side program fetch, token feedback and KV persistence
 across integrated runtime configuration changes remain open.

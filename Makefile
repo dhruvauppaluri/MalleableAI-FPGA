@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv \
+V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv
 
 .PHONY: all test test-rtl test-v2-axi test-host lint synth synth-v2-axi verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence

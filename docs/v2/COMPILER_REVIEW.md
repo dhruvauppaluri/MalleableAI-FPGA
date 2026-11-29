@@ -19,7 +19,9 @@ function consumes explicit descriptors, emits 128-bit words, and rejects
 unsupported operators, out-of-capacity regions, uninitialized reads, and
 GEMV input/output aliasing. `make test-v2-axi` encodes the fixture directly
 from those descriptors. The hardware lowering covers the batch-one decoder graph's vocabulary
-projection and optional greedy selection. The remaining graph has no
+projection and optional greedy selection. Explicit requantization
+descriptors connect INT32 projection outputs to a subsequent packed INT8
+GEMV. The remaining graph has no
 hardware lowering. The encoded prefetch has a concrete address, count and
 lifetime, while the default logical compiler still uses estimated sizes.
 

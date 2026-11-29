@@ -75,17 +75,29 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
             word |= (activation << 16) | (weight << 32) | (output << 48)
             word |= (rows << 64) | (columns << 80)
         elif op == 'VECTOR_OP':
-            if meta.get('op') != 'argmax':
-                raise ValueError('hardware v1 supports only vector argmax')
-            source, output, count = _hardware_fields(
-                {key: value for key, value in meta.items() if key != 'op'},
-                ('source', 'output', 'count'), (16,) * 3)
+            vector_op = meta.get('op')
+            fields = {key: value for key, value in meta.items() if key != 'op'}
+            if vector_op == 'argmax':
+                source, output, count = _hardware_fields(
+                    fields, ('source', 'output', 'count'), (16,) * 3)
+                output_count = 1
+                word |= 1 << 16
+            elif vector_op == 'requantize':
+                source, output, count, multiplier, shift = _hardware_fields(
+                    fields, ('source', 'output', 'count', 'multiplier', 'shift'),
+                    (16, 16, 16, 31, 6))
+                if not multiplier:
+                    raise ValueError('requantization multiplier must be positive')
+                output_count = (count + 3) // 4
+                word |= (2 << 16) | (multiplier << 72) | (shift << 103)
+            else:
+                raise ValueError('unsupported vector operation in hardware v1')
             inputs = _hardware_region(source, count, local_words)
-            _hardware_region(output, 1, local_words)
-            if not count or output in inputs or not initialized.issuperset(inputs):
-                raise ValueError('invalid argmax scratchpad dependencies')
-            initialized.add(output)
-            word |= (1 << 16) | (source << 24) | (output << 40) | (count << 56)
+            outputs = _hardware_region(output, output_count, local_words)
+            if not count or not set(inputs).isdisjoint(outputs) or not initialized.issuperset(inputs):
+                raise ValueError('invalid vector scratchpad dependencies')
+            initialized.update(outputs)
+            word |= (source << 24) | (output << 40) | (count << 56)
         elif meta:
             raise ValueError('SYNC accepts no fields in hardware v1')
         program.append(word)

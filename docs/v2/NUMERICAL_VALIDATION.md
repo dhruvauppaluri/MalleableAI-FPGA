@@ -36,3 +36,9 @@ late-max regression exercises 1,025 negative-value updates before a
 rescale that overflows a signed INT32 product. The argmax integration test
 exercises an all-negative logit vector with a tie and returns the first
 maximum index.
+
+Integrated requantization maps the first three raw logits -60, -45, and
+-15 to -30, -23, and -8 at multiplier 1 and shift 1. RTL packs the three
+values with a zero high byte. A following GEMV reads that scratch word
+directly and returns -61 through AXI. The test exercises negative halfway
+rounding and a partial output word.

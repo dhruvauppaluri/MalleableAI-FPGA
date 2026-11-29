@@ -19,11 +19,11 @@ and collect generic RTLIL cell counts at the default scratch capacity of
 
 | Matrix columns | Lanes | Generic cells | Generic multipliers | Collected memories |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 4 | 588 | 6 | 1 |
-| 1 | 16 | 780 | 18 | 1 |
-| 2 | 16 | 940 | 34 | 1 |
-| 4 | 16 | 1255 | 67 | 1 |
-| 8 | 16 | 1886 | 134 | 1 |
+| 1 | 4 | 655 | 7 | 1 |
+| 1 | 16 | 847 | 19 | 1 |
+| 2 | 16 | 1007 | 35 | 1 |
+| 4 | 16 | 1322 | 68 | 1 |
+| 8 | 16 | 1953 | 135 | 1 |
 
 These counts precede technology mapping and carry no DSP, LUT, BRAM, or
 Fmax claim. The 8 × 16 design needs an explicit port/banking plan before

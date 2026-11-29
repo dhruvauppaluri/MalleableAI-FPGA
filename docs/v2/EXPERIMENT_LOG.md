@@ -137,3 +137,6 @@ All 19 RTL benches and 38 focused Python tests passed. Full host discovery
 encountered missing optional dependencies and stalled in the existing
 event-stream test. Stopped that run. Yosys structural checks passed for
 five AXI/GEMV top configurations. No Quartus fit or board run was performed.
+
+Chained two integrated GEMVs through ties-away INT8 requantization and
+verified the packed bytes and the second projection over AXI.
