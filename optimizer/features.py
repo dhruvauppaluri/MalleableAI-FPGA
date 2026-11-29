@@ -39,3 +39,20 @@ ORDER = ('prefill', 'm', 'k', 'n', 'hidden', 'intermediate', 'heads', 'kv_heads'
 
 def vector(features):
     return [1.0] + [float(features[k]) for k in ORDER]
+
+
+def decoder_decision_features(run, step, columns):
+    """Only quantities known before dispatching a decoder position."""
+    width = run['width']
+    return (width / 16, run['kv_heads'] / 4, (step + 1) / 16,
+            float(step < run['prompt_length']), columns / 8,
+            (width / 16) ** 2 / columns)
+
+
+def decoder_observation(token):
+    """The last retired position's counters, suitable for the next decision."""
+    if token is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    cycles = max(1, token['cycles'])
+    return (token['axi_stalls'] / cycles, token['read_bytes'] / (4 * cycles),
+            token['overlap'] / cycles, cycles / 4096)

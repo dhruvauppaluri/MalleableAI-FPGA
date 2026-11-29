@@ -97,11 +97,13 @@ def compile_decoder(spec, packed, prompt, decode_steps, config, *,
         matrix = weight['w']
         if (len(matrix) != rows or any(len(row) != columns for row in matrix)):
             raise ValueError('packed matrix shape does not match decoder')
+        if any(not -128 <= value <= 127 for row in matrix for value in row):
+            raise ValueError('matrix value is outside signed INT8')
         return external(word for row in matrix for word in pack_i8(row))
 
     def gain_address(gain, count):
-        if len(gain) != count:
-            raise ValueError('packed gain shape does not match decoder')
+        if len(gain) != count or any(not 1 <= value <= 32767 for value in gain):
+            raise ValueError('invalid packed Q8 gain vector')
         return external(gain[i] | (gain[i + 1] << 16) for i in range(0, count, 2))
 
     dw, fw = d // 4, ff // 4
@@ -234,6 +236,11 @@ def compile_decoder(spec, packed, prompt, decode_steps, config, *,
             projection(name + '.down', matrix['down'], gated, projected)
             vector(name + '.hidden', 'residual', residual, result, dw, auxiliary=projected)
             observe(name + '.hidden', result, dw)
+        # Earlier prompt tokens only populate the causal cache. The final
+        # norm and vocabulary head matter once the final prompt token retires.
+        if position + 1 < len(prompt) and not capture_intermediates:
+            emit('SYNC', prefix)
+            continue
         normalize(prefix + '.final', hidden[len(layers) % 2], norm, final_gain)
         if not resident:
             load(head.name, vocabulary, weights_base, vocab * dw)

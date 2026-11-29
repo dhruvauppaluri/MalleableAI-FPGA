@@ -172,7 +172,7 @@ module v2_transformer_ops (
                         index <= index + 1'b1;
                 end
                 ROOT: begin
-                    if ({16'b0, candidate_square} * ({16'b0, length} << 2) <= sum)
+                    if ({18'b0, candidate_square} * ({18'b0, length} << 2) <= {2'b0, sum})
                         root <= candidate;
                     candidate_bit <= candidate_bit >> 1;
                     if (candidate_bit == 1) begin
