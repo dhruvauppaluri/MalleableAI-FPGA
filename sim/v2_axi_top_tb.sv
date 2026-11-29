@@ -37,7 +37,7 @@ module v2_axi_top_tb #(
     wire m_axi_bready;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS)) dut (.*);
 
-    reg [127:0] program_words [0:38];
+    reg [127:0] program_words [0:40];
     reg [31:0] memory [0:8191];
     reg [127:0] decoder_program [0:2047];
     reg [63:0] decoder_checks [0:4095];
@@ -422,12 +422,12 @@ module v2_axi_top_tb #(
         end
         memory['h2200 >> 2] = 32'hdeadbeef;
         memory['h2300 >> 2] = 32'hcc010101;
-        for (i = 20; i < 33; i = i + 1)
+        for (i = 20; i < 35; i = i + 1)
             run_command(program_words[i], 0);
         if (memory['h1ffc >> 2] !== -32'sd60 || memory['h2000 >> 2] !== -32'sd45 ||
             memory['h2004 >> 2] !== -32'sd15 || memory['h2008 >> 2] !== -32'sd15 ||
             memory['h2200 >> 2] !== 32'd2 || memory['h2204 >> 2] !== 32'h00f8e9e2 ||
-            memory['h2208 >> 2] !== -32'sd61)
+            memory['h2208 >> 2] !== -32'sd61 || memory['h220c >> 2] !== 32'h00f8e9e2)
             $fatal(1, "incorrect signed argmax or requantized projection chain");
         $display("PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV");
         memory['h2300 >> 2] = 32'h04030201;
@@ -438,7 +438,7 @@ module v2_axi_top_tb #(
         memory['h1104 >> 2] = 32'hcccccc01;
         memory['h1108 >> 2] = 32'hffffffff;
         memory['h110c >> 2] = 32'hccccccff;
-        for (i = 33; i < 39; i = i + 1)
+        for (i = 35; i < 41; i = i + 1)
             run_command(program_words[i], 0);
         if (memory['h2400 >> 2] !== 32'sd15 || memory['h2404 >> 2] !== -32'sd15 ||
             memory['h2408 >> 2] !== -32'sd15 || memory['h240c >> 2] !== 32'sd15)

@@ -104,27 +104,47 @@ def main():
     autotuned = min(held_in, key=held_in.get)
     oracle = sum(min(run['tokens'][step]['cycles'] for run in runs.values())
                  for runs in test.values() for step in range(len(runs[8]['tokens'])))
-    replay = []
     output_dir = args.output.parent / 'v2_policy_replay'
     output_dir.mkdir(parents=True, exist_ok=True)
-    for key, schedule in results['ssm_q10']['decisions']:
-        width, kv_heads, prompt_length, stall_mode, weight_seed, memory_seed = key
-        replay.append(run_case(
-            args.executable, output_dir, label=f'ssm-{weight_seed}', width=width, kv_heads=kv_heads,
-            prompt_length=prompt_length, decode_steps=4, columns=8, lanes=16,
-            weight_seed=weight_seed, memory_seed=memory_seed, stall_mode=stall_mode,
-            weight_policy='prefetch', vvp=args.vvp, column_schedule=schedule,
-        ))
+
+    def replay_policy(name, decisions):
+        runs = []
+        for key, schedule in decisions:
+            width, kv_heads, prompt_length, stall_mode, weight_seed, memory_seed = key
+            runs.append(run_case(
+                args.executable, output_dir, label=f'{name}-{weight_seed}', width=width,
+                kv_heads=kv_heads, prompt_length=prompt_length, decode_steps=4,
+                columns=8, lanes=16, weight_seed=weight_seed, memory_seed=memory_seed,
+                stall_mode=stall_mode, weight_policy='prefetch', vvp=args.vvp,
+                column_schedule=schedule,
+            ))
+        return runs
+
+    feedback = []
+    for key, runs in test.items():
+        column = 8
+        schedule = []
+        for step in range(len(runs[8]['tokens'])):
+            schedule.append(column)
+            trace = runs[column]['tokens'][step]
+            column = 4 if trace['axi_stalls'] / trace['cycles'] > 0.5 else 8
+        feedback.append((key, schedule))
+
+    ssm_replay = replay_policy('ssm', results['ssm_q10']['decisions'])
+    threshold_replay = replay_policy('threshold', feedback)
+
     report = {
         'source_commit': benchmark['source_commit'], 'training_groups': len(train),
         'evaluation_groups': len(test), 'fixed_cycles': fixed, 'oracle_cycles': oracle,
         'autotuned_columns': autotuned, 'autotuned_cycles': fixed[autotuned],
-        'models': results, 'ssm_policy_cycles': sum(r['ttft_cycles'] + r['decode_cycles'] for r in replay),
-        'ssm_policy_replays': replay,
+        'models': results, 'ssm_policy_cycles': sum(r['ttft_cycles'] + r['decode_cycles'] for r in ssm_replay),
+        'ssm_policy_replays': ssm_replay,
+        'threshold_policy_cycles': sum(r['ttft_cycles'] + r['decode_cycles'] for r in threshold_replay),
+        'threshold_policy_replays': threshold_replay,
     }
     args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({key: value for key, value in report.items()
-                      if key not in ('models', 'ssm_policy_replays')}, indent=2))
+                      if key != 'models' and not key.endswith('_replays')}, indent=2))
 
 
 if __name__ == '__main__':

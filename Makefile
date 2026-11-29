@@ -70,6 +70,8 @@ test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
 test-v2-decoder: $(BUILD_DIR)/v2_decoder_tb.out
 	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_fixture
 	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_fixture
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_reconfigure --reconfigure --weight-policy prefetch
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_reconfigure +stall_mode=3 +replay_epochs
 
 $(BUILD_DIR)/v2_decoder_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^

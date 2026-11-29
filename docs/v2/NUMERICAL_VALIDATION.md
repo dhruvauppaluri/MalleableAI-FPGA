@@ -21,10 +21,10 @@ isolates the approximation from checkpoint quantization.
 
 The hardware v1 fixture matches signed INT32 reductions of +15 and -15 with
 both one and three active lanes. Existing dense tests cover saturation,
-bias, and ties-away rounding. Full RTL logits, per-layer activation error,
-next-token agreement, perplexity, and multi-token divergence remain
-unmeasured. Use the two-layer GQA integer fixture first, then fresh
-calibration and separate evaluation data. Retain frozen legacy quality
+bias, and ties-away rounding. The integrated
+two-layer fixture now compares all operator boundaries, logits, KV and
+selected IDs to the integer golden at every position. Fresh pretrained
+quality measurements still require a supported checkpoint. Retain frozen legacy quality
 records and keep their consumed splits out of new experiments.
 
 The RTL attention and RMSNorm slices originally truncated negative
@@ -42,3 +42,15 @@ Integrated requantization maps the first three raw logits -60, -45, and
 values with a zero high byte. A following GEMV reads that scratch word
 directly and returns -61 through AXI. The test exercises negative halfway
 rounding and a partial output word.
+
+## Fresh synthetic floating-point diagnostic
+
+`PYTHONPATH=. python3 sim/validate_v2_numerics.py` calibrates scalar alignment
+on weight seed 101 and evaluates seeds 103, 107 and 109 on 48 teacher-forced
+positions. Signed integer and floating logits agree on 3 of 48 argmaxes.
+Calibrated logit MAE is 0.07326 and the two layer-boundary MAEs are 0.02500
+and 0.02500. The greedy sequences diverge at the first position for all
+three seeds. Random teacher-forced target perplexities are 32.00 and 32.52
+for integer and float. These random-weight results expose substantial
+numeric disagreement. They do not qualify a checkpoint or provide
+language-model perplexity evidence. No protected or consumed split ran.

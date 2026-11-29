@@ -173,13 +173,26 @@ module axi_word_dma (
 `ifdef FORMAL
     reg past_valid = 0;
     reg read_outstanding, address_outstanding;
+    reg [15:0] expected_words, transferred_words;
     always @(posedge clk) begin
         past_valid <= 1;
         if (reset) begin
             read_outstanding <= 0;
             address_outstanding <= 0;
+            expected_words <= 0;
+            transferred_words <= 0;
         end else begin
+            if (request_valid && request_ready) begin
+                expected_words <= request_words;
+                transferred_words <= 0;
+            end
+            if (local_write || write_beat)
+                transferred_words <= transferred_words + 1'b1;
             if (past_valid) begin
+                if (completion_valid && !completion_error)
+                    assert (transferred_words == expected_words);
+                if (local_write || write_beat)
+                    assert (transferred_words < expected_words);
                 assert (!(m_axi_arvalid && m_axi_awvalid));
                 if (m_axi_arvalid) begin
                     assert (!read_outstanding);

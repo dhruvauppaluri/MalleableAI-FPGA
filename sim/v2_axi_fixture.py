@@ -44,6 +44,8 @@ def greedy_and_requant_commands():
         Instr('DMA_STORE', 'next_projection', {
             'address': 0x2208, 'local': packed + 2, 'words': 1,
         }),
+        Instr('CACHE_READ', 'cache_copy', {'source': packed, 'output': packed + 3, 'count': 1}),
+        Instr('DMA_STORE', 'cache_copy', {'address': 0x220c, 'local': packed + 3, 'words': 1}),
     ]
     return schedule
 

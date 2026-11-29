@@ -1,16 +1,25 @@
 # V2 project state
 
-Last updated 2026-11-29.
+Updated 2026-11-29. The integration branch starts at PR #13 head
+`0b8fab558e59460b674a337f8c72d2690321cc2c`. V1 archival evidence remains
+frozen at tag `v1-four-personality-baseline`.
 
-- Integration branch `v2/pr13-verified-integration` starts at PR #13 head `0b8fab5`.
-- V1 remains frozen at tag `v1-four-personality-baseline`.
-- INT8/INT4 `generate()` executes token steps on the host.
-- The separate hardware v1 top runs compiler-lowered AXI vocabulary projection and greedy selection.
-  It also chains GEMVs through packed INT8 requantization.
-- The AXI fixture demonstrates 1/2/4/8 simultaneous matrix-column modes
-  at 16 lanes and measured prefetch/GEMV overlap.
-- Full compiler-to-RTL transformer execution, mapped memory banking,
-  scheduler comparison, and board results are pending.
+- The AXI target runs a compiler-generated two-layer INT8 GQA program
+  from prompt IDs and parameter images to logits and greedy token feedback.
+  All four prefill and four decode positions pass bit-exact differential
+  checks. The stress run also checks a configuration change between
+  positions and verifies both layers' final KV contents.
+- The target supports independent 1/2/4/8-column GEMV, 16 physical lanes,
+  and a batched GEMM command that reuses resident weights. The decoder
+  prompt schedule still processes one causal position at a time.
+- Measured weight residency and prefetch improve synthetic RTL inference
+  latency. A same-clock full decoder experiment found equal execution
+  cycles for the held-out fixed eight-column and tiny SSM policies.
+- The executable decoder accepts batch one and four-element heads. The
+  public checkpoint generation command still uses the host integer engine.
+  Board deployment, physical memory banking, supported pretrained shapes
+  and checkpoint-level numerical quality are open.
 
-See [the audit](PR13_CRITICAL_AUDIT.md), [the fix order](PRIORITIZED_FIXES.md),
-and [measured experiments](PERFORMANCE_EXPERIMENTS.md).
+See [the implementation contract](RTL_INTEGRATION_GAPS.md),
+[measured experiments](PERFORMANCE_EXPERIMENTS.md), and
+[hardware readiness](HARDWARE_READINESS.md).

@@ -21,3 +21,7 @@
 | D17 | Version the executable AXI command path independently of logical schedules | Preserve host callers and reject unsupported hardware operations | When integrated graph lowering needs more opcodes |
 | D18 | Enable prefix column and lane masks in the AXI GEMV engine | Verify independent reductions under one physical implementation | When mapped banking or GEMM requires remapping |
 | D19 | Prefetch owns a scratch range until AXI completion | Permit concurrent disjoint GEMV and prevent incomplete-data consumption | When explicit physical banking is added |
+
+| D20 | Keep first end-to-end target within packed INT8 batch-one GQA | Exercise actual execution, AXI and autoregressive feedback before checkpoint scaling | After wider heads and mapped memory |
+| D21 | Prefer measured weight residency where scratch capacity permits | Remove repeated external weight traffic | When workload sizes and memory layout change |
+| D22 | Keep the deterministic scheduler as the default | Fixed eight columns equals the Q10 SSM replay at 97,801 cycles | If real telemetry exposes a decision with a net gain |

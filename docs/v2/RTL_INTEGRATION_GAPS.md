@@ -28,6 +28,15 @@ cycle scaling at 1, 2, 4 and 8 active columns in the same elaborated design.
 | VECTOR_OP | 7 | `[23:16]` subtype 1 for signed INT32 argmax, three 16-bit fields from bit 24 for input index, token index and element count |
 | VECTOR_OP | 7 | Subtype 2 uses the same range fields for INT32-to-packed-INT8 requantization, with `[102:72]` positive multiplier and `[108:103]` shift |
 
+Additional descriptors use opcode 7 subtypes 3 (embedding), 4 (per-channel
+RMSNorm), 5 (RoPE), 6 (saturating residual) and 7 (SwiGLU). Opcodes 8,
+9 and 10 execute streaming attention, cache write and cache read. These
+commands encode 16-bit scratch word addresses at bits 24, 40, 72 and 88,
+and a 16-bit count at bit 56. See the encoder for each operator's range
+contract. GEMM opcode 11 extends the GEMV payload with a 16-bit batch count
+at bit 96. It reuses one matrix across consecutive packed activation
+vectors and writes row-major signed INT32 results.
+
 Opcode uses bits 7:0, completion tag uses bits 15:8, and reserved bits are
 zero. An input handshakes on command valid and ready. A tagged completion
 stays valid until accepted. A prefetch can overlap an independent GEMV and
@@ -53,8 +62,15 @@ packed word zero-fills unused high bytes. The controller test checks
 this composition through external memory readback. The first version
 supports one multiplier and shift per command, with zero bias.
 
-GEMM, ATTENTION, CACHE_READ, CACHE_WRITE, graph lowering for Q/K/V and MLP,
-and vector operations other than argmax and requantization remain open. The
-attention, normalization, quantization and KV modules remain separately
-verified. Device-side program fetch, token feedback and KV persistence
-across integrated runtime configuration changes remain open.
+The compiler-generated batch-one program now runs embeddings, per-channel
+RMSNorm, Q/K/V, RoPE, causal GQA, residual, SwiGLU and all projections.
+KV entries occupy head-major scratch ranges. The driver sequences commands
+and checks tagged completion. The chip feeds its own argmax ID into the
+next embedding operation. It retains KV across legal column and lane
+changes. The diagnostic fixture compares every packed operator boundary
+and both layers' final KV contents.
+
+Remaining scope includes wider attention heads and Q/K head normalization,
+device-side command fetching, pretrained tensor layouts, mapped scratch
+storage, and scheduling whole-prompt GEMMs. The existing public
+`generate()` path still uses the host integer engine.

@@ -40,7 +40,11 @@ def _fit_gru(sequences, seed):
         torch.tensor([[measured / 4096 for _, measured in candidates]
                       for _, candidates in sequence], dtype=torch.float64),
     ) for sequence in sequences]
-    observations, features, targets = (torch.stack(block) for block in zip(*work))
+    observations, features, targets = (
+        torch.nn.utils.rnn.pad_sequence(block, batch_first=True) for block in zip(*work)
+    )
+    lengths = torch.tensor([len(observation) for observation, _, _ in work])
+    valid = torch.arange(observations.shape[1])[None, :] < lengths[:, None]
     gates = tuple(torch.tensor(rng.normal(0, 0.25, (8, 4)), dtype=torch.float64,
                                requires_grad=True) for _ in range(3))
     readout = torch.zeros(15, dtype=torch.float64, requires_grad=True)
@@ -62,7 +66,7 @@ def _fit_gru(sequences, seed):
             x = torch.cat((torch.ones_like(static[:, :, :1]), static,
                            repeated.expand(-1, static.shape[1], -1)), dim=-1)
             predictions.append(x @ readout)
-        loss = (torch.stack(predictions, dim=1) - targets).square().mean()
+        loss = (torch.stack(predictions, dim=1) - targets)[valid].square().mean()
         loss.backward()
         optimizer.step()
     return TracePredictor('gru', readout.detach().numpy(),
@@ -130,7 +134,8 @@ class TracePredictor:
             prediction = np.tanh(x[1:] @ weight + bias) @ out + intercept
         else:
             prediction = x @ self.parameters
-        return max(1.0, float(prediction) * 4096)
+        cycles = float(prediction) * 4096
+        return max(1.0, cycles) if np.isfinite(cycles) else cycles
 
 
 def fit_trace_model(kind, sequences, *, seed=31):

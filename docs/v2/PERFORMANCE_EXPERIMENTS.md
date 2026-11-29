@@ -49,3 +49,43 @@ handshakes establish actual overlap independently of wall-cycle comparisons.
 
 Use `vvp build/v2_axi_top_tb.out +fixture=build/v2_axi_fixture.hex
 +overlap_seed=HEX` after `make test-v2-axi` to replay one seed.
+
+## Complete two-layer decoder
+
+Reproduce with Icarus 12:
+
+```sh
+make test-v2-decoder
+PYTHONPATH=. python3 sim/benchmark_v2_decoder.py --study memory
+PYTHONPATH=. python3 sim/benchmark_v2_decoder.py --study scheduler --output build/v2_scheduler_study
+PYTHONPATH=. python3 sim/study_v2_scheduler.py build/v2_scheduler_study/results.json
+```
+
+The full suite ran 36 decoder memory-schedule cases and 54 column-candidate
+cases. The recorded decoder source was
+`eb5631d3531561ac49c474ff8471795e09bc249b` with a clean working tree.
+The reference used seeded packed INT8 weights, signed INT32 accumulators
+and exact logits and greedy IDs. All cases passed. The memory sweep covers
+8/16-wide layers, 2/4/12 prompt positions, and no, nominal, strong and
+correlated AXI stalls. Each case appended four decode positions. TTFT
+includes setup and all prompt positions through the first generated ID.
+The timed runs skip the vocabulary head for earlier prompt positions.
+Returned logits and IDs are included in the measured command and
+AXI write cost.
+
+| AXI stall regime, width 16 and four prompt positions | Streaming TTFT / decode cycles | Prefetch TTFT / decode cycles | Resident TTFT / decode cycles |
+| --- | ---: | ---: | ---: |
+| None | 8,329 / 9,100 | 8,057 / 8,828 | 4,663 / 3,680 |
+| Nominal | 13,346 / 14,709 | 13,100 / 14,302 | 6,333 / 3,973 |
+| Strong | 23,196 / 25,247 | 23,001 / 24,885 | 9,642 / 4,286 |
+| Correlated bursts | 19,444 / 21,069 | 19,144 / 20,642 | 8,180 / 4,097 |
+
+All schedules use the same elaborated 8 × 16 target and 2,048-word
+scratch capacity. Streaming uses 429 words, prefetch 557 and resident
+1,581. Under nominal stalls, resident weights reduce steady-state reads
+from 5,288 to 168 bytes per step. Timed prefetch produced 57 coincident
+AXI read and compute-tile handshakes in that workload. This task measures
+simulation cycles. Frequency, physical throughput and pretrained quality
+remain unevaluated. Historical V1 rows retain their own workload,
+measurement source and numeric qualification. There is no matched V1
+result for this command image.

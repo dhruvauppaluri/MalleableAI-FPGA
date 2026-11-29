@@ -1,4 +1,6 @@
 """Host optimizer. RTL remains the cycle-accurate controller."""
+from math import isfinite
+
 from compiler.fabric import FabricConfig, UNIFIED_FABRIC, legal_config, profile
 from compiler.frontend import from_transformer_spec
 from compiler.scheduling import compile_model
@@ -56,7 +58,9 @@ def select_config(spec, predictor=None, hysteresis=None, current=None):
         if predictor is not None:
             try:
                 predicted = float(predictor(extract(spec, cfg)))
-            except (TypeError, ValueError):
+                if not isfinite(predicted) or predicted <= 0:
+                    predicted = analytical
+            except (TypeError, ValueError, OverflowError):
                 predicted = analytical
         ranked.append((predicted, analytical, cfg, schedule))
     ranked.sort(key=lambda row: row[0])

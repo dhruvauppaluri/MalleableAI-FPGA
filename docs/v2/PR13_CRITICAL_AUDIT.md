@@ -29,3 +29,10 @@ negative fractional results and is confirmed by focused regressions. It
 blocks bit-exact complete RTL execution until slices agree with the host.
 The repaired kernels floor signed quotients and preserve high bits during
 attention rescaling. See [numerical validation](NUMERICAL_VALIDATION.md).
+
+The P0 execution and AXI gaps are now closed for the supported synthetic
+batch-one shape. A single compiler program runs two actual causal GQA
+layers, accesses parameters via AXI and feeds the hardware-selected token
+back into decode. Diagnostic and runtime configuration stress runs both
+match all 1,448 reference words. Checkpoint-scale, board and physical
+storage limits remain distinct from this confirmed result.

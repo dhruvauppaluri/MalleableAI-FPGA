@@ -1,27 +1,22 @@
 # Prioritized fixes
 
-1. **P0 • Execute the compiler's transformer graph.** The AXI vocabulary projection
-   and greedy selector are verified. Add executable tensor layout and lowering,
-   device-side sequencing and operators. Require two layers, four prefill
-   tokens and four decode steps with exact integer intermediates, KV and IDs.
-2. **P0 • Expose and reduce actual memory stalls.** The AXI slice now
-   measures overlap and blocks conflicting ranges. Map scratch banking,
-   add transformer traffic telemetry, and extend randomized and formal
-   checks for conservation and ownership.
-3. **P1 • Qualify physical column and lane scaling.** The GEMV fixture
-   verifies 1/2/4/8 independent columns with 16 lanes. Map the datapath
-   and scratch to device resources and add GEMM and integrated vectors.
-4. **P1 • Protect numerical validity.** Extend bit-exact coverage to
-   requantization and vector operations in the integrated path. Measure
-   layer and generation effects of approximation and INT4 using fresh data.
-5. **P2 • Compare scheduling policies.** Establish matched deterministic
-   baselines on integrated RTL, then attempt learned scheduling if telemetry
-   replay works and runtime cost can be measured. Evaluate net latency.
-6. **P2 • Close physical implementation.** Run preliminary synthesis then
-   fit and timing with the intended memory controller. Board throughput
-   depends on a deployed clock and hardware measurements.
-
-Verified repairs include preserving committed lanes on a rejected idle
-write, preserving live values in compiler graph fusion, and adding the
-compiler/RTL vocabulary projection with AXI prefetch and greedy selection. Pending compiler and RTL
-transformer execution is tracked separately from these changes.
+1. **P0 · Put the verified decoder on a physically viable memory design.**
+   Separate the matrix operand banks and KV access paths, add registered
+   readers, and map them to the intended RAM primitives. Confirm resource
+   and timing feasibility before clock-based speed extrapolation.
+2. **P0 · Run a supported pretrained decoder through RTL.** Extend the
+   four-element attention-head and packed tensor contracts, add wider or
+   tiled vocabulary handling, and execute the normal checkpoint/board
+   path. The two-layer synthetic program is already bit-exact.
+3. **P1 · Extend prefill and memory throughput.** The GEMM instruction
+   reuses a matrix across activation vectors. The graph compiler still
+   walks prompt tokens serially. Use legal batched projections, measured
+   attention reuse, and the mapped memory controller to reduce TTFT.
+4. **P1 · Close numerical quality and verification.** Evaluate a fresh
+   pretrained split, measure quantization and probability approximation
+   effects, and extend bounded DMA checks to full engine ownership,
+   latency and progress properties.
+5. **P2 · Reassess runtime adaptation after deployment.** The temporal
+   study yielded no cycle advantage over fixed or offline autotuned
+   eight columns. Keep its telemetry and study harness, and defer an
+   on-chip implementation until there is measured headroom.

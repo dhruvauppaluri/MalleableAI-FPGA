@@ -36,3 +36,20 @@ No KV or per-token bandwidth is measured in this fixture. Add a mapped,
 banked scratch implementation and workload telemetry before assigning
 the end-to-end bottleneck. Track traffic by tensor class, response
 latency, queue and outstanding occupancy, bandwidth and compute starvation.
+
+The integrated two-layer decoder stores causal KV in scratch. Its
+benchmarks count external transfer by AXI handshake. At width 16, a
+steady-state streaming decode position reads 5,288 bytes of parameters,
+including 5,120 matrix bytes, and writes 132 bytes of checked logits and
+token ID. The same position with resident weights reads 168 bytes.
+KV has no external traffic in this small fixture. Measured residency
+therefore attacks a larger bottleneck than overlapping the unchanged
+streaming transfer. The tested scratch allocations are 429, 557 and
+1,581 words for stream, prefetch and resident schedules respectively.
+
+`make formal-v2-dma` checks 16-cycle DMA safety from reset. It asserts
+address and burst stability while stalled, 4 KiB limits, outstanding
+address conservation, successful-descriptor word conservation, and write
+data stability with the assumption that scratch data stays stable while
+a local write-stream address is stalled. No fairness assumption is
+needed for these safety assertions. There is no unbounded progress proof.

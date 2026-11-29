@@ -140,3 +140,21 @@ five AXI/GEMV top configurations. No Quartus fit or board run was performed.
 
 Chained two integrated GEMVs through ties-away INT8 requantization and
 verified the packed bytes and the second projection over AXI.
+
+## 2026-11-29 full RTL decoder
+
+Icarus passed 1,448 differential words for two layers, four prompt and
+four decode positions, including a second run that changes columns
+while retaining KV. Completed 36 memory schedule cases and 54 fixed
+scheduler cases. Resident weights improve complete inference cycles.
+The Q10 SSM ties the fixed eight-column policy in device cycles and
+adds measured host work. Bounded DMA safety passes at 16 cycles.
+See [measured experiments](PERFORMANCE_EXPERIMENTS.md).
+
+The full host suite did not pass. After installing optional dependencies
+and retrying with compatible test-client versions, one web test still
+stalled at client startup. The first reproducible legacy pytest failure
+is the retired OpenTPU reference path called by the derived-weight
+lineage test. The targeted compiler and integer runtime tests remain
+independent of the retired backend. Historical inference runs and
+protected splits were not repeated.

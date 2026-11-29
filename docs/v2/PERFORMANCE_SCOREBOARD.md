@@ -35,3 +35,14 @@ Its GEMV command took 30 cycles at one lane and 18 at three. See the
 The 9 × 17 case took 60/36/24/18 GEMV cycles at 1/2/4/8 columns. The matched
 blocking-load and prefetch windows took 269 and 205 cycles at the default
 seed. These are Icarus projection measurements.
+
+## Full decoder, width 16 and nominal AXI stalls
+
+| Schedule | TTFT cycles | Four decode steps | Numerical check |
+| --- | ---: | ---: | --- |
+| Streaming | 13,346 | 14,709 | Bit-exact |
+| Prefetch | 13,100 | 14,302 | Bit-exact |
+| Resident | 6,333 | 3,973 | Bit-exact |
+
+These are measured Icarus cycles with the same 8 × 16 elaboration.
+See [performance experiments](PERFORMANCE_EXPERIMENTS.md).

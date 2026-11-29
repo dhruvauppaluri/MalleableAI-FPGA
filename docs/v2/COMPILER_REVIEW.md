@@ -21,8 +21,11 @@ GEMV input/output aliasing. `make test-v2-axi` encodes the fixture directly
 from those descriptors. The hardware lowering covers the batch-one decoder graph's vocabulary
 projection and optional greedy selection. Explicit requantization
 descriptors connect INT32 projection outputs to a subsequent packed INT8
-GEMV. The remaining graph has no
-hardware lowering. The encoded prefetch has a concrete address, count and
+GEMV. The separate `compile_decoder` lowering now emits
+a full batch-one packed INT8 program for a four-element-head GQA decoder.
+It owns the tensor layout, scratch validity, causal cache ranges and
+greedy feedback schedule. The generic logical scheduler still cannot
+encode arbitrary checkpoint architectures in this hardware ISA. The encoded prefetch has a concrete address, count and
 lifetime, while the default logical compiler still uses estimated sizes.
 
 The current cost model infers GEMM and GEMV work from a defaultable scalar
@@ -31,3 +34,9 @@ models overlap without cycle-level contention or completion dependencies.
 Use concrete tensor dimensions, transaction shapes, bank dependencies and
 measured stall counters to establish the deterministic baseline. Evaluate
 linear and temporal policies against that baseline on independent traces.
+
+The deterministic decoder can stream weights, alternate two staging
+regions and prefetch, or preload resident matrices. These schedules use
+the same tensors and integer equations. The measured build skips
+vocabulary work before the final prompt position. A diagnostic build
+keeps those intermediate logits for differential testing.
