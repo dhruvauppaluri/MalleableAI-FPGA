@@ -1,9 +1,10 @@
 `timescale 1ns/1ps
 
-// Hardware command transport v1. Descriptors execute in order and completion
-// remains valid until accepted. Reset is required after a failed descriptor.
+// Hardware command transport v1. A PREFETCH may overlap independent GEMV.
+// Tagged completion remains valid until accepted. Reset after a failed descriptor.
 module v2_axi_top #(
     parameter integer LANES = 4,
+    parameter integer MATRIX_COLUMNS = 1,
     parameter integer LOCAL_WORDS = 256
 ) (
     input wire clk,
@@ -11,10 +12,10 @@ module v2_axi_top #(
     input wire command_valid,
     output wire command_ready,
     input wire [127:0] command,
-    output reg completion_valid,
+    output wire completion_valid,
     input wire completion_ready,
-    output reg completion_error,
-    output reg [7:0] completion_tag,
+    output wire completion_error,
+    output wire [7:0] completion_tag,
 
     output wire [31:0] m_axi_araddr,
     output wire [7:0] m_axi_arlen,
@@ -44,17 +45,33 @@ module v2_axi_top #(
     output wire m_axi_bready
 );
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
-                     DMA_STORE = 4, SYNC = 5;
+                     DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7;
+    localparam [7:0] ARGMAX = 1;
     localparam [2:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
-                     DOT_TILE = 3, DOT_WAIT = 4;
+                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5;
 
     reg [2:0] state;
     reg halted;
+    reg foreground_valid, foreground_error;
+    reg [7:0] foreground_tag;
+    reg prefetch_pending, prefetch_valid, prefetch_error;
+    reg [7:0] prefetch_tag;
+    reg [16:0] prefetch_start, prefetch_end;
+    wire prefetch_visible = prefetch_valid && state == IDLE && !foreground_valid;
+    assign completion_valid = foreground_valid || prefetch_visible;
+    assign completion_error = prefetch_visible ? prefetch_error : foreground_error;
+    assign completion_tag = prefetch_visible ? prefetch_tag : foreground_tag;
     reg [15:0] active_lanes;
+    reg [7:0] active_columns;
     reg [31:0] scratch [0:LOCAL_WORDS-1];
     reg [15:0] activation_base, weight_base, output_base;
     reg [15:0] rows, columns, row, column;
     reg [15:0] weight_stride;
+    reg signed [31:0] best_value;
+    reg [15:0] best_index;
+    wire signed [31:0] argmax_value = scratch[activation_base + row];
+    wire argmax_update = row == 0 || argmax_value > best_value;
+    wire [15:0] winning_index = argmax_update ? row : best_index;
 
     wire [7:0] opcode = command[7:0];
     wire [31:0] external_address = command[47:16];
@@ -74,22 +91,31 @@ module v2_axi_top #(
     wire [15:0] requested_lanes;
     wire [3:0] requested_tile, requested_mode;
     wire [7:0] requested_columns;
-    fabric_config_decode #(.LANES(LANES)) decode (
+    fabric_config_decode #(.LANES(LANES), .MATRIX_COLUMNS(MATRIX_COLUMNS)) decode (
         .cfg_kind(3'd7), .cfg_addr(16'd0), .cfg_data(external_address),
         .fabric_kind(), .request_legal(config_legal), .lanes(requested_lanes),
         .tile_log2(requested_tile), .exec_mode(requested_mode),
         .columns(requested_columns)
     );
 
-    wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE;
-    wire dma_bounds = ({1'b0, local_base} + {1'b0, word_count}) <= LOCAL_WORDS
+    wire is_prefetch = opcode == PREFETCH;
+    wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch;
+    wire [16:0] dma_end = {1'b0, local_base} + {1'b0, word_count};
+    wire dma_bounds = dma_end <= LOCAL_WORDS
                       && command[127:80] == 0;
     wire dma_ready, dma_done, dma_error, local_write;
     wire [15:0] dma_local;
     wire [31:0] local_write_data;
     wire [31:0] local_read_data = scratch[dma_local];
+    wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
+                              (gemv_w < prefetch_end && weight_end > prefetch_start) ||
+                              (gemv_y < prefetch_end && output_end > prefetch_start);
+    // A background load owns its target range until the AXI read retires.
+    // Only an independent GEMV may bypass it.
+    wire prefetch_allows_dispatch = !prefetch_pending ||
+                                    (opcode == GEMV && !prefetch_conflicts);
     assign command_ready = state == IDLE && !completion_valid && !halted &&
-                           (!is_dma || dma_ready);
+                           prefetch_allows_dispatch && (!is_dma || dma_ready);
     wire dispatch = command_valid && command_ready;
 
     axi_word_dma dma (
@@ -127,33 +153,58 @@ module v2_axi_top #(
         .m_axi_bready(m_axi_bready)
     );
 
-    reg [8*LANES-1:0] activations, weights;
-    wire tile_ready, dot_done, dot_overflow;
-    wire signed [31:0] dot_result;
+    wire [MATRIX_COLUMNS-1:0] enabled, tile_ready, dot_done, dot_overflow;
+    wire signed [31:0] dot_result [0:MATRIX_COLUMNS-1];
     wire [16:0] next_column = {1'b0, column} + {1'b0, active_lanes};
     wire tile_last = next_column >= {1'b0, columns};
+    wire [16:0] next_row = {1'b0, row} + {9'b0, active_columns};
+    wire last_row_group = next_row >= {1'b0, rows};
+    wire tile_accept = &(tile_ready | ~enabled);
+    wire group_done = &(dot_done | ~enabled);
+    wire group_overflow = |(dot_overflow & enabled);
+    reg [8*LANES-1:0] activations;
     integer lane, element;
     always @* begin
         activations = 0;
-        weights = 0;
         element = 0;
         if (state == DOT_TILE) begin
             for (lane = 0; lane < LANES; lane = lane + 1) begin
-                element = column + lane;
-                if (lane < active_lanes && element < columns) begin
+                element = int'(column) + lane;
+                if (lane < active_lanes && element < columns)
                     activations[8*lane +: 8] = scratch[activation_base + element / 4][8*(element % 4) +: 8];
-                    weights[8*lane +: 8] = scratch[weight_base + element / 4][8*(element % 4) +: 8];
-                end
             end
         end
     end
 
-    int8_tiled_accumulator #(.LANES(LANES)) dot (
-        .clk(clk), .reset(reset), .start(state == DOT_START),
-        .tile_valid(state == DOT_TILE), .tile_ready(tile_ready), .tile_last(tile_last),
-        .activations(activations), .weights(weights), .result(dot_result),
-        .busy(), .done(dot_done), .overflow(dot_overflow)
-    );
+    genvar matrix_column;
+    generate for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : compute_column
+        reg [8*LANES-1:0] weights;
+        integer lane, element;
+        wire [16:0] output_row = {1'b0, row} + matrix_column;
+        wire [31:0] row_weights = {16'b0, weight_base} + matrix_column * {16'b0, weight_stride};
+        assign enabled[matrix_column] = matrix_column < active_columns &&
+                                        output_row < {1'b0, rows};
+        always @* begin
+            weights = 0;
+            element = 0;
+            if (state == DOT_TILE && enabled[matrix_column]) begin
+                for (lane = 0; lane < LANES; lane = lane + 1) begin
+                    element = int'(column) + lane;
+                    if (lane < active_lanes && element < columns)
+                        weights[8*lane +: 8] = scratch[row_weights + element / 4][8*(element % 4) +: 8];
+                end
+            end
+        end
+
+        int8_tiled_accumulator #(.LANES(LANES)) dot (
+            .clk(clk), .reset(reset), .start(state == DOT_START && enabled[matrix_column]),
+            .tile_valid(state == DOT_TILE && enabled[matrix_column] && tile_accept),
+            .tile_ready(tile_ready[matrix_column]), .tile_last(tile_last),
+            .activations(enabled[matrix_column] ? activations : {8*LANES{1'b0}}),
+            .weights(weights), .result(dot_result[matrix_column]), .busy(),
+            .done(dot_done[matrix_column]), .overflow(dot_overflow[matrix_column])
+        );
+    end endgenerate
 
     wire gemv_legal = command[127:96] == 0 && gemv_rows != 0 && gemv_columns != 0 &&
                       activation_end <= LOCAL_WORDS && weight_end <= LOCAL_WORDS &&
@@ -161,24 +212,42 @@ module v2_axi_top #(
                       (output_end <= gemv_a || gemv_y >= activation_end) &&
                       (output_end <= gemv_w || gemv_y >= weight_end);
 
+    wire [15:0] vector_input = command[39:24];
+    wire [15:0] vector_output = command[55:40];
+    wire [15:0] vector_count = command[71:56];
+    wire [16:0] vector_end = {1'b0, vector_input} + {1'b0, vector_count};
+    wire argmax_legal = command[127:72] == 0 && command[23:16] == ARGMAX &&
+                        vector_count != 0 && vector_end <= LOCAL_WORDS &&
+                        vector_output < LOCAL_WORDS &&
+                        (vector_output < vector_input || vector_output >= vector_end);
+
     task finish_command;
         input failed;
         begin
-            completion_valid <= 1;
-            completion_error <= failed;
-            halted <= failed;
+            foreground_valid <= 1;
+            foreground_error <= failed;
+            if (failed)
+                halted <= 1;
             state <= IDLE;
         end
     endtask
 
+    integer result_column;
     always @(posedge clk) begin
         if (reset) begin
             state <= IDLE;
             halted <= 0;
             active_lanes <= LANES;
-            completion_valid <= 0;
-            completion_error <= 0;
-            completion_tag <= 0;
+            active_columns <= 8'd1;
+            foreground_valid <= 0;
+            foreground_error <= 0;
+            foreground_tag <= 0;
+            prefetch_pending <= 0;
+            prefetch_valid <= 0;
+            prefetch_error <= 0;
+            prefetch_tag <= 0;
+            prefetch_start <= 0;
+            prefetch_end <= 0;
             activation_base <= 0;
             weight_base <= 0;
             output_base <= 0;
@@ -187,20 +256,32 @@ module v2_axi_top #(
             row <= 0;
             column <= 0;
             weight_stride <= 0;
+            best_value <= 0;
+            best_index <= 0;
         end else begin
-            if (completion_valid && completion_ready)
-                completion_valid <= 0;
+            if (foreground_valid && completion_ready)
+                foreground_valid <= 0;
+            if (prefetch_visible && completion_ready)
+                prefetch_valid <= 0;
+            if (prefetch_pending && dma_done) begin
+                prefetch_pending <= 0;
+                prefetch_valid <= 1;
+                prefetch_error <= dma_error;
+                if (dma_error)
+                    halted <= 1;
+            end
             if (local_write)
                 scratch[dma_local] <= local_write_data;
             case (state)
                 IDLE: if (dispatch) begin
-                    completion_tag <= command[15:8];
+                    foreground_tag <= command[15:8];
                     case (opcode)
                         CONFIG_UPDATE: begin
-                            if (config_legal && requested_columns == 1 &&
+                            if (config_legal && requested_columns != 0 &&
                                 requested_mode == 1 && requested_tile == 0 &&
                                 command[127:48] == 0) begin
                                 active_lanes <= requested_lanes;
+                                active_columns <= requested_columns;
                                 finish_command(1'b0);
                             end else
                                 finish_command(1'b1);
@@ -209,6 +290,15 @@ module v2_axi_top #(
                             if (dma_bounds)
                                 state <= DMA_WAIT;
                             else
+                                finish_command(1'b1);
+                        end
+                        PREFETCH: begin
+                            if (dma_bounds) begin
+                                prefetch_pending <= 1;
+                                prefetch_tag <= command[15:8];
+                                prefetch_start <= {1'b0, local_base};
+                                prefetch_end <= dma_end;
+                            end else
                                 finish_command(1'b1);
                         end
                         GEMV: begin
@@ -225,6 +315,16 @@ module v2_axi_top #(
                             end else
                                 finish_command(1'b1);
                         end
+                        VECTOR_OP: begin
+                            if (argmax_legal) begin
+                                activation_base <= vector_input;
+                                output_base <= vector_output;
+                                rows <= vector_count;
+                                row <= 0;
+                                state <= VECTOR_ARGMAX;
+                            end else
+                                finish_command(1'b1);
+                        end
                         SYNC: finish_command(command[127:16] != 0);
                         default: finish_command(1'b1);
                     endcase
@@ -232,25 +332,40 @@ module v2_axi_top #(
                 DMA_WAIT: if (dma_done)
                     finish_command(dma_error);
                 DOT_START: state <= DOT_TILE;
-                DOT_TILE: if (tile_ready) begin
+                DOT_TILE: if (tile_accept) begin
                     if (tile_last)
                         state <= DOT_WAIT;
                     else
                         column <= next_column[15:0];
                 end
-                DOT_WAIT: if (dot_done) begin
-                    if (dot_overflow)
+                DOT_WAIT: if (group_done) begin
+                    if (group_overflow)
                         finish_command(1'b1);
                     else begin
-                        scratch[output_base + row] <= dot_result;
-                        if (row + 1'b1 == rows)
+                        for (result_column = 0; result_column < MATRIX_COLUMNS;
+                             result_column = result_column + 1)
+                            if (enabled[result_column])
+                                scratch[output_base + row + result_column] <= dot_result[result_column];
+                        if (last_row_group)
                             finish_command(1'b0);
                         else begin
-                            row <= row + 1'b1;
+                            row <= next_row[15:0];
                             column <= 0;
-                            weight_base <= weight_base + weight_stride;
+                            weight_base <= weight_base + active_columns * weight_stride;
                             state <= DOT_START;
                         end
+                    end
+                end
+                VECTOR_ARGMAX: begin
+                    if (row + 1'b1 == rows) begin
+                        scratch[output_base] <= {16'b0, winning_index};
+                        finish_command(1'b0);
+                    end else begin
+                        if (argmax_update) begin
+                            best_value <= argmax_value;
+                            best_index <= row;
+                        end
+                        row <= row + 1'b1;
                     end
                 end
                 default: finish_command(1'b1);

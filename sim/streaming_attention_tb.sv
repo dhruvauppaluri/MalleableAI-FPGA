@@ -102,7 +102,7 @@ begin
         begin
             decay = exp_weight(score - m);
             for (i = 0; i < DIM; i = i + 1)
-                acc[i] = (acc[i] * decay) / 256;
+                acc[i] = (acc[i] * decay) >>> 8;
             sumw = (sumw * decay) / 256;
             m = score;
             weight = 256;
@@ -115,13 +115,54 @@ begin
     end
     for (i = 0; i < DIM; i = i + 1)
     begin
-        expv[i] = (sumw == 0) ? 0 : sat8(acc[i] / sumw);
+        expv[i] = (sumw == 0) ? 0 : acc[i] / sumw;
+        if (sumw != 0 && acc[i] < 0 && acc[i] % sumw != 0)
+            expv[i] = expv[i] - 1;
+        expv[i] = sat8(expv[i]);
         if ($signed(y[i*8 +: 8]) !== expv[i][7:0])
         begin
             $display("ERROR attn[%0d] got=%0d exp=%0d", i, $signed(y[i*8 +: 8]), expv[i]);
             errors = errors + 1;
         end
     end
+    // Equal scores and values -1, 0 produce -0.5. The host floor contract
+    // returns -1 in every lane.
+    @(negedge clk);
+    q = 0;
+    k = 0;
+    start = 1;
+    @(negedge clk);
+    start = 0;
+    causal_ok = 1;
+    v = {DIM{8'hff}};
+    kv_valid = 1;
+    @(negedge clk);
+    v = 0;
+    kv_last = 1;
+    @(negedge clk);
+    kv_valid = 0;
+    kv_last = 0;
+    if (!done || y !== {DIM{8'hff}})
+        $fatal(1, "negative fractional attention output must round toward minus infinity");
+    // A late score increase halves a large negative accumulator. The
+    // multiplication must preserve the high bits before the Q8 shift.
+    @(negedge clk);
+    q = 1;
+    start = 1;
+    @(negedge clk);
+    start = 0;
+    k = 0;
+    v = {DIM{8'h80}};
+    kv_valid = 1;
+    repeat (1025) @(negedge clk);
+    k = 1;
+    v = 0;
+    kv_last = 1;
+    @(negedge clk);
+    kv_valid = 0;
+    kv_last = 0;
+    if (!done || y !== {DIM{8'h80}})
+        $fatal(1, "late score rescale lost accumulator magnitude");
     if (errors) $fatal(1, "FAIL streaming attention");
     $display("PASS: streaming attention online softmax");
     $finish;

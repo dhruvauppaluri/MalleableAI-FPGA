@@ -1,4 +1,5 @@
-from .fabric import kind7_word, legal_config
+from .fabric import UNIFIED_FABRIC, kind7_word, legal_config
+from .isa import Instr
 
 
 def emit(schedule, config):
@@ -18,13 +19,17 @@ def emit(schedule, config):
 HARDWARE_VERSION = 1
 _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
+    'PREFETCH': 6, 'VECTOR_OP': 7,
 }
 
 
-def emit_hardware_v1(schedule, *, lanes=4, local_words=256):
+def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
     """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
     if type(lanes) is not int or not 1 <= lanes <= 16:
         raise ValueError('invalid hardware lane capacity')
+    if (type(matrix_columns) is not int
+            or not 1 <= matrix_columns <= UNIFIED_FABRIC['matrix_columns']):
+        raise ValueError('invalid hardware column capacity')
     if type(local_words) is not int or not 1 <= local_words <= 65536:
         raise ValueError('invalid scratchpad capacity')
     initialized = set()
@@ -39,18 +44,18 @@ def emit_hardware_v1(schedule, *, lanes=4, local_words=256):
             if set(meta) != {'config'}:
                 raise ValueError('CONFIG_UPDATE requires a hardware configuration')
             config = meta['config']
-            if (not legal_config(config) or config.active_columns != 1
+            if (not legal_config(config) or config.active_columns > matrix_columns
                     or config.active_lanes > lanes or config.exec_mode != 'gemv'
                     or config.tile_log2 != 0 or config.precision != 'int8'):
                 raise ValueError('configuration is unsupported by hardware v1')
-            word |= kind7_word(config) << 16
-        elif op in ('DMA_LOAD', 'DMA_STORE'):
+            word |= kind7_word(config, max_columns=matrix_columns) << 16
+        elif op in ('DMA_LOAD', 'DMA_STORE', 'PREFETCH'):
             address, base, count = _hardware_fields(meta, ('address', 'local', 'words'),
                                                    (32, 16, 16))
             if address % 4 or not count or address + 4 * count > 2**32:
                 raise ValueError('invalid AXI word range')
             region = _hardware_region(base, count, local_words)
-            if op == 'DMA_LOAD':
+            if op != 'DMA_STORE':
                 initialized.update(region)
             elif not initialized.issuperset(region):
                 raise ValueError('DMA_STORE reads uninitialized scratchpad words')
@@ -69,6 +74,18 @@ def emit_hardware_v1(schedule, *, lanes=4, local_words=256):
             initialized.update(outputs)
             word |= (activation << 16) | (weight << 32) | (output << 48)
             word |= (rows << 64) | (columns << 80)
+        elif op == 'VECTOR_OP':
+            if meta.get('op') != 'argmax':
+                raise ValueError('hardware v1 supports only vector argmax')
+            source, output, count = _hardware_fields(
+                {key: value for key, value in meta.items() if key != 'op'},
+                ('source', 'output', 'count'), (16,) * 3)
+            inputs = _hardware_region(source, count, local_words)
+            _hardware_region(output, 1, local_words)
+            if not count or output in inputs or not initialized.issuperset(inputs):
+                raise ValueError('invalid argmax scratchpad dependencies')
+            initialized.add(output)
+            word |= (1 << 16) | (source << 24) | (output << 40) | (count << 56)
         elif meta:
             raise ValueError('SYNC accepts no fields in hardware v1')
         program.append(word)
@@ -89,3 +106,52 @@ def _hardware_region(base, count, capacity):
     if base + count > capacity:
         raise ValueError('hardware scratchpad range exceeds capacity')
     return range(base, base + count)
+
+
+def lower_vocab_projection(graph, config, *, activation_address, weight_address,
+                           output_address, token_address=None):
+    """Lower the decode graph's INT32 vocabulary projection to hardware v1."""
+    if graph.attributes.get('phase') != 'decode' or graph.attributes.get('batch') != 1:
+        raise ValueError('hardware v1 projection requires batch-one decode')
+    heads = [node for node in graph.nodes if node.op == 'lm_head']
+    if len(heads) != 1:
+        raise ValueError('expected one vocabulary projection')
+    head = heads[0]
+    rows = head.meta['vocab']
+    columns = graph.attributes['d_model']
+    activation_words = (columns + 3) // 4
+    weight_base = activation_words
+    weight_words = rows * activation_words
+    output_base = weight_base + weight_words
+    schedule = [
+        Instr('CONFIG_UPDATE', 'fabric', {'config': config}),
+        Instr('DMA_LOAD', head.inputs[0], {
+            'address': activation_address, 'local': 0, 'words': activation_words,
+        }),
+        Instr('DMA_LOAD', head.name + '_weights', {
+            'address': weight_address, 'local': weight_base, 'words': weight_words,
+        }),
+        Instr('GEMV', head.name, {
+            'activation': 0, 'weight': weight_base, 'output': output_base,
+            'rows': rows, 'columns': columns,
+        }),
+        Instr('DMA_STORE', head.outputs[0], {
+            'address': output_address, 'local': output_base, 'words': rows,
+        }),
+    ]
+    if token_address is not None:
+        selectors = [node for node in graph.nodes
+                     if node.op == 'argmax' and node.inputs == head.outputs]
+        if len(selectors) != 1:
+            raise ValueError('expected one greedy selector consuming the vocabulary projection')
+        selector = selectors[0]
+        token_base = output_base + rows
+        schedule.extend([
+            Instr('VECTOR_OP', selector.name, {'op': 'argmax', 'source': output_base,
+                                               'output': token_base, 'count': rows}),
+            Instr('DMA_STORE', selector.outputs[0], {
+                'address': token_address, 'local': token_base, 'words': 1,
+            }),
+        ])
+    schedule.append(Instr('SYNC', 'end', {}))
+    return schedule

@@ -1,22 +1,36 @@
-"""Generate the hardware command stream consumed by v2_axi_top_tb."""
-from compiler.codegen import emit_hardware_v1
+"""Generate hardware command streams consumed by v2_axi_top_tb."""
+from compiler.codegen import emit_hardware_v1, lower_vocab_projection
 from compiler.fabric import FabricConfig
+from compiler.frontend import from_transformer_spec
 from compiler.isa import Instr
 
 
-def commands():
-    config = FabricConfig(active_columns=1, active_lanes=3, exec_mode='gemv')
-    return [
-        Instr('CONFIG_UPDATE', 'fabric', {'config': config}),
-        Instr('DMA_LOAD', 'activation', {'address': 0xffc, 'local': 0, 'words': 2}),
-        Instr('DMA_LOAD', 'weights', {'address': 0x1100, 'local': 4, 'words': 4}),
-        Instr('GEMV', 'projection', {'activation': 0, 'weight': 4, 'output': 8,
-                                     'rows': 2, 'columns': 5}),
-        Instr('DMA_STORE', 'projection', {'address': 0x1ffc, 'local': 8, 'words': 2}),
-        Instr('SYNC', 'end', {}),
-    ]
+def commands(width, vocab, lanes, matrix_columns, *, token_address=None):
+    graph = from_transformer_spec(dict(
+        family='tiny-dense', n_layers=1, d_model=width, n_heads=1, n_kv_heads=1,
+        head_dim=width, d_ff=2 * width, vocab=vocab, seq=1, batch=1, phase='decode',
+    ))
+    config = FabricConfig(active_columns=matrix_columns, active_lanes=lanes, exec_mode='gemv')
+    return lower_vocab_projection(
+        graph, config, activation_address=0xffc, weight_address=0x1100,
+        output_address=0x1ffc, token_address=token_address,
+    )
+
+
+def overlap_commands():
+    configure, activation, weights, dot, store, sync = commands(17, 9, 16, 1)
+    prefetch = Instr('PREFETCH', 'next_weights', {'address': 0x1300, 'local': 80, 'words': 45})
+    next_dot = Instr('GEMV', 'next_projection', {**dot.meta, 'weight': 80})
+    return [configure, activation, weights, prefetch, dot, next_dot, store, sync]
 
 
 if __name__ == '__main__':
-    for word in emit_hardware_v1(commands()):
-        print(f'{word:032x}')
+    fixtures = (
+        emit_hardware_v1(commands(5, 2, 3, 1)),
+        emit_hardware_v1(commands(17, 9, 16, 8), lanes=16, matrix_columns=8),
+        emit_hardware_v1(overlap_commands(), lanes=16),
+        emit_hardware_v1(commands(5, 4, 3, 1, token_address=0x2200)),
+    )
+    for fixture in fixtures:
+        for word in fixture:
+            print(f'{word:032x}')

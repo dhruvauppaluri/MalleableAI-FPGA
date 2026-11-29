@@ -75,11 +75,13 @@ def legal_config(config, fabric=None):
             and config.precision in fabric['precisions'])
 
 
-def kind7_word(config):
-    """Pack a dense-top kind-7 write. Columns other than 0/1 are not representable."""
+def kind7_word(config, *, max_columns=1):
+    """Pack a kind-7 write against the selected physical column capacity."""
     if not legal_config(config):
         raise ValueError('illegal fabric configuration')
-    if config.active_columns > 1:
-        raise ValueError('dense kind-7 only encodes 0/1 columns')
+    if type(max_columns) is not int or not 1 <= max_columns <= UNIFIED_FABRIC['matrix_columns']:
+        raise ValueError('invalid hardware column capacity')
+    if config.active_columns > max_columns:
+        raise ValueError('configuration exceeds kind-7 column capacity')
     mode = 0 if config.exec_mode == 'gemm' else 1
     return (config.active_lanes & 0xff) | ((config.tile_log2 & 0xf) << 8) | ((mode & 0xf) << 12) | ((config.active_columns & 0xff) << 16)

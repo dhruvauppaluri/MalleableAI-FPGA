@@ -26,3 +26,13 @@ next-token agreement, perplexity, and multi-token divergence remain
 unmeasured. Use the two-layer GQA integer fixture first, then fresh
 calibration and separate evaluation data. Retain frozen legacy quality
 records and keep their consumed splits out of new experiments.
+
+The RTL attention and RMSNorm slices originally truncated negative
+fractional divisions toward zero. Tests reproduced attention zero for a
+true -0.5 average and RMSNorm -94 and -31 where the host floor contract
+returns -95 and -32. The repaired kernels floor signed quotients. Attention
+score-max rescaling now widens the product before an arithmetic shift. The
+late-max regression exercises 1,025 negative-value updates before a
+rescale that overflows a signed INT32 product. The argmax integration test
+exercises an all-negative logit vector with a tie and returns the first
+maximum index.

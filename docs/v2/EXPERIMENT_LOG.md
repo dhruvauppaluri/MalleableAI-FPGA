@@ -128,3 +128,12 @@ Qwen q/k-norm). Not held-out. Not board.
 Reproduced the rejected-config state change and live residual fusion bug.
 Added regressions and passed the first compiler-encoded AXI/GEMV round trip.
 See [the audit](PR13_CRITICAL_AUDIT.md) and [the experiments](PERFORMANCE_EXPERIMENTS.md).
+
+Verified graph-lowered vocabulary projection and signed greedy selection,
+1/2/4/8-column GEMV, and real AXI prefetch overlap across four stall seeds.
+Corrected RTL attention and RMSNorm negative rounding against the host.
+
+All 19 RTL benches and 38 focused Python tests passed. Full host discovery
+encountered missing optional dependencies and stalled in the existing
+event-stream test. Stopped that run. Yosys structural checks passed for
+five AXI/GEMV top configurations. No Quartus fit or board run was performed.

@@ -13,10 +13,18 @@ wrapper, actual memory controller and host interface, clocks and
 constraints, post-fit resource use, timing reports, and board validation
 before reporting physical token rates.
 
-Yosys 0.52 passed preliminary RTL preprocessing and structural checks for
-the default four-lane, 256-word design. The hierarchy reported 445 generic
-RTLIL cells, including one collected memory and five multipliers. These
-counts precede technology mapping and carry no DSP, LUT, BRAM, or Fmax
-claim. Reproduce by reading the Makefile's V2_AXI_RTL sources and running
-`hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt;
-check -assert; stat`.
+Run `make synth-v2-axi` with Yosys 0.52 to check the integrated hierarchy
+and collect generic RTLIL cell counts at the default scratch capacity of
+256 words.
+
+| Matrix columns | Lanes | Generic cells | Generic multipliers | Collected memories |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 588 | 6 | 1 |
+| 1 | 16 | 780 | 18 | 1 |
+| 2 | 16 | 940 | 34 | 1 |
+| 4 | 16 | 1255 | 67 | 1 |
+| 8 | 16 | 1886 | 134 | 1 |
+
+These counts precede technology mapping and carry no DSP, LUT, BRAM, or
+Fmax claim. The 8 × 16 design needs an explicit port/banking plan before
+drawing conclusions about target resource use.

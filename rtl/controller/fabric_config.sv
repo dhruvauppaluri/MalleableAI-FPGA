@@ -3,7 +3,8 @@
 // Combinational decode/legality for unified fabric writes (kinds 6 and 7).
 // The sequential controller still owns when a legal request commits.
 module fabric_config_decode #(
-    parameter integer LANES = 4
+    parameter integer LANES = 4,
+    parameter integer MATRIX_COLUMNS = 1
 ) (
     input  wire [2:0]  cfg_kind,
     input  wire [15:0] cfg_addr,
@@ -38,7 +39,7 @@ wire kind6_ok = kind6 && (cfg_addr == 16'd0) && lanes_ok;
 wire kind7_ok = kind7 && (cfg_addr == 16'd0) && lanes_ok &&
                 (kind7_tile <= 4'd8) &&
                 ((kind7_mode == 4'd0) || (kind7_mode == 4'd1)) &&
-                ((kind7_cols == 8'd0) || (kind7_cols == 8'd1)) &&
+                (kind7_cols <= MATRIX_COLUMNS) &&
                 (cfg_data[31:24] == 8'd0);
 
 assign request_legal = kind6_ok || kind7_ok;

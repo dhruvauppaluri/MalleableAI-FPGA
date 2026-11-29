@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 
-// Integer RMSNorm: y = sat8(x * gain / isqrt(mean(x^2))). gain is Q8 (256=1.0).
+// Integer RMSNorm floors x * gain / isqrt(mean(x^2)). gain is Q8 (256=1.0).
 module int8_rmsnorm #(
     parameter integer DIM = 8
 ) (
@@ -21,6 +21,7 @@ reg [31:0] sumsq;
 reg [31:0] mean_sq;
 reg [15:0] rms;
 reg signed [31:0] scaled;
+reg signed [31:0] numerator;
 reg [1:0] state;
 reg [31:0] isqrt_n;
 reg [31:0] isqrt_bit;
@@ -120,7 +121,10 @@ begin
                 for (i = 0; i < DIM; i = i + 1)
                 begin
                     sample = $signed(x_hold[i*8 +: 8]);
-                    scaled = (sample * gain_hold) / $signed({1'b0, rms});
+                    numerator = sample * gain_hold;
+                    if (numerator < 0)
+                        numerator = numerator - $signed({1'b0, rms}) + 32'sd1;
+                    scaled = numerator / $signed({1'b0, rms});
                     y[i*8 +: 8] <= sat8(scaled);
                 end
                 busy <= 1'b0;

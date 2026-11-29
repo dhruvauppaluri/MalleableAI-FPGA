@@ -31,3 +31,7 @@ Only measured numbers. Empty cells are unknown, not zero.
 The Icarus AXI/GEMV fixture completed in 85 cycles with three active lanes.
 Its GEMV command took 30 cycles at one lane and 18 at three. See the
 [measured experiments](PERFORMANCE_EXPERIMENTS.md) for scope and commands.
+
+The 9 × 17 case took 60/36/24/18 GEMV cycles at 1/2/4/8 columns. The matched
+blocking-load and prefetch windows took 269 and 205 cycles at the default
+seed. These are Icarus projection measurements.

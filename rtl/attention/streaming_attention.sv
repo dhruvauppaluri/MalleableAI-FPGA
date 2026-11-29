@@ -49,6 +49,29 @@ function automatic signed [31:0] exp_weight;
     end
 endfunction
 
+// Match the host reference's floor division for a positive denominator.
+function automatic signed [31:0] floor_divide;
+    input signed [31:0] numerator;
+    input signed [31:0] denominator;
+    reg signed [32:0] adjusted;
+    begin
+        adjusted = numerator;
+        if (numerator < 0)
+            adjusted = adjusted - denominator + 33'sd1;
+        floor_divide = adjusted / denominator;
+    end
+endfunction
+
+function automatic signed [31:0] rescale;
+    input signed [31:0] value;
+    input signed [31:0] factor;
+    reg signed [63:0] product;
+    begin
+        product = value * factor;
+        rescale = product >>> 8;
+    end
+endfunction
+
 function automatic signed [7:0] sat8;
     input signed [31:0] value;
     begin
@@ -83,8 +106,8 @@ begin
         begin
             decay = exp_weight(score - m);
             for (i = 0; i < DIM; i = i + 1)
-                next_acc[i] = (acc[i] * decay) / 32'sd256;
-            next_sumw = (sumw * decay) / 32'sd256;
+                next_acc[i] = rescale(acc[i], decay);
+            next_sumw = rescale(sumw, decay);
             next_m = score;
             weight = 32'sd256;
         end
@@ -139,7 +162,7 @@ begin
                         y[i*8 +: 8] <= 8'sd0;
                     else
                     begin
-                        quot = next_acc[i] / next_sumw;
+                        quot = floor_divide(next_acc[i], next_sumw);
                         y[i*8 +: 8] <= sat8(quot);
                     end
                 end

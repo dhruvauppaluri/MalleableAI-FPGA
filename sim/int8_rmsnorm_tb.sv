@@ -49,7 +49,7 @@ begin
     clk = 0;
     reset = 1;
     start = 0;
-    gain = 256;
+    gain = 63;
     errors = 0;
     repeat (2) @(posedge clk);
     reset = 0;
@@ -82,6 +82,8 @@ begin
     for (i = 0; i < DIM; i = i + 1)
     begin
         scaled = (xs[i] * gain) / n;
+        if (xs[i] * gain < 0 && (xs[i] * gain) % n != 0)
+            scaled = scaled - 1;
         if (scaled > 127) exp = 127;
         else if (scaled < -128) exp = -128;
         else exp = scaled;

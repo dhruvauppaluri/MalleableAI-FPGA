@@ -15,7 +15,7 @@ ACCELERATOR_RTL := \
 V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv
 
-.PHONY: all test test-rtl test-v2-axi test-host lint synth verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-axi test-host lint synth synth-v2-axi verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -68,7 +68,7 @@ test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
 $(BUILD_DIR)/v2_axi_top_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -o $@ $^
 
-$(BUILD_DIR)/v2_axi_fixture.hex: sim/v2_axi_fixture.py compiler/codegen.py compiler/fabric.py compiler/isa.py | $(BUILD_DIR)
+$(BUILD_DIR)/v2_axi_fixture.hex: sim/v2_axi_fixture.py compiler/codegen.py compiler/fabric.py compiler/frontend.py compiler/graph.py compiler/isa.py | $(BUILD_DIR)
 	PYTHONPATH=. $(PYTHON) $< > $@.tmp && mv $@.tmp $@
 
 $(BUILD_DIR):
@@ -140,6 +140,13 @@ synth: | $(BUILD_DIR)
 	@for lanes in 1 2 4 8; do \
 		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-$$lanes.log -p \
 		"read_verilog -sv $(ACCELERATOR_RTL); chparam -set LANES $$lanes malleable_accelerator_top; synth -top malleable_accelerator_top -run begin:fine; select -assert-none t:\$$dlatch p:*; check -assert; stat" || exit 1; \
+	done
+
+synth-v2-axi: | $(BUILD_DIR)
+	@for config in '1 4' '1 16' '2 16' '4 16' '8 16'; do \
+		set -- $$config; \
+		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-$$1x$$2.log -p \
+		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat" || exit 1; \
 	done
 
 verify: test lint synth

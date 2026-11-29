@@ -19,3 +19,5 @@
 | D15 | LUT scheduler stays default even if a linear tape fit beats a mean predictor | Plan: deterministic baseline first; fit is optional | After measured RTL labels on a new authorized tape |
 | D16 | Speculative decode stays off while tapes are memory-bound | Phase 9: only if bottlenecks say so | If compute-bound evidence appears |
 | D17 | Version the executable AXI command path independently of logical schedules | Preserve host callers and reject unsupported hardware operations | When integrated graph lowering needs more opcodes |
+| D18 | Enable prefix column and lane masks in the AXI GEMV engine | Verify independent reductions under one physical implementation | When mapped banking or GEMM requires remapping |
+| D19 | Prefetch owns a scratch range until AXI completion | Permit concurrent disjoint GEMV and prevent incomplete-data consumption | When explicit physical banking is added |
