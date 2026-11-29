@@ -1,9 +1,12 @@
+from collections import Counter
+
 from .graph import Graph, Node
 
 
 def fuse_qkv_rope(graph):
     nodes = []
     skip = set()
+    uses = Counter(value for node in graph.nodes for value in node.inputs)
     for i, node in enumerate(graph.nodes):
         if i in skip:
             continue
@@ -12,7 +15,8 @@ def fuse_qkv_rope(graph):
             meta = dict(node.meta)
             meta.update(nxt.meta)
             meta['fused'] = ('qkv', 'rope')
-            nodes.append(Node('qkv', node.name + '+rope', node.inputs, nxt.outputs, meta))
+            outputs = nxt.outputs + tuple(value for value in node.outputs if uses[value] > 1)
+            nodes.append(Node('qkv', node.name + '+rope', node.inputs, outputs, meta))
             skip.add(i + 1)
         else:
             nodes.append(node)
@@ -37,15 +41,17 @@ def tile_attention(graph, tile=64):
 def fuse_residual_norm(graph):
     nodes = []
     skip = set()
+    uses = Counter(value for node in graph.nodes for value in node.inputs)
     for i, node in enumerate(graph.nodes):
         if i in skip:
             continue
         nxt = graph.nodes[i + 1] if i + 1 < len(graph.nodes) else None
         if (node.op == 'residual' and nxt is not None and nxt.op in ('rms_norm', 'layer_norm')
-                and nxt.inputs[0] == node.outputs[0]):
+                and nxt.inputs == node.outputs):
             meta = dict(nxt.meta)
             meta['fused'] = ('residual', nxt.op)
-            nodes.append(Node(nxt.op, node.name + '+' + nxt.op, node.inputs, nxt.outputs, meta))
+            outputs = nxt.outputs + tuple(value for value in node.outputs if uses[value] > 1)
+            nodes.append(Node(nxt.op, node.name + '+' + nxt.op, node.inputs, outputs, meta))
             skip.add(i + 1)
         else:
             nodes.append(node)

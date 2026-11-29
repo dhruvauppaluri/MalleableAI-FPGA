@@ -15,11 +15,11 @@ def from_transformer_spec(spec):
         raise ValueError('unsupported model family')
     if spec['phase'] not in ('prefill', 'decode'):
         raise ValueError('phase must be prefill or decode')
-    if spec['n_kv_heads'] > spec['n_heads'] or spec['n_heads'] % spec['n_kv_heads']:
-        raise ValueError('head counts must describe GQA/MHA')
     for key in required[1:-1]:
         if type(spec[key]) is not int or spec[key] < 1:
             raise ValueError('invalid ' + key)
+    if spec['n_kv_heads'] > spec['n_heads'] or spec['n_heads'] % spec['n_kv_heads']:
+        raise ValueError('head counts must describe GQA/MHA')
 
     attn = 'attention'
     if spec['n_kv_heads'] == 1:

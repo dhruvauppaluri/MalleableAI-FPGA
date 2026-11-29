@@ -12,7 +12,10 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-.PHONY: all test test-rtl test-host lint synth verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv \
+	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv
+
+.PHONY: all test test-rtl test-v2-axi test-host lint synth verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -21,7 +24,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: \
+test-rtl: test-v2-axi \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -58,6 +61,15 @@ test-rtl: \
 	$(VVP) $(BUILD_DIR)/int8_swiglu_tb.out
 	$(VVP) $(BUILD_DIR)/kv_cache_tb.out
 	$(VVP) $(BUILD_DIR)/int4_unpack_tb.out
+
+test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
+	$(VVP) $(BUILD_DIR)/v2_axi_top_tb.out +fixture=$(BUILD_DIR)/v2_axi_fixture.hex
+
+$(BUILD_DIR)/v2_axi_top_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -o $@ $^
+
+$(BUILD_DIR)/v2_axi_fixture.hex: sim/v2_axi_fixture.py compiler/codegen.py compiler/fabric.py compiler/isa.py | $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) $< > $@.tmp && mv $@.tmp $@
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

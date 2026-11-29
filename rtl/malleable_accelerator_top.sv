@@ -114,6 +114,7 @@ reg [3:0]  pending_exec_mode;
 reg [7:0]  columns;
 reg [7:0]  pending_columns;
 reg        pending_valid;
+reg        idle_fabric_rejected;
 wire [15:0] tile_cap = (tile_log2 == 4'd0) ? active_lanes : (16'd1 << tile_log2);
 wire [15:0] tile_width = (tile_cap < active_lanes) ? tile_cap : active_lanes;
 assign controller_cycles = cycles - compute_cycles;
@@ -334,6 +335,7 @@ begin
         columns <= 8'd1;
         pending_columns <= 8'd1;
         pending_valid <= 1'b0;
+        idle_fabric_rejected <= 1'b0;
         config_transitions <= 64'd0;
         cycles <= 0;
         tiles <= 0;
@@ -376,6 +378,7 @@ begin
                     begin
                         if (!busy)
                         begin
+                            idle_fabric_rejected <= 1'b0;
                             active_lanes <= requested_lanes;
                             if (cfg_kind == CFG_FABRIC)
                             begin
@@ -407,10 +410,7 @@ begin
                     begin
                         config_error <= 1'b1;
                         if (!busy)
-                        begin
-                            active_lanes <= 16'd0;
-                            pending_valid <= 1'b0;
-                        end
+                            idle_fabric_rejected <= 1'b1;
                     end
                 end
                 CFG_DESCRIPTOR:
@@ -539,7 +539,7 @@ begin
             begin
                 if (start && !busy && !cfg_valid)
                 begin
-                    if (configuration_valid)
+                    if (configuration_valid && !idle_fabric_rejected)
                     begin
                         if (pending_valid)
                         begin

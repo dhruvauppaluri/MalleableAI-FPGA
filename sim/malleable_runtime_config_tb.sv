@@ -420,6 +420,8 @@ begin
         $display("ERROR: reserved fabric bits were accepted");
         errors = errors + 1;
     end
+    if (committed_active_lanes != 16'd1)
+        $fatal(1, "rejected idle fabric write erased the committed lane count");
     idle_write(CFG_FABRIC, 0, 32'h00002104);
     if (!config_error)
     begin

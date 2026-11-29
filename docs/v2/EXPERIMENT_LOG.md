@@ -122,3 +122,9 @@ Qwen q/k-norm). Not held-out. Not board.
 
 **Not claimed:** Physical FPGA, IEEE softmax, Qwen3.5 DeltaNet / LFM conv.
 
+
+## 2026-11-29 PR #13 integration
+
+Reproduced the rejected-config state change and live residual fusion bug.
+Added regressions and passed the first compiler-encoded AXI/GEMV round trip.
+See [the audit](PR13_CRITICAL_AUDIT.md) and [the experiments](PERFORMANCE_EXPERIMENTS.md).

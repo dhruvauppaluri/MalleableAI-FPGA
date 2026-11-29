@@ -1,0 +1,24 @@
+# PR #13 critical audit
+
+The base and merge base are `d5069b35ba9790c08e7fdf776336c1de4fa9ec76`.
+The pinned head is `0b8fab558e59460b674a337f8c72d2690321cc2c`. The PR is
+open and the GitHub discussion and review queries were empty. The local Git
+comparison recovered 212 changed files with 5,636 additions and 33,209
+deletions. Commit order is `5ea4084`, `090e1d1`, `cd60f2c`, `523b24e`,
+`a46a9fe`, `94267fd`, and `0b8fab5`. Most deleted lines are from the
+retired OpenTPU tree. Historical evidence remains under `docs/evidence`.
+[PR #13](https://github.com/dhruvauppaluri/MalleableAI-FPGA/pull/13)
+
+| Finding | Evidence and reproduction | Expected and actual behavior | Cause, correction, and verification | Performance relevance and confidence |
+| --- | --- | --- | --- | --- |
+| P0 • Transformer execution gap | Follow `malleable/llm/runtime.py:54–86`, `compiler/codegen.py:4–15`, and the dense top ports | A hardware schedule must retire RTL commands. Runtime instead executes Python token steps and emits schedule records. | There is no executable transformer lowering. A separate hardware encoder and serial AXI/GEMV slice now pass `make test-v2-axi`. Finish the operator path with full logits and KV differential tests. | Blocks end-to-end measurement. Confirmed. |
+| P0 • External memory gap | Inspect `rtl/malleable_accelerator_top.sv:29–70` and `Makefile:8–13` at the PR head | Transformer loads and stores need a memory master. The PR top only exposes a programming port and readback. | DMA modules were modeled separately. The new slice proves real AXI transactions in simulation. Add ownership, asynchronous completions and measured overlap. | Blocks inference memory analysis. Confirmed. |
+| P1 • Profile/RTL configuration mismatch | Call `kind7_word(profile(name))` for all four names in `compiler/fabric.py`. Inspect `rtl/controller/fabric_config.sv:36–41` and dense accumulator instantiation. | Named capacities should map to independent physical columns. All four profiles are logically legal and fail encoding. The dense top has one accumulator. | Logical maxima describe a future datapath. Keep hardware capabilities explicit and validate masks and independent results before enabling larger targets. | Potentially large in compute-bound cases. Confirmed. |
+| P1 • Rejected idle configuration damages active state | Add a committed-lane check after the invalid reserved-bit write in `sim/malleable_runtime_config_tb.sv`. At PR head the check fails at cycle 184. | The request should report an error and preserve prior state. The PR head clears lanes and pending state. | Lane zero served as a start interlock. The fix gives that interlock separate state. Both the new regression and existing invalid-start and numerical checks pass. | Correctness and availability impact. Confirmed. |
+| P1 • Residual fusion drops a live tensor | Walk inputs and outputs of `fuse_residual_norm(from_transformer_spec(spec))`; `L0_r2+rms_norm` consumes missing `L0_r1`. | The residual tensor must remain available to the second residual operation. The original fusion loses its producer. | Adjacency-based replacement omitted live intermediates. Both fusion passes now preserve intermediates used elsewhere. The focused graph and schedule tests pass. | Blocks executable fused lowering. Confirmed. |
+| P2 • Softmax approximation error | Replay `tests.test_v2_phase2.LutSoftmaxGapTests` and inspect individual gap metrics. | Floating-point comparison should quantify effects at useful score scaling. Seeded max INT8 error is 8, 6, and 9 at contexts 64, 128, and 256. | The shift LUT drops or coarsens probability mass. Quantify layer and generation effects before changing semantics. | Accuracy gate for performance comparisons. Operator discrepancy confirmed. |
+| P2 • Learned cost model evaluation is in sample | Inspect `optimizer/tape_fit.py:34–56`. | A learned scheduler should beat the strongest deterministic comparator on independent workloads. Tape fit computes MAE on the rows used to fit and compares to a mean. | Missing independent split and policy replay. Re-evaluate on integrated traces after correctness and telemetry pass. | Scheduling gain unknown. Evaluation weakness confirmed. |
+
+Compiler, memory, physical implementation, and numerical follow-up are
+tracked in the companion reports. The complete hardware audit and benchmark
+campaign remain open.

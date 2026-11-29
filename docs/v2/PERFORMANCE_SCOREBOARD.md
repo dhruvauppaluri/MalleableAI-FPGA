@@ -25,3 +25,9 @@ Only measured numbers. Empty cells are unknown, not zero.
 | Linear tape fit vs mean | MAE | 7.39e6 vs 1.01e7 | frozen Qwen3 cycles |
 | Speculative decode | enabled | false | memory-bound tapes |
 | Physical FPGA tok/s | — | unavailable | no Quartus |
+
+## Verified integration branch
+
+The Icarus AXI/GEMV fixture completed in 85 cycles with three active lanes.
+Its GEMV command took 30 cycles at one lane and 18 at three. See the
+[measured experiments](PERFORMANCE_EXPERIMENTS.md) for scope and commands.

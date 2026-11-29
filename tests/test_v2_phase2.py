@@ -3,6 +3,7 @@ import unittest
 
 from compiler.frontend import from_transformer_spec
 from compiler.scheduling import compile_model
+from compiler.passes import fuse_residual_norm
 from compiler.fabric import FabricConfig
 from compiler.tape_overlap import project_model, REPORTS
 from malleable.llm.records import PERSONALITIES, Personality
@@ -95,7 +96,15 @@ class FusionTests(unittest.TestCase):
         spec = dict(family='llama', n_layers=1, d_model=64, n_heads=4, n_kv_heads=2,
                     head_dim=16, d_ff=128, vocab=32, seq=32, batch=1, phase='prefill')
         cfg = FabricConfig()
-        fused = compile_model(from_transformer_spec(spec), cfg, fuse=True)
+        with self.assertRaisesRegex(ValueError, 'invalid n_kv_heads'):
+            from_transformer_spec(dict(spec, n_kv_heads=0))
+        graph = from_transformer_spec(spec)
+        fused_graph = fuse_residual_norm(graph)
+        available = {'tokens', 'kv'}
+        for node in fused_graph.nodes:
+            self.assertTrue(set(node.inputs) <= available, node.name)
+            available.update(node.outputs)
+        fused = compile_model(graph, cfg, fuse=True)
         self.assertTrue(any('+rms_norm' in i.target for i in fused))
         self.assertTrue(any('+rope' in i.target for i in fused))
 
