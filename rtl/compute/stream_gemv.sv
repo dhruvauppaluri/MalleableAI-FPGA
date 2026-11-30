@@ -141,7 +141,10 @@ module stream_gemv #(
         end else begin
             done <= 0;
             case (state)
-                IDLE: if (start) begin
+                // A zero-sized request completes at once instead of hanging.
+                IDLE: if (start && (rows == 0 || columns == 0 || tokens == 0))
+                    done <= 1;
+                else if (start) begin
                     act_base <= activation;
                     out_base <= output_base;
                     row_count <= rows;
