@@ -1,5 +1,10 @@
 # RTL integration gaps
 
+## Verification update — 2026-11-29
+
+Head dimensions 4 and 8 now have integrated RTL differential coverage, including full-head KV collection and RoPE pair indexing. Nonzero default/reconfiguration fixtures compare 1,448 words each, head8 compares 2,632. Passing integer-reference checks does not establish pretrained fidelity: the reference itself fails Stories260K quality. Per-row/activation scale-aware vector execution remains unimplemented.
+
+
 At the pinned PR head, `malleable_accelerator_top` instantiated one
 `int8_tiled_accumulator` and one postprocessor. Lane count and tile cap affect
 dense traversal. The GEMM/GEMV mode field is stored and exposed without
@@ -74,3 +79,7 @@ Remaining scope includes wider attention heads and Q/K head normalization,
 device-side command fetching, pretrained tensor layouts, mapped scratch
 storage, and scheduling whole-prompt GEMMs. The existing public
 `generate()` path still uses the host integer engine.
+
+## Pinned checkpoint RTL smoke result
+
+`make test-v2-checkpoint CHECKPOINT=/path/stories260K.bin` passed under Icarus 12: three prompt positions plus one autoregressive position, 1,026 reference words checked (two vocabulary-logit vectors and selected IDs). Uses 32,768 scratch words, 131,072 mock AXI words and HEAD_DIM=8. Per-position simulated cycles: 75,000; 66,850; 76,998; 77,115. This is a limited integer-contract smoke test, not a full layer-by-layer checkpoint differential or quality acceptance. No pretrained randomized-backpressure campaign is claimed. See [RTL log](evidence/checkpoint-20261129/checkpoint-rtl.log).

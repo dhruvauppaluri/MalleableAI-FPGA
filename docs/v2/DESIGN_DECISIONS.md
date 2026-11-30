@@ -1,5 +1,10 @@
 # V2 design decisions
 
+## 2026-11-29 — checkpoint quality gate
+
+Preserve current dense INT8/INT32 compatibility semantics; do not silently substitute a passing floating-vector diagnostic. Require an explicit scale-propagation design and implementation before declaring pretrained quality closed. Keep AWS F2 deployment/measurement separate from simulation acceptance. No SSM deployment is justified by the present failed quality gate.
+
+
 | ID | Decision | Why | Revisit when |
 | --- | --- | --- | --- |
 | D1 | Freeze V1 as tag `v1-four-personality-baseline` | Preserve four-personality evidence | Never rewrite the tag |

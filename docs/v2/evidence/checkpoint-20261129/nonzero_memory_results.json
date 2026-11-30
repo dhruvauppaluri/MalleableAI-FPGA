@@ -1,0 +1,4259 @@
+{
+  "source_commit": "f8b591bc1bf136166b1c78904e41e59dc3e61ea5",
+  "tool": "Icarus Verilog runtime version 12.0 (stable) ()",
+  "working_tree_dirty": false,
+  "precision": "packed INT8, signed INT32 accumulators",
+  "clock_source": "simulation cycles, no Fmax assumption",
+  "memory_model": "32-bit single outstanding AXI, deterministic per-token replay epochs",
+  "study": "memory",
+  "cases": [
+    {
+      "label": "w8-p2-s0-stream-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "stream",
+      "scratch_words": 224,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s0-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 894,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1011,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1015,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1019,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1023,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1027,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 1905,
+      "decode_cycles": 4084,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s0-prefetch-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "prefetch",
+      "scratch_words": 288,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s0-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 850,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 8,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 967,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 971,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 975,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 979,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 983,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 1817,
+      "decode_cycles": 3908,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s0-resident-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "resident",
+      "scratch_words": 512,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s0-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 963,
+          "read_bytes": 1744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 584,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 588,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 592,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 596,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 600,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 1547,
+      "decode_cycles": 2376,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s1-stream-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "stream",
+      "scratch_words": 224,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s1-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1257,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 363,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1405,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 396,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1441,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 428,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1419,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 402,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1379,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 358,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1477,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 452,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 2662,
+      "decode_cycles": 5716,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s1-prefetch-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "prefetch",
+      "scratch_words": 288,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s1-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1242,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 392,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1348,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 383,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1349,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 380,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1394,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 421,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1370,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 393,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1411,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 430,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 2590,
+      "decode_cycles": 5524,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s1-resident-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "resident",
+      "scratch_words": 512,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s1-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1396,
+          "read_bytes": 1744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 433,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 633,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 51,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 627,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 41,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 652,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 62,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 651,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 57,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 656,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 58,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 2029,
+      "decode_cycles": 2586,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s2-stream-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "stream",
+      "scratch_words": 224,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s2-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2024,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1130,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 2238,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1229,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 2074,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1061,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 2129,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1112,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 2068,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1047,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 2156,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1131,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 4262,
+      "decode_cycles": 8427,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s2-prefetch-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "prefetch",
+      "scratch_words": 288,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s2-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1985,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 1,
+          "axi_stalls": 1135,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 2044,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1079,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 2074,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1105,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 2112,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 2,
+          "axi_stalls": 1139,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 2068,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 1091,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 2111,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 1130,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 4029,
+      "decode_cycles": 8365,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s2-resident-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "resident",
+      "scratch_words": 512,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s2-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2243,
+          "read_bytes": 1744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1280,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 696,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 114,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 699,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 113,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 754,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 164,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 664,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 70,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 733,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 135,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 2939,
+      "decode_cycles": 2850,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s3-stream-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "stream",
+      "scratch_words": 224,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s3-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1732,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 838,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1883,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 874,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1872,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 859,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1876,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 859,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1936,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 915,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1818,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 793,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 3615,
+      "decode_cycles": 7502,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s3-prefetch-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "prefetch",
+      "scratch_words": 288,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s3-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1713,
+          "read_bytes": 1488,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 863,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1805,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 840,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1809,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 2,
+          "axi_stalls": 840,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1876,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 903,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1886,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 2,
+          "axi_stalls": 909,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1818,
+          "read_bytes": 1496,
+          "write_bytes": 132,
+          "overlap": 2,
+          "axi_stalls": 837,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 3518,
+      "decode_cycles": 7389,
+      "bit_exact": true
+    },
+    {
+      "label": "w8-p2-s3-resident-c8-seed17",
+      "width": 8,
+      "kv_heads": 1,
+      "prompt_length": 2,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "resident",
+      "scratch_words": 512,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w8-p2-s3-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 1965,
+          "read_bytes": 1744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1002,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 660,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 78,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 655,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 69,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 660,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 70,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 693,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 99,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 658,
+          "read_bytes": 88,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 60,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 2625,
+      "decode_cycles": 2666,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s0-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "stream",
+      "scratch_words": 429,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s0-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2112,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1977,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1985,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 2255,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 2263,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 2271,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 2279,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 2287,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 8329,
+      "decode_cycles": 9100,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s0-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "prefetch",
+      "scratch_words": 557,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s0-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2044,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1909,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1917,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 2187,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 2195,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 2203,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 2211,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 2219,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 8057,
+      "decode_cycles": 8828,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s0-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "resident",
+      "scratch_words": 1581,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s0-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2245,
+          "read_bytes": 5784,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 755,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 763,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 900,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 908,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 916,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 924,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 932,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 4663,
+      "decode_cycles": 3680,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s1-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "stream",
+      "scratch_words": 429,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s1-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3465,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1353,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 3093,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1116,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 3136,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1151,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 3652,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1399,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 3593,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1332,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 3698,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1429,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 3712,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1435,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 3706,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1421,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 13346,
+      "decode_cycles": 14709,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s1-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "prefetch",
+      "scratch_words": 557,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s1-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3413,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 6,
+          "axi_stalls": 1369,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 3039,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 8,
+          "axi_stalls": 1130,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 3082,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 9,
+          "axi_stalls": 1165,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 3566,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 7,
+          "axi_stalls": 1381,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 3492,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 7,
+          "axi_stalls": 1299,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 3555,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 1354,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 3596,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 1387,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 3659,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 1442,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 13100,
+      "decode_cycles": 14302,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s1-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "resident",
+      "scratch_words": 1581,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s1-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3762,
+          "read_bytes": 5784,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1517,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 777,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 22,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 811,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 48,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 983,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 85,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 965,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 59,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 974,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 60,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 1022,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 100,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 1012,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 82,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 6333,
+      "decode_cycles": 3973,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s2-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "stream",
+      "scratch_words": 429,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s2-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6230,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 4118,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 5377,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3400,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 5559,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3574,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 6030,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3777,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 6215,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3954,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 6348,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 4079,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 6305,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 4028,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 6379,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 4094,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 23196,
+      "decode_cycles": 25247,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s2-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "prefetch",
+      "scratch_words": 557,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s2-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6159,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 4115,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 5354,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 3445,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 5494,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 3577,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 5994,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 3809,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 6162,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 1,
+          "axi_stalls": 3969,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 6127,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 3926,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 6298,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 4089,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 6298,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 4081,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 23001,
+      "decode_cycles": 24885,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s2-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "resident",
+      "scratch_words": 1581,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s2-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6788,
+          "read_bytes": 5784,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 4543,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 859,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 104,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 871,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 108,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1124,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 226,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1056,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 150,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1057,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 143,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 1078,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 156,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 1095,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 165,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 9642,
+      "decode_cycles": 4286,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s3-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "stream",
+      "scratch_words": 429,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s3-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5151,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3039,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 4545,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2568,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 4539,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2554,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 5209,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2956,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 5271,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3010,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 5151,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2882,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 5403,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3126,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 5244,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2959,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 19444,
+      "decode_cycles": 21069,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s3-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "prefetch",
+      "scratch_words": 557,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s3-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5063,
+          "read_bytes": 5272,
+          "write_bytes": 0,
+          "overlap": 7,
+          "axi_stalls": 3019,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 4445,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 2536,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 4487,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 5,
+          "axi_stalls": 2570,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 5149,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 5,
+          "axi_stalls": 2964,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 5140,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 2947,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 5148,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 2947,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 5233,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 5,
+          "axi_stalls": 3024,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 5121,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 2,
+          "axi_stalls": 2904,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 19144,
+      "decode_cycles": 20642,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p4-s3-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 4,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "resident",
+      "scratch_words": 1581,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p4-s3-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5498,
+          "read_bytes": 5784,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3253,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 835,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 80,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 835,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 72,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1012,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 114,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1018,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 112,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1001,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 87,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 1056,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 134,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 1022,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 92,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 8180,
+      "decode_cycles": 4097,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s0-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "stream",
+      "scratch_words": 501,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s0-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2120,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1977,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1985,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1993,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 2001,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 2009,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 2017,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 2025,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 2033,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 2041,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 2049,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 2319,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 2327,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 2335,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 2343,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 2351,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 24569,
+      "decode_cycles": 9356,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s0-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "prefetch",
+      "scratch_words": 629,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s0-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2052,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 1909,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 1917,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 1925,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 1933,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 1941,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 1949,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 1957,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 1965,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 1973,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 1981,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 14,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 2251,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 2259,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 2267,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 2275,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 2283,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 14,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 23753,
+      "decode_cycles": 9084,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s0-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 0,
+      "weight_policy": "resident",
+      "scratch_words": 1653,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s0-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 2253,
+          "read_bytes": 5816,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 755,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 763,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 771,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 779,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 787,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 795,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 803,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 811,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 819,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 827,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 0,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 964,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 972,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 980,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 988,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 996,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 11127,
+      "decode_cycles": 3936,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s1-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "stream",
+      "scratch_words": 501,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s1-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3535,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1415,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 3093,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1116,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 3136,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1151,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 3186,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1193,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 3175,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1174,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 3260,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1251,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 3295,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1278,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 3289,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1264,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 3232,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1199,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 3250,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1209,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 3323,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1274,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 3628,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1311,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 3756,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1431,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 3641,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1308,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 3674,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1333,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 3696,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 1347,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 39402,
+      "decode_cycles": 14767,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s1-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "prefetch",
+      "scratch_words": 629,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s1-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3417,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 7,
+          "axi_stalls": 1365,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 3039,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 8,
+          "axi_stalls": 1130,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 3082,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 9,
+          "axi_stalls": 1165,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 3122,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 7,
+          "axi_stalls": 1197,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 3080,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 7,
+          "axi_stalls": 1147,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 3117,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 6,
+          "axi_stalls": 1176,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 3158,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 6,
+          "axi_stalls": 1209,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 3238,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 8,
+          "axi_stalls": 1281,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 3113,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 11,
+          "axi_stalls": 1148,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 3188,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 5,
+          "axi_stalls": 1215,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 3152,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 7,
+          "axi_stalls": 1171,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 3577,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 1328,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 3694,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 1437,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 3607,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 7,
+          "axi_stalls": 1342,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 3608,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 7,
+          "axi_stalls": 1335,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 3628,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 8,
+          "axi_stalls": 1347,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 38283,
+      "decode_cycles": 14537,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s1-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 1,
+      "weight_policy": "resident",
+      "scratch_words": 1653,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s1-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=1",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 3777,
+          "read_bytes": 5816,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 1524,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 777,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 22,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 811,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 48,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 811,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 40,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 809,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 30,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 819,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 32,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 845,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 50,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 840,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 37,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 854,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 847,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 28,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 851,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 24,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 1035,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 73,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 1060,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 90,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 1080,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 102,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 1068,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 82,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 1056,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 62,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 13076,
+      "decode_cycles": 4264,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s2-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "stream",
+      "scratch_words": 501,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s2-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6230,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 4110,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 5377,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3400,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 5559,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3574,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 5283,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3290,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 5609,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3608,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 5660,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3651,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 5637,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3620,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 5645,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3620,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 5622,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3589,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 5837,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3796,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 5878,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3829,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 6208,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3891,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 6435,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 4110,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 6140,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3807,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 6254,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3913,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 6491,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 4142,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 68545,
+      "decode_cycles": 25320,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s2-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "prefetch",
+      "scratch_words": 629,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s2-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6159,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 4107,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 5354,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 3445,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 5494,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 3577,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 5243,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 3318,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 5550,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 1,
+          "axi_stalls": 3617,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 5433,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 3492,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 5622,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 3673,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 5577,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 3620,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 5706,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 3741,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 5830,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 3857,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 5697,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 6,
+          "axi_stalls": 3716,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 6208,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 1,
+          "axi_stalls": 3959,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 6380,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 4123,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 6059,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 1,
+          "axi_stalls": 3794,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 6109,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 5,
+          "axi_stalls": 3836,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 6468,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 4187,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 67873,
+      "decode_cycles": 25016,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s2-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 2,
+      "weight_policy": "resident",
+      "scratch_words": 1653,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s2-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=2",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 6797,
+          "read_bytes": 5816,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 4544,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 859,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 104,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 871,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 108,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 933,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 162,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 887,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 108,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 878,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 91,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 892,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 97,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 906,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 103,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 930,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 119,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 922,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 103,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 890,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 63,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 1164,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 202,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 1127,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 157,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 1118,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 140,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 1146,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 160,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 1166,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 172,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 16929,
+      "decode_cycles": 4557,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s3-stream-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "stream",
+      "scratch_words": 501,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s3-stream-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5151,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3031,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 4545,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2568,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 4539,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2554,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 4645,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2652,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 4627,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2626,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 4552,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2543,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 4818,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2801,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 4683,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2658,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 4599,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2566,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 4694,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2653,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 4717,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 2668,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 5185,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2868,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 5381,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3056,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 5270,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 2937,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 5359,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3018,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 5417,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 3068,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 56755,
+      "decode_cycles": 21427,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s3-prefetch-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "prefetch",
+      "scratch_words": 629,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s3-prefetch-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5063,
+          "read_bytes": 5304,
+          "write_bytes": 0,
+          "overlap": 8,
+          "axi_stalls": 3011,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 4445,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 2536,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 4487,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 5,
+          "axi_stalls": 2570,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 4595,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 5,
+          "axi_stalls": 2670,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 4494,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 4,
+          "axi_stalls": 2561,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 4547,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 2606,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 4619,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 5,
+          "axi_stalls": 2670,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 4579,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 2622,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 4545,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 3,
+          "axi_stalls": 2580,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 4507,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 6,
+          "axi_stalls": 2534,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 4549,
+          "read_bytes": 4744,
+          "write_bytes": 0,
+          "overlap": 2,
+          "axi_stalls": 2568,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 5094,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 3,
+          "axi_stalls": 2845,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 5378,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 3121,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 5100,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 6,
+          "axi_stalls": 2835,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 5241,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 2968,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 5355,
+          "read_bytes": 5288,
+          "write_bytes": 132,
+          "overlap": 4,
+          "axi_stalls": 3074,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 55524,
+      "decode_cycles": 21074,
+      "bit_exact": true
+    },
+    {
+      "label": "w16-p12-s3-resident-c8-seed17",
+      "width": 16,
+      "kv_heads": 2,
+      "prompt_length": 12,
+      "decode_steps": 4,
+      "columns": 8,
+      "lanes": 16,
+      "weight_seed": 17,
+      "memory_seed": 1478479145,
+      "stall_mode": 3,
+      "weight_policy": "resident",
+      "scratch_words": 1653,
+      "command": [
+        "/workspace/scratch/fpga-tools/icarus/usr/bin/vvp",
+        "build/v2_decoder_tb.out",
+        "+decoder=build/v2_nonzero_memory_study/w16-p12-s3-resident-c8-seed17",
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 5498,
+          "read_bytes": 5816,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 3245,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 835,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 80,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 835,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 72,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 835,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 64,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 821,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 42,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 845,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 58,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 875,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 80,
+          "conflict": 0
+        },
+        {
+          "step": 7,
+          "cycles": 871,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 68,
+          "conflict": 0
+        },
+        {
+          "step": 8,
+          "cycles": 895,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 84,
+          "conflict": 0
+        },
+        {
+          "step": 9,
+          "cycles": 922,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 103,
+          "conflict": 0
+        },
+        {
+          "step": 10,
+          "cycles": 885,
+          "read_bytes": 136,
+          "write_bytes": 0,
+          "overlap": 0,
+          "axi_stalls": 58,
+          "conflict": 0
+        },
+        {
+          "step": 11,
+          "cycles": 1114,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 152,
+          "conflict": 0
+        },
+        {
+          "step": 12,
+          "cycles": 1095,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 125,
+          "conflict": 0
+        },
+        {
+          "step": 13,
+          "cycles": 1119,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 141,
+          "conflict": 0
+        },
+        {
+          "step": 14,
+          "cycles": 1092,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 106,
+          "conflict": 0
+        },
+        {
+          "step": 15,
+          "cycles": 1062,
+          "read_bytes": 168,
+          "write_bytes": 132,
+          "overlap": 0,
+          "axi_stalls": 68,
+          "conflict": 0
+        }
+      ],
+      "column_schedule": null,
+      "ttft_cycles": 15231,
+      "decode_cycles": 4368,
+      "bit_exact": true
+    }
+  ]
+}

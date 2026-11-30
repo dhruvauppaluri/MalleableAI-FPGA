@@ -1,5 +1,10 @@
 # Hardware readiness
 
+## Checkpoint acceptance update — 2026-11-29
+
+The fractional-weight packing fix is committed and nonzero RTL tests pass. Current pretrained integer quality fails; see NUMERICAL_VALIDATION.md. The 36-case corrected synthetic memory study is recorded in PERFORMANCE_EXPERIMENTS.md. No AWS F2 timing, board throughput or checkpoint deployment acceptance is claimed. Learned scheduling remains deferred until numerical correctness and representative execution are established.
+
+
 The repository's Quartus projects target Cyclone V `5CSEMA5F31C6` with
 virtual pins for individual dense kernels. There is no board wrapper or
 timing-closed integrated V2 design. The full batch-one decoder elaborates and passes

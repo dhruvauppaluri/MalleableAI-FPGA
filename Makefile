@@ -17,7 +17,7 @@ V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_pos
 	rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
-.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -80,6 +80,11 @@ $(BUILD_DIR)/v2_decoder_head8_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUI
 
 $(BUILD_DIR)/v2_decoder_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
+
+# A passing RTL smoke test alone does not satisfy checkpoint quality.
+test-v2-checkpoint-quality:
+	@test -n "$(CHECKPOINT)" -a -n "$(TOKENIZER)" || (echo 'Set CHECKPOINT and TOKENIZER to the pinned Stories260K files'; exit 2)
+	PYTHONPATH=.:$$PYTHONPATH $(PYTHON) sim/validate_v2_checkpoint.py "$(CHECKPOINT)" "$(TOKENIZER)" --require-pass
 
 test-v2-checkpoint: $(BUILD_DIR)/v2_checkpoint_tb.out
 	@test -n "$(CHECKPOINT)" || (echo 'Set CHECKPOINT to the pinned Stories260K binary'; exit 2)

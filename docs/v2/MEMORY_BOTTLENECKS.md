@@ -1,5 +1,10 @@
 # Memory bottlenecks
 
+## Checkpoint acceptance update — 2026-11-29
+
+The fractional-weight packing fix is committed and nonzero RTL tests pass. Current pretrained integer quality fails; see NUMERICAL_VALIDATION.md. The 36-case corrected synthetic memory study is recorded in PERFORMANCE_EXPERIMENTS.md. No AWS F2 timing, board throughput or checkpoint deployment acceptance is claimed. Learned scheduling remains deferred until numerical correctness and representative execution are established.
+
+
 The PR head has no external AXI in its dense top. The standalone
 `dma_overlap_tb` measures two timing engines configured with per-tile
 latencies. Its 73 serial, 46 buffered, and 27 overlapping cycles describe

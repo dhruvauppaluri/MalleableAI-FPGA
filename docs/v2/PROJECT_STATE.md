@@ -1,5 +1,10 @@
 # V2 project state
 
+## Latest gate status — 2026-11-29
+
+Fractional checkpoint packing is repaired (f8b591b). All RTL benches and 39 focused host tests pass with nonzero fixtures. Head dimensions 4 and 8 are supported and checked, including 2,632 reference words for head8. The pretrained Stories260K host integer contract **fails quality** (0/244 agreement). Scale-correct numerical execution is the immediate blocker; AWS F2 deployment acceptance is not closed. Prior random-weight evidence is superseded by the nonzero rerun recorded in NUMERICAL_VALIDATION.md. The pinned Stories260K RTL smoke also passes four positions and 1,026 reference-word checks against the current integer contract. No board tokens/s is known.
+
+
 Updated 2026-11-29. The integration branch starts at PR #13 head
 `0b8fab558e59460b674a337f8c72d2690321cc2c`. V1 archival evidence remains
 frozen at tag `v1-four-personality-baseline`.
@@ -15,7 +20,7 @@ frozen at tag `v1-four-personality-baseline`.
 - Measured weight residency and prefetch improve synthetic RTL inference
   latency. A same-clock full decoder experiment found equal execution
   cycles for the held-out fixed eight-column and tiny SSM policies.
-- The executable decoder accepts batch one and four-element heads. The
+- The executable decoder accepts batch one and four- or eight-element heads. The
   public checkpoint generation command still uses the host integer engine.
   Board deployment, physical memory banking, supported pretrained shapes
   and checkpoint-level numerical quality are open.

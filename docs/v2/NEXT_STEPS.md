@@ -1,5 +1,10 @@
 # V2 next steps
 
+## Revised first priority — 2026-11-29
+
+Close the failing pretrained numerical gate before deployment: specify and implement scale propagation in RTL, compare intermediate tensors and evaluate fresh checkpoint data. Head8 support and fractional-weight packing are now implemented. AWS F2 is the intended user-run measurement platform; its shell integration, physical memory mapping and Vivado timing remain open. Earlier Cyclone V work below is historical target-specific work, not F2 signoff.
+
+
 1. Map and time the scratchpad and math pipelines against the Cyclone V
    memory and resource budget. Verify reads and writes under AXI
    backpressure in the mapped implementation.

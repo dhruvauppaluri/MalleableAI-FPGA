@@ -1,0 +1,25 @@
+{
+  "provenance": "synthetic random-weight GQA diagnostic, not language model quality",
+  "calibration_weight_seeds": [
+    101
+  ],
+  "validation_weight_seeds": [
+    103,
+    107,
+    109
+  ],
+  "teacher_forced_positions": 48,
+  "next_token_agreement": 0.7083333333333334,
+  "logit_mae_after_calibration": 0.02900597082249874,
+  "activation_mae_per_layer_after_calibration": [
+    0.0034929644600640588,
+    0.005056175636718602
+  ],
+  "synthetic_teacher_forced_integer_perplexity": 32.26146338983763,
+  "synthetic_teacher_forced_float_perplexity": 32.51725807536713,
+  "first_greedy_divergence_zero_based": [
+    3,
+    0,
+    1
+  ]
+}

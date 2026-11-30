@@ -1,5 +1,12 @@
 # Performance experiments
 
+## Corrected nonzero-fixture rerun — 2026-11-29
+
+The fractional-weight fix exposed degenerate zero-weight inputs in prior synthetic experiments. Preserve old results as historical, not quality evidence. The 36-case memory study was rerun on clean commit f8b591bc1bf136166b1c78904e41e59dc3e61ea5, Icarus 12. Full provenance and per-position cycles are in [results](evidence/checkpoint-20261129/nonzero_memory_results.json).
+
+For width16, four prompt positions, four decode steps, eight columns, nominal memory: stream/prefetch/resident decode cycles are 9100/8828/3680; TTFT cycles 8329/8057/4663. Under stall mode3 decode cycles are 21069/20642/4097. These are tiny synthetic RTL measurements with a 32-bit single-outstanding mock AXI interface. They establish neither pretrained quality nor physical Fmax/tokens per second. The learned-scheduler study has not been rerun after this correction.
+
+
 Run `make test-v2-axi` with Icarus Verilog 12.0 from
 `v2/pr13-verified-integration` based on `0b8fab5`. The synthetic fixture is
 one 2 × 5 INT8 GEMV producing two INT32 outputs. It uses a deterministic
@@ -89,3 +96,7 @@ simulation cycles. Frequency, physical throughput and pretrained quality
 remain unevaluated. Historical V1 rows retain their own workload,
 measurement source and numeric qualification. There is no matched V1
 result for this command image.
+
+## Pinned checkpoint RTL smoke result
+
+`make test-v2-checkpoint CHECKPOINT=/path/stories260K.bin` passed under Icarus 12: three prompt positions plus one autoregressive position, 1,026 reference words checked (two vocabulary-logit vectors and selected IDs). Uses 32,768 scratch words, 131,072 mock AXI words and HEAD_DIM=8. Per-position simulated cycles: 75,000; 66,850; 76,998; 77,115. This is a limited integer-contract smoke test, not a full layer-by-layer checkpoint differential or quality acceptance. No pretrained randomized-backpressure campaign is claimed. See [RTL log](evidence/checkpoint-20261129/checkpoint-rtl.log).

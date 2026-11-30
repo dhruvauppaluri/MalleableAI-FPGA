@@ -1,5 +1,10 @@
 # Temporal scheduler design and measurements
 
+## Checkpoint acceptance update — 2026-11-29
+
+The fractional-weight packing fix is committed and nonzero RTL tests pass. Current pretrained integer quality fails; see NUMERICAL_VALIDATION.md. The 36-case corrected synthetic memory study is recorded in PERFORMANCE_EXPERIMENTS.md. No AWS F2 timing, board throughput or checkpoint deployment acceptance is claimed. Learned scheduling remains deferred until numerical correctness and representative execution are established.
+
+
 The host experiment uses real Icarus completions from the full INT8
 decoder. Inputs are static shape, position, phase and candidate columns,
 plus counters from the last retired position (AXI stalls, read beats,

@@ -1,5 +1,12 @@
 # PR #13 critical audit
 
+## Checkpoint gate correction — 2026-11-29
+
+**P0 confirmed, fixed in f8b591b:** `malleable/llm/fabric_execute.py:11`, `_as_rows`, converted fractional matrix weights with `int()` before quantization. Random fixture weights in [-0.05, 0.05] became zero. Prior synthetic differential passes established agreement on degenerate data, not meaningful transformer arithmetic. Expected: preserve fractional values until quantization. Actual: zero matrix weights and logits. Reproduction: `python3 -m unittest tests.test_fabric_decode.FabricDecodeTests.test_fractional_checkpoint_weights_survive_packing` fails before the fix and passes after changing conversion to float. Confidence high. Performance relevance: earlier cycle counts cannot establish quality-equivalent inference. All RTL tests were rerun after correction, including 1,448-word default/reconfiguration and 2,632-word head-8 comparisons.
+
+**P0 confirmed, unresolved:** the fixed V2 integer contract fails pretrained Stories260K quality, with 0/244 next-token agreement and perplexity 335.62 against 9.73. See NUMERICAL_VALIDATION.md for pinned artifacts and reproduction. Likely cause: lost scale relationships across matrix/vector/residual operations; scale-aware host diagnostics support this hypothesis but do not prove a single root cause. Required correction: explicitly designed per-row weight and activation scale propagation, differential intermediate checks and fresh checkpoint acceptance. Performance relevance critical: existing performance cannot be advertised at acceptable checkpoint quality. Confidence high in failure, medium in complete root cause.
+
+
 The base and merge base are `d5069b35ba9790c08e7fdf776336c1de4fa9ec76`.
 The pinned head is `0b8fab558e59460b674a337f8c72d2690321cc2c`. The PR is
 open and the GitHub discussion and review queries were empty. The local Git

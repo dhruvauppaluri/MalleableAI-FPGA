@@ -1,5 +1,22 @@
 # Numerical validation
 
+## Authoritative checkpoint gate — 2026-11-29
+
+Gate **FAILS** for current V2 integer execution. Artifact: [checkpoint results](evidence/checkpoint-20261129/stories260k_quality.json). Stories260K is pinned to Hugging Face `karpathy/tinyllamas` revision `cbffbc90324256436c13dc6b4592c82c1e716354`, `stories260K.bin` SHA256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`. Tokenizer SHA is recorded alongside it. Shape: width64, FF172, 5 layers, 8 query/4 KV heads, head8, vocabulary512.
+
+Reproduce with NumPy and SentencePiece installed:
+
+```sh
+PYTHONPATH=. python3 sim/validate_v2_checkpoint.py /path/stories260K.bin /path/tok512.model --require-pass
+```
+
+The command exits nonzero on the failing current contract. `make test-v2-checkpoint-quality CHECKPOINT=/path/stories260K.bin TOKENIZER=/path/tok512.model` enforces the same gate; the final run returned make status 2 for the expected quality failure. A passing diagnostic would still require a larger frozen acceptance corpus and independent reference validation before release. Three newly authored calibration texts (107 positions) select logit temperature; six separate authored evaluation texts (244 positions) measure quality. No protected historical splits are used. Current V2: 0% agreement, perplexity 335.6167 vs FP 9.7252, NLL degradation 155.68%. Required gates remain >=90% agreement and <=5% NLL degradation. This is a small diagnostic corpus, not broad language-model certification.
+
+INT8 weight-only with floating activations achieves 98.77% agreement. Scale-aware INT8 matvec with floating vector operations reaches 96.51% agreement and 0.244% NLL degradation on a separate 229-position authored corpus. These are host diagnostics, not executable RTL contracts or passed hardware quality gates.
+
+The fractional-weight packing defect invalidates prior zero-weight synthetic quality evidence below. The corrected 48-position synthetic rerun achieves 70.83% agreement; greedy sequences first diverge at positions 3, 0, 1. See the archived nonzero synthetic JSON. Historical entries remain for provenance; they do not supersede this failure.
+
+
 At the pinned PR head, checkpoint loading and packing, embedding lookup,
 RMSNorm, Q/K/V, RoPE, causal GQA, shift-LUT softmax, attention accumulation,
 output projection, residuals, gate/up/SiLU/SwiGLU/down, final normalization,
@@ -54,3 +71,7 @@ three seeds. Random teacher-forced target perplexities are 32.00 and 32.52
 for integer and float. These random-weight results expose substantial
 numeric disagreement. They do not qualify a checkpoint or provide
 language-model perplexity evidence. No protected or consumed split ran.
+
+### Scale-loss evidence
+
+`malleable/llm/fabric_execute.py:15` computes the floating weight quantization scale but returns only packed weights and a worst-case integer multiplier/shift. `verification/integer_ops.py:137` derives that shift from row L1 bounds, independent of real activation/output scales. Residual addition (`verification/integer_ops.py:31`) combines these differently scaled outputs directly, while attention scores (`:59`) lack the corresponding real Q/K scale and head-dimension factor. These are concrete scale-contract gaps. The diagnostics isolate their likely significance without establishing a complete hardware correction.

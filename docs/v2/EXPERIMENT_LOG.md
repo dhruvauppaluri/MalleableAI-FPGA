@@ -1,5 +1,10 @@
 # V2 experiment log
 
+## 2026-11-29 — nonzero fixtures and pinned checkpoint
+
+Code f8b591b fixes premature fractional-weight truncation and adds head8 RTL/compiler support plus pinned Stories260K quality and RTL fixture tooling. Verified 39 focused host tests, full RTL suite and the 16-step Yosys DMA assertion proof. The bounded proof assumes the harness reset/handshake constraints; it is not universal deadlock freedom. Memory study rerun: 36 cases, evidence archived under evidence/checkpoint-20261129. Current pretrained quality fails decisively; the host scale-aware diagnostic does not implement RTL quality. Historical evidence is retained with explicit supersession. Physical deployment is not approved by these results.
+
+
 Negative results stay here.
 
 ## 2026-11-28 — Phase 0 bottleneck read (no new LLM sim)
@@ -158,3 +163,7 @@ is the retired OpenTPU reference path called by the derived-weight
 lineage test. The targeted compiler and integer runtime tests remain
 independent of the retired backend. Historical inference runs and
 protected splits were not repeated.
+
+## Pinned checkpoint RTL smoke result
+
+`make test-v2-checkpoint CHECKPOINT=/path/stories260K.bin` passed under Icarus 12: three prompt positions plus one autoregressive position, 1,026 reference words checked (two vocabulary-logit vectors and selected IDs). Uses 32,768 scratch words, 131,072 mock AXI words and HEAD_DIM=8. Per-position simulated cycles: 75,000; 66,850; 76,998; 77,115. This is a limited integer-contract smoke test, not a full layer-by-layer checkpoint differential or quality acceptance. No pretrained randomized-backpressure campaign is claimed. See [RTL log](evidence/checkpoint-20261129/checkpoint-rtl.log).
