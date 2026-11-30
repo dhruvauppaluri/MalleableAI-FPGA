@@ -1,2 +1,2 @@
-"""Model-aware dense accelerator research tools (Python 3.10+, stdlib only)."""
-__version__ = '0.1.0'
+"""MalleableAI-FPGA V2: runtime-adaptive transformer inference research tools."""
+__version__ = '2.0.0'

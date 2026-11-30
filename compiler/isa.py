@@ -1,0 +1,17 @@
+from dataclasses import dataclass
+
+OPS = ('DMA_LOAD', 'DMA_STORE', 'PREFETCH', 'GEMM', 'GEMV', 'ATTENTION',
+       'VECTOR_OP', 'CONFIG_UPDATE', 'CACHE_READ', 'CACHE_WRITE', 'SYNC',
+       'STREAM_GEMV', 'DMA_GATHER', 'COUNTER_SNAPSHOT', 'STREAM_GEMV_Q16')
+
+
+@dataclass(frozen=True)
+class Instr:
+    op: str
+    target: str
+    meta: dict
+
+    def __post_init__(self):
+        if self.op not in OPS:
+            raise ValueError('illegal instruction')
+        object.__setattr__(self, 'meta', dict(self.meta))

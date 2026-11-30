@@ -11,7 +11,7 @@ def performance_lineage(data,row):
 
 def precision_lineage(wformat):
     return {'matrix_format':wformat,'head_format':'int8',
-            'arithmetic_contract':'opentpu-isa-v1-fp32-rne-ftz-block-quantized'}
+            'arithmetic_contract':'malleable-v2-int8-int32'}
 
 def manifest_candidate(data,model_info):
     """A candidate manifest is INT8-only and must re-verify its saved derived lineage."""

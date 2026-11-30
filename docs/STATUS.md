@@ -1,5 +1,55 @@
 # Status
 
+## Current — V2 streaming decoder (2026-11-30)
+
+Read `docs/v2/PROJECT_STATE.md`, `docs/v2/NEXT_STEPS.md`,
+`docs/v2/AUDIT_20261130.md` and `docs/v2/DESIGN_CRITIQUE.md` first.
+
+**Target:** AWS EC2 F2. Every paid action needs explicit owner approval.
+
+**Done:**
+- Wide-port weight streaming with fused row-scale restoration
+  (`STREAM_GEMV_Q16`).
+- Embedding gather (`DMA_GATHER`).
+- Hardware counters (`COUNTER_SNAPSHOT`).
+- Vector lanes (`VECTOR_LANES`).
+- 4-token prefill batching.
+- `generate()` uses the scaled contract or refuses.
+
+All of it is bit-exact in RTL simulation, and `make test-rtl` covers it.
+On an 8-token Stories260K-shaped prompt, time to first token drops
+756,187 → 122,934 cycles and decode 93,960 → 26,356 cycles/token.
+
+**Next:** `docs/v2/NEXT_STEPS.md`; exact reciprocal division comes
+first.
+
+**Not done:** Qwen-class shapes, vendor synthesis/timing, F2
+integration, board measurements.
+
+## Current program — MalleableAI-FPGA V2 (2026-11-28)
+
+The user authorized the V2 intelligent adaptive transformer plan. This
+**supersedes** quality-recovery overnight windows and “do not edit tracked
+files during benchmark units” for this new work. It does **not** authorize
+rerunning consumed held-out splits, LFM’s ten benchmarks, or merging to
+`main`. The dedicated Qwen accelerator remains a separate repository.
+
+Phase 0 is complete: audit, V1 tag `v1-four-personality-baseline`
+(`d5069b3`), baselines, reuse map, roadmap under `docs/v2/`. Highest-impact
+existing bottleneck on published LLM tapes is AXI/memory delivery (~80% cycle
+hit under stress), not extra MXU columns (~1–3%).
+
+The V2 12-phase **in-repo plan is executed** on this branch. **OpenTPU is
+removed** (ADR-0011). `generate()` compiles a legal fabric program **and**
+runs INT8/INT4 greedy decode on V2 integer ops (RMSNorm, RoPE, streaming
+attention, KV, SwiGLU, contract-0.2 matvec). Historical quality/tape JSON
+stays under `docs/evidence/` and is not rerun. Phase 12 physical FPGA is
+**unavailable**. Not board tokens/s. Not held-out evidence. No quality job
+is in flight.
+
+Handoff: `docs/v2/PROJECT_STATE.md`, `architecture_comparison.md`,
+`physical_fpga.md`, ADR-0008/0009/0011.
+
 ## Benchmark collection complete (2026-10-03)
 
 All 20 Qwen3/Qwen3.5 indices verified; LFM ten preserved: 30 total. Final evidence delta: docs/evidence/benchmarks-20261003-complete (base snapshot benchmarks-20261003-14of20). Both complete reports exported, all workers stopped, and 20-minute monitor DELETED at user request. Do not restart benchmarks or consumed held-out evaluations. Next: complete controller quality coverage and predictor/policy evaluation with Qwen3/Qwen3.5 training and LFM held out; then browser, CUDA/hybrid and final release verification per continuation plan. Choose run mode before new heavy work. No full-release pass claimed.

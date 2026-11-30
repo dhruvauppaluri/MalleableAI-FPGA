@@ -1,0 +1,847 @@
+{
+  "schema_version": 1,
+  "metric_origin": "RTL simulation cycles and AXI handshakes",
+  "workload": {
+    "prompt_ids": [
+      1,
+      7,
+      11
+    ],
+    "greedy_decode_positions": 4,
+    "active_lanes": 16,
+    "memory_seed_hex": "581fcd29"
+  },
+  "memory_model": {
+    "0": "AXI slave accepts transfers without injected stalls",
+    "3": "deterministic random and congested AXI backpressure with matched per-token epochs"
+  },
+  "measurement": "Intermediate capture is disabled. Logits and greedy token stores remain enabled at each position. KV traffic is part of decoder execution. Reference verification runs after the final synchronization and does not contribute to reported cycles. First prefill position includes configuration and embedding, table and prompt loads. The schedule runs the vocabulary head for each prompt position.",
+  "provenance": {
+    "source_commit": "5ca59a89fcd2b86c2c896d468807b6e038fced15",
+    "source_sha256": {
+      "compiler/codegen.py": "bce619e94bf6cf8e99820d52065c382197a541d278f2349cb094151baa74545f",
+      "compiler/decoder.py": "622507be9e1fcce8d1587a92d9d0b809b85da04f183a31ada51e835eecaa2bee",
+      "compiler/fabric.py": "53976d7d140b9e819f026cdfaeba9c274e9a547d4211351391c635e7468deb65",
+      "compiler/isa.py": "56fe59efbdd358c4eea94a0fae08b1e3c919668cce8eda88c2dd8a876c952d0b",
+      "compiler/scaled_decoder.py": "113254a4fc94f4e75b3b1c6817e90fbd5c5a74683dc227b7846634bac176bf1d",
+      "compiler/scaled_integer.py": "fd2e2563a77cdcce7debe13a8ac0687b739073a7b95818f72dbe25bd207b6e32",
+      "rtl/attention/streaming_attention.sv": "7514a3551a9a82e8d32e217887328e647ee03ae1fb33b82accd43d6cd22b33cf",
+      "rtl/controller/fabric_config.sv": "3e8d51328afe0e850286c8dd660752a18203964717b1a5a969a69acab7de018d",
+      "rtl/controller/v2_axi_top.sv": "fe499eac3fdd543d91471114711ebbf802e0f3c60ccccced029453de374d9e1d",
+      "rtl/controller/v2_scaled_ops.sv": "5c8ca37c5b56d87fe76054691f5356653dd37c863a666e8b81c4a44991783dea",
+      "rtl/controller/v2_transformer_ops.sv": "3e137f6644e86ac9513dae39fefea703957f4e254b8442803e9f069f354b2bd8",
+      "rtl/int8_dot_product.sv": "39624064862995aefde8cb0cbf7dda083e736613e21db7201920fdd62e61a443",
+      "rtl/int8_postprocess.sv": "43c94a88b709b59411a68394a1b78e3ffdc9e7e8e7feffd8991954146a79480a",
+      "rtl/int8_tiled_accumulator.sv": "7bf99dc5016cfdc77f7163dd438900e0fde3a6042774837e7a94f97aeda39fb2",
+      "rtl/memory/axi_word_dma.sv": "6a185da5376748fa1cc3f535c4a260b8a4ddc73ff6284e5f34828be4659e96d9",
+      "rtl/vector/int8_residual.sv": "de3a61e2c291962c3e40a5700acdca37864b19439a4c990d83d92bbe529c5d2c",
+      "rtl/vector/int8_rope.sv": "820b9eccef5961ac2069bd675a9a50b404916256b0e17361b5d4f4691fa9f338",
+      "rtl/vector/int8_swiglu.sv": "1da79dfd5df780f0be9fd40b69773610db7c27a3ec3fc353366ecf665bf66982",
+      "sim/benchmark_scaled_decoder.py": "48c92738bce03dce31773cf3735aa3c456c9ef4c30ef6acfeb38f36240a15cea",
+      "sim/scaled_decoder_fixture.py": "1f58b017f9798adef7b9e082ebeb1c3c106e0dc8721274feaf26b1ad7a033dbd",
+      "sim/v2_axi_top_tb.sv": "e6cf0d52c5eebc526ed31fc6689eb1665baaccb3650e890c001e8f70d87711bc",
+      "sim/v2_decoder_fixture.py": "4071344c9c8353278ba951805389e3cb9c4c5cbab98f5fb83fc159cadd83d521",
+      "sim/validate_v2_checkpoint.py": "606677d0cd6bbc303caa286a43a6e8c940a1232c3af41356365c71d13270900f"
+    },
+    "checkpoint_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+    "executable_sha256": "00879838b4cfc8973ac16d956f3cf52b7e1bc4f46c155038f67798ef61a1a32b",
+    "verilator": "Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)",
+    "verilator_build_flags": "--binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir build/scaled_checkpoint rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv",
+    "reproduce": "python -m sim.benchmark_scaled_decoder CHECKPOINT --executable build/scaled_checkpoint/Vv2_axi_top_tb",
+    "numpy": "2.3.5"
+  },
+  "cases": [
+    {
+      "columns": 1,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "9b403e2cf4fde8415dfe349f4b0be022cfc79f37da33b3ee5796095bb64b3846",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 0,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 416909,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 131,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 525914,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 174,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 162354,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 126575,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 127980,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 129377,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 130780,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 132177,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 133580,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 2,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "dae2622a9cc61c3b589fc136a24635dbf03a1fb6460c9abfa9e2cd673de5ee88",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 0,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 357509,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 131,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 446714,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 174,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 142554,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 106775,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 108180,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 109577,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 110980,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 112377,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 113780,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 4,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "0626ed0f5e3c0016b87627efeb256d33d173c4d89f3c034e5a51b47f629c0868",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 0,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 327809,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 131,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 407114,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 174,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 132654,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 96875,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 98280,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 99677,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 101080,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 102477,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 103880,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 8,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "6ae803401a36e25495584fed6bbb0b6a1b1fb3b0eb320ae09486959b80ea4546",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 0,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=0",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 313109,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 131,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 387514,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 174,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 127754,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 91975,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 93380,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 94777,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 96180,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 97577,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 43,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 98980,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 44,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 1,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "9b403e2cf4fde8415dfe349f4b0be022cfc79f37da33b3ee5796095bb64b3846",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 3,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 962831,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 546053,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 1151846,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 626106,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 398697,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 236387,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 281161,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 154629,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 282973,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155037,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 285715,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156381,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 286698,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155962,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 289189,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 157055,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 290244,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156708,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 2,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "dae2622a9cc61c3b589fc136a24635dbf03a1fb6460c9abfa9e2cd673de5ee88",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 3,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 904360,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 546982,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 1074322,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 627782,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 379229,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 236719,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 261534,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 154802,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 263597,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155461,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 266110,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156576,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 267508,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156572,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 269080,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156746,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 271624,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 157888,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 4,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "0626ed0f5e3c0016b87627efeb256d33d173c4d89f3c034e5a51b47f629c0868",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 3,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 873900,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 546222,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 1032653,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 625713,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 368955,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 236345,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 251468,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 154636,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 253477,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155241,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 255501,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155867,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 257292,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156256,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 258338,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155904,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 261522,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 157686,
+          "conflict": 0
+        }
+      ]
+    },
+    {
+      "columns": 8,
+      "commands": 2371,
+      "scratch_words": 47950,
+      "fixture_sha256": {
+        "commands": "6ae803401a36e25495584fed6bbb0b6a1b1fb3b0eb320ae09486959b80ea4546",
+        "memory": "07f89db3946ba9388ef0ae4fafec72505d1bb98ee4c83602b0c370aab077e06a",
+        "sizes": "ef612e7119078c71fc1932de20197e40794ddeb6042982520ebfbd87ada46b95",
+        "checks": "28a312cee04debc339d6eae5c84f61911a379ebb8cf14fdcf5d94fc5fdaf7c46"
+      },
+      "stall_mode": 3,
+      "simulation_flags": [
+        "+decoder_seed=581fcd29",
+        "+stall_mode=3",
+        "+replay_epochs"
+      ],
+      "verified_words": 5831,
+      "prefill": {
+        "cycles": 859699,
+        "read_bytes": 983828,
+        "write_bytes": 9996,
+        "overlap": 0,
+        "axi_stalls": 546721,
+        "conflict": 0
+      },
+      "decode": {
+        "cycles": 1013543,
+        "read_bytes": 1133056,
+        "write_bytes": 13328,
+        "overlap": 0,
+        "axi_stalls": 626203,
+        "conflict": 0
+      },
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 364199,
+          "read_bytes": 424980,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 236489,
+          "conflict": 0
+        },
+        {
+          "step": 1,
+          "cycles": 246941,
+          "read_bytes": 278784,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155009,
+          "conflict": 0
+        },
+        {
+          "step": 2,
+          "cycles": 248559,
+          "read_bytes": 280064,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 155223,
+          "conflict": 0
+        },
+        {
+          "step": 3,
+          "cycles": 250924,
+          "read_bytes": 281344,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156190,
+          "conflict": 0
+        },
+        {
+          "step": 4,
+          "cycles": 252408,
+          "read_bytes": 282624,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156272,
+          "conflict": 0
+        },
+        {
+          "step": 5,
+          "cycles": 253813,
+          "read_bytes": 283904,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 156279,
+          "conflict": 0
+        },
+        {
+          "step": 6,
+          "cycles": 256398,
+          "read_bytes": 285184,
+          "write_bytes": 3332,
+          "overlap": 0,
+          "axi_stalls": 157462,
+          "conflict": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,322 @@
+from .fabric import UNIFIED_FABRIC, kind7_word, legal_config
+from .isa import Instr
+
+
+def emit(schedule, config):
+    if not legal_config(config):
+        raise ValueError('refusing to emit an illegal configuration')
+    words = []
+    try:
+        words.append(('kind7', kind7_word(config)))
+    except ValueError:
+        words.append(('profile-only', {
+            'columns': config.active_columns, 'lanes': config.active_lanes,
+            'tile_log2': config.tile_log2, 'mode': config.exec_mode,
+        }))
+    return {'config': words, 'program': [{'op': i.op, 'target': i.target, **i.meta} for i in schedule]}
+
+
+HARDWARE_VERSION = 1
+_HARDWARE_OPCODES = {
+    'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
+    'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
+    'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
+}
+# Telemetry words written by COUNTER_SNAPSHOT: low/high pairs, see docs/v2/TELEMETRY.md.
+COUNTER_NAMES = (
+    'cycles', 'busy_cycles', 'completed_commands', 'narrow_read_beats', 'narrow_write_beats',
+    'stream_read_beats', 'stream_starved_cycles', 'matrix_cycles', 'vector_cycles',
+    'dma_wait_cycles', 'host_wait_cycles', 'config_commands',
+)
+STREAM_MAX_COLUMNS = 4096
+
+
+def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4,
+                     stream_bytes=32, stream_tokens=4):
+    """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
+    if type(head_dim) is not int or head_dim not in (4, 8):
+        raise ValueError('unsupported hardware attention head dimension')
+    if type(lanes) is not int or not 1 <= lanes <= 16:
+        raise ValueError('invalid hardware lane capacity')
+    if (type(matrix_columns) is not int
+            or not 1 <= matrix_columns <= UNIFIED_FABRIC['matrix_columns']):
+        raise ValueError('invalid hardware column capacity')
+    if type(local_words) is not int or not 1 <= local_words <= 65536:
+        raise ValueError('invalid scratchpad capacity')
+    initialized = set()
+    program = []
+    for index, instr in enumerate(schedule):
+        op = instr.op
+        if op not in _HARDWARE_OPCODES:
+            raise ValueError(f'{op} is unsupported by hardware v1')
+        word = _HARDWARE_OPCODES[op] | ((index % 256) << 8)
+        meta = instr.meta
+        if op == 'CONFIG_UPDATE':
+            if set(meta) != {'config'}:
+                raise ValueError('CONFIG_UPDATE requires a hardware configuration')
+            config = meta['config']
+            if (not legal_config(config) or config.active_columns > matrix_columns
+                    or config.active_lanes > lanes
+                    or config.tile_log2 != 0 or config.precision != 'int8'):
+                raise ValueError('configuration is unsupported by hardware v1')
+            word |= kind7_word(config, max_columns=matrix_columns) << 16
+        elif op in ('DMA_LOAD', 'DMA_STORE', 'PREFETCH'):
+            address, base, count = _hardware_fields(meta, ('address', 'local', 'words'),
+                                                   (32, 16, 16))
+            if address % 4 or not count or address + 4 * count > 2**32:
+                raise ValueError('invalid AXI word range')
+            region = _hardware_region(base, count, local_words)
+            if op != 'DMA_STORE':
+                initialized.update(region)
+            elif not initialized.issuperset(region):
+                raise ValueError('DMA_STORE reads uninitialized scratchpad words')
+            word |= (address << 16) | (base << 48) | (count << 64)
+        elif op == 'STREAM_GEMV':
+            fields = ('address', 'activation', 'output', 'rows', 'columns', 'tokens')
+            address, activation, output, rows, columns, tokens = _hardware_fields(
+                meta, fields, (32, 16, 16, 16, 16, 8))
+            if (not rows or not columns or columns > STREAM_MAX_COLUMNS
+                    or not 1 <= tokens <= stream_tokens or address % stream_bytes):
+                raise ValueError('invalid streamed matrix shape or alignment')
+            beats = rows * -(-columns // stream_bytes)
+            if address + beats * stream_bytes > 2**32:
+                raise ValueError('streamed weights exceed the AXI address space')
+            stride = (columns + 3) // 4
+            inputs = set(_hardware_region(activation, tokens * stride, local_words))
+            outputs = _hardware_region(output, tokens * rows, local_words)
+            if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                raise ValueError('invalid streamed matrix scratchpad dependencies')
+            initialized.update(outputs)
+            word |= (address << 16) | (activation << 48) | (output << 64)
+            word |= (rows << 80) | (columns << 96) | (tokens << 112)
+        elif op == 'STREAM_GEMV_Q16':
+            fields = ('address', 'activation', 'output', 'rows', 'columns', 'step', 'tokens')
+            address, activation, output, rows, columns, step, tokens = _hardware_fields(
+                meta, fields, (32, 16, 16, 16, 16, 16, 8))
+            if (not rows or not columns or columns > STREAM_MAX_COLUMNS
+                    or not 1 <= tokens <= min(stream_tokens, 8) or address % max(8, stream_bytes)):
+                raise ValueError('invalid fused streamed matrix shape or alignment')
+            group = stream_bytes // 4
+            beats = rows * -(-columns // stream_bytes) + -(-rows // group)
+            if address + beats * stream_bytes > 2**32:
+                raise ValueError('streamed weights exceed the AXI address space')
+            stride = (columns + 3) // 4
+            inputs = set(_hardware_region(activation, tokens * stride, local_words))
+            inputs.update(_hardware_region(step, tokens, local_words))
+            outputs = _hardware_region(output, tokens * rows, local_words)
+            if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                raise ValueError('invalid fused streamed matrix scratchpad dependencies')
+            initialized.update(outputs)
+            word |= ((address | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
+            word |= (rows << 80) | (columns << 96) | (step << 112)
+        elif op == 'DMA_GATHER':
+            address, base, count, index, limit = _hardware_fields(
+                meta, ('address', 'local', 'words', 'index', 'limit'), (32, 16, 16, 16, 16))
+            if address % 4 or not count or not limit or address + 4 * count * limit > 2**32:
+                raise ValueError('invalid gather table')
+            if index not in initialized:
+                raise ValueError('gather index is uninitialized')
+            region = _hardware_region(base, count, local_words)
+            if index in region:
+                raise ValueError('gather destination overwrites its index')
+            initialized.update(region)
+            word |= (address << 16) | (base << 48) | (count << 64) | (index << 80) | (limit << 96)
+        elif op == 'COUNTER_SNAPSHOT':
+            (base,) = _hardware_fields(meta, ('local',), (16,))
+            initialized.update(_hardware_region(base, 2 * len(COUNTER_NAMES), local_words))
+            word |= base << 48
+        elif op in ('GEMM', 'GEMV'):
+            fields = ('activation', 'weight', 'output', 'rows', 'columns')
+            if op == 'GEMM':
+                fields += ('batch',)
+            activation, weight, output, rows, columns, *batches = _hardware_fields(
+                meta, fields, (16,) * len(fields))
+            batch = batches[0] if batches else 1
+            if not rows or not columns or not batch:
+                raise ValueError('matrix dimensions must be positive')
+            stride = (columns + 3) // 4
+            inputs = set(_hardware_region(activation, batch * stride, local_words))
+            inputs.update(_hardware_region(weight, rows * stride, local_words))
+            outputs = _hardware_region(output, batch * rows, local_words)
+            if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                raise ValueError('invalid matrix scratchpad dependencies')
+            initialized.update(outputs)
+            word |= (activation << 16) | (weight << 32) | (output << 48)
+            word |= (rows << 64) | (columns << 80)
+            if batches:
+                word |= batch << 96
+        elif op in ('ATTENTION', 'CACHE_READ', 'CACHE_WRITE') or (
+                op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
+            payload, inputs, outputs = _transform_payload(op, meta, local_words, head_dim)
+            if (any(not initialized.issuperset(region) for region in inputs)
+                    or any(_overlaps(region, output) for region in inputs for output in outputs)
+                    or len(outputs) == 2 and _overlaps(*outputs)):
+                raise ValueError('invalid transformer scratchpad dependencies')
+            initialized.update(*outputs)
+            word |= payload
+        elif op == 'VECTOR_OP':
+            vector_op = meta.get('op')
+            fields = {key: value for key, value in meta.items() if key != 'op'}
+            if vector_op == 'argmax':
+                source, output, count = _hardware_fields(
+                    fields, ('source', 'output', 'count'), (16,) * 3)
+                output_count = 1
+                word |= 1 << 16
+            elif vector_op == 'requantize':
+                source, output, count, multiplier, shift = _hardware_fields(
+                    fields, ('source', 'output', 'count', 'multiplier', 'shift'),
+                    (16, 16, 16, 31, 6))
+                if not multiplier:
+                    raise ValueError('requantization multiplier must be positive')
+                output_count = (count + 3) // 4
+                word |= (2 << 16) | (multiplier << 72) | (shift << 103)
+            else:
+                raise ValueError('unsupported vector operation in hardware v1')
+            inputs = _hardware_region(source, count, local_words)
+            outputs = _hardware_region(output, output_count, local_words)
+            if not count or not set(inputs).isdisjoint(outputs) or not initialized.issuperset(inputs):
+                raise ValueError('invalid vector scratchpad dependencies')
+            initialized.update(outputs)
+            word |= (source << 24) | (output << 40) | (count << 56)
+        elif meta:
+            raise ValueError('SYNC accepts no fields in hardware v1')
+        program.append(word)
+    return tuple(program)
+
+
+_TRANSFORMERS = {
+    'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7,
+    'scaled_requantize': 10, 'scaled_quantize': 11, 'scaled_rmsnorm': 12,
+    'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15,
+}
+
+
+def _transform_payload(op, meta, capacity, head_dim):
+    fields = {key: value for key, value in meta.items() if key != 'op'}
+    vector = op == 'VECTOR_OP'
+    scaled_attention = op == 'ATTENTION' and meta.get('op') == 'scaled_attention'
+    if vector:
+        subtype = _TRANSFORMERS[meta['op']]
+    elif op == 'ATTENTION':
+        subtype = 16 if scaled_attention else 9
+    else:
+        subtype = 8
+    names = ('source', 'output', 'count', 'auxiliary', 'extra', 'table')
+    if subtype == 16:
+        expected = names
+    elif subtype in (3, 9, 10, 12, 15):
+        expected = names[:5]
+    else:
+        expected = names[:4] if vector else names[:3]
+    values = _hardware_fields(fields if vector or scaled_attention else meta, expected, (16,) * len(expected))
+    source, output, count, auxiliary, extra, table = (*values, *([0] * (6 - len(values))))
+    head_words = head_dim // 4
+    if (not count or (subtype == 3 and not extra)
+            or (subtype in (9, 16) and count > 4096)
+            or (subtype == 5 and count % head_words)
+            or (subtype == 13 and count % head_dim)):
+        raise ValueError('invalid transformer shape')
+    inputs = []
+    additional_outputs = []
+    output_count = count
+    if subtype == 3:
+        inputs = [(source, count * extra), (auxiliary, 1)]
+    elif subtype == 10:
+        inputs = [(source, count), (auxiliary, count), (extra, 1)]
+    elif subtype == 11:
+        inputs = [(source, count)]
+        output_count = (count + 3) // 4
+        additional_outputs.append(_hardware_region(auxiliary, 1, capacity))
+    elif subtype == 12:
+        inputs = [(source, count), (auxiliary, count), (extra, 1)]
+    elif subtype == 13:
+        inputs = [(source, count), (auxiliary, head_dim)]
+    elif subtype == 14:
+        inputs = [(source, count), (auxiliary, count)]
+    elif subtype == 15:
+        inputs = [(source, count), (auxiliary, count), (extra, 4097)]
+    elif subtype == 16:
+        inputs = [(source, head_dim), (auxiliary, count * head_dim),
+                  (extra, count * head_dim), (table, 4097)]
+        output_count = head_dim
+    elif subtype == 9:
+        inputs = [(source, head_words), (auxiliary, count * head_words), (extra, count * head_words)]
+        output_count = head_words
+    else:
+        inputs = [(source, count)]
+        if subtype in (4, 5, 6, 7):
+            auxiliary_count = 2 * count if subtype == 4 else 2 * head_words if subtype == 5 else count
+            inputs.append((auxiliary, auxiliary_count))
+    payload = ((subtype << 16) | (source << 24) | (output << 40) | (count << 56)
+               | (auxiliary << 72) | (extra << 88) | (table << 104))
+    regions = [_hardware_region(base, size, capacity) for base, size in inputs]
+    return payload, regions, [_hardware_region(output, output_count, capacity), *additional_outputs]
+
+
+def _hardware_fields(meta, names, widths):
+    if set(meta) != set(names):
+        raise ValueError(f'expected hardware fields {names}')
+    values = tuple(meta[name] for name in names)
+    if any(type(value) is not int or not 0 <= value < 2**width
+           for value, width in zip(values, widths)):
+        raise ValueError('hardware field is out of range')
+    return values
+
+
+def _hardware_region(base, count, capacity):
+    if base + count > capacity:
+        raise ValueError('hardware scratchpad range exceeds capacity')
+    return range(base, base + count)
+
+
+def _overlaps(left, right):
+    return left.start < right.stop and right.start < left.stop
+
+
+def lower_vocab_projection(graph, config, *, activation_address, weight_address,
+                           output_address, token_address=None):
+    """Lower the decode graph's INT32 vocabulary projection to hardware v1."""
+    if graph.attributes.get('phase') != 'decode' or graph.attributes.get('batch') != 1:
+        raise ValueError('hardware v1 projection requires batch-one decode')
+    heads = [node for node in graph.nodes if node.op == 'lm_head']
+    if len(heads) != 1:
+        raise ValueError('expected one vocabulary projection')
+    head = heads[0]
+    rows = head.meta['vocab']
+    columns = graph.attributes['d_model']
+    activation_words = (columns + 3) // 4
+    weight_base = activation_words
+    weight_words = rows * activation_words
+    output_base = weight_base + weight_words
+    schedule = [
+        Instr('CONFIG_UPDATE', 'fabric', {'config': config}),
+        Instr('DMA_LOAD', head.inputs[0], {
+            'address': activation_address, 'local': 0, 'words': activation_words,
+        }),
+        Instr('DMA_LOAD', head.name + '_weights', {
+            'address': weight_address, 'local': weight_base, 'words': weight_words,
+        }),
+        Instr('GEMV', head.name, {
+            'activation': 0, 'weight': weight_base, 'output': output_base,
+            'rows': rows, 'columns': columns,
+        }),
+        Instr('DMA_STORE', head.outputs[0], {
+            'address': output_address, 'local': output_base, 'words': rows,
+        }),
+    ]
+    if token_address is not None:
+        selectors = [node for node in graph.nodes
+                     if node.op == 'argmax' and node.inputs == head.outputs]
+        if len(selectors) != 1:
+            raise ValueError('expected one greedy selector consuming the vocabulary projection')
+        selector = selectors[0]
+        token_base = output_base + rows
+        schedule.extend([
+            Instr('VECTOR_OP', selector.name, {'op': 'argmax', 'source': output_base,
+                                               'output': token_base, 'count': rows}),
+            Instr('DMA_STORE', selector.outputs[0], {
+                'address': token_address, 'local': token_base, 'words': 1,
+            }),
+        ])
+    schedule.append(Instr('SYNC', 'end', {}))
+    return schedule

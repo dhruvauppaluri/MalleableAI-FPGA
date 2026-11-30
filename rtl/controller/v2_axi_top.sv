@@ -1,0 +1,822 @@
+`timescale 1ns/1ps
+
+// Hardware command transport v1. A PREFETCH may overlap independent GEMV or
+// STREAM_GEMV. Tagged completion remains valid until accepted. Reset after a
+// failed descriptor.
+//
+// Two AXI read paths: the 32-bit m_axi port serves descriptors, activations,
+// KV and gathers; the wide w_axi port streams weights straight into the
+// stream_gemv lanes without touching scratch.
+module v2_axi_top #(
+    parameter integer LANES = 4,
+    parameter integer MATRIX_COLUMNS = 1,
+    parameter integer LOCAL_WORDS = 256,
+    parameter integer HEAD_DIM = 4,
+    parameter integer STREAM_BYTES = 32,
+    parameter integer STREAM_TOKENS = 4,
+    parameter integer STREAM_MAX_COLUMNS = 4096,
+    parameter integer STREAM_OUTSTANDING = 4,
+    parameter integer VECTOR_LANES = 4
+) (
+    input wire clk,
+    input wire reset,
+    input wire command_valid,
+    output wire command_ready,
+    input wire [127:0] command,
+    output wire completion_valid,
+    input wire completion_ready,
+    output wire completion_error,
+    output wire [7:0] completion_tag,
+
+    output wire [31:0] m_axi_araddr,
+    output wire [7:0] m_axi_arlen,
+    output wire [2:0] m_axi_arsize,
+    output wire [1:0] m_axi_arburst,
+    output wire m_axi_arvalid,
+    input wire m_axi_arready,
+    input wire [31:0] m_axi_rdata,
+    input wire [1:0] m_axi_rresp,
+    input wire m_axi_rlast,
+    input wire m_axi_rvalid,
+    output wire m_axi_rready,
+
+    output wire [31:0] m_axi_awaddr,
+    output wire [7:0] m_axi_awlen,
+    output wire [2:0] m_axi_awsize,
+    output wire [1:0] m_axi_awburst,
+    output wire m_axi_awvalid,
+    input wire m_axi_awready,
+    output wire [31:0] m_axi_wdata,
+    output wire [3:0] m_axi_wstrb,
+    output wire m_axi_wlast,
+    output wire m_axi_wvalid,
+    input wire m_axi_wready,
+    input wire [1:0] m_axi_bresp,
+    input wire m_axi_bvalid,
+    output wire m_axi_bready,
+
+    output wire [31:0] w_axi_araddr,
+    output wire [7:0] w_axi_arlen,
+    output wire [2:0] w_axi_arsize,
+    output wire [1:0] w_axi_arburst,
+    output wire w_axi_arvalid,
+    input wire w_axi_arready,
+    input wire [8*STREAM_BYTES-1:0] w_axi_rdata,
+    input wire [1:0] w_axi_rresp,
+    input wire w_axi_rlast,
+    input wire w_axi_rvalid,
+    output wire w_axi_rready
+);
+    localparam integer HEAD_WORDS = HEAD_DIM / 4;
+    localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
+                     DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
+    localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
+    localparam integer COUNTERS = 12;
+    localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
+                     RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
+    localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
+                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
+    localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
+                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
+                     STREAM_WAIT = 8, COUNTER_WRITE = 9;
+
+    reg [3:0] state;
+    reg halted;
+    reg foreground_valid, foreground_error;
+    reg [7:0] foreground_tag;
+    reg prefetch_pending, prefetch_valid, prefetch_error;
+    reg [7:0] prefetch_tag;
+    reg [16:0] prefetch_start, prefetch_end;
+    wire prefetch_visible = prefetch_valid && state == IDLE && !foreground_valid;
+    assign completion_valid = foreground_valid || prefetch_visible;
+    assign completion_error = prefetch_visible ? prefetch_error : foreground_error;
+    assign completion_tag = prefetch_visible ? prefetch_tag : foreground_tag;
+    reg [15:0] active_lanes;
+    reg [7:0] active_columns;
+    reg [31:0] scratch [0:LOCAL_WORDS-1];
+    reg [15:0] activation_base, weight_base, output_base;
+    reg [15:0] rows, columns, row, column;
+    reg [15:0] weight_stride, matrix_weight_base, activations_remaining;
+    reg signed [31:0] best_value;
+    reg [15:0] best_index;
+    reg [30:0] requant_multiplier;
+    reg [5:0] requant_shift;
+    reg [31:0] packed_word;
+    wire signed [31:0] vector_value = scratch[activation_base + row];
+    wire argmax_update = row == 0 || vector_value > best_value;
+    wire [15:0] winning_index = argmax_update ? row : best_index;
+    wire signed [7:0] quantized;
+    wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
+    int8_postprocess requantize (
+        .accumulator(vector_value), .bias(32'sd0), .multiplier(requant_multiplier),
+        .shift(requant_shift), .relu_enable(1'b0), .result(quantized)
+    );
+
+    wire [7:0] opcode = command[7:0];
+    wire [31:0] external_address = command[47:16];
+    wire [15:0] local_base = command[63:48];
+    wire [15:0] word_count = command[79:64];
+    wire [15:0] gemv_a = command[31:16];
+    wire [15:0] gemv_w = command[47:32];
+    wire [15:0] gemv_y = command[63:48];
+    wire [15:0] gemv_rows = command[79:64];
+    wire [15:0] gemv_columns = command[95:80];
+    wire [15:0] stride = ({2'b0, gemv_columns} + 18'd3) >> 2;
+    wire [15:0] matrix_batch = opcode == GEMM ? command[111:96] : 16'd1;
+    wire [31:0] activation_end = {16'b0, gemv_a} + matrix_batch * {16'b0, stride};
+    wire [31:0] weight_end = {16'b0, gemv_w} + gemv_rows * {16'b0, stride};
+    wire [31:0] output_end = {16'b0, gemv_y} + matrix_batch * {16'b0, gemv_rows};
+
+    wire config_legal;
+    wire [15:0] requested_lanes;
+    wire [3:0] requested_tile, requested_mode;
+    wire [7:0] requested_columns;
+    fabric_config_decode #(.LANES(LANES), .MATRIX_COLUMNS(MATRIX_COLUMNS)) decode (
+        .cfg_kind(3'd7), .cfg_addr(16'd0), .cfg_data(external_address),
+        .fabric_kind(), .request_legal(config_legal), .lanes(requested_lanes),
+        .tile_log2(requested_tile), .exec_mode(requested_mode),
+        .columns(requested_columns)
+    );
+
+    wire is_prefetch = opcode == PREFETCH;
+    wire is_gather = opcode == DMA_GATHER;
+    wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch || is_gather;
+    wire [16:0] dma_end = {1'b0, local_base} + {1'b0, word_count};
+    wire dma_bounds = dma_end <= LOCAL_WORDS
+                      && command[127:80] == 0;
+
+    // DMA_GATHER: copy row scratch[index] of an external table. The index is
+    // read from scratch at dispatch and bounds-checked against `limit`.
+    wire [15:0] gather_index_address = command[95:80];
+    wire [15:0] gather_limit = command[111:96];
+    wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
+    wire [31:0] gather_index = gather_index_in_range ? scratch[gather_index_address] : 32'hffffffff;
+    wire [63:0] gather_address = {32'b0, external_address} +
+                                 {32'b0, gather_index} * {46'b0, word_count, 2'b00};
+    wire [63:0] gather_end = gather_address + {46'b0, word_count, 2'b00};
+    wire gather_legal = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
+                        gather_index_in_range && gather_index < {16'b0, gather_limit} &&
+                        dma_end <= LOCAL_WORDS && gather_end <= 64'h1_0000_0000;
+    wire dma_legal = is_gather ? gather_legal : dma_bounds;
+
+    // STREAM_GEMV (12): INT32 results. STREAM_GEMV_Q16 (15): fused scale
+    // restoration; the weight address is 8-byte aligned, so its low three
+    // bits carry tokens-1 and bits [127:112] give the per-token step words.
+    wire is_stream = opcode == STREAM_GEMV || opcode == STREAM_GEMV_Q16;
+    wire stream_scaled = opcode == STREAM_GEMV_Q16;
+    wire [31:0] stream_address = stream_scaled ? {external_address[31:3], 3'b000} : external_address;
+    wire [15:0] stream_act = command[63:48];
+    wire [15:0] stream_out = command[79:64];
+    wire [15:0] stream_rows = command[95:80];
+    wire [15:0] stream_columns = command[111:96];
+    wire [7:0] stream_tokens = stream_scaled ? {5'd0, external_address[2:0]} + 8'd1 : command[119:112];
+    wire [15:0] stream_step = command[127:112];
+    wire [31:0] stream_stride = ({16'b0, stream_columns} + 32'd3) >> 2;
+    wire [31:0] stream_row_beats = ({16'b0, stream_columns} + STREAM_BYTES - 1) / STREAM_BYTES;
+    wire [31:0] stream_scale_beats = stream_scaled ?
+        ({16'b0, stream_rows} + STREAM_BYTES / 4 - 1) / (STREAM_BYTES / 4) : 32'd0;
+    wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats + stream_scale_beats;
+    wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_tokens} * stream_stride;
+    wire [31:0] stream_out_end = {16'b0, stream_out} + {24'b0, stream_tokens} * {16'b0, stream_rows};
+    wire [31:0] stream_step_end = {16'b0, stream_step} + {24'b0, stream_tokens};
+    wire [63:0] stream_byte_end = {32'b0, stream_address} + {32'b0, stream_beats} * STREAM_BYTES;
+    wire stream_step_legal = !stream_scaled || (stream_step_end <= LOCAL_WORDS &&
+                        (stream_out_end <= {16'b0, stream_step} || {16'b0, stream_out} >= stream_step_end));
+    wire stream_legal = (stream_scaled || command[127:120] == 0) && stream_rows != 0 &&
+                        stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS &&
+                        stream_tokens != 0 && stream_tokens <= STREAM_TOKENS &&
+                        stream_address % STREAM_BYTES == 0 &&
+                        stream_act_end <= LOCAL_WORDS && stream_out_end <= LOCAL_WORDS &&
+                        (stream_out_end <= stream_act || stream_out >= stream_act_end) &&
+                        stream_step_legal && stream_byte_end <= 64'h1_0000_0000;
+    wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end > prefetch_start) ||
+                            ({16'b0, stream_out} < prefetch_end && stream_out_end > prefetch_start) ||
+                            (stream_scaled && {16'b0, stream_step} < prefetch_end &&
+                             stream_step_end > prefetch_start);
+
+    wire dma_ready, dma_done, dma_error, local_write;
+    wire [15:0] dma_local;
+    wire [31:0] local_write_data;
+    wire [31:0] local_read_data = scratch[dma_local];
+    wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
+                              (gemv_w < prefetch_end && weight_end > prefetch_start) ||
+                              (gemv_y < prefetch_end && output_end > prefetch_start);
+    // A background load owns its target range until the AXI read retires.
+    // Only an independent GEMV or STREAM_GEMV may bypass it.
+    wire prefetch_allows_dispatch = !prefetch_pending ||
+                                    (opcode == GEMV && !prefetch_conflicts) ||
+                                    (is_stream && !stream_conflicts);
+    wire stream_reader_ready;
+    assign command_ready = state == IDLE && !completion_valid && !halted &&
+                           prefetch_allows_dispatch && (!is_dma || dma_ready) &&
+                           (!is_stream || stream_reader_ready);
+    wire dispatch = command_valid && command_ready;
+
+    axi_word_dma dma (
+        .clk(clk), .reset(reset), .request_valid(dispatch && is_dma && dma_legal),
+        .request_ready(dma_ready), .request_write(opcode == DMA_STORE),
+        .request_address(is_gather ? gather_address[31:0] : external_address), .request_local(local_base),
+        .request_words(word_count), .completion_valid(dma_done),
+        .completion_error(dma_error), .local_address(dma_local),
+        .local_write(local_write), .local_write_data(local_write_data),
+        .local_read_data(local_read_data),
+        .m_axi_araddr(m_axi_araddr),
+        .m_axi_arlen(m_axi_arlen),
+        .m_axi_arsize(m_axi_arsize),
+        .m_axi_arburst(m_axi_arburst),
+        .m_axi_arvalid(m_axi_arvalid),
+        .m_axi_arready(m_axi_arready),
+        .m_axi_rdata(m_axi_rdata),
+        .m_axi_rresp(m_axi_rresp),
+        .m_axi_rlast(m_axi_rlast),
+        .m_axi_rvalid(m_axi_rvalid),
+        .m_axi_rready(m_axi_rready),
+        .m_axi_awaddr(m_axi_awaddr),
+        .m_axi_awlen(m_axi_awlen),
+        .m_axi_awsize(m_axi_awsize),
+        .m_axi_awburst(m_axi_awburst),
+        .m_axi_awvalid(m_axi_awvalid),
+        .m_axi_awready(m_axi_awready),
+        .m_axi_wdata(m_axi_wdata),
+        .m_axi_wstrb(m_axi_wstrb),
+        .m_axi_wlast(m_axi_wlast),
+        .m_axi_wvalid(m_axi_wvalid),
+        .m_axi_wready(m_axi_wready),
+        .m_axi_bresp(m_axi_bresp),
+        .m_axi_bvalid(m_axi_bvalid),
+        .m_axi_bready(m_axi_bready)
+    );
+
+    wire [MATRIX_COLUMNS-1:0] enabled, tile_ready, dot_done, dot_overflow;
+    wire signed [31:0] dot_result [0:MATRIX_COLUMNS-1];
+    wire [16:0] next_column = {1'b0, column} + {1'b0, active_lanes};
+    wire tile_last = next_column >= {1'b0, columns};
+    wire [16:0] next_row = {1'b0, row} + {9'b0, active_columns};
+    wire last_row_group = next_row >= {1'b0, rows};
+    wire tile_accept = &(tile_ready | ~enabled);
+    wire group_done = &(dot_done | ~enabled);
+    wire group_overflow = |(dot_overflow & enabled);
+    // Each packed word is fetched once for a tile. One extra word covers
+    // an activation setting that advances by a non-multiple of four lanes.
+    localparam integer TILE_WORDS = (LANES + 6) / 4;
+    wire [15:0] first_tile_word = column >> 2;
+    reg [32*TILE_WORDS-1:0] activation_words;
+    reg [8*LANES-1:0] activations;
+    integer word_index, lane;
+    always @* begin
+        activation_words = 0;
+        activations = 0;
+        if (state == DOT_TILE) begin
+            for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
+                if (first_tile_word + word_index < weight_stride)
+                    activation_words[32*word_index +: 32] =
+                        scratch[activation_base + first_tile_word + word_index];
+            for (lane = 0; lane < LANES; lane = lane + 1)
+                if (lane < active_lanes && column + lane < columns)
+                    activations[8*lane +: 8] =
+                        activation_words[8*(column[1:0] + lane) +: 8];
+        end
+    end
+
+    genvar matrix_column;
+    generate for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : compute_column
+        reg [32*TILE_WORDS-1:0] weight_words;
+        reg [8*LANES-1:0] weights;
+        integer word_index, lane;
+        wire [16:0] output_row = {1'b0, row} + matrix_column;
+        wire [31:0] row_weights = {16'b0, weight_base} + matrix_column * {16'b0, weight_stride};
+        assign enabled[matrix_column] = matrix_column < active_columns &&
+                                        output_row < {1'b0, rows};
+        always @* begin
+            weight_words = 0;
+            weights = 0;
+            if (state == DOT_TILE && enabled[matrix_column]) begin
+                for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
+                    if (first_tile_word + word_index < weight_stride)
+                        weight_words[32*word_index +: 32] =
+                            scratch[row_weights + first_tile_word + word_index];
+                for (lane = 0; lane < LANES; lane = lane + 1)
+                    if (lane < active_lanes && column + lane < columns)
+                        weights[8*lane +: 8] =
+                            weight_words[8*(column[1:0] + lane) +: 8];
+            end
+        end
+
+        int8_tiled_accumulator #(.LANES(LANES)) dot (
+            .clk(clk), .reset(reset), .start(state == DOT_START && enabled[matrix_column]),
+            .tile_valid(state == DOT_TILE && enabled[matrix_column] && tile_accept),
+            .tile_ready(tile_ready[matrix_column]), .tile_last(tile_last),
+            .activations(enabled[matrix_column] ? activations : {8*LANES{1'b0}}),
+            .weights(weights), .result(dot_result[matrix_column]), .busy(),
+            .done(dot_done[matrix_column]), .overflow(dot_overflow[matrix_column])
+        );
+    end endgenerate
+
+    wire gemv_legal = command[127:112] == 0 && (opcode == GEMM || command[111:96] == 0) &&
+                      gemv_rows != 0 && gemv_columns != 0 && matrix_batch != 0 &&
+                      activation_end <= LOCAL_WORDS && weight_end <= LOCAL_WORDS &&
+                      output_end <= LOCAL_WORDS &&
+                      (output_end <= gemv_a || gemv_y >= activation_end) &&
+                      (output_end <= gemv_w || gemv_y >= weight_end);
+
+    wire [15:0] vector_input = command[39:24];
+    wire [15:0] vector_output = command[55:40];
+    wire [15:0] vector_count = command[71:56];
+    wire [16:0] vector_end = {1'b0, vector_input} + {1'b0, vector_count};
+    wire [16:0] packed_end = {1'b0, vector_output} +
+                             (({1'b0, vector_count} + 17'd3) >> 2);
+    wire requant_legal = command[127:109] == 0 && command[23:16] == REQUANTIZE &&
+                        command[102:72] != 0 && vector_count != 0 &&
+                        vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
+                        (packed_end <= vector_input || vector_output >= vector_end);
+    wire argmax_legal = command[127:72] == 0 && command[23:16] == ARGMAX &&
+                        vector_count != 0 && vector_end <= LOCAL_WORDS &&
+                        vector_output < LOCAL_WORDS &&
+                        (vector_output < vector_input || vector_output >= vector_end);
+
+    wire [7:0] transform_op = command[23:16];
+    wire [15:0] auxiliary = command[87:72];
+    wire [15:0] extra = command[103:88];
+    wire [15:0] exp_table = command[119:104];
+    wire is_scaled_attention = opcode == ATTENTION && transform_op == SCALED_ATTEND;
+    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= SCALED_ATTEND;
+    wire is_scaled_quantize = opcode == VECTOR_OP && transform_op == SCALED_QUANTIZE;
+    reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
+    reg transform_shape;
+    always @* begin
+        source_words = vector_count;
+        destination_words = vector_count;
+        auxiliary_words = 0;
+        extra_words = 0;
+        transform_shape = 0;
+        case (opcode)
+            VECTOR_OP: case (transform_op)
+                8'd10: begin
+                    auxiliary_words = vector_count;
+                    extra_words = 1;
+                    transform_shape = 1;
+                end
+                SCALED_QUANTIZE: begin
+                    destination_words = ({16'b0, vector_count} + 32'd3) >> 2;
+                    transform_shape = extra == 0;
+                end
+                SCALED_RMS: begin
+                    auxiliary_words = vector_count;
+                    extra_words = 1;
+                    transform_shape = 1;
+                end
+                SCALED_ROPE: begin
+                    auxiliary_words = HEAD_DIM;
+                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && extra == 0 && vector_count % HEAD_DIM == 0;
+                end
+                SCALED_RESIDUAL, SCALED_SWIGLU: begin
+                    auxiliary_words = vector_count;
+                    if (transform_op == SCALED_SWIGLU)
+                        extra_words = 4097;
+                    transform_shape = transform_op == SCALED_SWIGLU || extra == 0;
+                end
+                EMBED: begin
+                    source_words = vector_count * {16'b0, extra};
+                    auxiliary_words = 1;
+                    transform_shape = extra != 0;
+                end
+                RMS: begin
+                    auxiliary_words = {16'b0, vector_count} << 1;
+                    transform_shape = extra == 0;
+                end
+                ROPE: begin
+                    auxiliary_words = 2 * HEAD_WORDS;
+                    transform_shape = extra == 0 && vector_count % HEAD_WORDS == 0;
+                end
+                RESIDUAL, SWIGLU: begin
+                    auxiliary_words = vector_count;
+                    transform_shape = extra == 0;
+                end
+                default: transform_shape = 0;
+            endcase
+            CACHE_WRITE, CACHE_READ: transform_shape = transform_op == COPY && auxiliary == 0 && extra == 0;
+            ATTENTION: begin
+                source_words = HEAD_WORDS;
+                destination_words = HEAD_WORDS;
+                auxiliary_words = HEAD_WORDS * vector_count;
+                extra_words = HEAD_WORDS * vector_count;
+                transform_shape = transform_op == ATTEND && vector_count <= 4096;
+                if (is_scaled_attention) begin
+                    source_words = HEAD_DIM;
+                    destination_words = HEAD_DIM;
+                    auxiliary_words = HEAD_DIM * vector_count;
+                    extra_words = HEAD_DIM * vector_count;
+                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && vector_count <= 4096;
+                end
+            end
+            default: transform_shape = 0;
+        endcase
+    end
+
+    wire [31:0] transform_end = {16'b0, vector_output} + destination_words;
+    function automatic legal_source;
+        input [15:0] address;
+        input [31:0] words;
+        input [15:0] target;
+        input [31:0] target_end;
+        reg [31:0] endpoint;
+        begin
+            endpoint = {16'b0, address} + words;
+            legal_source = words == 0 || (endpoint <= LOCAL_WORDS &&
+                           (endpoint <= target || address >= target_end));
+        end
+    endfunction
+    wire step_legal = !is_scaled_quantize ||
+                      (auxiliary < LOCAL_WORDS &&
+                       (auxiliary < vector_output || auxiliary >= transform_end) &&
+                       (auxiliary < vector_input || auxiliary >= vector_end));
+    wire transform_legal = command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
+                           transform_shape && vector_count != 0 && step_legal &&
+                           transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
+                           legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
+                           legal_source(extra, extra_words, vector_output, transform_end) &&
+                           legal_source(exp_table, is_scaled_attention ? 32'd4097 : 32'd0, vector_output, transform_end);
+
+    reg scaled_active;
+    wire [15:0] legacy_read_a, legacy_read_b, legacy_read_c, legacy_write_address;
+    wire [15:0] scaled_read_a, scaled_read_b, scaled_read_c, scaled_write_address;
+    wire [31:0] legacy_write_data;
+    wire legacy_done, legacy_error, legacy_write_enable;
+    wire scaled_done, scaled_error, scaled_write_enable;
+    wire [15:0] transform_read_a = scaled_active ? scaled_read_a : legacy_read_a;
+    wire [15:0] transform_read_b = scaled_active ? scaled_read_b : legacy_read_b;
+    wire [15:0] transform_read_c = scaled_active ? scaled_read_c : legacy_read_c;
+    wire transform_done = scaled_active ? scaled_done : legacy_done;
+    wire transform_error = scaled_active ? scaled_error : legacy_error;
+    wire [32*VECTOR_LANES-1:0] scaled_write_lanes;
+    wire [VECTOR_LANES-1:0] scaled_write_mask;
+    // The scaled unit reads VECTOR_LANES consecutive words per port.
+    reg [32*VECTOR_LANES-1:0] scaled_data_a_lanes, scaled_data_b_lanes;
+    integer vector_lane;
+    always @* begin
+        for (vector_lane = 0; vector_lane < VECTOR_LANES; vector_lane = vector_lane + 1) begin
+            scaled_data_a_lanes[32*vector_lane +: 32] =
+                {16'd0, scaled_read_a} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_a + vector_lane] : 32'd0;
+            scaled_data_b_lanes[32*vector_lane +: 32] =
+                {16'd0, scaled_read_b} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_b + vector_lane] : 32'd0;
+        end
+    end
+    wire [31:0] transform_data_a = scratch[transform_read_a];
+    wire [31:0] transform_data_b = scratch[transform_read_b];
+    wire [31:0] transform_data_c = scratch[transform_read_c];
+    wire transform_start = dispatch && transform_legal;
+
+    always @(posedge clk) begin
+        if (reset)
+            scaled_active <= 0;
+        else if (transform_start)
+            scaled_active <= is_scaled;
+    end
+
+    v2_transformer_ops #(.HEAD_DIM(HEAD_DIM)) transform (
+        .clk(clk), .reset(reset), .start(transform_start && !is_scaled), .operation(transform_op),
+        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
+        .extra(extra), .count(vector_count), .done(legacy_done), .error(legacy_error),
+        .read_a(legacy_read_a), .read_b(legacy_read_b), .read_c(legacy_read_c),
+        .data_a(transform_data_a), .data_b(transform_data_b),
+        .data_c(transform_data_c), .write_enable(legacy_write_enable),
+        .write_address(legacy_write_address), .write_data(legacy_write_data)
+    );
+
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES)) scaled_transform (
+        .clk(clk), .reset(reset), .start(transform_start && is_scaled), .operation(transform_op),
+        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
+        .extra(extra), .count(vector_count), .table_base(exp_table),
+        .done(scaled_done), .error(scaled_error),
+        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
+        .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
+        .data_c(transform_data_c), .write_enable(scaled_write_enable),
+        .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
+        .write_mask(scaled_write_mask)
+    );
+
+    // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
+    wire stream_start = dispatch && is_stream && stream_legal;
+    wire stream_out_valid, stream_out_ready, stream_reader_done, stream_reader_error;
+    wire [8*STREAM_BYTES-1:0] stream_out_data;
+    wire stream_engine_done, stream_engine_error, stream_engine_busy, stream_engine_stalled;
+    wire [15:0] stream_read_address, stream_write_address;
+    wire [31:0] stream_write_data;
+    wire stream_write_enable;
+    reg stream_engine_finished, stream_reader_finished, stream_failed;
+    wire stream_abort = stream_reader_done && stream_reader_error;
+
+    axi_stream_reader #(.DATA_BYTES(STREAM_BYTES), .MAX_OUTSTANDING(STREAM_OUTSTANDING)) weight_reader (
+        .clk(clk), .reset(reset),
+        .request_valid(stream_start), .request_ready(stream_reader_ready),
+        .request_address(stream_address), .request_beats(stream_beats),
+        .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
+        .done(stream_reader_done), .error(stream_reader_error),
+        .m_axi_araddr(w_axi_araddr), .m_axi_arlen(w_axi_arlen), .m_axi_arsize(w_axi_arsize),
+        .m_axi_arburst(w_axi_arburst), .m_axi_arvalid(w_axi_arvalid), .m_axi_arready(w_axi_arready),
+        .m_axi_rdata(w_axi_rdata), .m_axi_rresp(w_axi_rresp), .m_axi_rlast(w_axi_rlast),
+        .m_axi_rvalid(w_axi_rvalid), .m_axi_rready(w_axi_rready)
+    );
+
+    stream_gemv #(.DATA_BYTES(STREAM_BYTES), .MAX_TOKENS(STREAM_TOKENS),
+                  .MAX_COLUMNS(STREAM_MAX_COLUMNS)) weight_stream (
+        .clk(clk), .reset(reset), .start(stream_start), .abort(stream_abort),
+        .activation(stream_act), .output_base(stream_out), .rows(stream_rows),
+        .columns(stream_columns), .tokens(stream_tokens),
+        .scaled(stream_scaled), .step_base(stream_step),
+        .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
+        .read_address(stream_read_address), .read_data(scratch[stream_read_address]),
+        .write_enable(stream_write_enable), .write_address(stream_write_address),
+        .write_data(stream_write_data),
+        .in_valid(stream_out_valid), .in_ready(stream_out_ready), .in_data(stream_out_data)
+    );
+
+    // Free-running 64-bit telemetry. COUNTER_SNAPSHOT copies a coherent
+    // snapshot into scratch as low/high word pairs, from where DMA_STORE
+    // exports it. Index map is documented in docs/v2/TELEMETRY.md.
+    reg [63:0] counter [0:COUNTERS-1];
+    reg [63:0] snapshot [0:COUNTERS-1];
+    reg [15:0] snapshot_base;
+    reg [7:0] snapshot_word;
+    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * COUNTERS;
+    wire snapshot_legal = command[127:64] == 0 && command[47:16] == 0 &&
+                          snapshot_end <= LOCAL_WORDS;
+    wire matrix_state = state == DOT_START || state == DOT_TILE || state == DOT_WAIT ||
+                        state == STREAM_WAIT;
+    wire vector_state = state == TRANSFORMER_WAIT || state == VECTOR_ARGMAX ||
+                        state == VECTOR_REQUANTIZE;
+    wire [COUNTERS-1:0] counter_event = {
+        dispatch && opcode == CONFIG_UPDATE,                      // 11 configuration commands
+        state == IDLE && !command_valid && !halted,               // 10 waiting on host
+        state == DMA_WAIT,                                        // 9  foreground DMA wait
+        vector_state,                                             // 8  vector/attention
+        matrix_state,                                             // 7  matrix (GEMV/GEMM/stream)
+        stream_engine_stalled,                                    // 6  stream starved for weights
+        w_axi_rvalid && w_axi_rready,                             // 5  wide weight beats
+        m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
+        m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
+        completion_valid && completion_ready,                     // 2  completed commands
+        state != IDLE || prefetch_pending,                        // 1  busy
+        1'b1                                                      // 0  cycles
+    };
+    integer counter_index;
+    always @(posedge clk) begin
+        for (counter_index = 0; counter_index < COUNTERS; counter_index = counter_index + 1)
+            if (reset)
+                counter[counter_index] <= 0;
+            else if (counter_event[counter_index])
+                counter[counter_index] <= counter[counter_index] + 1'b1;
+    end
+
+    task finish_command;
+        input failed;
+        begin
+            foreground_valid <= 1;
+            foreground_error <= failed;
+            if (failed)
+                halted <= 1;
+            state <= IDLE;
+        end
+    endtask
+
+    integer result_column, snapshot_index, vector_write;
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE;
+            halted <= 0;
+            active_lanes <= LANES;
+            active_columns <= 8'd1;
+            foreground_valid <= 0;
+            foreground_error <= 0;
+            foreground_tag <= 0;
+            prefetch_pending <= 0;
+            prefetch_valid <= 0;
+            prefetch_error <= 0;
+            prefetch_tag <= 0;
+            prefetch_start <= 0;
+            prefetch_end <= 0;
+            activation_base <= 0;
+            weight_base <= 0;
+            output_base <= 0;
+            rows <= 0;
+            columns <= 0;
+            row <= 0;
+            column <= 0;
+            weight_stride <= 0;
+            matrix_weight_base <= 0;
+            activations_remaining <= 0;
+            best_value <= 0;
+            best_index <= 0;
+            requant_multiplier <= 0;
+            requant_shift <= 0;
+            packed_word <= 0;
+            stream_engine_finished <= 0;
+            stream_reader_finished <= 0;
+            stream_failed <= 0;
+            snapshot_base <= 0;
+            snapshot_word <= 0;
+        end else begin
+            if (foreground_valid && completion_ready)
+                foreground_valid <= 0;
+            if (prefetch_visible && completion_ready)
+                prefetch_valid <= 0;
+            if (prefetch_pending && dma_done) begin
+                prefetch_pending <= 0;
+                prefetch_valid <= 1;
+                prefetch_error <= dma_error;
+                if (dma_error)
+                    halted <= 1;
+            end
+            if (local_write)
+                scratch[dma_local] <= local_write_data;
+            if (scaled_active && scaled_write_enable) begin
+                for (vector_write = 0; vector_write < VECTOR_LANES; vector_write = vector_write + 1)
+                    if (scaled_write_mask[vector_write])
+                        scratch[scaled_write_address + vector_write] <= scaled_write_lanes[32*vector_write +: 32];
+            end else if (!scaled_active && legacy_write_enable)
+                scratch[legacy_write_address] <= legacy_write_data;
+            if (stream_write_enable)
+                scratch[stream_write_address] <= stream_write_data;
+            case (state)
+                IDLE: if (dispatch) begin
+                    foreground_tag <= command[15:8];
+                    case (opcode)
+                        CONFIG_UPDATE: begin
+                            if (config_legal && requested_columns != 0 &&
+                                requested_mode <= 1 && requested_tile == 0 &&
+                                command[127:48] == 0) begin
+                                active_lanes <= requested_lanes;
+                                active_columns <= requested_columns;
+                                finish_command(1'b0);
+                            end else
+                                finish_command(1'b1);
+                        end
+                        DMA_LOAD, DMA_STORE, DMA_GATHER: begin
+                            if (dma_legal)
+                                state <= DMA_WAIT;
+                            else
+                                finish_command(1'b1);
+                        end
+                        STREAM_GEMV, STREAM_GEMV_Q16: begin
+                            if (stream_legal) begin
+                                stream_engine_finished <= 0;
+                                stream_reader_finished <= 0;
+                                stream_failed <= 0;
+                                state <= STREAM_WAIT;
+                            end else
+                                finish_command(1'b1);
+                        end
+                        COUNTER_SNAPSHOT: begin
+                            if (snapshot_legal) begin
+                                for (snapshot_index = 0; snapshot_index < COUNTERS;
+                                     snapshot_index = snapshot_index + 1)
+                                    snapshot[snapshot_index] <= counter[snapshot_index];
+                                snapshot_base <= local_base;
+                                snapshot_word <= 0;
+                                state <= COUNTER_WRITE;
+                            end else
+                                finish_command(1'b1);
+                        end
+                        PREFETCH: begin
+                            if (dma_bounds) begin
+                                prefetch_pending <= 1;
+                                prefetch_tag <= command[15:8];
+                                prefetch_start <= {1'b0, local_base};
+                                prefetch_end <= dma_end;
+                            end else
+                                finish_command(1'b1);
+                        end
+                        GEMV, GEMM: begin
+                            if (gemv_legal) begin
+                                activation_base <= gemv_a;
+                                weight_base <= gemv_w;
+                                matrix_weight_base <= gemv_w;
+                                activations_remaining <= matrix_batch;
+                                output_base <= gemv_y;
+                                rows <= gemv_rows;
+                                columns <= gemv_columns;
+                                weight_stride <= stride;
+                                row <= 0;
+                                column <= 0;
+                                state <= DOT_START;
+                            end else
+                                finish_command(1'b1);
+                        end
+                        VECTOR_OP: begin
+                            if (argmax_legal || requant_legal) begin
+                                activation_base <= vector_input;
+                                output_base <= vector_output;
+                                rows <= vector_count;
+                                row <= 0;
+                                if (argmax_legal)
+                                    state <= VECTOR_ARGMAX;
+                                else begin
+                                    requant_multiplier <= command[102:72];
+                                    requant_shift <= command[108:103];
+                                    packed_word <= 0;
+                                    state <= VECTOR_REQUANTIZE;
+                                end
+                            end else if (transform_legal)
+                                state <= TRANSFORMER_WAIT;
+                            else
+                                finish_command(1'b1);
+                        end
+                        ATTENTION, CACHE_READ, CACHE_WRITE: begin
+                            if (transform_legal)
+                                state <= TRANSFORMER_WAIT;
+                            else
+                                finish_command(1'b1);
+                        end
+                        SYNC: finish_command(command[127:16] != 0);
+                        default: finish_command(1'b1);
+                    endcase
+                end
+                DMA_WAIT: if (dma_done)
+                    finish_command(dma_error);
+                DOT_START: state <= DOT_TILE;
+                DOT_TILE: if (tile_accept) begin
+                    if (tile_last)
+                        state <= DOT_WAIT;
+                    else
+                        column <= next_column[15:0];
+                end
+                DOT_WAIT: if (group_done) begin
+                    if (group_overflow)
+                        finish_command(1'b1);
+                    else begin
+                        for (result_column = 0; result_column < MATRIX_COLUMNS;
+                             result_column = result_column + 1)
+                            if (enabled[result_column])
+                                scratch[output_base + row + result_column] <= dot_result[result_column];
+                        if (last_row_group) begin
+                            if (activations_remaining == 1)
+                                finish_command(1'b0);
+                            else begin
+                                activations_remaining <= activations_remaining - 1'b1;
+                                activation_base <= activation_base + weight_stride;
+                                output_base <= output_base + rows;
+                                weight_base <= matrix_weight_base;
+                                row <= 0;
+                                column <= 0;
+                                state <= DOT_START;
+                            end
+                        end else begin
+                            row <= next_row[15:0];
+                            column <= 0;
+                            weight_base <= weight_base + active_columns * weight_stride;
+                            state <= DOT_START;
+                        end
+                    end
+                end
+                VECTOR_ARGMAX: begin
+                    if (row + 1'b1 == rows) begin
+                        scratch[output_base] <= {16'b0, winning_index};
+                        finish_command(1'b0);
+                    end else begin
+                        if (argmax_update) begin
+                            best_value <= vector_value;
+                            best_index <= row;
+                        end
+                        row <= row + 1'b1;
+                    end
+                end
+                VECTOR_REQUANTIZE: begin
+                    if (row[1:0] == 2'd3 || row + 1'b1 == rows) begin
+                        scratch[output_base + (row >> 2)] <= packed_next;
+                        packed_word <= 0;
+                    end else
+                        packed_word <= packed_next;
+                    if (row + 1'b1 == rows)
+                        finish_command(1'b0);
+                    else
+                        row <= row + 1'b1;
+                end
+                TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
+                STREAM_WAIT: begin
+                    if (stream_engine_done)
+                        stream_engine_finished <= 1;
+                    if (stream_reader_done) begin
+                        stream_reader_finished <= 1;
+                        stream_failed <= stream_reader_error;
+                    end
+                    // A bus error or invalid scaled metadata fails the command; the
+                    // device then stays halted until reset, as for any failure.
+                    if (stream_abort || (stream_engine_done && stream_engine_error))
+                        finish_command(1'b1);
+                    else if ((stream_engine_finished || stream_engine_done) &&
+                             (stream_reader_finished || stream_reader_done))
+                        finish_command(stream_failed);
+                end
+                COUNTER_WRITE: begin
+                    scratch[snapshot_base + snapshot_word] <= snapshot_word[0] ?
+                        snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
+                    if (snapshot_word + 1'b1 == 2 * COUNTERS)
+                        finish_command(1'b0);
+                    else
+                        snapshot_word <= snapshot_word + 1'b1;
+                end
+                default: finish_command(1'b1);
+            endcase
+        end
+    end
+endmodule

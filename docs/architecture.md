@@ -1,5 +1,27 @@
 # Architecture
 
+## V2 unified fabric (current)
+
+The product is a **runtime-adaptive transformer inference accelerator**. One
+logical fabric (8 matrix columns, 16 vector lanes, 1024-deep FIFO envelope)
+serves Qwen, Llama, Gemma, and Mistral-class graphs through compiler metadata.
+Named compact/balanced/compute/buffered settings are **profiles**, not four
+bitstreams. Adaptation must not require reload, global reset, or KV wipe.
+
+```text
+model spec --> compiler (legal graph + analytical schedule)
+            --> optimizer (rank legal configs; LUT default)
+            --> RTL controller (cycle-accurate; rejects illegal writes)
+            --> telemetry (counters; freeze for readout)
+```
+
+Host packages: `compiler/`, `optimizer/`, `verification/`. Dense INT8 MAC
+contract is the numeric boundary. OpenTPU is retired (ADR-0011). Named
+profiles are subsets of one fabric, not four bitstreams.
+The dedicated Qwen accelerator is a different repository.
+
+Details: `docs/v2/`, ADR-0008, ADR-0009, ADR-0011.
+
 ## System boundary
 
 MalleableAI-FPGA is an inference research platform. A host computer prepares a
@@ -90,7 +112,10 @@ without a host copy.
 
 The top-level status contract is:
 
-- `cfg_valid` and `cfg_ready` accept configuration writes only while idle.
+- `cfg_valid` and `cfg_ready` accept descriptor, activation, weight, and
+  parameter writes only while idle. Kinds 6 and 7 (active lanes / unified
+  fabric word) may be written while busy; they commit immediately when idle
+  and at the next layer boundary when busy. See ADR-0008.
 - `start` begins a structurally valid, fully parameterized network.
 - `busy` remains asserted for the complete network.
 - `done` pulses for one cycle after the final output is stored.

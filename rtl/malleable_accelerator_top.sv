@@ -14,9 +14,18 @@
 //   4: positive multiplier (cfg_data[30:0], cfg_data[31] must be zero)
 //   5: right shift (0..62)
 //   6: address 0 sets active lane count (1..LANES)
+//   7: unified fabric word (ADR-0009):
+//      [7:0] lanes  [11:8] tile_log2  [15:12] exec_mode
+//      [23:16] columns (0 or 1)  [31:24] reserved 0
 // Every input and weight address consumed by the descriptors must be loaded
 // before start. Descriptor fields and per-output parameters carry explicit
 // validity tracking and are rejected when incomplete.
+//
+// Kinds 0-5 remain idle-only. Kinds 6 and 7 may be written while busy; the new
+// lane count is held in a pending register and commits only at a layer
+// boundary (or immediately while idle). Mid-tile updates are illegal and are
+// not applied. Unused physical lanes are operand-isolated to zero; this is
+// not ASIC-style power gating and does not generate extra clocks.
 module malleable_accelerator_top #(
     parameter integer LANES        = 4,
     parameter integer MAX_LAYERS   = 4,
@@ -50,7 +59,14 @@ module malleable_accelerator_top #(
     output reg [63:0] compute_cycles,
     output wire [63:0] controller_cycles,
     output reg [63:0] configuration_writes,
-    output reg [63:0] result_reads
+    output reg [63:0] result_reads,
+    output wire [15:0] committed_active_lanes,
+    output wire        pending_config,
+    output reg [63:0]  config_transitions,
+    output wire [3:0]  committed_tile_log2,
+    output wire [3:0]  committed_exec_mode,
+    output wire [7:0]  committed_columns,
+    output wire [15:0] committed_tile_width
 );
 
 localparam [2:0] CFG_DESCRIPTOR = 3'd0;
@@ -59,6 +75,8 @@ localparam [2:0] CFG_WEIGHT     = 3'd2;
 localparam [2:0] CFG_BIAS       = 3'd3;
 localparam [2:0] CFG_MULTIPLIER = 3'd4;
 localparam [2:0] CFG_SHIFT      = 3'd5;
+localparam [2:0] CFG_LANES      = 3'd6;
+localparam [2:0] CFG_FABRIC     = 3'd7;
 
 localparam [2:0] STATE_IDLE       = 3'd0;
 localparam [2:0] STATE_ACC_START  = 3'd1;
@@ -84,9 +102,46 @@ reg        descriptor_relu         [0:MAX_LAYERS-1];
 reg [4:0]  descriptor_valid         [0:MAX_LAYERS-1];
 reg [15:0] layer_count;
 reg        layer_count_valid;
-// Kind 6/address 0: active lanes. Reset preserves historical all-lane behavior.
+// Kind 6/address 0 and kind 7: fabric fields. Reset preserves historical
+// all-lane behavior. Pending updates commit only while idle or at a layer
+// boundary so in-flight tiles keep a constant stride. See ADR-0009.
 reg [15:0] active_lanes;
+reg [15:0] pending_active_lanes;
+reg [3:0]  tile_log2;
+reg [3:0]  pending_tile_log2;
+reg [3:0]  exec_mode;
+reg [3:0]  pending_exec_mode;
+reg [7:0]  columns;
+reg [7:0]  pending_columns;
+reg        pending_valid;
+reg        idle_fabric_rejected;
+wire [15:0] tile_cap = (tile_log2 == 4'd0) ? active_lanes : (16'd1 << tile_log2);
+wire [15:0] tile_width = (tile_cap < active_lanes) ? tile_cap : active_lanes;
 assign controller_cycles = cycles - compute_cycles;
+assign committed_active_lanes = active_lanes;
+assign pending_config = pending_valid;
+assign committed_tile_log2 = tile_log2;
+assign committed_exec_mode = exec_mode;
+assign committed_columns = columns;
+assign committed_tile_width = tile_width;
+wire fabric_kind;
+wire fabric_request_legal;
+wire [15:0] requested_lanes;
+wire [3:0]  requested_tile_log2;
+wire [3:0]  requested_exec_mode;
+wire [7:0]  requested_columns;
+
+fabric_config_decode #(.LANES(LANES)) fabric_decode (
+    .cfg_kind(cfg_kind),
+    .cfg_addr(cfg_addr),
+    .cfg_data(cfg_data),
+    .fabric_kind(fabric_kind),
+    .request_legal(fabric_request_legal),
+    .lanes(requested_lanes),
+    .tile_log2(requested_tile_log2),
+    .exec_mode(requested_exec_mode),
+    .columns(requested_columns)
+);
 
 reg [2:0] state;
 reg [15:0] layer_index;
@@ -126,7 +181,9 @@ assign descriptor_write_offset = cfg_addr - 16'd1;
 assign descriptor_write_layer = descriptor_write_offset >> 3;
 assign descriptor_write_field = descriptor_write_offset[2:0];
 
-assign cfg_ready = !busy;
+// Descriptor/weight/activation programming remains idle-only. Lane/fabric
+// writes may assert ready during execution; they never commit mid-tile.
+assign cfg_ready = !busy || fabric_kind;
 
 int8_tiled_accumulator #(
     .LANES(LANES)
@@ -171,12 +228,12 @@ begin
     if (state == STATE_SEND_TILE)
     begin
         tiled_tile_valid = 1'b1;
-        tiled_tile_last = (tile_base + active_lanes >= descriptor_input_count[layer_index]);
+        tiled_tile_last = (tile_base + tile_width >= descriptor_input_count[layer_index]);
 
         for (lane = 0; lane < LANES; lane = lane + 1)
         begin
             input_offset = tile_base + lane;
-            if ((lane < active_lanes) && (input_offset < descriptor_input_count[layer_index]))
+            if ((lane < tile_width) && (input_offset < descriptor_input_count[layer_index]))
             begin
                 if (source_bank == 1'b0)
                     tiled_activations[lane*8 +: 8] = activation_bank_a[input_offset];
@@ -270,6 +327,16 @@ begin
         final_bank        <= 1'b0;
         layer_count_valid <= 1'b0;
         active_lanes <= LANES;
+        pending_active_lanes <= LANES;
+        tile_log2 <= 4'd0;
+        pending_tile_log2 <= 4'd0;
+        exec_mode <= 4'd0;
+        pending_exec_mode <= 4'd0;
+        columns <= 8'd1;
+        pending_columns <= 8'd1;
+        pending_valid <= 1'b0;
+        idle_fabric_rejected <= 1'b0;
+        config_transitions <= 64'd0;
         cycles <= 0;
         tiles <= 0;
         useful_macs <= 0;
@@ -294,8 +361,8 @@ begin
         if (tiled_tile_valid && tiled_tile_ready) begin
             tiles <= tiles + 1'b1;
             compute_cycles <= compute_cycles + 1'b1;
-            useful_macs <= useful_macs + ((descriptor_input_count[layer_index] - tile_base < active_lanes)
-                ? descriptor_input_count[layer_index] - tile_base : active_lanes);
+            useful_macs <= useful_macs + ((descriptor_input_count[layer_index] - tile_base < tile_width)
+                ? descriptor_input_count[layer_index] - tile_base : tile_width);
         end
 
         if (start && (busy || cfg_valid))
@@ -305,12 +372,45 @@ begin
         begin
             configuration_writes <= configuration_writes + 1'b1;
             case (cfg_kind)
-                3'd6: begin
-                    if (cfg_addr == 0 && cfg_data > 0 && cfg_data <= LANES)
-                        active_lanes <= cfg_data[15:0];
-                    else begin
-                        active_lanes <= 0;
+                CFG_LANES,
+                CFG_FABRIC: begin
+                    if (fabric_request_legal)
+                    begin
+                        if (!busy)
+                        begin
+                            idle_fabric_rejected <= 1'b0;
+                            active_lanes <= requested_lanes;
+                            if (cfg_kind == CFG_FABRIC)
+                            begin
+                                tile_log2 <= requested_tile_log2;
+                                exec_mode <= requested_exec_mode;
+                                columns <= (requested_columns == 8'd0) ? 8'd1 : requested_columns;
+                            end
+                            pending_valid <= 1'b0;
+                        end
+                        else
+                        begin
+                            pending_active_lanes <= requested_lanes;
+                            if (cfg_kind == CFG_FABRIC)
+                            begin
+                                pending_tile_log2 <= requested_tile_log2;
+                                pending_exec_mode <= requested_exec_mode;
+                                pending_columns <= (requested_columns == 8'd0) ? 8'd1 : requested_columns;
+                            end
+                            else
+                            begin
+                                pending_tile_log2 <= tile_log2;
+                                pending_exec_mode <= exec_mode;
+                                pending_columns <= columns;
+                            end
+                            pending_valid <= 1'b1;
+                        end
+                    end
+                    else
+                    begin
                         config_error <= 1'b1;
+                        if (!busy)
+                            idle_fabric_rejected <= 1'b1;
                     end
                 end
                 CFG_DESCRIPTOR:
@@ -439,8 +539,16 @@ begin
             begin
                 if (start && !busy && !cfg_valid)
                 begin
-                    if (configuration_valid)
+                    if (configuration_valid && !idle_fabric_rejected)
                     begin
+                        if (pending_valid)
+                        begin
+                            active_lanes <= pending_active_lanes;
+                            tile_log2 <= pending_tile_log2;
+                            exec_mode <= pending_exec_mode;
+                            columns <= pending_columns;
+                            pending_valid <= 1'b0;
+                        end
                         busy           <= 1'b1;
                         cycles <= 0;
                         tiles <= 0;
@@ -473,7 +581,7 @@ begin
                     if (tiled_tile_last)
                         state <= STATE_WAIT_ACC;
                     else
-                        tile_base <= tile_base + active_lanes;
+                        tile_base <= tile_base + tile_width;
                 end
             end
 
@@ -503,6 +611,15 @@ begin
                     layer_index  <= layer_index + 1'b1;
                     output_index <= 16'd0;
                     source_bank  <= !source_bank;
+                    if (pending_valid)
+                    begin
+                        active_lanes <= pending_active_lanes;
+                        tile_log2 <= pending_tile_log2;
+                        exec_mode <= pending_exec_mode;
+                        columns <= pending_columns;
+                        pending_valid <= 1'b0;
+                        config_transitions <= config_transitions + 1'b1;
+                    end
                     state        <= STATE_ACC_START;
                 end
                 else

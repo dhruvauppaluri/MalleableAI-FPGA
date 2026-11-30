@@ -1,0 +1,16 @@
+{
+  "source_commit": "f8b591bc1bf136166b1c78904e41e59dc3e61ea5",
+  "quality_gate": "failed",
+  "rtl_checkpoint_smoke": "passed",
+  "physical_measurements": false,
+  "files": {
+    "bounded-dma-proof.log": "bd0f9ace91f25e62de9a22f3014d5118ee321c5be6fa50fe731a43c4d424d725",
+    "checkpoint-quality-gate.log": "2875a6f66e19c081a5c14582a0649296223cb2e685e00031e53743e784fb8003",
+    "checkpoint-rtl.log": "83369a17db25433800d5133797b6567461cecf07a8bcee4a9c70886d83f3f84c",
+    "host-tests.log": "a922b9b389e3bc50a42656b544f4e0244a6d741caea37e4cbb290e546123e76e",
+    "nonzero_memory_results.json": "bc60b8927ede674bd8f8990aac1aa74d75bd3d5b866de824a17578ecb50325ce",
+    "nonzero_synthetic_quality.json": "2f261c2e8f6a83e223133594010442d94bcb70ee16e8a83b2523d802d1530ff1",
+    "rtl-suite.log": "08096a4659355955df1f946e57d05d58ae0af5fa3efecc117f064cef4eecf4ee",
+    "stories260k_quality.json": "97ca05c17b43416bf262078b7573e92bb2c0d65710d426013c08bd5601ad6e6d"
+  }
+}

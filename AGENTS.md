@@ -1,5 +1,32 @@
 # Agent guidance
 
+## Current program — MalleableAI-FPGA V2 (updated 2026-11-30)
+
+The project is MalleableAI-FPGA V2, a transformer inference accelerator
+targeting AWS EC2 F2 (VU47P + HBM). It lives on `main`. Start from `docs/v2/PROJECT_STATE.md`,
+`docs/v2/NEXT_STEPS.md`, `docs/v2/AUDIT_20261130.md` and
+`docs/v2/DESIGN_CRITIQUE.md`.
+
+**Where work goes:** `compiler/`, `optimizer/`, `rtl/{controller,compute,memory,telemetry,attention}`,
+`sim/` and `docs/v2/`.
+
+**Rules:**
+- The execution contract is ADR-0012 (scaled INT8/Q16). The legacy
+  per-tensor path is regression-only.
+- Hold every RTL change to the bit-exact differential decoder fixtures
+  (`make test-rtl`).
+- Use hardware counters (`docs/v2/TELEMETRY.md`), not the analytical cost
+  model, as the performance source.
+- Every paid AWS action needs explicit owner approval.
+- Do not rerun consumed held-out or LFM ten-run evidence.
+- Do not present simulated cycles as board tokens/s.
+- Preserve the dense INT8/INT32 numeric contract.
+- OpenTPU is retired (ADR-0011); do not vendor it back.
+- Do not change `Personality.config()` sizes without an ADR.
+
+V1 is frozen as tag `v1-four-personality-baseline`. Every section below
+is historical V1 guidance and does not override this one.
+
 ## Benchmark collection complete (2026-10-03)
 
 All 20 Qwen3/Qwen3.5 indices verified; LFM ten preserved: 30 total. Final evidence delta: docs/evidence/benchmarks-20261003-complete (base snapshot benchmarks-20261003-14of20). Both complete reports exported, all workers stopped, and 20-minute monitor DELETED at user request. Do not restart benchmarks or consumed held-out evaluations. Next: complete controller quality coverage and predictor/policy evaluation with Qwen3/Qwen3.5 training and LFM held out; then browser, CUDA/hybrid and final release verification per continuation plan. Choose run mode before new heavy work. No full-release pass claimed.

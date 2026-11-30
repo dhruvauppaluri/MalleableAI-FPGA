@@ -1,31 +1,37 @@
-"""Release-critical synthetic sequences; intentionally no real checkpoint download."""
+"""V2 fabric compile of a synthetic Qwen-shaped spec. Not OpenTPU ISA."""
 import json
-import numpy as np
-import pytest
-from malleable.llm.backend import CheckedRtlBackend
-from malleable.llm.records import PERSONALITIES,GenerationWorkload
-from malleable.llm import upstream
-from opentpu.llm.qwen3 import Engine
-from llm_fixture import tiny
+import unittest
+from compiler.frontend import from_transformer_spec
+from compiler.scheduling import compile_model
+from compiler.codegen import emit
+from malleable.llm.records import PERSONALITIES, GenerationWorkload
+from malleable.llm.backend import FabricBackend
 
-@pytest.mark.parametrize('personality',list(PERSONALITIES))
-@pytest.mark.parametrize('wformat',['int8','int4','fp4'])
-def test_personality_quantization_exact(tmp_path,personality,wformat):
-    _,weights,spec=tiny()
-    workload=GenerationWorkload('fixture',context=128,personality=personality,wformat=wformat,stall_percent=30)
-    cfg=PERSONALITIES[personality].config(spec,128,wformat)
-    rtl=Engine(spec,weights,cap=128,cfg=cfg,rows=1,pipeline=False,wformat=wformat,head_format='int8',
-        backend=lambda c,i:CheckedRtlBackend(c,i,workload,tmp_path))
-    ref=Engine(spec,weights,cap=128,cfg=cfg,backend='isa',rows=1,pipeline=False,wformat=wformat,head_format='int8')
-    for token in (0,127,3): assert np.array_equal(rtl.step(token),ref.step(token))
-    rtl.reset(); ref.reset()
-    assert np.array_equal(rtl.step(0),ref.step(0))
 
-def test_hundred_full_rtl_tokens(tmp_path):
-    _,weights,spec=tiny(); workload=GenerationWorkload('fixture',context=128,seed=9)
-    cfg=PERSONALITIES['balanced'].config(spec,128)
-    engine=Engine(spec,weights,cap=128,cfg=cfg,rows=1,pipeline=False,
-        backend=lambda c,i:CheckedRtlBackend(c,i,workload,tmp_path))
-    for token in np.random.default_rng(9).integers(0,128,100): engine.step(int(token))
-    assert len(engine.stats)==100 and all(s['validation']=='bit-exact-dram-and-tmem' for s in engine.stats)
-    (tmp_path/'tiny-release.json').write_text(json.dumps({'backend':'rtl','validated_steps':100,'bit_exact':True}))
+class FabricCompileTests(unittest.TestCase):
+    def test_personalities_compile_legal_fabric_schedules(self):
+        spec = dict(family='qwen', n_layers=1, d_model=128, n_heads=1, n_kv_heads=1,
+                    head_dim=128, d_ff=256, vocab=128, seq=128, batch=1, phase='prefill')
+        for name in PERSONALITIES:
+            cfg = PERSONALITIES[name].fabric_profile()
+            schedule = compile_model(from_transformer_spec(spec), cfg)
+            program = emit(schedule, cfg)
+            self.assertEqual(schedule[0].op, 'CONFIG_UPDATE')
+            self.assertEqual(schedule[-1].op, 'SYNC')
+            self.assertIn('program', program)
+
+    def test_fabric_backend_writes_program(self):
+        spec = dict(family='qwen', n_layers=1, d_model=64, n_heads=4, n_kv_heads=4,
+                    head_dim=16, d_ff=128, vocab=32, seq=128, batch=1, phase='prefill')
+        workload = GenerationWorkload('fixture', context=128, seed=9)
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            backend = FabricBackend(spec, workload, Path(d))
+            self.assertTrue((Path(d) / 'program.json').is_file())
+            self.assertEqual(backend.stats_row()['validation'], 'v2-fabric-legal-schedule')
+            json.loads((Path(d) / 'cost.json').read_text())
+
+
+if __name__ == '__main__':
+    unittest.main()

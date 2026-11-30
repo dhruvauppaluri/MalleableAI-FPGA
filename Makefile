@@ -9,9 +9,15 @@ ACCELERATOR_RTL := \
 	rtl/int8_dot_product.sv \
 	rtl/int8_tiled_accumulator.sv \
 	rtl/int8_postprocess.sv \
+	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-.PHONY: all test test-rtl test-host lint synth verify verify-llm test-upstream ui clean release-tiny release-check full-release-check verify-evidence
+V2_AXI_RTL := rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
+	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
+	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
+
+.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -20,17 +26,79 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
 	$(BUILD_DIR)/int8_postprocess_tb.out \
-	$(BUILD_DIR)/malleable_accelerator_top_tb.out
+	$(BUILD_DIR)/malleable_accelerator_top_tb.out \
+	$(BUILD_DIR)/malleable_runtime_config_tb.out \
+	$(BUILD_DIR)/pingpong_scratchpad_tb.out \
+	$(BUILD_DIR)/perf_counters_tb.out \
+	$(BUILD_DIR)/scheduler_lut_tb.out \
+	$(BUILD_DIR)/int8_residual_tb.out \
+	$(BUILD_DIR)/int8_rope_tb.out \
+	$(BUILD_DIR)/int8_rmsnorm_tb.out \
+	$(BUILD_DIR)/streaming_attention_tb.out \
+	$(BUILD_DIR)/dma_overlap_tb.out \
+	$(BUILD_DIR)/block_scale_acc_tb.out \
+	$(BUILD_DIR)/int8_swiglu_tb.out \
+	$(BUILD_DIR)/kv_cache_tb.out \
+	$(BUILD_DIR)/int4_unpack_tb.out
 	$(VVP) $(BUILD_DIR)/int8_mac_tb.out
 	$(VVP) $(BUILD_DIR)/int8_dot_product_tb.out
 	$(VVP) $(BUILD_DIR)/int8_tiled_accumulator_tb.out
 	$(VVP) $(BUILD_DIR)/int8_postprocess_tb.out
 	$(VVP) $(BUILD_DIR)/malleable_accelerator_top_tb.out
+	$(VVP) $(BUILD_DIR)/malleable_runtime_config_tb.out
+	$(VVP) $(BUILD_DIR)/pingpong_scratchpad_tb.out
+	$(VVP) $(BUILD_DIR)/perf_counters_tb.out
+	$(VVP) $(BUILD_DIR)/scheduler_lut_tb.out
+	$(VVP) $(BUILD_DIR)/int8_residual_tb.out
+	$(VVP) $(BUILD_DIR)/int8_rope_tb.out
+	$(VVP) $(BUILD_DIR)/int8_rmsnorm_tb.out
+	$(VVP) $(BUILD_DIR)/streaming_attention_tb.out
+	$(VVP) $(BUILD_DIR)/dma_overlap_tb.out
+	$(VVP) $(BUILD_DIR)/block_scale_acc_tb.out
+	$(VVP) $(BUILD_DIR)/int8_swiglu_tb.out
+	$(VVP) $(BUILD_DIR)/kv_cache_tb.out
+	$(VVP) $(BUILD_DIR)/int4_unpack_tb.out
+
+test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
+	$(VVP) $(BUILD_DIR)/v2_axi_top_tb.out +fixture=$(BUILD_DIR)/v2_axi_fixture.hex
+
+test-v2-decoder: $(BUILD_DIR)/v2_decoder_tb.out $(BUILD_DIR)/v2_decoder_head8_tb.out
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_fixture
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_fixture
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_reconfigure --reconfigure --weight-policy prefetch
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_reconfigure +stall_mode=3 +replay_epochs
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_head8 --head-dim 8 --width 32
+	$(VVP) $(BUILD_DIR)/v2_decoder_head8_tb.out +decoder=$(BUILD_DIR)/v2_decoder_head8
+
+$(BUILD_DIR)/v2_decoder_head8_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
+
+$(BUILD_DIR)/v2_decoder_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
+
+# A passing RTL smoke test alone does not satisfy checkpoint quality.
+test-v2-checkpoint-quality:
+	@test -n "$(CHECKPOINT)" -a -n "$(TOKENIZER)" || (echo 'Set CHECKPOINT and TOKENIZER to the pinned Stories260K files'; exit 2)
+	PYTHONPATH=.:$$PYTHONPATH $(PYTHON) sim/validate_v2_checkpoint.py "$(CHECKPOINT)" "$(TOKENIZER)" --require-pass
+
+test-v2-checkpoint: $(BUILD_DIR)/v2_checkpoint_tb.out
+	@test -n "$(CHECKPOINT)" || (echo 'Set CHECKPOINT to the pinned Stories260K binary'; exit 2)
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_checkpoint_fixture --checkpoint "$(CHECKPOINT)" --decode-steps 1 --measure
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_checkpoint_fixture +stall_mode=0
+
+$(BUILD_DIR)/v2_checkpoint_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=32768 -P v2_axi_top_tb.AXI_WORDS=131072 -P v2_axi_top_tb.WATCHDOG_NS=20000000 -o $@ $^
+
+$(BUILD_DIR)/v2_axi_top_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -o $@ $^
+
+$(BUILD_DIR)/v2_axi_fixture.hex: sim/v2_axi_fixture.py compiler/codegen.py compiler/fabric.py compiler/frontend.py compiler/graph.py compiler/isa.py | $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) $< > $@.tmp && mv $@.tmp $@
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -50,6 +118,45 @@ $(BUILD_DIR)/int8_postprocess_tb.out: rtl/int8_postprocess.sv sim/int8_postproce
 $(BUILD_DIR)/malleable_accelerator_top_tb.out: $(ACCELERATOR_RTL) sim/malleable_accelerator_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s malleable_accelerator_top_tb -o $@ $^
 
+$(BUILD_DIR)/malleable_runtime_config_tb.out: $(ACCELERATOR_RTL) sim/malleable_runtime_config_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s malleable_runtime_config_tb -o $@ $^
+
+$(BUILD_DIR)/pingpong_scratchpad_tb.out: rtl/memory/pingpong_scratchpad.sv sim/pingpong_scratchpad_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s pingpong_scratchpad_tb -o $@ $^
+
+$(BUILD_DIR)/perf_counters_tb.out: rtl/telemetry/perf_counters.sv sim/perf_counters_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s perf_counters_tb -o $@ $^
+
+$(BUILD_DIR)/scheduler_lut_tb.out: rtl/controller/scheduler_lut.sv sim/scheduler_lut_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s scheduler_lut_tb -o $@ $^
+
+$(BUILD_DIR)/int8_residual_tb.out: rtl/vector/int8_residual.sv sim/int8_residual_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_residual_tb -o $@ $^
+
+$(BUILD_DIR)/int8_rope_tb.out: rtl/vector/int8_rope.sv sim/int8_rope_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_rope_tb -o $@ $^
+
+$(BUILD_DIR)/int8_rmsnorm_tb.out: rtl/vector/int8_rmsnorm.sv sim/int8_rmsnorm_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_rmsnorm_tb -o $@ $^
+
+$(BUILD_DIR)/streaming_attention_tb.out: rtl/attention/streaming_attention.sv sim/streaming_attention_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s streaming_attention_tb -o $@ $^
+
+$(BUILD_DIR)/dma_overlap_tb.out: rtl/memory/dma_overlap.sv sim/dma_overlap_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s dma_overlap_tb -o $@ $^
+
+$(BUILD_DIR)/block_scale_acc_tb.out: rtl/quantization/block_scale_acc.sv sim/block_scale_acc_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s block_scale_acc_tb -o $@ $^
+
+$(BUILD_DIR)/int8_swiglu_tb.out: rtl/vector/int8_swiglu.sv sim/int8_swiglu_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int8_swiglu_tb -o $@ $^
+
+$(BUILD_DIR)/kv_cache_tb.out: rtl/memory/kv_cache.sv sim/kv_cache_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s kv_cache_tb -o $@ $^
+
+$(BUILD_DIR)/int4_unpack_tb.out: rtl/quantization/int4_unpack.sv sim/int4_unpack_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s int4_unpack_tb -o $@ $^
+
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv
 	@for lanes in 1 2 4 8; do \
@@ -64,22 +171,26 @@ synth: | $(BUILD_DIR)
 		"read_verilog -sv $(ACCELERATOR_RTL); chparam -set LANES $$lanes malleable_accelerator_top; synth -top malleable_accelerator_top -run begin:fine; select -assert-none t:\$$dlatch p:*; check -assert; stat" || exit 1; \
 	done
 
-verify: test lint synth
+synth-v2-axi: | $(BUILD_DIR)
+	@for config in '1 4' '1 16' '2 16' '4 16' '8 16'; do \
+		set -- $$config; \
+		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-$$1x$$2.log -p \
+		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat" || exit 1; \
+	done
 
-test-upstream:
-	PYTHONPATH=third_party/opentpu $(PYTHON) -m pytest -q third_party/opentpu/tests/test_isa.py third_party/opentpu/tests/test_fp.py third_party/opentpu/tests/test_rtl.py third_party/opentpu/tests/test_quant.py third_party/opentpu/tests/test_compiler.py
-	PYTHONPATH=third_party/opentpu $(PYTHON) -m pytest -q third_party/opentpu/tests/test_qwen3.py third_party/opentpu/tests/test_qwen35.py third_party/opentpu/tests/test_lfm2.py -k 'tiny or plan or one_sequence'
-	$(PYTHON) -m pytest -q tests/test_llm_rtl.py
+formal-v2-dma: | $(BUILD_DIR)
+	$(YOSYS) -q -l $(BUILD_DIR)/formal-v2-dma.log -p 'read_verilog -formal -sv rtl/memory/axi_word_dma.sv; prep -top axi_word_dma; async2sync; chformal -lower; sat -seq 16 -set-at 1 reset 1 -set-assumes -prove-asserts -verify'
+
+verify: test lint synth
 
 ui:
 	npm --prefix frontend ci
 	npm --prefix frontend run build
 
 verify-llm:
-	$(PYTHON) -c "import torch, transformers, safetensors, fastapi, httpx, pytest"
+	$(PYTHON) -c "import torch, transformers, safetensors, fastapi, httpx"
 	$(MAKE) verify PYTHON=$(PYTHON)
-	$(PYTHON) -m pytest -q tests/test_diagnostics.py tests/test_precision.py tests/test_int8_candidates.py tests/test_candidate_integration.py tests/test_release_implementation.py tests/test_cuda_cache.py
-	$(MAKE) test-upstream PYTHON=$(PYTHON)
+	$(PYTHON) -m unittest tests.test_v2 tests.test_v2_datapath tests.test_v2_phase2 tests.test_v2_plan tests.test_llm_rtl tests.test_fabric_decode tests.test_system
 	npm --prefix frontend run check
 	npm --prefix frontend run build
 
@@ -98,5 +209,65 @@ verify-evidence:
 	PYTHONPATH=. $(PYTHON) tools/verify_local_release.py --output $(BUILD_DIR)/release-evidence/verification
 
 clean:
-	rm -f $(BUILD_DIR)/int8_mac_tb.out $(BUILD_DIR)/int8_dot_product_tb.out $(BUILD_DIR)/int8_tiled_accumulator_tb.out $(BUILD_DIR)/int8_postprocess_tb.out $(BUILD_DIR)/malleable_accelerator_top_tb.out
+	rm -f $(BUILD_DIR)/*_tb.out
 	@echo 'Checkpoint folders, experiments, traces and unrelated build data are preserved.'
+
+# Scale restoration is exercised through both arithmetic boundaries and AXI.
+.PHONY: test-v2-scaled-requantize
+test-v2-scaled-requantize: $(BUILD_DIR)/v2_axi_top_tb.out
+	$(IVERILOG) -g2012 -s scaled_requantize_tb -o $(BUILD_DIR)/scaled_requantize.out sim/scaled_requantize_tb.sv $(V2_AXI_RTL)
+	$(VVP) $(BUILD_DIR)/scaled_requantize.out
+	PYTHONPATH=. $(PYTHON) sim/scaled_requantize_fixture.py
+	$(VVP) $< +decoder=$(BUILD_DIR)/scaled_requantize_fixture +stall_mode=3
+
+# Differential checks use both head sizes and deterministic AXI backpressure.
+.PHONY: test-v2-scaled-decoder
+test-v2-scaled-decoder: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +scaled_boundaries
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head4 --head-dim 4
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head4 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head8 --head-dim 8
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head8 +stall_mode=3
+	$(MAKE) test-v2-stream PYTHON=$(PYTHON)
+	$(MAKE) test-v2-lanes PYTHON=$(PYTHON)
+
+# Results must not depend on the vector lane count.
+.PHONY: test-v2-lanes
+test-v2-lanes: $(BUILD_DIR)/v2_lanes1_tb.out $(BUILD_DIR)/v2_lanes8_tb.out
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_lanes_head8 --head-dim 8 --stream-bytes 32
+	$(VVP) $(BUILD_DIR)/v2_lanes1_tb.out +decoder=$(BUILD_DIR)/v2_lanes_head8 +stall_mode=3
+	$(VVP) $(BUILD_DIR)/v2_lanes8_tb.out +decoder=$(BUILD_DIR)/v2_lanes_head8 +stall_mode=3
+	$(VVP) $(BUILD_DIR)/v2_lanes8_tb.out +scaled_boundaries
+
+$(BUILD_DIR)/v2_lanes%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -P v2_axi_top_tb.VECTOR_LANES=$* -o $@ $^
+
+# Weight streaming (STREAM_GEMV + DMA_GATHER) must match the staged path bit for bit.
+.PHONY: test-v2-stream
+test-v2-stream: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +stream_directed
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_head4 --head-dim 4 --stream-bytes 32 --telemetry
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/v2_stream_head4 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_head8 --head-dim 8 --stream-bytes 32 --telemetry
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=0
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_unfused_head8 --head-dim 8 --stream-bytes 32 --unfused
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_unfused_head8 +stall_mode=3
+
+$(BUILD_DIR)/v2_scaled_head%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=$* -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o $@ $^
+
+# Large pretrained fixtures use Verilator to avoid quadratic array sensitivity elaboration.
+.PHONY: test-v2-scaled-checkpoint
+test-v2-scaled-checkpoint: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+	@test -n "$(CHECKPOINT)" || (echo 'Set CHECKPOINT to the pinned Stories260K binary'; exit 2)
+	PYTHONPATH=. $(PYTHON) -m sim.scaled_decoder_fixture $(BUILD_DIR)/scaled_checkpoint_fixture --checkpoint "$(CHECKPOINT)"
+	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=0
+	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=3
+
+# Vector-lane sweep binaries for sim/benchmark_stream.py --lanes.
+$(BUILD_DIR)/scaled_vl%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GVECTOR_LANES=$* --Mdir $(BUILD_DIR)/scaled_vl$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
