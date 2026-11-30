@@ -24,10 +24,11 @@ frozen at tag `v1-four-personality-baseline`.
 - Measured weight residency and prefetch improve synthetic RTL inference
   latency. A same-clock full decoder experiment found equal execution
   cycles for the held-out fixed eight-column and tiny SSM policies.
-- The executable decoder accepts batch one and four- or eight-element heads. The
-  public checkpoint generation command still uses the host integer engine.
-  Board deployment, physical memory banking, supported pretrained shapes
-  and checkpoint-level numerical quality are open.
+- The scale-preserving compiler supports batch-one Llama with head dimension
+  4 or 8 on the tested dense architecture. `python -m tools.run_scaled_checkpoint`
+  executes text or token-ID prompts through the RTL simulator and reads the
+  generated IDs back from external memory. F2 board integration and physical
+  timing/resource closure remain open.
 
 See [the implementation contract](RTL_INTEGRATION_GAPS.md),
 [measured experiments](PERFORMANCE_EXPERIMENTS.md), and

@@ -24,11 +24,11 @@ Reproduce with NumPy and SentencePiece installed:
 PYTHONPATH=. python3 sim/validate_v2_checkpoint.py /path/stories260K.bin /path/tok512.model --require-pass
 ```
 
-The command exits nonzero on the failing current contract. `make test-v2-checkpoint-quality CHECKPOINT=/path/stories260K.bin TOKENIZER=/path/tok512.model` enforces the same gate; the final run returned make status 2 for the expected quality failure. A passing diagnostic would still require a larger frozen acceptance corpus and independent reference validation before release. Three newly authored calibration texts (107 positions) select logit temperature; six separate authored evaluation texts (244 positions) measure quality. No protected historical splits are used. Current V2: 0% agreement, perplexity 335.6167 vs FP 9.7252, NLL degradation 155.68%. Required gates remain >=90% agreement and <=5% NLL degradation. This is a small diagnostic corpus, not broad language-model certification.
+The legacy fixed-scale command remains as a documented reproducer of the prior failure. The scaled Q16 contract supersedes it for the pinned supported shape and passes the frozen 2,799-position acceptance set above. Acceptance thresholds are >=90% agreement and <=5% NLL degradation.
 
-INT8 weight-only with floating activations achieves 98.77% agreement. Scale-aware INT8 matvec with floating vector operations reaches 96.51% agreement and 0.244% NLL degradation on a separate 229-position authored corpus. These are host diagnostics, not executable RTL contracts or passed hardware quality gates.
+The earlier INT8 weight-only and scale-aware FP-vector results remain historical diagnostics. The integrated Q16 reference and RTL results above supersede them for the supported shape.
 
-The fractional-weight packing defect invalidates prior zero-weight synthetic quality evidence below. The corrected 48-position synthetic rerun achieves 70.83% agreement; greedy sequences first diverge at positions 3, 0, 1. See the archived nonzero synthetic JSON. Historical entries remain for provenance; they do not supersede this failure.
+The fractional-weight packing defect invalidates earlier zero-weight synthetic quality evidence. The corrected synthetic fixture is archived for regression provenance.
 
 
 At the pinned PR head, checkpoint loading and packing, embedding lookup,

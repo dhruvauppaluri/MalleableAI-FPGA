@@ -9,9 +9,9 @@ The compiled five-layer decoder passed 122,760 checks over three prompt and eigh
 The eight-column simulation study measured 700,623 cycles nominal and 1,873,242 cycles under mode-3 memory pressure across the three prompt and four subsequent positions. No clock is assumed. This is not an F2 rate. Test lint, Yosys structural synthesis, RTL regressions and bounded DMA proof passed. Full host discovery was terminated after hanging at startup of the existing Starlette TestClient event-stream test in the supplied AnyIO environment. Focused tests for the changed reference/compiler pass. No vendor place-and-route, F2 transport or physical measurement exists.
 
 
-## Immediate release blocker — 2026-11-29
+## Numerical gate status — 2026-11-30
 
-P0: repair scale propagation in the actual RTL numerical contract. First specify per-row weight scales, activation scales, rounding/saturation, residual alignment and attention normalization in an ADR; preserve the existing contract as an explicit compatibility mode. Validate intermediate tensors, then fresh pretrained next-token/NLL and multi-token divergence. Current Stories260K gate fails; floating-vector diagnostics cannot clear it. Fractional-weight packing is already corrected with regression coverage. Defer learned control and board performance claims until numerical acceptance.
+Scale propagation is implemented in the versioned Q16 contract. Fresh 2,799-position Stories260K acceptance passes, as does an 11-position full RTL run with 122,760 intermediate/KV/output checks and token-boundary configuration changes. The next release-critical work is F2-specific memory banking, mapped resource/timing closure and device transport. No physical F2 results exist. See F2_DEPLOYMENT_REQUIREMENTS.md.
 
 
 1. **P0 · Put the verified decoder on a physically viable memory design.**
