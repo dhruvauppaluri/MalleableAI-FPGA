@@ -5,7 +5,8 @@
 module v2_axi_top #(
     parameter integer LANES = 4,
     parameter integer MATRIX_COLUMNS = 1,
-    parameter integer LOCAL_WORDS = 256
+    parameter integer LOCAL_WORDS = 256,
+    parameter integer HEAD_DIM = 4
 ) (
     input wire clk,
     input wire reset,
@@ -44,6 +45,7 @@ module v2_axi_top #(
     input wire m_axi_bvalid,
     output wire m_axi_bready
 );
+    localparam integer HEAD_WORDS = HEAD_DIM / 4;
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
@@ -274,8 +276,8 @@ module v2_axi_top #(
                     transform_shape = extra == 0;
                 end
                 ROPE: begin
-                    auxiliary_words = 2;
-                    transform_shape = extra == 0;
+                    auxiliary_words = 2 * HEAD_WORDS;
+                    transform_shape = extra == 0 && vector_count % HEAD_WORDS == 0;
                 end
                 RESIDUAL, SWIGLU: begin
                     auxiliary_words = vector_count;
@@ -285,10 +287,10 @@ module v2_axi_top #(
             endcase
             CACHE_WRITE, CACHE_READ: transform_shape = transform_op == COPY && auxiliary == 0 && extra == 0;
             ATTENTION: begin
-                source_words = 1;
-                destination_words = 1;
-                auxiliary_words = vector_count;
-                extra_words = vector_count;
+                source_words = HEAD_WORDS;
+                destination_words = HEAD_WORDS;
+                auxiliary_words = HEAD_WORDS * vector_count;
+                extra_words = HEAD_WORDS * vector_count;
                 transform_shape = transform_op == ATTEND && vector_count <= 4096;
             end
             default: transform_shape = 0;
@@ -314,7 +316,7 @@ module v2_axi_top #(
     wire [15:0] transform_read_a, transform_read_b, transform_read_c, transform_write_address;
     wire [31:0] transform_write_data;
     wire transform_done, transform_error, transform_write_enable;
-    v2_transformer_ops transform (
+    v2_transformer_ops #(.HEAD_DIM(HEAD_DIM)) transform (
         .clk(clk), .reset(reset), .start(dispatch && transform_legal), .operation(transform_op),
         .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
         .extra(extra), .count(vector_count), .done(transform_done), .error(transform_error),

@@ -23,8 +23,10 @@ _HARDWARE_OPCODES = {
 }
 
 
-def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
+def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4):
     """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
+    if type(head_dim) is not int or head_dim not in (4, 8):
+        raise ValueError('unsupported hardware attention head dimension')
     if type(lanes) is not int or not 1 <= lanes <= 16:
         raise ValueError('invalid hardware lane capacity')
     if (type(matrix_columns) is not int
@@ -82,7 +84,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
                 word |= batch << 96
         elif op in ('ATTENTION', 'CACHE_READ', 'CACHE_WRITE') or (
                 op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
-            payload, inputs, output = _transform_payload(op, meta, local_words)
+            payload, inputs, output = _transform_payload(op, meta, local_words, head_dim // 4)
             if any(not initialized.issuperset(region) or not set(region).isdisjoint(output)
                    for region in inputs):
                 raise ValueError('invalid transformer scratchpad dependencies')
@@ -121,7 +123,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256):
 _TRANSFORMERS = {'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7}
 
 
-def _transform_payload(op, meta, capacity):
+def _transform_payload(op, meta, capacity, head_words):
     fields = {key: value for key, value in meta.items() if key != 'op'}
     vector = op == 'VECTOR_OP'
     subtype = _TRANSFORMERS[meta['op']] if vector else (9 if op == 'ATTENTION' else 8)
@@ -129,19 +131,19 @@ def _transform_payload(op, meta, capacity):
     expected = names if subtype in (3, 9) else names[:4] if vector else names[:3]
     values = _hardware_fields(fields if vector else meta, expected, (16,) * len(expected))
     source, output, count, auxiliary, extra = (*values, *([0] * (5 - len(values))))
-    if not count or (subtype == 3 and not extra) or (subtype == 9 and count > 4096):
+    if not count or (subtype == 3 and not extra) or (subtype == 9 and count > 4096) or (subtype == 5 and count % head_words):
         raise ValueError('invalid transformer shape')
     inputs = []
     output_count = count
     if subtype == 3:
         inputs = [(source, count * extra), (auxiliary, 1)]
     elif subtype == 9:
-        inputs = [(source, 1), (auxiliary, count), (extra, count)]
-        output_count = 1
+        inputs = [(source, head_words), (auxiliary, count * head_words), (extra, count * head_words)]
+        output_count = head_words
     else:
         inputs = [(source, count)]
         if subtype in (4, 5, 6, 7):
-            auxiliary_count = 2 * count if subtype == 4 else 2 if subtype == 5 else count
+            auxiliary_count = 2 * count if subtype == 4 else 2 * head_words if subtype == 5 else count
             inputs.append((auxiliary, auxiliary_count))
     payload = ((subtype << 16) | (source << 24) | (output << 40) | (count << 56)
                | (auxiliary << 72) | (extra << 88))

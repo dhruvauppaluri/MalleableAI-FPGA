@@ -2,7 +2,7 @@
 
 // Word-oriented transformer operations. Four INT8 values occupy each word.
 // The parent validates descriptor ranges before starting an operation.
-module v2_transformer_ops (
+module v2_transformer_ops #(parameter integer HEAD_DIM = 4) (
     input wire clk, reset, start,
     input wire [7:0] operation,
     input wire [15:0] source, destination, auxiliary, extra, count,
@@ -16,7 +16,9 @@ module v2_transformer_ops (
     localparam [7:0] EMBED = 3, RMS = 4, ROPE = 5, RESIDUAL = 6,
                      SWIGLU = 7, COPY = 8, ATTENTION = 9;
     localparam [3:0] IDLE = 0, EMBED_INDEX = 1, TRANSFORM = 2, SUM = 3,
-                     ROOT = 4, ATT_START = 5, ATT_STREAM = 6, ATT_RESULT = 7;
+                     ROOT = 4, ATT_START = 5, ATT_STREAM = 6, ATT_RESULT = 7,
+                     ATT_GATHER = 8, ATT_WRITE = 9;
+    localparam integer HEAD_WORDS = HEAD_DIM / 4;
 
     reg [3:0] state;
     reg [7:0] op;
@@ -27,7 +29,9 @@ module v2_transformer_ops (
     wire [15:0] candidate_square = candidate * candidate;
     wire last = index == length - 1'b1;
     wire attention_ready, attention_done;
-    wire [31:0] attention_result;
+    wire [HEAD_DIM*8-1:0] attention_result;
+    reg [HEAD_DIM*8-1:0] query, key, value, result_hold;
+    integer head_word;
     wire [31:0] residual_result, swiglu_result, rope_result, rms_result;
     wire [15:0] sample_square [0:3];
     wire [17:0] word_square = {2'b0, sample_square[0]} + {2'b0, sample_square[1]}
@@ -75,10 +79,11 @@ module v2_transformer_ops (
         .x0(data_a[23:16]), .x1(data_a[31:24]), .cos_q15(data_c[15:0]),
         .sin_q15(data_c[31:16]), .y0(rope_result[23:16]), .y1(rope_result[31:24])
     );
-    streaming_attention #(.DIM(4)) attend (
-        .clk(clk), .reset(reset), .start(state == ATT_START), .q(data_a),
+    streaming_attention #(.DIM(HEAD_DIM)) attend (
+        .clk(clk), .reset(reset), .start(state == ATT_START), .q(HEAD_WORDS == 1 ? data_a : query),
         .kv_valid(state == ATT_STREAM), .kv_ready(attention_ready), .kv_last(last),
-        .causal_ok(1'b1), .k(data_b), .v(data_c), .busy(), .done(attention_done),
+        .causal_ok(1'b1), .k(HEAD_WORDS == 1 ? data_b : key),
+        .v(HEAD_WORDS == 1 ? data_c : value), .busy(), .done(attention_done),
         .y(attention_result)
     );
 
@@ -98,8 +103,8 @@ module v2_transformer_ops (
             write_data = rms_result;
         end
         if (op == ROPE) begin
-            read_b = aux;
-            read_c = aux + 1'b1;
+            read_b = aux + 2 * (index % HEAD_WORDS);
+            read_c = read_b + 1'b1;
             write_data = rope_result;
         end
         if (op == RESIDUAL)
@@ -107,11 +112,14 @@ module v2_transformer_ops (
         if (op == SWIGLU)
             write_data = swiglu_result;
         if (op == ATTENTION) begin
-            read_a = src;
-            read_c = spare + index;
-            write_address = dst;
-            write_data = attention_result;
-            write_enable = state == ATT_RESULT && attention_done;
+            read_a = src + head_word;
+            read_b = aux + HEAD_WORDS * index + head_word;
+            read_c = spare + HEAD_WORDS * index + head_word;
+            write_address = dst + head_word;
+            write_data = HEAD_WORDS == 1 ? attention_result[31:0] :
+                         result_hold[32*head_word +: 32];
+            write_enable = HEAD_WORDS == 1 ? state == ATT_RESULT && attention_done :
+                           state == ATT_WRITE;
         end
     end
 
@@ -130,6 +138,11 @@ module v2_transformer_ops (
             sum <= 0;
             root <= 0;
             candidate_bit <= 0;
+            head_word <= 0;
+            query <= 0;
+            key <= 0;
+            value <= 0;
+            result_hold <= 0;
         end else begin
             done <= 0;
             case (state)
@@ -148,7 +161,10 @@ module v2_transformer_ops (
                             sum <= 0;
                             state <= SUM;
                         end
-                        ATTENTION: state <= ATT_START;
+                        ATTENTION: begin
+                            head_word <= 0;
+                            state <= ATT_START;
+                        end
                         default: state <= TRANSFORM;
                     endcase
                 end
@@ -185,16 +201,41 @@ module v2_transformer_ops (
                     state <= IDLE;
                 end else
                     index <= index + 1'b1;
-                ATT_START: state <= ATT_STREAM;
+                ATT_START: state <= HEAD_WORDS == 1 ? ATT_STREAM : ATT_GATHER;
+                ATT_GATHER: begin
+                    query[32*head_word +: 32] <= data_a;
+                    key[32*head_word +: 32] <= data_b;
+                    value[32*head_word +: 32] <= data_c;
+                    if (head_word == HEAD_WORDS - 1) begin
+                        head_word <= 0;
+                        state <= ATT_STREAM;
+                    end else
+                        head_word <= head_word + 1;
+                end
                 ATT_STREAM: if (attention_ready) begin
                     if (last)
                         state <= ATT_RESULT;
-                    else
+                    else begin
                         index <= index + 1'b1;
+                        if (HEAD_WORDS != 1)
+                            state <= ATT_GATHER;
+                    end
                 end
                 ATT_RESULT: if (attention_done) begin
-                    done <= 1;
-                    state <= IDLE;
+                    if (HEAD_WORDS == 1) begin
+                        done <= 1;
+                        state <= IDLE;
+                    end else begin
+                        result_hold <= attention_result;
+                        state <= ATT_WRITE;
+                    end
+                end
+                ATT_WRITE: begin
+                    if (head_word == HEAD_WORDS - 1) begin
+                        done <= 1;
+                        state <= IDLE;
+                    end else
+                        head_word <= head_word + 1;
                 end
                 default: state <= IDLE;
             endcase

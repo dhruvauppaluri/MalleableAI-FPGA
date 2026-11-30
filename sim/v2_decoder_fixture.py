@@ -16,6 +16,7 @@ from verification.integer_ops import (
 def reference(spec, weights, prompt, steps):
     engine = FabricEngine(spec, weights)
     packed = engine.pack
+    head_dim = spec['head_dim']
     cache = [[([], []) for _ in range(spec['n_kv_heads'])] for _ in packed['layers']]
     expected = {}
     generated = 0
@@ -39,17 +40,17 @@ def reference(spec, weights, prompt, steps):
             q, k, v = (project(axis, n1) for axis in ('q', 'k', 'v'))
 
             def rotate(values):
-                return [x for i in range(0, len(values), 4)
-                        for x in apply_rope(values[i:i + 4], pos, spec['rope_theta'])]
+                return [x for i in range(0, len(values), head_dim)
+                        for x in apply_rope(values[i:i + head_dim], pos, spec['rope_theta'])]
 
             qr, kr = save('qr', rotate(q)), save('kr', rotate(k))
             for i, (keys, values) in enumerate(cache[li]):
-                keys.append(kr[4*i:4*i + 4])
-                values.append(v[4*i:4*i + 4])
+                keys.append(kr[head_dim*i:head_dim*(i + 1)])
+                values.append(v[head_dim*i:head_dim*(i + 1)])
             context = []
             for i in range(spec['n_heads']):
                 keys, values = cache[li][i * spec['n_kv_heads'] // spec['n_heads']]
-                context.extend(streaming_attention(qr[4*i:4*i + 4], keys, values))
+                context.extend(streaming_attention(qr[head_dim*i:head_dim*(i + 1)], keys, values))
             save('attention', context)
             r1 = save('r1', residual(hidden, project('o', context)))
             n2 = save('n2', rmsnorm_gains(r1, layer['n2']))
@@ -66,7 +67,7 @@ def reference(spec, weights, prompt, steps):
     for li, heads in enumerate(cache):
         for axis, name in enumerate(('keys', 'values')):
             expected[f'cache{li}.{name}'] = [
-                pack_i8(head)[0] for entry in heads for head in entry[axis]
+                word for entry in heads for head in entry[axis] for word in pack_i8(head)
             ]
     return packed, expected
 
@@ -77,8 +78,10 @@ def write_words(path, words, digits):
 
 def make_fixture(prefix, *, width=16, kv_heads=2, prompt_length=4, decode_steps=4,
                  columns=8, lanes=16, weight_seed=17, weight_policy='stream',
-                 measure=False, reconfigure=False, column_schedule=None):
-    spec = _spec(n_layers=2, d_model=width, n_heads=width // 4, n_kv_heads=kv_heads,
+                 measure=False, reconfigure=False, column_schedule=None, head_dim=4):
+    if width % head_dim:
+        raise ValueError('model width must be divisible by head dimension')
+    spec = _spec(n_layers=2, d_model=width, n_heads=width // head_dim, n_kv_heads=kv_heads, head_dim=head_dim,
                  d_ff=2 * width, vocab=32, seq=prompt_length + decode_steps)
     prompt = tuple((2, 7, 11, 3)[i] if i < 4 else (7 * i + 2) % spec['vocab']
                    for i in range(prompt_length))
@@ -94,6 +97,10 @@ def make_fixture(prefix, *, width=16, kv_heads=2, prompt_length=4, decode_steps=
     program = compile_decoder(spec, packed, prompt, decode_steps, cfg,
                               capture_intermediates=not measure,
                               weight_policy=weight_policy, step_configs=configs)
+    return write_fixture(prefix, program, expected)
+
+
+def write_fixture(prefix, program, expected):
     checks = []
     for name, (base, size) in program.observations.items():
         values = expected[name]
@@ -116,6 +123,8 @@ def main():
     parser.add_argument('--lanes', type=int, default=16)
     parser.add_argument('--weight-seed', type=int, default=17)
     parser.add_argument('--width', type=int, default=16)
+    parser.add_argument('--head-dim', type=int, default=4)
+    parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--kv-heads', type=int, default=2)
     parser.add_argument('--prompt-length', type=int, default=4)
     parser.add_argument('--decode-steps', type=int, default=4)
@@ -123,7 +132,19 @@ def main():
     parser.add_argument('--weight-policy', choices=('stream', 'prefetch', 'resident'), default='stream')
     parser.add_argument('--reconfigure', action='store_true')
     args = parser.parse_args()
-    make_fixture(args.prefix, width=args.width, kv_heads=args.kv_heads,
+    if args.checkpoint is not None:
+        from sim.validate_v2_checkpoint import load_checkpoint
+
+        spec, weights = load_checkpoint(args.checkpoint)
+        # BOS and two fixed in-vocabulary IDs, followed by RTL greedy feedback.
+        prompt = (1, 7, 11)
+        packed, expected = reference(spec, weights, prompt, len(prompt) + args.decode_steps)
+        config = FabricConfig(active_columns=args.columns, active_lanes=args.lanes, exec_mode='gemv')
+        program = compile_decoder(spec, packed, prompt, args.decode_steps, config,
+                                  capture_intermediates=not args.measure)
+        write_fixture(args.prefix, program, expected)
+        return
+    make_fixture(args.prefix, width=args.width, head_dim=args.head_dim, kv_heads=args.kv_heads,
                  prompt_length=args.prompt_length, decode_steps=args.decode_steps,
                  columns=args.columns, lanes=args.lanes, weight_seed=args.weight_seed,
                  weight_policy=args.weight_policy, measure=args.measure, reconfigure=args.reconfigure)

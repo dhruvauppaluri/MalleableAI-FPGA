@@ -9,7 +9,7 @@ from verification.integer_ops import (
 
 
 def _as_rows(matrix):
-    return [list(map(int, row)) for row in matrix]
+    return [list(map(float, row)) for row in matrix]
 
 
 def _quantize_matrix(matrix, wformat):

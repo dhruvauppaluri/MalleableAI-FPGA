@@ -59,6 +59,13 @@ class FabricDecodeTests(unittest.TestCase):
         self.assertEqual(m, 1)
         self.assertGreaterEqual(s, 1)
 
+    def test_fractional_checkpoint_weights_survive_packing(self):
+        spec = _spec()
+        engine = FabricEngine(spec, synthetic_weights(spec))
+        self.assertTrue(any(x != 0 for row in engine.pack['embed'] for x in row))
+        self.assertTrue(any(x != 0 for row in engine.pack['lm_head']['w'] for x in row))
+        self.assertGreater(len(set(engine.step(3))), 1)
+
     def test_kv_grows_and_greedy_is_deterministic(self):
         spec = _spec()
         weights = synthetic_weights(spec)

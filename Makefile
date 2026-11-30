@@ -17,7 +17,7 @@ V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_pos
 	rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
-.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -67,14 +67,27 @@ test-rtl: test-v2-axi test-v2-decoder \
 test-v2-axi: $(BUILD_DIR)/v2_axi_top_tb.out $(BUILD_DIR)/v2_axi_fixture.hex
 	$(VVP) $(BUILD_DIR)/v2_axi_top_tb.out +fixture=$(BUILD_DIR)/v2_axi_fixture.hex
 
-test-v2-decoder: $(BUILD_DIR)/v2_decoder_tb.out
+test-v2-decoder: $(BUILD_DIR)/v2_decoder_tb.out $(BUILD_DIR)/v2_decoder_head8_tb.out
 	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_fixture
 	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_fixture
 	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_reconfigure --reconfigure --weight-policy prefetch
 	$(VVP) $< +decoder=$(BUILD_DIR)/v2_decoder_reconfigure +stall_mode=3 +replay_epochs
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_decoder_head8 --head-dim 8 --width 32
+	$(VVP) $(BUILD_DIR)/v2_decoder_head8_tb.out +decoder=$(BUILD_DIR)/v2_decoder_head8
+
+$(BUILD_DIR)/v2_decoder_head8_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
 
 $(BUILD_DIR)/v2_decoder_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o $@ $^
+
+test-v2-checkpoint: $(BUILD_DIR)/v2_checkpoint_tb.out
+	@test -n "$(CHECKPOINT)" || (echo 'Set CHECKPOINT to the pinned Stories260K binary'; exit 2)
+	PYTHONPATH=. $(PYTHON) sim/v2_decoder_fixture.py $(BUILD_DIR)/v2_checkpoint_fixture --checkpoint "$(CHECKPOINT)" --decode-steps 1 --measure
+	$(VVP) $< +decoder=$(BUILD_DIR)/v2_checkpoint_fixture +stall_mode=0
+
+$(BUILD_DIR)/v2_checkpoint_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=32768 -P v2_axi_top_tb.AXI_WORDS=131072 -P v2_axi_top_tb.WATCHDOG_NS=20000000 -o $@ $^
 
 $(BUILD_DIR)/v2_axi_top_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -o $@ $^

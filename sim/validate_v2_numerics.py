@@ -18,45 +18,52 @@ class FloatDecoder:
         self.position = 0
 
     @staticmethod
-    def norm(x, gain):
-        return x * gain / np.sqrt(np.mean(x**2) + 1e-6)
+    def norm(x, gain, epsilon=1e-6):
+        return x * gain / np.sqrt(np.mean(x**2) + epsilon)
 
     def rope(self, x):
         pairs = x.reshape(-1, 2)
-        angles = self.position / self.spec['rope_theta'] ** (np.arange(2) / 2)
-        angles = np.tile(angles, len(pairs) // 2)
+        pairs_per_head = self.spec['head_dim'] // 2
+        angles = self.position / self.spec['rope_theta'] ** (
+            np.arange(pairs_per_head) / pairs_per_head)
+        angles = np.tile(angles, len(pairs) // pairs_per_head)
         a, b = pairs[:, 0], pairs[:, 1]
         cosine, sine = np.cos(angles), np.sin(angles)
         return np.stack((a * cosine - b * sine, b * cosine + a * sine), axis=1).ravel()
 
+    def project(self, name, value):
+        return self.weights[name] @ value
+
     def step(self, token):
         hidden = self.weights['model.embed_tokens.weight'][token].copy()
         layers = []
+        head_dim = self.spec['head_dim']
+        epsilon = self.spec.get('rms_norm_eps', 1e-6)
         for i, (keys, values) in enumerate(self.cache):
             prefix = f'model.layers.{i}.'
             w = self.weights
 
             def project(kind, tensor):
-                return w[prefix + kind + '.weight'] @ tensor
+                return self.project(prefix + kind + '.weight', tensor)
 
-            x = self.norm(hidden, w[prefix + 'input_layernorm.weight'])
-            q = self.rope(project('self_attn.q_proj', x)).reshape(self.spec['n_heads'], 4)
-            keys.append(self.rope(project('self_attn.k_proj', x)).reshape(self.spec['n_kv_heads'], 4))
-            values.append(project('self_attn.v_proj', x).reshape(self.spec['n_kv_heads'], 4))
+            x = self.norm(hidden, w[prefix + 'input_layernorm.weight'], epsilon)
+            q = self.rope(project('self_attn.q_proj', x)).reshape(self.spec['n_heads'], head_dim)
+            keys.append(self.rope(project('self_attn.k_proj', x)).reshape(self.spec['n_kv_heads'], head_dim))
+            values.append(project('self_attn.v_proj', x).reshape(self.spec['n_kv_heads'], head_dim))
             context = []
             for j, query in enumerate(q):
                 kv = j * self.spec['n_kv_heads'] // self.spec['n_heads']
-                score = np.asarray(keys)[:, kv] @ query / 2
+                score = np.asarray(keys)[:, kv] @ query / np.sqrt(head_dim)
                 attention = np.exp(score - score.max())
                 context.extend((attention / attention.sum()) @ np.asarray(values)[:, kv])
             hidden = hidden + project('self_attn.o_proj', context)
-            x = self.norm(hidden, w[prefix + 'post_attention_layernorm.weight'])
+            x = self.norm(hidden, w[prefix + 'post_attention_layernorm.weight'], epsilon)
             gate = project('mlp.gate_proj', x)
             up = project('mlp.up_proj', x)
             hidden = hidden + project('mlp.down_proj', gate / (1 + np.exp(-gate)) * up)
             layers.append(hidden)
         self.position += 1
-        logits = self.weights['lm_head.weight'] @ self.norm(hidden, self.weights['model.norm.weight'])
+        logits = self.project('lm_head.weight', self.norm(hidden, self.weights['model.norm.weight'], epsilon))
         return logits, layers
 
 

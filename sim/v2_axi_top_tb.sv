@@ -1,6 +1,9 @@
 `timescale 1ns/1ps
 module v2_axi_top_tb #(
-    parameter integer SCRATCH_WORDS = 256
+    parameter integer SCRATCH_WORDS = 256,
+    parameter integer HEAD_DIM = 4,
+    parameter integer AXI_WORDS = 8192,
+    parameter integer WATCHDOG_NS = 2000000
 );
     reg clk = 0;
     always #5 clk = !clk;
@@ -35,10 +38,10 @@ module v2_axi_top_tb #(
     wire [1:0] m_axi_bresp;
     wire m_axi_bvalid;
     wire m_axi_bready;
-    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS)) dut (.*);
+    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM)) dut (.*);
 
     reg [127:0] program_words [0:40];
-    reg [31:0] memory [0:8191];
+    reg [31:0] memory [0:AXI_WORDS-1];
     reg [127:0] decoder_program [0:2047];
     reg [63:0] decoder_checks [0:4095];
     reg [31:0] decoder_sizes [0:3];
@@ -169,7 +172,7 @@ module v2_axi_top_tb #(
         reg [7:0] pending_opcode [0:255];
         begin
             $readmemh({decoder_path, ".sizes"}, decoder_sizes);
-            if (decoder_sizes[0] > 2048 || decoder_sizes[1] > 8192 ||
+            if (decoder_sizes[0] > 2048 || decoder_sizes[1] > AXI_WORDS ||
                 decoder_sizes[2] > 4096 || decoder_sizes[3] > SCRATCH_WORDS)
                 $fatal(1, "decoder fixture exceeds testbench capacity");
             $readmemh({decoder_path, ".commands"}, decoder_program, 0, decoder_sizes[0] - 1);
@@ -448,7 +451,7 @@ module v2_axi_top_tb #(
     end
 
     initial begin
-        #2000000;
+        #WATCHDOG_NS;
         $fatal(1, "AXI/GEMV watchdog expired");
     end
 endmodule
