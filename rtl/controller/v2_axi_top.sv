@@ -266,6 +266,11 @@ module v2_axi_top #(
         transform_shape = 0;
         case (opcode)
             VECTOR_OP: case (transform_op)
+                8'd10: begin
+                    auxiliary_words = vector_count;
+                    extra_words = 1;
+                    transform_shape = 1;
+                end
                 EMBED: begin
                     source_words = vector_count * {16'b0, extra};
                     auxiliary_words = 1;

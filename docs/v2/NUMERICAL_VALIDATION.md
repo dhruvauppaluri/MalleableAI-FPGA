@@ -1,5 +1,10 @@
 # Numerical validation
 
+## Scale-preserving implementation progress
+
+The new integer-only reference reaches 106/107 next-token agreement on calibration data. Compiler and RTL subtype 10 restore per-row scales with checked Q16 outputs, verified through AXI under backpressure. The existing RTL suite passes. Full checkpoint hardware quality remains open while the other Q16 vector operations and decoder lowering are implemented. See [the explicit contract and remaining work](SCALED_INTEGER_CONTRACT.md) and [calibration trace](evidence/scaled-integer-development/calibration-trace.json).
+
+
 ## Authoritative checkpoint gate — 2026-11-29
 
 Gate **FAILS** for current V2 integer execution. Artifact: [checkpoint results](evidence/checkpoint-20261129/stories260k_quality.json). Stories260K is pinned to Hugging Face `karpathy/tinyllamas` revision `cbffbc90324256436c13dc6b4592c82c1e716354`, `stories260K.bin` SHA256 `b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696`. Tokenizer SHA is recorded alongside it. Shape: width64, FF172, 5 layers, 8 query/4 KV heads, head8, vocabulary512.

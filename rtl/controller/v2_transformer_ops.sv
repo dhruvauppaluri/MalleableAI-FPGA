@@ -20,6 +20,16 @@ module v2_transformer_ops #(parameter integer HEAD_DIM = 4) (
                      ATT_GATHER = 8, ATT_WRITE = 9;
     localparam integer HEAD_WORDS = HEAD_DIM / 4;
 
+    // Scale restoration uses wide intermediates and reports invalid metadata
+    // or output overflow. One Q16 activation occupies one scratch word.
+    wire signed [95:0] scaled_product = $signed(data_a) *
+        $signed({1'b0, data_b}) * $signed({1'b0, data_c});
+    wire [95:0] scaled_magnitude = scaled_product < 0 ? -scaled_product : scaled_product;
+    wire [95:0] scaled_rounded = (scaled_magnitude + 96'd536870912) >> 30;
+    wire scaled_invalid = data_b[31] || data_c[31] || data_c == 0 ||
+        (scaled_product < 0 ? scaled_rounded > 96'd2147483648 : scaled_rounded > 96'd2147483647);
+    wire [31:0] scaled_result = scaled_product < 0 ? -scaled_rounded[31:0] : scaled_rounded[31:0];
+
     reg [3:0] state;
     reg [7:0] op;
     reg [15:0] src, dst, aux, spare, length, index;
@@ -97,6 +107,11 @@ module v2_transformer_ops #(parameter integer HEAD_DIM = 4) (
 
         if (state == EMBED_INDEX)
             read_a = aux;
+        if (op == 8'd10) begin
+            read_c = spare;
+            write_data = scaled_result;
+            write_enable = state == TRANSFORM && !scaled_invalid;
+        end
         if (op == RMS) begin
             read_b = aux + 2 * index;
             read_c = read_b + 1'b1;
@@ -196,7 +211,11 @@ module v2_transformer_ops #(parameter integer HEAD_DIM = 4) (
                         state <= TRANSFORM;
                     end
                 end
-                TRANSFORM: if (last) begin
+                TRANSFORM: if (op == 8'd10 && scaled_invalid) begin
+                    error <= 1;
+                    done <= 1;
+                    state <= IDLE;
+                end else if (last) begin
                     done <= 1;
                     state <= IDLE;
                 end else

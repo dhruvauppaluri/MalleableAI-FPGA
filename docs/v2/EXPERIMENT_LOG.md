@@ -1,5 +1,10 @@
 # V2 experiment log
 
+## Scale-preserving implementation progress
+
+The new integer-only reference reaches 106/107 next-token agreement on calibration data. Compiler and RTL subtype 10 restore per-row scales with checked Q16 outputs, verified through AXI under backpressure. The existing RTL suite passes. Full checkpoint hardware quality remains open while the other Q16 vector operations and decoder lowering are implemented. See [the explicit contract and remaining work](SCALED_INTEGER_CONTRACT.md) and [calibration trace](evidence/scaled-integer-development/calibration-trace.json).
+
+
 ## 2026-11-29 — nonzero fixtures and pinned checkpoint
 
 Code f8b591b fixes premature fractional-weight truncation and adds head8 RTL/compiler support plus pinned Stories260K quality and RTL fixture tooling. Verified 39 focused host tests, full RTL suite and the 16-step Yosys DMA assertion proof. The bounded proof assumes the harness reset/handshake constraints; it is not universal deadlock freedom. Memory study rerun: 36 cases, evidence archived under evidence/checkpoint-20261129. Current pretrained quality fails decisively; the host scale-aware diagnostic does not implement RTL quality. Historical evidence is retained with explicit supersession. Physical deployment is not approved by these results.

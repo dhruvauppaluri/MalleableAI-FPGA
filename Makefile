@@ -17,7 +17,7 @@ V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_pos
 	rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
-.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -211,3 +211,11 @@ verify-evidence:
 clean:
 	rm -f $(BUILD_DIR)/*_tb.out
 	@echo 'Checkpoint folders, experiments, traces and unrelated build data are preserved.'
+
+# Scale restoration is exercised through both arithmetic boundaries and AXI.
+.PHONY: test-v2-scaled-requantize
+test-v2-scaled-requantize: $(BUILD_DIR)/v2_axi_top_tb.out
+	$(IVERILOG) -g2012 -s scaled_requantize_tb -o $(BUILD_DIR)/scaled_requantize.out sim/scaled_requantize_tb.sv $(V2_AXI_RTL)
+	$(VVP) $(BUILD_DIR)/scaled_requantize.out
+	PYTHONPATH=. $(PYTHON) sim/scaled_requantize_fixture.py
+	$(VVP) $< +decoder=$(BUILD_DIR)/scaled_requantize_fixture +stall_mode=3

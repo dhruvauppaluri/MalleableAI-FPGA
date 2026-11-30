@@ -120,7 +120,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
     return tuple(program)
 
 
-_TRANSFORMERS = {'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7}
+_TRANSFORMERS = {'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7, 'scaled_requantize': 10}
 
 
 def _transform_payload(op, meta, capacity, head_words):
@@ -128,7 +128,7 @@ def _transform_payload(op, meta, capacity, head_words):
     vector = op == 'VECTOR_OP'
     subtype = _TRANSFORMERS[meta['op']] if vector else (9 if op == 'ATTENTION' else 8)
     names = ('source', 'output', 'count', 'auxiliary', 'extra')
-    expected = names if subtype in (3, 9) else names[:4] if vector else names[:3]
+    expected = names if subtype in (3, 9, 10) else names[:4] if vector else names[:3]
     values = _hardware_fields(fields if vector else meta, expected, (16,) * len(expected))
     source, output, count, auxiliary, extra = (*values, *([0] * (5 - len(values))))
     if not count or (subtype == 3 and not extra) or (subtype == 9 and count > 4096) or (subtype == 5 and count % head_words):
@@ -137,6 +137,8 @@ def _transform_payload(op, meta, capacity, head_words):
     output_count = count
     if subtype == 3:
         inputs = [(source, count * extra), (auxiliary, 1)]
+    elif subtype == 10:
+        inputs = [(source, count), (auxiliary, count), (extra, 1)]
     elif subtype == 9:
         inputs = [(source, head_words), (auxiliary, count * head_words), (extra, count * head_words)]
         output_count = head_words

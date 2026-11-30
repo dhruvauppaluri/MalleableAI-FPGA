@@ -1,5 +1,10 @@
 # V2 project state
 
+## Scale-preserving implementation progress
+
+The new integer-only reference reaches 106/107 next-token agreement on calibration data. Compiler and RTL subtype 10 restore per-row scales with checked Q16 outputs, verified through AXI under backpressure. The existing RTL suite passes. Full checkpoint hardware quality remains open while the other Q16 vector operations and decoder lowering are implemented. See [the explicit contract and remaining work](SCALED_INTEGER_CONTRACT.md) and [calibration trace](evidence/scaled-integer-development/calibration-trace.json).
+
+
 ## Latest gate status — 2026-11-29
 
 Fractional checkpoint packing is repaired (f8b591b). All RTL benches and 39 focused host tests pass with nonzero fixtures. Head dimensions 4 and 8 are supported and checked, including 2,632 reference words for head8. The pretrained Stories260K host integer contract **fails quality** (0/244 agreement). Scale-correct numerical execution is the immediate blocker; AWS F2 deployment acceptance is not closed. Prior random-weight evidence is superseded by the nonzero rerun recorded in NUMERICAL_VALIDATION.md. The pinned Stories260K RTL smoke also passes four positions and 1,026 reference-word checks against the current integer contract. No board tokens/s is known.

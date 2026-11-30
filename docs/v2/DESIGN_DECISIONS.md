@@ -1,5 +1,10 @@
 # V2 design decisions
 
+## Scale-preserving implementation progress
+
+The new integer-only reference reaches 106/107 next-token agreement on calibration data. Compiler and RTL subtype 10 restore per-row scales with checked Q16 outputs, verified through AXI under backpressure. The existing RTL suite passes. Full checkpoint hardware quality remains open while the other Q16 vector operations and decoder lowering are implemented. See [the explicit contract and remaining work](SCALED_INTEGER_CONTRACT.md) and [calibration trace](evidence/scaled-integer-development/calibration-trace.json).
+
+
 ## 2026-11-29 — checkpoint quality gate
 
 Preserve current dense INT8/INT32 compatibility semantics; do not silently substitute a passing floating-vector diagnostic. Require an explicit scale-propagation design and implementation before declaring pretrained quality closed. Keep AWS F2 deployment/measurement separate from simulation acceptance. No SSM deployment is justified by the present failed quality gate.
