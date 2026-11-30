@@ -455,8 +455,75 @@ module v2_axi_top_tb #(
                        dut.scratch[210], w_beats - wide_before, dut.scratch[206],
                        read_beats - narrow_before, dut.scratch[204]);
             run_command({64'd0, 16'd8190, 32'd0, 8'd15, 8'd14}, 1);
+            run_stream_q16_directed();
             $display("PASS: STREAM_GEMV one weight pass for %0d tokens, masking, faults; DMA_GATHER bounds; counter snapshot", tokens_n);
             $finish;
+        end
+    endtask
+
+
+    // Fused STREAM_GEMV_Q16: two scale groups (8 + 2 rows), three tokens with
+    // distinct steps, exact rounding, then invalid-step and overflow failures.
+    task automatic run_stream_q16_directed;
+        integer rows_n, cols_n, t, r, c, g, word, base;
+        reg signed [7:0] wv, av;
+        reg signed [95:0] acc, product, magnitude, rounded_value;
+        reg [31:0] scale_value, step_value;
+        begin
+            reset_test();
+            rows_n = 10; cols_n = 37;
+            base = 32'h6000 >> 2;
+            word = base;
+            for (g = 0; g < 2; g = g + 1) begin
+                for (r = 0; r < 8; r = r + 1)
+                    memory[word + r] = (g * 8 + r < rows_n) ? 32'h0400_0000 + (g * 8 + r) * 32'h0011_3377 : 0;
+                word = word + 8;
+                for (r = 0; r < 8 && g * 8 + r < rows_n; r = r + 1) begin
+                    for (c = 0; c < 16; c = c + 1)
+                        memory[word + c] = ((g * 8 + r) * 16 + c + 7) * 32'h2545f491;
+                    word = word + 16;
+                end
+            end
+            for (t = 0; t < 30; t = t + 1)
+                memory[(32'h2000 >> 2) + t] = (977 + t) * 32'h85ebca6b;
+            memory[(32'h2100 >> 2)] = 3;
+            memory[(32'h2100 >> 2) + 1] = 517;
+            memory[(32'h2100 >> 2) + 2] = 65535;
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd20, 8'd2}, 0);
+            run_command({48'd0, 16'd3, 16'd40, 32'h2100, 8'd21, 8'd2}, 0);
+            run_command({16'd40, 16'd37, 16'd10, 16'd64, 16'd0, 32'h6000 | 32'd2, 8'd22, 8'd15}, 0);
+            for (t = 0; t < 3; t = t + 1)
+                for (r = 0; r < rows_n; r = r + 1) begin
+                    acc = 0;
+                    for (c = 0; c < cols_n; c = c + 1) begin
+                        wv = memory[base + (r / 8) * (8 + 8 * 16) + 8 + (r % 8) * 16 + c / 4] >> (8 * (c % 4));
+                        av = memory[(32'h2000 >> 2) + t * 10 + c / 4] >> (8 * (c % 4));
+                        acc = acc + wv * av;
+                    end
+                    scale_value = memory[base + (r / 8) * (8 + 8 * 16) + (r % 8)];
+                    step_value = memory[(32'h2100 >> 2) + t];
+                    product = acc * $signed({64'd0, scale_value}) * $signed({64'd0, step_value});
+                    magnitude = product < 0 ? -product : product;
+                    rounded_value = (magnitude + 96'sd536870912) >>> 30;
+                    if (product < 0)
+                        rounded_value = -rounded_value;
+                    if ($signed(dut.scratch[64 + t * rows_n + r]) != rounded_value[31:0])
+                        $fatal(1, "Q16 stream token %0d row %0d got %0d expected %0d", t, r,
+                               $signed(dut.scratch[64 + t * rows_n + r]), $signed(rounded_value[31:0]));
+                end
+            // A zero step is invalid metadata and fails the command.
+            reset_test();
+            memory[(32'h2100 >> 2) + 1] = 0;
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd23, 8'd2}, 0);
+            run_command({48'd0, 16'd3, 16'd40, 32'h2100, 8'd24, 8'd2}, 0);
+            run_command({16'd40, 16'd37, 16'd10, 16'd64, 16'd0, 32'h6000 | 32'd2, 8'd25, 8'd15}, 1);
+            // A huge step overflows the signed INT32 Q16 output and fails.
+            reset_test();
+            memory[(32'h2100 >> 2) + 1] = 32'h7fffffff;
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd26, 8'd2}, 0);
+            run_command({48'd0, 16'd3, 16'd40, 32'h2100, 8'd27, 8'd2}, 0);
+            run_command({16'd40, 16'd37, 16'd10, 16'd64, 16'd0, 32'h6000 | 32'd2, 8'd28, 8'd15}, 1);
+            $display("PASS: STREAM_GEMV_Q16 two scale groups, three steps, invalid step and overflow");
         end
     endtask
 

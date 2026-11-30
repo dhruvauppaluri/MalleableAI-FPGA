@@ -42,6 +42,21 @@ class StreamEncodingTests(unittest.TestCase):
                 'address': 0x1000, 'activation': 0, 'output': 64, 'rows': 5,
                 'columns': 37, 'tokens': 5})], local_words=256)
 
+    def test_fused_stream_fields(self):
+        program = emit_hardware_v1([
+            _load(0, 30), _load(40, 3),
+            Instr('STREAM_GEMV_Q16', 'w', {'address': 0x6000, 'activation': 0, 'output': 64,
+                                           'rows': 10, 'columns': 37, 'step': 40, 'tokens': 3}),
+        ], local_words=256)
+        word = program[2]
+        self.assertEqual(word & 0xff, 15)
+        self.assertEqual((word >> 16) & 0xffffffff, 0x6000 | 2)
+        self.assertEqual((word >> 112) & 0xffff, 40)
+        with self.assertRaises(ValueError):   # steps not initialised
+            emit_hardware_v1([_load(0, 30), Instr('STREAM_GEMV_Q16', 'w', {
+                'address': 0x6000, 'activation': 0, 'output': 64, 'rows': 10,
+                'columns': 37, 'step': 40, 'tokens': 3})], local_words=256)
+
     def test_gather_and_snapshot(self):
         program = emit_hardware_v1([
             _load(2, 1),
@@ -70,7 +85,16 @@ class StreamLoweringTests(unittest.TestCase):
                                           stream_bytes=32, telemetry=True)
         opcodes = [word & 0xff for word in streamed.commands]
         self.assertNotIn(3, opcodes)            # no column-array GEMV
-        self.assertIn(12, opcodes)              # STREAM_GEMV
+        self.assertIn(15, opcodes)              # fused STREAM_GEMV_Q16 by default
+        self.assertNotIn(12, opcodes)
+        vector_subtypes = {(word >> 16) & 0xff for word in streamed.commands if word & 0xff == 7}
+        self.assertNotIn(10, vector_subtypes)   # no separate requantise pass
+        unfused = compile_scaled_decoder(spec, weights, (1, 2), 1, config, stream_bytes=32,
+                                         fuse_scales=False)
+        unfused_ops = [word & 0xff for word in unfused.commands]
+        self.assertIn(12, unfused_ops)
+        self.assertNotIn(15, unfused_ops)
+        self.assertLess(streamed.scratch_words, unfused.scratch_words)
         self.assertEqual(opcodes.count(13), 3)  # one gather per position
         self.assertEqual(opcodes.count(14), 3)  # one snapshot per position
         self.assertEqual(len(streamed.telemetry), 3)

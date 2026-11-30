@@ -37,14 +37,18 @@ def reference(spec, weights, prompt, decode_steps):
 
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
-                 config=None, step_configs=None, stream_bytes=None, telemetry=False):
+                 config=None, step_configs=None, stream_bytes=None, telemetry=False,
+                 fuse_scales=True):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
-                                     telemetry=telemetry)
+                                     telemetry=telemetry, fuse_scales=fuse_scales)
     expected = reference(spec, weights, prompt, decode_steps)
+    if stream_bytes and fuse_scales:
+        # Fused projections never materialise INT32 accumulators.
+        expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}
     if capture_intermediates and set(expected) != set(program.observations):
         missing = sorted(set(expected).difference(program.observations))
         unexpected = sorted(set(program.observations).difference(expected))
@@ -64,6 +68,8 @@ def main():
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
     parser.add_argument('--telemetry', action='store_true')
+    parser.add_argument('--unfused', action='store_true',
+                        help='with --stream-bytes, keep scale DMA and the separate requantise pass')
     args = parser.parse_args()
     try:
         prompt = tuple(int(token) for token in args.prompt.split(','))
@@ -86,7 +92,8 @@ def main():
                         for position in range(len(prompt) + args.decode_steps)]
     make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
-                 stream_bytes=args.stream_bytes, telemetry=args.telemetry)
+                 stream_bytes=args.stream_bytes, telemetry=args.telemetry,
+                 fuse_scales=not args.unfused)
 
 
 if __name__ == '__main__':

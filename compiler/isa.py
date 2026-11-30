@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 OPS = ('DMA_LOAD', 'DMA_STORE', 'PREFETCH', 'GEMM', 'GEMV', 'ATTENTION',
        'VECTOR_OP', 'CONFIG_UPDATE', 'CACHE_READ', 'CACHE_WRITE', 'SYNC',
-       'STREAM_GEMV', 'DMA_GATHER', 'COUNTER_SNAPSHOT')
+       'STREAM_GEMV', 'DMA_GATHER', 'COUNTER_SNAPSHOT', 'STREAM_GEMV_Q16')
 
 
 @dataclass(frozen=True)

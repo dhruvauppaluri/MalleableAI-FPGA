@@ -20,7 +20,7 @@ HARDWARE_VERSION = 1
 _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
     'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
-    'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14,
+    'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
 }
 # Telemetry words written by COUNTER_SNAPSHOT: low/high pairs, see docs/v2/TELEMETRY.md.
 COUNTER_NAMES = (
@@ -89,6 +89,26 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             initialized.update(outputs)
             word |= (address << 16) | (activation << 48) | (output << 64)
             word |= (rows << 80) | (columns << 96) | (tokens << 112)
+        elif op == 'STREAM_GEMV_Q16':
+            fields = ('address', 'activation', 'output', 'rows', 'columns', 'step', 'tokens')
+            address, activation, output, rows, columns, step, tokens = _hardware_fields(
+                meta, fields, (32, 16, 16, 16, 16, 16, 8))
+            if (not rows or not columns or columns > STREAM_MAX_COLUMNS
+                    or not 1 <= tokens <= min(stream_tokens, 8) or address % max(8, stream_bytes)):
+                raise ValueError('invalid fused streamed matrix shape or alignment')
+            group = stream_bytes // 4
+            beats = rows * -(-columns // stream_bytes) + -(-rows // group)
+            if address + beats * stream_bytes > 2**32:
+                raise ValueError('streamed weights exceed the AXI address space')
+            stride = (columns + 3) // 4
+            inputs = set(_hardware_region(activation, tokens * stride, local_words))
+            inputs.update(_hardware_region(step, tokens, local_words))
+            outputs = _hardware_region(output, tokens * rows, local_words)
+            if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                raise ValueError('invalid fused streamed matrix scratchpad dependencies')
+            initialized.update(outputs)
+            word |= ((address | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
+            word |= (rows << 80) | (columns << 96) | (step << 112)
         elif op == 'DMA_GATHER':
             address, base, count, index, limit = _hardware_fields(
                 meta, ('address', 'local', 'words', 'index', 'limit'), (32, 16, 16, 16, 16))

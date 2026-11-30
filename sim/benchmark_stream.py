@@ -40,13 +40,14 @@ def read_counters(result_path, addresses):
     return rows
 
 
-def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes, stall_mode):
-    name = f"{'stream' if stream_bytes else 'staged'}"
+def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes, stall_mode,
+             fuse_scales=True):
+    name = ('staged' if not stream_bytes else 'stream-fused' if fuse_scales else 'stream')
     prefix = Path(build) / f'bench_{name}'
     config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=False, stream_bytes=stream_bytes,
-                                     telemetry=True)
+                                     telemetry=True, fuse_scales=fuse_scales)
     expected = reference(spec, weights, prompt, decode_steps)
     write_fixture(prefix, program, expected)
     result = prefix.with_suffix('.result.hex')
@@ -63,7 +64,8 @@ def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes
                              if previous else snapshot)
         previous = snapshot
     return {
-        'mode': name, 'stream_bytes': stream_bytes, 'stall_mode': stall_mode,
+        'mode': name, 'stream_bytes': stream_bytes, 'fuse_scales': bool(stream_bytes and fuse_scales),
+        'stall_mode': stall_mode,
         'commands': len(program.commands), 'scratch_words': program.scratch_words,
         'external_words': len(program.memory), 'tokens': tokens,
         'total_cycles': sum(t['cycles'] for t in tokens),
@@ -83,8 +85,9 @@ def main():
     prompt = tuple(int(t) for t in args.prompt.split(','))
     spec = stories_shape(prompt, args.decode_steps)
     weights = synthetic_weights(spec)
-    runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall)
-            for stall in (0, 3) for sb in (None, 32)]
+    modes = ((None, True), (32, False), (32, True))
+    runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall, fuse)
+            for stall in (0, 3) for sb, fuse in modes]
     source = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
         'rtl/controller/v2_axi_top.sv', 'rtl/compute/stream_gemv.sv',
         'rtl/memory/axi_stream_reader.sv', 'compiler/scaled_decoder.py', 'compiler/codegen.py',
@@ -98,7 +101,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + '\n')
     for run in runs:
-        print(f"{run['mode']:7s} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
+        print(f"{run['mode']:12s} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
               f"total={run['total_cycles']:9d} decode/token={run['decode_cycles_per_token']:10.1f}")
 
 

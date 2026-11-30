@@ -20,7 +20,7 @@ has run on an FPGA yet.
 | --- | --- |
 | Scale-preserving integer decoder contract ([ADR-0012](docs/adr/0012-scaled-integer-transformer-contract.md)): per-row INT8 weights, dynamic INT8 inputs, Q16 vectors | Host quality gate passed on a fresh Stories260K corpus: 97.25% next-token agreement, 0.12% NLL degradation over 2,799 positions |
 | Compiler lowering of a complete Llama-style GQA decoder (embedding, RMSNorm, RoPE, attention, SwiGLU, residuals, LM head, argmax, KV cache) to hardware commands | **simulated**, bit-exact against the host reference at every observed tensor, under randomised AXI backpressure |
-| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes and one weight pass shared by up to 4 tokens | **simulated**, bit-exact; Stories260K-shaped decode is 2.7× faster than the staged path (4.8× under memory pressure) |
+| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes and one weight pass shared by up to 4 tokens | **simulated**, bit-exact; Stories260K-shaped decode is 3.3× faster than the staged path (6.5× under memory pressure) |
 | Embedding row gather by on-device token id (`DMA_GATHER`) | **simulated** |
 | Hardware counters with `COUNTER_SNAPSHOT` ([TELEMETRY.md](docs/v2/TELEMETRY.md)) | **simulated** |
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
@@ -38,7 +38,7 @@ synthetic weights, 3-token prompt plus 4 decoded tokens. Source:
 | Path | Scratch words | Decode cycles/token | Under memory pressure |
 | --- | ---: | ---: | ---: |
 | DMA-staged weights through scratch (previous design) | 47,974 | 96,935 | 253,855 |
-| Wide-port weight streaming (current) | 7,014 | 36,118 | 53,372 |
+| Wide-port weight streaming, fused scales (current) | 5,990 | 29,353 | 38,792 |
 
 With weights streamed, a decode token is now about 53% element-serial
 vector/attention work, 25% matrix work and 20% narrow DMA. Vector lanes

@@ -25,18 +25,19 @@
   "stream_outstanding_bursts": 4,
   "python": "3.13.18",
   "source_sha256": {
-    "rtl/controller/v2_axi_top.sv": "a746c0835f5cd8894820304f26127f447f140ecca16c7a3eef87deb8d29968bb",
-    "rtl/compute/stream_gemv.sv": "535971f7cb20546b5a9d2dfdd50a05e25ad60c16d4826d751ddad77726ed978f",
+    "rtl/controller/v2_axi_top.sv": "bc1cf144d08c4ce6cc1dc366b84b94533f8b3d24127baf54e33946c1d6ce6334",
+    "rtl/compute/stream_gemv.sv": "8a43d1f325f41d364c1dceaadd2d3b9594de4c75973030ce04c54962cebe1399",
     "rtl/memory/axi_stream_reader.sv": "e11a85ef0644e01587d5a91a6227e9e5d2d6d35cf669c53df8f1d62ce1869e4b",
-    "compiler/scaled_decoder.py": "e6ab758e0377060a20573c56c0c6b4080fab07ebb152443b934b4f849eb23b83",
-    "compiler/codegen.py": "f8d510fd0d33c6ce1f1b5ac61cdf7359b5d76b9e507ed01c3f44782ce21a9ad8",
-    "sim/v2_axi_top_tb.sv": "6d80e0483a6871a7dd14ccb795806e551d3d22aa1d12031fdca79599086ffdec",
-    "sim/benchmark_stream.py": "31f455d1ae9bef5383960507eb194fd186b86d1378bc57bed44717bb19f4879a"
+    "compiler/scaled_decoder.py": "216fd2f5ead182ef189615cf1f5bae3a06001fc8e1e242c1a131560fda8a60cd",
+    "compiler/codegen.py": "0e33f5edf4c1514849ec037bdfacd9ad418b5852668964c4952c28cf1c01ed82",
+    "sim/v2_axi_top_tb.sv": "7db563edd97482b88fb0cb47538ed77a85792db9c01b9a21f5a322581070861c",
+    "sim/benchmark_stream.py": "51887ee6c68f44de44ca9c9ee1acfc94aa7d93d0494686d64ca51938ea701d79"
   },
   "runs": [
     {
       "mode": "staged",
       "stream_bytes": null,
+      "fuse_scales": false,
       "stall_mode": 0,
       "commands": 2385,
       "scratch_words": 47974,
@@ -189,6 +190,7 @@
     {
       "mode": "stream",
       "stream_bytes": 32,
+      "fuse_scales": false,
       "stall_mode": 0,
       "commands": 2132,
       "scratch_words": 7014,
@@ -339,8 +341,162 @@
       "decode_cycles_per_token": 36118.0
     },
     {
+      "mode": "stream-fused",
+      "stream_bytes": 32,
+      "fuse_scales": true,
+      "stall_mode": 0,
+      "commands": 1628,
+      "scratch_words": 5990,
+      "external_words": 113612,
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 27199,
+          "narrow_read_bytes": 20788,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 27142,
+            "busy_cycles": 26676,
+            "completed_commands": 233,
+            "narrow_read_beats": 5197,
+            "narrow_write_beats": 833,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 10029,
+            "dma_wait_cycles": 6403,
+            "host_wait_cycles": 0,
+            "config_commands": 1
+          }
+        },
+        {
+          "step": 1,
+          "cycles": 24453,
+          "narrow_read_bytes": 5664,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 24453,
+            "busy_cycles": 23989,
+            "completed_commands": 232,
+            "narrow_read_beats": 1416,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 11109,
+            "dma_wait_cycles": 2612,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 2,
+          "cycles": 25850,
+          "narrow_read_bytes": 6944,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 25850,
+            "busy_cycles": 25386,
+            "completed_commands": 232,
+            "narrow_read_beats": 1736,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 12189,
+            "dma_wait_cycles": 2929,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 3,
+          "cycles": 27253,
+          "narrow_read_bytes": 8224,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 27253,
+            "busy_cycles": 26789,
+            "completed_commands": 232,
+            "narrow_read_beats": 2056,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 13269,
+            "dma_wait_cycles": 3252,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 4,
+          "cycles": 28650,
+          "narrow_read_bytes": 9504,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 28650,
+            "busy_cycles": 28186,
+            "completed_commands": 232,
+            "narrow_read_beats": 2376,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 14349,
+            "dma_wait_cycles": 3569,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 5,
+          "cycles": 30055,
+          "narrow_read_bytes": 10784,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 30055,
+            "busy_cycles": 29591,
+            "completed_commands": 232,
+            "narrow_read_beats": 2696,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 15429,
+            "dma_wait_cycles": 3894,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 6,
+          "cycles": 31454,
+          "narrow_read_bytes": 12064,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 31454,
+            "busy_cycles": 30990,
+            "completed_commands": 232,
+            "narrow_read_beats": 3016,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 580,
+            "matrix_cycles": 10244,
+            "vector_cycles": 16509,
+            "dma_wait_cycles": 4213,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        }
+      ],
+      "total_cycles": 194914,
+      "decode_cycles_per_token": 29353.0
+    },
+    {
       "mode": "staged",
       "stream_bytes": null,
+      "fuse_scales": false,
       "stall_mode": 3,
       "commands": 2385,
       "scratch_words": 47974,
@@ -493,6 +649,7 @@
     {
       "mode": "stream",
       "stream_bytes": 32,
+      "fuse_scales": false,
       "stall_mode": 3,
       "commands": 2132,
       "scratch_words": 7014,
@@ -641,6 +798,159 @@
       ],
       "total_cycles": 364737,
       "decode_cycles_per_token": 53372.25
+    },
+    {
+      "mode": "stream-fused",
+      "stream_bytes": 32,
+      "fuse_scales": true,
+      "stall_mode": 3,
+      "commands": 1628,
+      "scratch_words": 5990,
+      "external_words": 113612,
+      "tokens": [
+        {
+          "step": 0,
+          "cycles": 42568,
+          "narrow_read_bytes": 20788,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 42489,
+            "busy_cycles": 42023,
+            "completed_commands": 233,
+            "narrow_read_beats": 5197,
+            "narrow_write_beats": 833,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3454,
+            "matrix_cycles": 13118,
+            "vector_cycles": 10029,
+            "dma_wait_cycles": 18876,
+            "host_wait_cycles": 0,
+            "config_commands": 1
+          }
+        },
+        {
+          "step": 1,
+          "cycles": 31299,
+          "narrow_read_bytes": 5664,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 31303,
+            "busy_cycles": 30839,
+            "completed_commands": 232,
+            "narrow_read_beats": 1416,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3531,
+            "matrix_cycles": 13195,
+            "vector_cycles": 11109,
+            "dma_wait_cycles": 6511,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 2,
+          "cycles": 33507,
+          "narrow_read_bytes": 6944,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 33504,
+            "busy_cycles": 33040,
+            "completed_commands": 232,
+            "narrow_read_beats": 1736,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3468,
+            "matrix_cycles": 13132,
+            "vector_cycles": 12189,
+            "dma_wait_cycles": 7695,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 3,
+          "cycles": 35636,
+          "narrow_read_bytes": 8224,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 35639,
+            "busy_cycles": 35175,
+            "completed_commands": 232,
+            "narrow_read_beats": 2056,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3480,
+            "matrix_cycles": 13144,
+            "vector_cycles": 13269,
+            "dma_wait_cycles": 8738,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 4,
+          "cycles": 37798,
+          "narrow_read_bytes": 9504,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 37798,
+            "busy_cycles": 37334,
+            "completed_commands": 232,
+            "narrow_read_beats": 2376,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3414,
+            "matrix_cycles": 13078,
+            "vector_cycles": 14349,
+            "dma_wait_cycles": 9883,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 5,
+          "cycles": 39659,
+          "narrow_read_bytes": 10784,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 39654,
+            "busy_cycles": 39190,
+            "completed_commands": 232,
+            "narrow_read_beats": 2696,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3467,
+            "matrix_cycles": 13131,
+            "vector_cycles": 15429,
+            "dma_wait_cycles": 10606,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        },
+        {
+          "step": 6,
+          "cycles": 42076,
+          "narrow_read_bytes": 12064,
+          "narrow_write_bytes": 3428,
+          "counters": {
+            "cycles": 42071,
+            "busy_cycles": 41607,
+            "completed_commands": 232,
+            "narrow_read_beats": 3016,
+            "narrow_write_beats": 857,
+            "stream_read_beats": 8748,
+            "stream_starved_cycles": 3520,
+            "matrix_cycles": 13184,
+            "vector_cycles": 16509,
+            "dma_wait_cycles": 11890,
+            "host_wait_cycles": 0,
+            "config_commands": 0
+          }
+        }
+      ],
+      "total_cycles": 262543,
+      "decode_cycles_per_token": 38792.25
     }
   ]
 }

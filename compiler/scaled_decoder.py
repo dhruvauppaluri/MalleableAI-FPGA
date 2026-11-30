@@ -10,7 +10,8 @@ from .scaled_integer import ScaledIntegerDecoder
 
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
-                           step_configs=None, stream_bytes=None, telemetry=False):
+                           step_configs=None, stream_bytes=None, telemetry=False,
+                           fuse_scales=True):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -25,6 +26,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     key and value are stored before the history is fetched. ``telemetry``
     appends a COUNTER_SNAPSHOT and DMA_STORE after every token; the external
     addresses are returned in ``DecoderProgram.telemetry``.
+
+    With streaming and ``fuse_scales`` (default), each matrix is stored as
+    groups of ``stream_bytes // 4`` rows preceded by one beat of Q30 row
+    scales, and STREAM_GEMV_Q16 writes restored Q16 outputs directly: no
+    scale DMA, no INT32 accumulator buffer and no separate requantise pass.
+    Accumulator observations are then unavailable by construction.
     """
     streaming = stream_bytes is not None
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
@@ -98,14 +105,24 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def constant(name):
         return external(packed.constants[name].flat)
 
+    fused = streaming and fuse_scales
+
     def matrix(name, rows, columns):
         byte_weights, row_scales = packed.matrices[name]
         row_bytes = (-(-columns // stream_bytes) * stream_bytes if streaming
                      else 4 * ((columns + 3) // 4))
         padded = np.zeros((rows, row_bytes), dtype=np.uint8)
         padded[:, :columns] = byte_weights
-        address = external(padded.reshape(-1, 4).copy().view('<u4').reshape(-1),
-                           align=stream_bytes if streaming else 4)
+        row_words = padded.reshape(rows, -1, 4).copy().view('<u4').reshape(rows, -1)
+        if fused:
+            group = stream_bytes // 4
+            words = []
+            for first in range(0, rows, group):
+                scales = [int(x) for x in row_scales[first:first + group]]
+                words.extend(scales + [0] * (group - len(scales)))
+                words.extend(int(x) for x in row_words[first:first + group].reshape(-1))
+            return external(words, align=stream_bytes), None, rows, columns, None
+        address = external(row_words.reshape(-1), align=stream_bytes if streaming else 4)
         return address, external(row_scales), rows, columns, rows * row_bytes // 4
 
     matrices = []
@@ -128,8 +145,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     weights_base = None if streaming else scratch(weight_capacity)
     counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
     telemetry_addresses = []
-    scales = scratch(max(d, ff, vocab))
-    accumulators = scratch(max(d, ff, vocab))
+    scales = None if fused else scratch(max(d, ff, vocab))
+    accumulators = None if fused else scratch(max(d, ff, vocab))
     packed_input = scratch((max(d, ff) + 3) // 4)
     step = scratch(1)
     coefficients = scratch(hd)
@@ -156,6 +173,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         address, scale_address, rows, columns, weight_words = descriptor
         observe(name + '.packed_input', packed_input, (columns + 3) // 4)
         observe(name + '.activation_step', step, 1)
+        if fused:
+            emit('STREAM_GEMV_Q16', name, address=address, activation=packed_input,
+                 output=output, rows=rows, columns=columns, step=step, tokens=1)
+            observe(name, output, rows, required=output == logits)
+            return
         load(name + '.scales', scale_address, scales, rows)
         if streaming:
             emit('STREAM_GEMV', name, address=address, activation=packed_input,

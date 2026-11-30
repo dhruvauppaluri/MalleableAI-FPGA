@@ -239,6 +239,8 @@ test-v2-stream: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_head8 --head-dim 8 --stream-bytes 32 --telemetry
 	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=0
 	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_unfused_head8 --head-dim 8 --stream-bytes 32 --unfused
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_unfused_head8 +stall_mode=3
 
 $(BUILD_DIR)/v2_scaled_head%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=$* -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o $@ $^

@@ -69,7 +69,7 @@ module v2_axi_top #(
     localparam integer HEAD_WORDS = HEAD_DIM / 4;
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
-    localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14;
+    localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
     localparam integer COUNTERS = 12;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
@@ -158,26 +158,40 @@ module v2_axi_top #(
                         dma_end <= LOCAL_WORDS && gather_end <= 64'h1_0000_0000;
     wire dma_legal = is_gather ? gather_legal : dma_bounds;
 
-    // STREAM_GEMV fields.
+    // STREAM_GEMV (12): INT32 results. STREAM_GEMV_Q16 (15): fused scale
+    // restoration; the weight address is 8-byte aligned, so its low three
+    // bits carry tokens-1 and bits [127:112] give the per-token step words.
+    wire is_stream = opcode == STREAM_GEMV || opcode == STREAM_GEMV_Q16;
+    wire stream_scaled = opcode == STREAM_GEMV_Q16;
+    wire [31:0] stream_address = stream_scaled ? {external_address[31:3], 3'b000} : external_address;
     wire [15:0] stream_act = command[63:48];
     wire [15:0] stream_out = command[79:64];
     wire [15:0] stream_rows = command[95:80];
     wire [15:0] stream_columns = command[111:96];
-    wire [7:0] stream_tokens = command[119:112];
+    wire [7:0] stream_tokens = stream_scaled ? {5'd0, external_address[2:0]} + 8'd1 : command[119:112];
+    wire [15:0] stream_step = command[127:112];
     wire [31:0] stream_stride = ({16'b0, stream_columns} + 32'd3) >> 2;
     wire [31:0] stream_row_beats = ({16'b0, stream_columns} + STREAM_BYTES - 1) / STREAM_BYTES;
-    wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats;
+    wire [31:0] stream_scale_beats = stream_scaled ?
+        ({16'b0, stream_rows} + STREAM_BYTES / 4 - 1) / (STREAM_BYTES / 4) : 32'd0;
+    wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats + stream_scale_beats;
     wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_tokens} * stream_stride;
     wire [31:0] stream_out_end = {16'b0, stream_out} + {24'b0, stream_tokens} * {16'b0, stream_rows};
-    wire [63:0] stream_byte_end = {32'b0, external_address} + {32'b0, stream_beats} * STREAM_BYTES;
-    wire stream_legal = command[127:120] == 0 && stream_rows != 0 && stream_columns != 0 &&
-                        stream_columns <= STREAM_MAX_COLUMNS && stream_tokens != 0 &&
-                        stream_tokens <= STREAM_TOKENS && external_address % STREAM_BYTES == 0 &&
+    wire [31:0] stream_step_end = {16'b0, stream_step} + {24'b0, stream_tokens};
+    wire [63:0] stream_byte_end = {32'b0, stream_address} + {32'b0, stream_beats} * STREAM_BYTES;
+    wire stream_step_legal = !stream_scaled || (stream_step_end <= LOCAL_WORDS &&
+                        (stream_out_end <= {16'b0, stream_step} || {16'b0, stream_out} >= stream_step_end));
+    wire stream_legal = (stream_scaled || command[127:120] == 0) && stream_rows != 0 &&
+                        stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS &&
+                        stream_tokens != 0 && stream_tokens <= STREAM_TOKENS &&
+                        stream_address % STREAM_BYTES == 0 &&
                         stream_act_end <= LOCAL_WORDS && stream_out_end <= LOCAL_WORDS &&
                         (stream_out_end <= stream_act || stream_out >= stream_act_end) &&
-                        stream_byte_end <= 64'h1_0000_0000;
+                        stream_step_legal && stream_byte_end <= 64'h1_0000_0000;
     wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end > prefetch_start) ||
-                            ({16'b0, stream_out} < prefetch_end && stream_out_end > prefetch_start);
+                            ({16'b0, stream_out} < prefetch_end && stream_out_end > prefetch_start) ||
+                            (stream_scaled && {16'b0, stream_step} < prefetch_end &&
+                             stream_step_end > prefetch_start);
 
     wire dma_ready, dma_done, dma_error, local_write;
     wire [15:0] dma_local;
@@ -190,11 +204,11 @@ module v2_axi_top #(
     // Only an independent GEMV or STREAM_GEMV may bypass it.
     wire prefetch_allows_dispatch = !prefetch_pending ||
                                     (opcode == GEMV && !prefetch_conflicts) ||
-                                    (opcode == STREAM_GEMV && !stream_conflicts);
+                                    (is_stream && !stream_conflicts);
     wire stream_reader_ready;
     assign command_ready = state == IDLE && !completion_valid && !halted &&
                            prefetch_allows_dispatch && (!is_dma || dma_ready) &&
-                           (opcode != STREAM_GEMV || stream_reader_ready);
+                           (!is_stream || stream_reader_ready);
     wire dispatch = command_valid && command_ready;
 
     axi_word_dma dma (
@@ -470,10 +484,10 @@ module v2_axi_top #(
     );
 
     // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
-    wire stream_start = dispatch && opcode == STREAM_GEMV && stream_legal;
+    wire stream_start = dispatch && is_stream && stream_legal;
     wire stream_out_valid, stream_out_ready, stream_reader_done, stream_reader_error;
     wire [8*STREAM_BYTES-1:0] stream_out_data;
-    wire stream_engine_done, stream_engine_busy, stream_engine_stalled;
+    wire stream_engine_done, stream_engine_error, stream_engine_busy, stream_engine_stalled;
     wire [15:0] stream_read_address, stream_write_address;
     wire [31:0] stream_write_data;
     wire stream_write_enable;
@@ -483,7 +497,7 @@ module v2_axi_top #(
     axi_stream_reader #(.DATA_BYTES(STREAM_BYTES), .MAX_OUTSTANDING(STREAM_OUTSTANDING)) weight_reader (
         .clk(clk), .reset(reset),
         .request_valid(stream_start), .request_ready(stream_reader_ready),
-        .request_address(external_address), .request_beats(stream_beats),
+        .request_address(stream_address), .request_beats(stream_beats),
         .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
         .done(stream_reader_done), .error(stream_reader_error),
         .m_axi_araddr(w_axi_araddr), .m_axi_arlen(w_axi_arlen), .m_axi_arsize(w_axi_arsize),
@@ -497,7 +511,8 @@ module v2_axi_top #(
         .clk(clk), .reset(reset), .start(stream_start), .abort(stream_abort),
         .activation(stream_act), .output_base(stream_out), .rows(stream_rows),
         .columns(stream_columns), .tokens(stream_tokens),
-        .done(stream_engine_done), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
+        .scaled(stream_scaled), .step_base(stream_step),
+        .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
         .read_address(stream_read_address), .read_data(scratch[stream_read_address]),
         .write_enable(stream_write_enable), .write_address(stream_write_address),
         .write_data(stream_write_data),
@@ -626,7 +641,7 @@ module v2_axi_top #(
                             else
                                 finish_command(1'b1);
                         end
-                        STREAM_GEMV: begin
+                        STREAM_GEMV, STREAM_GEMV_Q16: begin
                             if (stream_legal) begin
                                 stream_engine_finished <= 0;
                                 stream_reader_finished <= 0;
@@ -768,7 +783,9 @@ module v2_axi_top #(
                         stream_reader_finished <= 1;
                         stream_failed <= stream_reader_error;
                     end
-                    if (stream_abort)
+                    // A bus error or invalid scaled metadata fails the command; the
+                    // device then stays halted until reset, as for any failure.
+                    if (stream_abort || (stream_engine_done && stream_engine_error))
                         finish_command(1'b1);
                     else if ((stream_engine_finished || stream_engine_done) &&
                              (stream_reader_finished || stream_reader_done))
