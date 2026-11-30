@@ -41,13 +41,15 @@ def read_counters(result_path, addresses):
 
 
 def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes, stall_mode,
-             fuse_scales=True):
-    name = ('staged' if not stream_bytes else 'stream-fused' if fuse_scales else 'stream')
+             fuse_scales=True, prefill_batch=4):
+    name = ('staged' if not stream_bytes else 'stream' if not fuse_scales
+            else 'stream-fused' if prefill_batch == 1 else f'fused-batch{prefill_batch}')
     prefix = Path(build) / f'bench_{name}'
     config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=False, stream_bytes=stream_bytes,
-                                     telemetry=True, fuse_scales=fuse_scales)
+                                     telemetry=True, fuse_scales=fuse_scales,
+                                     prefill_batch=prefill_batch)
     expected = reference(spec, weights, prompt, decode_steps)
     write_fixture(prefix, program, expected)
     result = prefix.with_suffix('.result.hex')
@@ -68,9 +70,12 @@ def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes
         'stall_mode': stall_mode,
         'commands': len(program.commands), 'scratch_words': program.scratch_words,
         'external_words': len(program.memory), 'tokens': tokens,
+        'prefill_batch': prefill_batch if stream_bytes and fuse_scales else 1,
         'total_cycles': sum(t['cycles'] for t in tokens),
-        'decode_cycles_per_token': (sum(t['cycles'] for t in tokens[len(prompt):])
-                                    / max(1, len(tokens) - len(prompt))),
+        # Each SYNC ends a prefill batch or one decode step.
+        'time_to_first_token_cycles': sum(t['cycles'] for t in tokens[:program.prefill_syncs]),
+        'decode_cycles_per_token': (sum(t['cycles'] for t in tokens[program.prefill_syncs:])
+                                    / max(1, len(tokens) - program.prefill_syncs)),
     }
 
 
@@ -87,14 +92,16 @@ def main():
     prompt = tuple(int(t) for t in args.prompt.split(','))
     spec = stories_shape(prompt, args.decode_steps)
     weights = synthetic_weights(spec)
-    modes = ((None, True), (32, False), (32, True))
-    runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall, fuse)
-            for stall in (0, 3) for sb, fuse in modes]
+    modes = ((None, True, 1), (32, False, 1), (32, True, 1), (32, True, 4))
+    runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall,
+                     fuse, batch)
+            for stall in (0, 3) for sb, fuse, batch in modes]
     lane_runs = []
     for item in args.lanes:
         lanes, simulator = item.split('=', 1)
         for stall in (0, 3):
-            run = run_mode(simulator, args.build, spec, weights, prompt, args.decode_steps, 32, stall, True)
+            run = run_mode(simulator, args.build, spec, weights, prompt, args.decode_steps, 32, stall,
+                           True, 4)
             run['vector_lanes'] = int(lanes)
             lane_runs.append(run)
     source = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
@@ -112,7 +119,7 @@ def main():
     args.output.write_text(json.dumps(result, indent=2) + '\n')
     for run in runs + lane_runs:
         print(f"{run['mode']:12s} lanes={run.get('vector_lanes', 4)} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
-              f"total={run['total_cycles']:9d} decode/token={run['decode_cycles_per_token']:10.1f}")
+              f"ttft={run['time_to_first_token_cycles']:8d} decode/token={run['decode_cycles_per_token']:9.1f}")
 
 
 if __name__ == '__main__':

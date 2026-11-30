@@ -1,5 +1,23 @@
 # V2 project state
 
+## Current — 2026-11-30, second pass (fused scales, vector lanes, prefill batching)
+
+- **`STREAM_GEMV_Q16` (opcode 15).** Row scales travel in the weight
+  stream (one beat per 8 rows), and `stream_gemv` writes restored Q16
+  values using the exact subtype-10 rounding and failure rules.
+- **Vector lanes.** `VECTOR_LANES` (default 4) widens the quantise max
+  scan, RMS sum of squares, residual adds and the attention dot/value
+  loops. Results are identical at 1/4/8 lanes (`make test-v2-lanes`).
+- **Prefill batching.** Up to 4 prompt tokens share each weight pass and
+  one KV-history load, and every position keeps its bit-exact
+  observations.
+- **Measured** on an 8-token Stories260K-shaped prompt, comparing the
+  staged path with the current one:
+  - Time to first token: 756,187 → 122,934 cycles.
+  - Decode: 93,960 → 26,356 cycles/token.
+  - Decode under memory pressure: 254,665 → 39,169.
+  - Evidence: `evidence/stream-20261130/results.json`.
+
 ## Current — 2026-11-30 (weight streaming, telemetry, P0 cleanup)
 
 The audit and design critique are in `AUDIT_20261130.md` and

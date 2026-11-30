@@ -19,44 +19,54 @@ verilator --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv
       |        ^~~~~~~~~~~~~~~~~~~~
                        ... For warning description see https://verilator.org/warn/DECLFILENAME?v=5.020
                        ... Use "/* verilator lint_off DECLFILENAME */" and lint_on around source to disable this message.
-Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:125
-Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:191
-Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:159
-Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:110, rtl/compute/stream_gemv.sv:108
-Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:642
-Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:539
+Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:160
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:258
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:233
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:206
+Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:145, rtl/compute/stream_gemv.sv:143
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:673
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:566
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:82, rtl/controller/v2_scaled_ops.sv:74
 Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
 Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
-Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:125
-Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:191
-Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:159
-Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:110, rtl/compute/stream_gemv.sv:108
-Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:642
-Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:539
+Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:160
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:258
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:233
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:206
+Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:145, rtl/compute/stream_gemv.sv:143
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:673
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:566
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:82, rtl/controller/v2_scaled_ops.sv:74
 Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
 Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
-Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:125
-Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:191
-Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:159
-Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:110, rtl/compute/stream_gemv.sv:108
-Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:642
-Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:539
+Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:160
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:258
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:233
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:206
+Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:145, rtl/compute/stream_gemv.sv:143
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:673
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:566
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:82, rtl/controller/v2_scaled_ops.sv:74
 Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
 Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
-Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:125
-Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:191
-Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:159
-Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:110, rtl/compute/stream_gemv.sv:108
-Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:642
-Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:539
+Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:160
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:258
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:233
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:206
+Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:145, rtl/compute/stream_gemv.sv:143
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:673
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:566
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:82, rtl/controller/v2_scaled_ops.sv:74
 Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
 Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
-Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:125
-Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:191
-Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:159
-Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:110, rtl/compute/stream_gemv.sv:108
-Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:642
-Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:539
+Warning: Replacing memory \s1_act with list of registers. See rtl/compute/stream_gemv.sv:160
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:258
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:233
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:206
+Warning: Replacing memory \dot_value with list of registers. See rtl/compute/stream_gemv.sv:145, rtl/compute/stream_gemv.sv:143
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:673
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:566
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:82, rtl/controller/v2_scaled_ops.sv:74
 Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
 Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
-synth exit 0
+exit 0

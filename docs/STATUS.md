@@ -1,26 +1,30 @@
 # Status
 
-## Current — V2 weight streaming and telemetry (2026-11-30)
+## Current — V2 streaming decoder (2026-11-30)
 
-Read `docs/v2/PROJECT_STATE.md`, `docs/v2/AUDIT_20261130.md` and
-`docs/v2/DESIGN_CRITIQUE.md` first.
+Read `docs/v2/PROJECT_STATE.md`, `docs/v2/NEXT_STEPS.md`,
+`docs/v2/AUDIT_20261130.md` and `docs/v2/DESIGN_CRITIQUE.md` first.
 
 **Target:** AWS EC2 F2. Every paid action needs explicit owner approval.
 
-**Done (P0–P3):**
-- `generate()` uses the scaled INT8 contract or refuses.
-- Wide-port weight streaming (`STREAM_GEMV`), embedding gather
-  (`DMA_GATHER`) and hardware counters (`COUNTER_SNAPSHOT`), all
-  bit-exact in RTL simulation.
-- Streamed decode is 2.7× faster than the staged path (4.8× under
-  memory pressure) on the Stories260K shape, with 6.8× less scratch.
-- `make test-rtl` covers the scaled and streaming decoders.
-- Archived Stories260K fixtures replay bit-exactly.
+**Done:**
+- Wide-port weight streaming with fused row-scale restoration
+  (`STREAM_GEMV_Q16`).
+- Embedding gather (`DMA_GATHER`).
+- Hardware counters (`COUNTER_SNAPSHOT`).
+- Vector lanes (`VECTOR_LANES`).
+- 4-token prefill batching.
+- `generate()` uses the scaled contract or refuses.
 
-**Next:** follow `docs/v2/NEXT_STEPS.md`; vector lanes come first.
+All of it is bit-exact in RTL simulation, and `make test-rtl` covers it.
+On an 8-token Stories260K-shaped prompt, time to first token drops
+756,187 → 122,934 cycles and decode 93,960 → 26,356 cycles/token.
 
-**Not done:** Qwen-class shapes, vendor synthesis/timing, F2 integration,
-board measurements.
+**Next:** `docs/v2/NEXT_STEPS.md`; exact reciprocal division comes
+first.
+
+**Not done:** Qwen-class shapes, vendor synthesis/timing, F2
+integration, board measurements.
 
 ## Current program — MalleableAI-FPGA V2 (2026-11-28)
 

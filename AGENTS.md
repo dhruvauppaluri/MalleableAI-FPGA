@@ -3,7 +3,7 @@
 ## Current program — MalleableAI-FPGA V2 (updated 2026-11-30)
 
 The project is MalleableAI-FPGA V2, a transformer inference accelerator
-targeting AWS EC2 F2 (VU47P + HBM). Start from `docs/v2/PROJECT_STATE.md`,
+targeting AWS EC2 F2 (VU47P + HBM). It lives on `main`. Start from `docs/v2/PROJECT_STATE.md`,
 `docs/v2/NEXT_STEPS.md`, `docs/v2/AUDIT_20261130.md` and
 `docs/v2/DESIGN_CRITIQUE.md`.
 

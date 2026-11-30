@@ -94,11 +94,19 @@ class StreamLoweringTests(unittest.TestCase):
         unfused_ops = [word & 0xff for word in unfused.commands]
         self.assertIn(12, unfused_ops)
         self.assertNotIn(15, unfused_ops)
-        self.assertLess(streamed.scratch_words, unfused.scratch_words)
+        single = compile_scaled_decoder(spec, weights, (1, 2), 1, config, stream_bytes=32,
+                                        prefill_batch=1)
+        self.assertLess(single.scratch_words, unfused.scratch_words)
+        self.assertLess(single.scratch_words, staged.scratch_words - 64 * 16)
+        # Two prompt tokens share each weight pass when batched.
+        batched_passes = [w & 0xff for w in streamed.commands].count(15)
+        single_passes = [w & 0xff for w in single.commands].count(15)
+        self.assertLess(batched_passes, single_passes)
+        self.assertEqual(streamed.prefill_syncs, 1)
+        self.assertEqual(single.prefill_syncs, 2)
         self.assertEqual(opcodes.count(13), 3)  # one gather per position
-        self.assertEqual(opcodes.count(14), 3)  # one snapshot per position
-        self.assertEqual(len(streamed.telemetry), 3)
-        self.assertLess(streamed.scratch_words, staged.scratch_words - 64 * 16)
+        self.assertEqual(opcodes.count(14), 2)  # one snapshot per batch / decode step
+        self.assertEqual(len(streamed.telemetry), 2)
         with self.assertRaises(ValueError):
             compile_scaled_decoder(spec, weights, (1,), 0, config, stream_bytes=24)
 

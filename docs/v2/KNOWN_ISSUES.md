@@ -18,7 +18,9 @@
 - Scratch (`v2_axi_top.scratch`) is a multi-port register array (activations,
   KV history, exp table, RoPE coefficients) and will not map to block
   RAM as is.
-- The scaled vector and attention operations are element-serial.
+- Scaled vector stages that divide per element (packing, RMS scaling, SwiGLU,
+  attention output) and RoPE are element-serial; the division-free loops use
+  `VECTOR_LANES`.
 - `exec_mode` and `tile` in `CONFIG_UPDATE` are validated but not stored.
   Lanes and columns only operand-isolate the legacy column array.
 - Orphan modules not instantiated by `v2_axi_top`: `kv_cache`,

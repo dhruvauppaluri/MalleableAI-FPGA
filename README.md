@@ -20,9 +20,10 @@ has run on an FPGA yet.
 | --- | --- |
 | Scale-preserving integer decoder contract ([ADR-0012](docs/adr/0012-scaled-integer-transformer-contract.md)): per-row INT8 weights, dynamic INT8 inputs, Q16 vectors | Host quality gate passed on a fresh Stories260K corpus: 97.25% next-token agreement, 0.12% NLL degradation over 2,799 positions |
 | Compiler lowering of a complete Llama-style GQA decoder (embedding, RMSNorm, RoPE, attention, SwiGLU, residuals, LM head, argmax, KV cache) to hardware commands | **simulated**, bit-exact against the host reference at every observed tensor, under randomised AXI backpressure |
-| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes and one weight pass shared by up to 4 tokens | **simulated**, bit-exact; Stories260K-shaped decode is 3.3× faster than the staged path (6.5× under memory pressure) |
+| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes, fused row-scale restoration, and one weight pass shared by up to 4 prompt tokens | **simulated**, bit-exact; on an 8-token Stories260K-shaped run, 6.2× faster to first token and 3.6× faster per decode token than the staged path |
 | Embedding row gather by on-device token id (`DMA_GATHER`) | **simulated** |
 | Hardware counters with `COUNTER_SNAPSHOT` ([TELEMETRY.md](docs/v2/TELEMETRY.md)) | **simulated** |
+| Vector lanes (`VECTOR_LANES`) for the division-free vector and attention loops | **simulated**, identical results at 1, 4 and 8 lanes |
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
 | Qwen3 / Qwen3.5 / LFM2 on the V2 path | **not supported** (head_dim 128, q/k-norm and vocabulary tiling are not implemented); `generate()` refuses them explicitly |
 | INT4 on V2 | not implemented in the datapath; no accepted quality contract |
@@ -32,17 +33,20 @@ has run on an FPGA yet.
 ## Measured on the RTL (simulator cycles, no clock assumed)
 
 Stories260K shape (d=64, 5 layers, 8 Q / 4 KV heads, vocab 512),
-synthetic weights, 3-token prompt plus 4 decoded tokens. Source:
+synthetic weights, 8-token prompt plus 4 decoded tokens, 4 vector lanes.
+Every row is bit-exact against the host reference. Source:
 [evidence/stream-20261130](docs/v2/evidence/stream-20261130/results.json).
 
-| Path | Scratch words | Decode cycles/token | Under memory pressure |
-| --- | ---: | ---: | ---: |
-| DMA-staged weights through scratch (previous design) | 47,974 | 96,935 | 253,855 |
-| Wide-port weight streaming, fused scales, 4 vector lanes (current) | 5,990 | 22,972 | 32,490 |
+| Weight path | Scratch words | Time to first token | Decode cycles/token | Decode under memory pressure |
+| --- | ---: | ---: | ---: | ---: |
+| DMA-staged through scratch (previous) | 48,060 | 756,187 | 93,960 | 254,665 |
+| Wide-port streaming | 7,100 | 236,657 | 33,149 | 53,705 |
+| + fused row-scale restoration | 6,076 | 182,313 | 26,356 | 39,162 |
+| + 4-token prefill batching (current) | 11,143 | 122,934 | 26,356 | 39,169 |
 
-With weights streamed, a decode token is now about 53% element-serial
-vector/attention work, 25% matrix work and 20% narrow DMA. Vector lanes
-are the next bottleneck. See [the design critique](docs/v2/DESIGN_CRITIQUE.md).
+Vector lanes (fused, batched): 1 lane gives 36,337 decode cycles/token,
+4 lanes 26,356 and 8 lanes 24,695. The remaining vector time sits in
+stages that divide per element; see [next steps](docs/v2/NEXT_STEPS.md).
 
 ## Layout
 
