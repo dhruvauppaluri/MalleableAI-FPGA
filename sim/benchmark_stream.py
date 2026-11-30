@@ -1,0 +1,106 @@
+"""Compare DMA-staged GEMV with wide-port STREAM_GEMV on one decoder shape.
+
+Both modes compile the same scaled Q16 decoder and must pass the same
+bit-exact token/logit checks. Per-token hardware counters are read back from
+external memory (COUNTER_SNAPSHOT + DMA_STORE). Results are simulator cycles
+with no assumed clock.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import subprocess
+
+from compiler.codegen import COUNTER_NAMES
+from compiler.fabric import FabricConfig
+from compiler.scaled_decoder import compile_scaled_decoder
+from sim.scaled_decoder_fixture import reference
+from sim.v2_decoder_fixture import write_fixture
+from tests.test_fabric_decode import _spec, synthetic_weights
+
+TOKEN = re.compile(r'TOKEN step=(\d+) cycles=(\d+) read_bytes=(\d+) write_bytes=(\d+)')
+
+
+def stories_shape(prompt, decode_steps):
+    """Stories260K dimensions with synthetic weights (no checkpoint needed)."""
+    return _spec(n_layers=5, d_model=64, n_heads=8, n_kv_heads=4, head_dim=8, d_ff=172,
+                 vocab=512, seq=len(prompt) + decode_steps)
+
+
+def read_counters(result_path, addresses):
+    words = [int(line, 16) for line in Path(result_path).read_text().split() if not line.startswith('//')]
+    rows = []
+    for address in addresses:
+        pairs = words[address:address + 2 * len(COUNTER_NAMES)]
+        rows.append({name: pairs[2 * i] | (pairs[2 * i + 1] << 32)
+                     for i, name in enumerate(COUNTER_NAMES)})
+    return rows
+
+
+def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes, stall_mode):
+    name = f"{'stream' if stream_bytes else 'staged'}"
+    prefix = Path(build) / f'bench_{name}'
+    config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
+    program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
+                                     capture_intermediates=False, stream_bytes=stream_bytes,
+                                     telemetry=True)
+    expected = reference(spec, weights, prompt, decode_steps)
+    write_fixture(prefix, program, expected)
+    result = prefix.with_suffix('.result.hex')
+    run = subprocess.run([simulator, f'+decoder={prefix}', f'+stall_mode={stall_mode}',
+                          f'+result={result}'], capture_output=True, text=True, check=False)
+    if run.returncode != 0 or 'PASS: RTL decoder verified' not in run.stdout:
+        raise RuntimeError(f'{name} simulation failed:\n{run.stdout[-2000:]}\n{run.stderr[-2000:]}')
+    tokens = [dict(step=int(m[1]), cycles=int(m[2]), narrow_read_bytes=int(m[3]),
+                   narrow_write_bytes=int(m[4])) for m in TOKEN.finditer(run.stdout)]
+    counters = read_counters(result, program.telemetry)
+    previous = None
+    for token, snapshot in zip(tokens, counters):
+        token['counters'] = ({k: v - previous[k] for k, v in snapshot.items()}
+                             if previous else snapshot)
+        previous = snapshot
+    return {
+        'mode': name, 'stream_bytes': stream_bytes, 'stall_mode': stall_mode,
+        'commands': len(program.commands), 'scratch_words': program.scratch_words,
+        'external_words': len(program.memory), 'tokens': tokens,
+        'total_cycles': sum(t['cycles'] for t in tokens),
+        'decode_cycles_per_token': (sum(t['cycles'] for t in tokens[len(prompt):])
+                                    / max(1, len(tokens) - len(prompt))),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('simulator', help='Verilator Vv2_axi_top_tb binary')
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--build', type=Path, default=Path('build'))
+    parser.add_argument('--prompt', default='1,7,11')
+    parser.add_argument('--decode-steps', type=int, default=4)
+    args = parser.parse_args()
+    prompt = tuple(int(t) for t in args.prompt.split(','))
+    spec = stories_shape(prompt, args.decode_steps)
+    weights = synthetic_weights(spec)
+    runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall)
+            for stall in (0, 3) for sb in (None, 32)]
+    source = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
+        'rtl/controller/v2_axi_top.sv', 'rtl/compute/stream_gemv.sv',
+        'rtl/memory/axi_stream_reader.sv', 'compiler/scaled_decoder.py', 'compiler/codegen.py',
+        'sim/v2_axi_top_tb.sv', 'sim/benchmark_stream.py')}
+    result = {
+        'provenance': 'Verilator simulation cycles; synthetic Stories260K-shaped weights; no clock assumed',
+        'spec': spec, 'prompt': list(prompt), 'decode_steps': args.decode_steps,
+        'wide_port_latency_cycles': 12, 'stream_outstanding_bursts': 4,
+        'python': platform.python_version(), 'source_sha256': source, 'runs': runs,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2) + '\n')
+    for run in runs:
+        print(f"{run['mode']:7s} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
+              f"total={run['total_cycles']:9d} decode/token={run['decode_cycles_per_token']:10.1f}")
+
+
+if __name__ == '__main__':
+    main()

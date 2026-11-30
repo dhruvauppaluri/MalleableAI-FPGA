@@ -25,12 +25,28 @@ def prompt_tokens(tokenizer, workload):
     return list(tokens)
 
 
+def scaled_engine(spec, weights, wformat):
+    """Return the ADR-0012 scaled integer decoder or refuse with the reason.
+
+    V2 executes only the scaled INT8 contract that passed the fresh quality
+    gate. The legacy per-tensor `fabric_execute.FabricEngine` failed pretrained
+    quality (0/244) and is kept only as a regression reference.
+    """
+    from compiler.scaled_integer import ScaledIntegerDecoder
+    if wformat != 'int8':
+        raise ValueError(f'{wformat} has no accepted V2 execution contract; use int8')
+    try:
+        return ScaledIntegerDecoder(spec, weights)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f'model is outside the scaled INT8 contract (ADR-0012): {exc}') from exc
+
+
 def generate(model, workload, root, emit=lambda *_: None):
+    import numpy as np
     import transformers
     from transformers import AutoTokenizer
     from .models import transformer_spec_from_config, load
     from .backend import FabricBackend
-    from .fabric_execute import FabricEngine, greedy_token
     root=Path(root); root.mkdir(parents=True,exist_ok=True)
     emit('phase',{'phase':'inspection'})
     info=inspect(model,workload.context)
@@ -61,37 +77,33 @@ def generate(model, workload, root, emit=lambda *_: None):
         from .candidates import apply_derived_candidate
         weights=apply_derived_candidate(weights,derived)
     loading=time.monotonic()-start
-    generated=[]; counters=[backend.stats_row()]; decode_ok=workload.wformat in ('int8','int4')
-    if decode_ok:
-        emit('phase',{'phase':'prefill','backend':'v2-fabric-int'})
-        engine=FabricEngine(decode_spec, weights, workload.wformat)
-        start=time.monotonic()
-        logits=None
-        for index,token in enumerate(tokens):
-            logits=engine.step(token)
-            emit('prefill',{'completed':index+1,'total':len(tokens)})
-            counters.append({'validation':'v2-fabric-int-step','pos':engine.pos-1,'kv_len':engine.pos})
-        prefill=time.monotonic()-start; start=time.monotonic()
-        emit('phase',{'phase':'decode','backend':'v2-fabric-int'})
-        eos_config=info['config'].get('text_config',info['config']).get('eos_token_id',tok.eos_token_id)
-        eos=set(eos_config if isinstance(eos_config,list) else [eos_config])
-        if tok.eos_token_id is not None: eos.add(tok.eos_token_id)
-        n_new=workload.max_new if workload.input_tokens is None else 0
-        for index in range(n_new):
-            token=greedy_token(logits, spec['vocab']); generated.append(token)
-            emit('token',{'index':index,'token_id':token,'text':tok.decode(generated,skip_special_tokens=True),
-                          'state':'committed'})
-            if token in eos or index+1==n_new: break
-            logits=engine.step(token)
-            counters.append({'validation':'v2-fabric-int-step','pos':engine.pos-1,'kv_len':engine.pos})
-        decode=time.monotonic()-start
-        mode='v2-fabric-int-greedy'
-        quality={'status':'not-evaluated','selectable':False,
-                 'note':'INT8/INT4 fabric greedy; not held-out quality evidence'}
-    else:
-        prefill=decode=0.0
-        mode='v2-fabric-compile'
-        quality={'status':'compile-only','selectable':False,'note':'fp4 decode not on V2 fabric'}
+    generated=[]; counters=[backend.stats_row()]
+    engine=scaled_engine(decode_spec, weights, workload.wformat)
+    emit('phase',{'phase':'prefill','backend':'v2-scaled-int8-host'})
+    start=time.monotonic()
+    logits=None
+    for index,token in enumerate(tokens):
+        logits,_=engine.step(token)
+        emit('prefill',{'completed':index+1,'total':len(tokens)})
+        counters.append({'validation':'v2-scaled-int8-step','pos':index})
+    prefill=time.monotonic()-start; start=time.monotonic()
+    emit('phase',{'phase':'decode','backend':'v2-scaled-int8-host'})
+    eos_config=info['config'].get('text_config',info['config']).get('eos_token_id',tok.eos_token_id)
+    eos=set(eos_config if isinstance(eos_config,list) else [eos_config])
+    if tok.eos_token_id is not None: eos.add(tok.eos_token_id)
+    n_new=workload.max_new if workload.input_tokens is None else 0
+    for index in range(n_new):
+        token=int(np.argmax(logits)); generated.append(token)
+        emit('token',{'index':index,'token_id':token,'text':tok.decode(generated,skip_special_tokens=True),
+                      'state':'committed'})
+        if token in eos or index+1==n_new: break
+        logits,_=engine.step(token)
+        counters.append({'validation':'v2-scaled-int8-step','pos':len(tokens)+index})
+    decode=time.monotonic()-start
+    mode='v2-scaled-int8-greedy'
+    quality={'status':'not-evaluated','selectable':False,
+             'note':'host execution of the ADR-0012 scaled INT8 contract; RTL equivalence is '
+                    'shown by the compiled decoder fixtures, not by this run'}
     workload_record={k:v for k,v in asdict(workload).items() if k!='candidate_case' or v is not None}
     result=dict(schema_version=1,base_model_id=info['base_model_id'],tokenizer_id=info['tokenizer_id'],
         variant_id=variant_id(info['base_model_id'],workload.wformat,derived),
@@ -113,7 +125,7 @@ def generate(model, workload, root, emit=lambda *_: None):
                  'host_build_lookup_seconds':{'value':compile_s,'provenance':'measured-host'},
                  'host_prefill_seconds':{'value':prefill,'provenance':'measured-host'},
                  'host_decode_seconds':{'value':decode,'provenance':'measured-host'},
-                 'rtl_cycles':{'value':backend.cost['exposed_cycles'],'provenance':'analytical-v2'},
+                 'analytical_cycles':{'value':backend.cost['exposed_cycles'],'provenance':'analytical-v2-uncalibrated'},
                  'physical_timing':{'value':None,'provenance':'unavailable'},
                  'power':{'value':None,'provenance':'unavailable'}},
         toolchain={'python':platform.python_version(),'transformers':transformers.__version__,

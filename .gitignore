@@ -36,3 +36,6 @@ malleable/web/dist/
 third_party/opentpu/models/
 third_party/opentpu/build/
 *.otpuprof
+
+# Evidence logs are deliberate records.
+!docs/v2/evidence/**/*.log

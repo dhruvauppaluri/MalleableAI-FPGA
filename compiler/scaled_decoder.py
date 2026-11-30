@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .codegen import emit_hardware_v1
+from .codegen import COUNTER_NAMES, emit_hardware_v1
 from .decoder import DecoderProgram
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder
@@ -10,13 +10,26 @@ from .scaled_integer import ScaledIntegerDecoder
 
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
-                           step_configs=None):
+                           step_configs=None, stream_bytes=None, telemetry=False):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
-    Per-row weights and scales stream through a reusable local projection window.
+    With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
+    scratch window and multiplied by the column array (GEMV), and the whole
+    embedding table is resident in scratch. With ``stream_bytes`` set, weight
+    rows are padded to that beat width, streamed from the wide port into
+    STREAM_GEMV, and each token's embedding row is fetched with DMA_GATHER, so
+    neither weights nor the embedding table occupy scratch. Arithmetic is
+    identical in both modes.
+
     A single KV head history is staged per attention group. The most recent
-    key and value are stored before the history is fetched.
+    key and value are stored before the history is fetched. ``telemetry``
+    appends a COUNTER_SNAPSHOT and DMA_STORE after every token; the external
+    addresses are returned in ``DecoderProgram.telemetry``.
     """
+    streaming = stream_bytes is not None
+    if streaming and (type(stream_bytes) is not int or stream_bytes < 4
+                      or stream_bytes & (stream_bytes - 1)):
+        raise ValueError('stream width must be a power-of-two byte count')
     packed = ScaledIntegerDecoder(spec, weights)
     d, ff = spec['d_model'], spec['d_ff']
     heads, kv_heads, hd = spec['n_heads'], spec['n_kv_heads'], spec['head_dim']
@@ -40,7 +53,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     weight_capacity = max(r * ((c + 3) // 4) for r, c in [*shapes.values(), (vocab, d)])
     # Signed INT8 activation quantization uses [-127, 127]. Keeping matrix
     # columns within the descriptor also bounds worst-case accumulation to INT32.
-    if max(vocab * d, weight_capacity, d, ff, vocab, len(prompt)) > 65535:
+    resident = () if streaming else (vocab * d, weight_capacity)
+    if max(*resident, d, ff, vocab, len(prompt)) > 65535:
         raise ValueError('model tensors exceed scaled command capacity')
 
     schedule = []
@@ -56,7 +70,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             raise ValueError('scaled decoder scratchpad capacity exceeded')
         return base
 
-    def external(words):
+    def external(words, align=4):
+        while (len(memory) * 4) % align:
+            memory.append(0)
         address = len(memory) * 4
         memory.extend(int(value) & 0xffffffff for value in words)
         return address
@@ -84,11 +100,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
 
     def matrix(name, rows, columns):
         byte_weights, row_scales = packed.matrices[name]
-        stride = (columns + 3) // 4
-        padded = np.zeros((rows, stride * 4), dtype=np.uint8)
+        row_bytes = (-(-columns // stream_bytes) * stream_bytes if streaming
+                     else 4 * ((columns + 3) // 4))
+        padded = np.zeros((rows, row_bytes), dtype=np.uint8)
         padded[:, :columns] = byte_weights
-        address = external(padded.reshape(-1, 4).copy().view('<u4').reshape(-1))
-        return address, external(row_scales), rows, columns, rows * stride
+        address = external(padded.reshape(-1, 4).copy().view('<u4').reshape(-1),
+                           align=stream_bytes if streaming else 4)
+        return address, external(row_scales), rows, columns, rows * row_bytes // 4
 
     matrices = []
     norms = []
@@ -104,10 +122,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     vocabulary = matrix('lm_head.weight', vocab, d)
 
     table = scratch(4097)
-    embedding = scratch(vocab * d)
+    embedding = None if streaming else scratch(vocab * d)
     tokens = scratch(len(prompt))
     next_token = scratch(1)
-    weights_base = scratch(weight_capacity)
+    weights_base = None if streaming else scratch(weight_capacity)
+    counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
+    telemetry_addresses = []
     scales = scratch(max(d, ff, vocab))
     accumulators = scratch(max(d, ff, vocab))
     packed_input = scratch((max(d, ff) + 3) // 4)
@@ -136,10 +156,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         address, scale_address, rows, columns, weight_words = descriptor
         observe(name + '.packed_input', packed_input, (columns + 3) // 4)
         observe(name + '.activation_step', step, 1)
-        load(name + '.weights', address, weights_base, weight_words)
         load(name + '.scales', scale_address, scales, rows)
-        emit('GEMV', name, activation=packed_input, weight=weights_base,
-             output=accumulators, rows=rows, columns=columns)
+        if streaming:
+            emit('STREAM_GEMV', name, address=address, activation=packed_input,
+                 output=accumulators, rows=rows, columns=columns, tokens=1)
+        else:
+            load(name + '.weights', address, weights_base, weight_words)
+            emit('GEMV', name, activation=packed_input, weight=weights_base,
+                 output=accumulators, rows=rows, columns=columns)
         observe(name + '.accumulator', accumulators, rows)
         vector(name, 'scaled_requantize', accumulators, output, rows,
                auxiliary=scales, extra=step)
@@ -148,7 +172,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if not 0 <= packed.epsilon < 2**32:
         raise ValueError('RMS epsilon exceeds command capacity')
     emit('CONFIG_UPDATE', 'decoder', config=config)
-    load('embedding_table', constant('model.embed_tokens.weight'), embedding, vocab * d)
+    embedding_address = constant('model.embed_tokens.weight')
+    if not streaming:
+        load('embedding_table', embedding_address, embedding, vocab * d)
     load('tokens', external(prompt), tokens, len(prompt))
     load('exponential', external(packed.exponential), table, 4097)
     load('epsilon', external([packed.epsilon]), epsilon, 1)
@@ -160,8 +186,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             previous_config = step_configs[position]
             emit('CONFIG_UPDATE', prefix, config=previous_config)
         token = tokens + position if position < len(prompt) else next_token
-        vector(prefix + 'embedding', 'embed', embedding, hidden[0], d,
-               auxiliary=token, extra=vocab)
+        if streaming:
+            emit('DMA_GATHER', prefix + 'embedding', address=embedding_address,
+                 local=hidden[0], words=d, index=token, limit=vocab)
+        else:
+            vector(prefix + 'embedding', 'embed', embedding, hidden[0], d,
+                   auxiliary=token, extra=vocab)
         observe(prefix + 'embedding', hidden[0], d)
         rope_address = external([*packed.cosine[position], *packed.sine[position]])
         load(prefix + 'rope_coefficients', rope_address, coefficients, hd)
@@ -215,11 +245,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         projection(prefix + 'lm_head.weight', vocabulary, logits)
         vector(prefix + 'token', 'argmax', logits, next_token, vocab)
         observe(prefix + 'token', next_token, 1, required=True)
+        if telemetry:
+            emit('COUNTER_SNAPSHOT', prefix + 'counters', local=counters)
+            address = external([0] * (2 * len(COUNTER_NAMES)))
+            store(prefix + 'counters', address, counters, 2 * len(COUNTER_NAMES))
+            telemetry_addresses.append(address // 4)
         emit('SYNC', prefix)
 
     for layer, (keys, values) in enumerate(cache):
         observations[f'cache{layer}.keys'] = (keys // 4, steps * kv_width)
         observations[f'cache{layer}.values'] = (values // 4, steps * kv_width)
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
-                                local_words=scratch_size, head_dim=hd)
-    return DecoderProgram(commands, tuple(memory), observations, scratch_size)
+                                local_words=scratch_size, head_dim=hd,
+                                stream_bytes=stream_bytes or 32)
+    return DecoderProgram(commands, tuple(memory), observations, scratch_size,
+                          tuple(telemetry_addresses))

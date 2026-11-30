@@ -40,7 +40,22 @@ module v2_axi_top_tb #(
     wire [1:0] m_axi_bresp;
     wire m_axi_bvalid;
     wire m_axi_bready;
-    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM)) dut (.*);
+    localparam integer STREAM_BYTES = 32;
+    localparam integer STREAM_WORDS = STREAM_BYTES / 4;
+    wire [31:0] w_axi_araddr;
+    wire [7:0] w_axi_arlen;
+    wire [2:0] w_axi_arsize;
+    wire [1:0] w_axi_arburst;
+    wire w_axi_arvalid;
+    wire w_axi_arready;
+    reg [8*STREAM_BYTES-1:0] w_axi_rdata;
+    wire [1:0] w_axi_rresp;
+    wire w_axi_rlast;
+    wire w_axi_rvalid;
+    wire w_axi_rready;
+    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
+                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
+                 .STREAM_OUTSTANDING(4)) dut (.*);
 
     reg [127:0] program_words [0:40];
     reg [31:0] memory [0:AXI_WORDS-1];
@@ -86,6 +101,67 @@ module v2_axi_top_tb #(
     assign m_axi_wready = write_left != 0 && (stall_mode == 0 || entropy[3]);
     assign m_axi_bvalid = pending_write_response && (stall_mode == 0 || entropy[4]);
     assign m_axi_bresp = write_fault ? 2'b10 : 2'b00;
+
+    // Wide weight port: up to 8 queued bursts, fixed request-to-data latency,
+    // independent LFSR stalls, burst and alignment checks, optional fault.
+    localparam integer W_QUEUE = 8;
+    reg [31:0] w_queue_address [0:W_QUEUE-1];
+    reg [8:0] w_queue_beats [0:W_QUEUE-1];
+    integer w_queue_ready_cycle [0:W_QUEUE-1];
+    integer w_head = 0, w_tail = 0, w_count = 0;
+    reg [31:0] w_address;
+    reg [8:0] w_left = 0;
+    integer w_latency = 12;
+    reg [31:0] w_entropy = 32'h6d2b79f5;
+    integer w_beats = 0, w_bursts = 0, w_max_outstanding = 0, w_fault_beat = -1;
+    wire w_stall = stall_mode != 0 && !w_entropy[3] && (stall_mode != 3 || congested);
+    assign w_axi_arready = w_count < W_QUEUE && (stall_mode == 0 || w_entropy[0]);
+    assign w_axi_rvalid = w_left != 0 && !w_stall;
+    assign w_axi_rlast = w_left == 1;
+    assign w_axi_rresp = w_beats == w_fault_beat ? 2'b10 : 2'b00;
+    integer w_lane;
+    always @* begin
+        for (w_lane = 0; w_lane < STREAM_WORDS; w_lane = w_lane + 1)
+            w_axi_rdata[32*w_lane +: 32] = memory[(w_address >> 2) + w_lane];
+    end
+    wire w_push = w_axi_arvalid && w_axi_arready;
+    wire w_beat = w_axi_rvalid && w_axi_rready;
+    wire w_load = (w_left == 0 || (w_left == 1 && w_beat)) && w_count != 0 &&
+                  cycle >= w_queue_ready_cycle[w_head];
+    always @(posedge clk) begin
+        w_entropy <= {w_entropy[30:0], w_entropy[31] ^ w_entropy[21] ^ w_entropy[1] ^ w_entropy[0]};
+        if (w_push) begin
+            if (w_axi_arsize != $clog2(STREAM_BYTES) || w_axi_arburst != 1 ||
+                w_axi_araddr % STREAM_BYTES != 0 ||
+                (w_axi_araddr & 4095) + STREAM_BYTES * (int'(w_axi_arlen) + 1) > 4096)
+                $fatal(1, "invalid wide read burst");
+            w_queue_address[w_tail] <= w_axi_araddr;
+            w_queue_beats[w_tail] <= {1'b0, w_axi_arlen} + 1'b1;
+            w_queue_ready_cycle[w_tail] <= cycle + w_latency;
+            w_tail <= (w_tail + 1) % W_QUEUE;
+            w_bursts <= w_bursts + 1;
+            if (w_count + 1 + (w_left != 0) > w_max_outstanding)
+                w_max_outstanding <= w_count + 1 + (w_left != 0);
+        end
+        if (w_beat)
+            w_beats <= w_beats + 1;
+        if (w_load) begin
+            w_address <= w_queue_address[w_head];
+            w_left <= w_queue_beats[w_head];
+            w_head <= (w_head + 1) % W_QUEUE;
+        end else if (w_beat) begin
+            w_left <= w_left - 1'b1;
+            w_address <= w_address + STREAM_BYTES;
+        end
+        w_count <= w_count + (w_push ? 1 : 0) - (w_load ? 1 : 0);
+        if (reset) begin
+            w_head <= 0;
+            w_tail <= 0;
+            w_count <= 0;
+            w_left <= 0;
+        end
+    end
+
 
     always @(posedge clk) begin
         cycle <= cycle + 1;
@@ -287,6 +363,96 @@ module v2_axi_top_tb #(
         end
     endtask
 
+
+    function automatic [127:0] stream_word(input [7:0] tag, input [31:0] address,
+        input [15:0] act, input [15:0] out, input [15:0] rows, input [15:0] cols, input [7:0] tokens);
+        stream_word = {8'd0, tokens, cols, rows, out, act, address, tag, 8'd12};
+    endfunction
+
+    // Directed checks for STREAM_GEMV, DMA_GATHER and COUNTER_SNAPSHOT.
+    task automatic run_stream_directed;
+        integer rows_n, cols_n, tokens_n, row_bytes, t, r, c, beats_before, expected, got;
+        integer narrow_before, wide_before, b;
+        reg signed [7:0] wv, av;
+        begin
+            reset_test();
+            stall_mode = 3;
+            entropy = 32'h1badb002;
+            epoch_seed = 32'h1badb002;
+            rows_n = 5; cols_n = 37; tokens_n = 3;
+            row_bytes = 64;                       // two 32-byte beats per row
+            // Weights at byte 0x1000; padding bytes are deliberately nonzero.
+            for (r = 0; r < rows_n; r = r + 1)
+                for (b = 0; b < row_bytes / 4; b = b + 1)
+                    memory[(32'h1000 >> 2) + r * (row_bytes / 4) + b] = (r * 131 + b + 1) * 32'h9e3779b1;
+            // Three packed activation rows (stride 10 words) at byte 0x2000;
+            // the bytes past column 37 are garbage the engine must mask.
+            for (t = 0; t < tokens_n * 10; t = t + 1)
+                memory[(32'h2000 >> 2) + t] = (977 + t) * 32'h85ebca6b;
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd1, 8'd2}, 0);
+            beats_before = w_beats;
+            run_command(stream_word(8'd2, 32'h1000, 16'd0, 16'd64, rows_n[15:0], cols_n[15:0], tokens_n[7:0]), 0);
+            if (w_beats - beats_before != rows_n * 2)
+                $fatal(1, "stream read %0d beats, expected one pass of %0d", w_beats - beats_before, rows_n * 2);
+            for (t = 0; t < tokens_n; t = t + 1)
+                for (r = 0; r < rows_n; r = r + 1) begin
+                    expected = 0;
+                    for (c = 0; c < cols_n; c = c + 1) begin
+                        wv = memory[(32'h1000 >> 2) + r * (row_bytes / 4) + c / 4] >> (8 * (c % 4));
+                        av = memory[(32'h2000 >> 2) + t * 10 + c / 4] >> (8 * (c % 4));
+                        expected = expected + wv * av;
+                    end
+                    got = $signed(dut.scratch[64 + t * rows_n + r]);
+                    if (got != expected)
+                        $fatal(1, "stream token %0d row %0d got %0d expected %0d", t, r, got, expected);
+                end
+            // Illegal: misaligned address, too many tokens, output overlapping input.
+            run_command(stream_word(8'd3, 32'h1004, 16'd0, 16'd64, 16'd5, 16'd37, 8'd1), 1);
+            reset_test();
+            run_command(stream_word(8'd4, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd5), 1);
+            reset_test();
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd5, 8'd2}, 0);
+            run_command(stream_word(8'd6, 32'h1000, 16'd0, 16'd4, 16'd5, 16'd37, 8'd1), 1);
+            reset_test();
+            // A read error mid-stream drains the bus and fails the command.
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd7, 8'd2}, 0);
+            w_fault_beat = w_beats + 3;
+            run_command(stream_word(8'd8, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd3), 1);
+            w_fault_beat = -1;
+            if (w_count != 0 || w_left != 0 || dut.weight_reader.outstanding != 0)
+                $fatal(1, "failed stream left bursts outstanding");
+            reset_test();
+            // Gather row index 2 of a 4-row, 6-word table; then an out-of-range index.
+            for (b = 0; b < 24; b = b + 1)
+                memory[(32'h3000 >> 2) + b] = 32'h5000 + b;
+            memory[(32'h3100 >> 2)] = 2;
+            memory[(32'h3100 >> 2) + 1] = 7;
+            run_command({48'd0, 16'd2, 16'd100, 32'h3100, 8'd9, 8'd2}, 0);
+            run_command({16'd0, 16'd4, 16'd100, 16'd6, 16'd10, 32'h3000, 8'd10, 8'd13}, 0);
+            for (b = 0; b < 6; b = b + 1)
+                if (dut.scratch[10 + b] !== 32'h5000 + 12 + b)
+                    $fatal(1, "gather word %0d got %h", b, dut.scratch[10 + b]);
+            run_command({16'd0, 16'd4, 16'd101, 16'd6, 16'd10, 32'h3000, 8'd11, 8'd13}, 1);
+            reset_test();
+            // Counters: wide and narrow beat counts match the bus monitors.
+            narrow_before = read_beats;
+            wide_before = w_beats;
+            run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd12, 8'd2}, 0);
+            run_command(stream_word(8'd13, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd2), 0);
+            run_command({64'd0, 16'd200, 32'd0, 8'd14, 8'd14}, 0);
+            if (dut.scratch[200 + 2*5] != w_beats - wide_before ||
+                dut.scratch[200 + 2*3] != read_beats - narrow_before ||
+                dut.scratch[200 + 2*2] != 2 || dut.scratch[200] == 0 ||
+                dut.scratch[200 + 2*7] == 0)
+                $fatal(1, "counter snapshot mismatch wide=%0d/%0d narrow=%0d/%0d completed=%0d",
+                       dut.scratch[210], w_beats - wide_before, dut.scratch[206],
+                       read_beats - narrow_before, dut.scratch[204]);
+            run_command({64'd0, 16'd8190, 32'd0, 8'd15, 8'd14}, 1);
+            $display("PASS: STREAM_GEMV one weight pass for %0d tokens, masking, faults; DMA_GATHER bounds; counter snapshot", tokens_n);
+            $finish;
+        end
+    endtask
+
     task automatic run_scaled_boundaries;
         integer i;
         begin
@@ -363,6 +529,10 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("stream_directed")) begin
+            run_stream_directed();
+            wait (1'b0);
+        end
         if ($test$plusargs("scaled_boundaries")) begin
             run_scaled_boundaries();
             wait (1'b0);
@@ -554,6 +724,10 @@ module v2_axi_top_tb #(
 
     initial begin
         #WATCHDOG_NS;
+        $display("watchdog: state=%0d halted=%0d command_valid=%0d ready=%0d opcode=%0d completion=%0d stream_state=%0d reader_active=%0d issue_left=%0d fifo=%0d outstanding=%0d w_left=%0d w_count=%0d",
+                 dut.state, dut.halted, command_valid, command_ready, command[7:0], completion_valid,
+                 dut.weight_stream.state, dut.weight_reader.active, dut.weight_reader.issue_left,
+                 dut.weight_reader.count, dut.weight_reader.outstanding, w_left, w_count);
         $fatal(1, "AXI/GEMV watchdog expired");
     end
 endmodule

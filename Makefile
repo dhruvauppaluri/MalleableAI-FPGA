@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -228,6 +228,17 @@ test-v2-scaled-decoder: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scal
 	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head4 +stall_mode=3
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head8 --head-dim 8
 	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head8 +stall_mode=3
+	$(MAKE) test-v2-stream PYTHON=$(PYTHON)
+
+# Weight streaming (STREAM_GEMV + DMA_GATHER) must match the staged path bit for bit.
+.PHONY: test-v2-stream
+test-v2-stream: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +stream_directed
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_head4 --head-dim 4 --stream-bytes 32 --telemetry
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/v2_stream_head4 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_stream_head8 --head-dim 8 --stream-bytes 32 --telemetry
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=0
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_stream_head8 +stall_mode=3
 
 $(BUILD_DIR)/v2_scaled_head%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=$* -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o $@ $^

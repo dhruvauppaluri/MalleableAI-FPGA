@@ -20,10 +20,19 @@ HARDWARE_VERSION = 1
 _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
     'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
+    'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14,
 }
+# Telemetry words written by COUNTER_SNAPSHOT: low/high pairs, see docs/v2/TELEMETRY.md.
+COUNTER_NAMES = (
+    'cycles', 'busy_cycles', 'completed_commands', 'narrow_read_beats', 'narrow_write_beats',
+    'stream_read_beats', 'stream_starved_cycles', 'matrix_cycles', 'vector_cycles',
+    'dma_wait_cycles', 'host_wait_cycles', 'config_commands',
+)
+STREAM_MAX_COLUMNS = 4096
 
 
-def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4):
+def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4,
+                     stream_bytes=32, stream_tokens=4):
     """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
     if type(head_dim) is not int or head_dim not in (4, 8):
         raise ValueError('unsupported hardware attention head dimension')
@@ -62,6 +71,40 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             elif not initialized.issuperset(region):
                 raise ValueError('DMA_STORE reads uninitialized scratchpad words')
             word |= (address << 16) | (base << 48) | (count << 64)
+        elif op == 'STREAM_GEMV':
+            fields = ('address', 'activation', 'output', 'rows', 'columns', 'tokens')
+            address, activation, output, rows, columns, tokens = _hardware_fields(
+                meta, fields, (32, 16, 16, 16, 16, 8))
+            if (not rows or not columns or columns > STREAM_MAX_COLUMNS
+                    or not 1 <= tokens <= stream_tokens or address % stream_bytes):
+                raise ValueError('invalid streamed matrix shape or alignment')
+            beats = rows * -(-columns // stream_bytes)
+            if address + beats * stream_bytes > 2**32:
+                raise ValueError('streamed weights exceed the AXI address space')
+            stride = (columns + 3) // 4
+            inputs = set(_hardware_region(activation, tokens * stride, local_words))
+            outputs = _hardware_region(output, tokens * rows, local_words)
+            if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                raise ValueError('invalid streamed matrix scratchpad dependencies')
+            initialized.update(outputs)
+            word |= (address << 16) | (activation << 48) | (output << 64)
+            word |= (rows << 80) | (columns << 96) | (tokens << 112)
+        elif op == 'DMA_GATHER':
+            address, base, count, index, limit = _hardware_fields(
+                meta, ('address', 'local', 'words', 'index', 'limit'), (32, 16, 16, 16, 16))
+            if address % 4 or not count or not limit or address + 4 * count * limit > 2**32:
+                raise ValueError('invalid gather table')
+            if index not in initialized:
+                raise ValueError('gather index is uninitialized')
+            region = _hardware_region(base, count, local_words)
+            if index in region:
+                raise ValueError('gather destination overwrites its index')
+            initialized.update(region)
+            word |= (address << 16) | (base << 48) | (count << 64) | (index << 80) | (limit << 96)
+        elif op == 'COUNTER_SNAPSHOT':
+            (base,) = _hardware_fields(meta, ('local',), (16,))
+            initialized.update(_hardware_region(base, 2 * len(COUNTER_NAMES), local_words))
+            word |= base << 48
         elif op in ('GEMM', 'GEMV'):
             fields = ('activation', 'weight', 'output', 'rows', 'columns')
             if op == 'GEMM':

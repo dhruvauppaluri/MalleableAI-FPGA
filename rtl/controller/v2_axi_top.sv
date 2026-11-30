@@ -1,12 +1,21 @@
 `timescale 1ns/1ps
 
-// Hardware command transport v1. A PREFETCH may overlap independent GEMV.
-// Tagged completion remains valid until accepted. Reset after a failed descriptor.
+// Hardware command transport v1. A PREFETCH may overlap independent GEMV or
+// STREAM_GEMV. Tagged completion remains valid until accepted. Reset after a
+// failed descriptor.
+//
+// Two AXI read paths: the 32-bit m_axi port serves descriptors, activations,
+// KV and gathers; the wide w_axi port streams weights straight into the
+// stream_gemv lanes without touching scratch.
 module v2_axi_top #(
     parameter integer LANES = 4,
     parameter integer MATRIX_COLUMNS = 1,
     parameter integer LOCAL_WORDS = 256,
-    parameter integer HEAD_DIM = 4
+    parameter integer HEAD_DIM = 4,
+    parameter integer STREAM_BYTES = 32,
+    parameter integer STREAM_TOKENS = 4,
+    parameter integer STREAM_MAX_COLUMNS = 4096,
+    parameter integer STREAM_OUTSTANDING = 4
 ) (
     input wire clk,
     input wire reset,
@@ -43,19 +52,34 @@ module v2_axi_top #(
     input wire m_axi_wready,
     input wire [1:0] m_axi_bresp,
     input wire m_axi_bvalid,
-    output wire m_axi_bready
+    output wire m_axi_bready,
+
+    output wire [31:0] w_axi_araddr,
+    output wire [7:0] w_axi_arlen,
+    output wire [2:0] w_axi_arsize,
+    output wire [1:0] w_axi_arburst,
+    output wire w_axi_arvalid,
+    input wire w_axi_arready,
+    input wire [8*STREAM_BYTES-1:0] w_axi_rdata,
+    input wire [1:0] w_axi_rresp,
+    input wire w_axi_rlast,
+    input wire w_axi_rvalid,
+    output wire w_axi_rready
 );
     localparam integer HEAD_WORDS = HEAD_DIM / 4;
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
+    localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14;
+    localparam integer COUNTERS = 12;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
                      SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
-    localparam [2:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
-                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7;
+    localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
+                     DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
+                     STREAM_WAIT = 8, COUNTER_WRITE = 9;
 
-    reg [2:0] state;
+    reg [3:0] state;
     reg halted;
     reg foreground_valid, foreground_error;
     reg [7:0] foreground_tag;
@@ -114,10 +138,47 @@ module v2_axi_top #(
     );
 
     wire is_prefetch = opcode == PREFETCH;
-    wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch;
+    wire is_gather = opcode == DMA_GATHER;
+    wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch || is_gather;
     wire [16:0] dma_end = {1'b0, local_base} + {1'b0, word_count};
     wire dma_bounds = dma_end <= LOCAL_WORDS
                       && command[127:80] == 0;
+
+    // DMA_GATHER: copy row scratch[index] of an external table. The index is
+    // read from scratch at dispatch and bounds-checked against `limit`.
+    wire [15:0] gather_index_address = command[95:80];
+    wire [15:0] gather_limit = command[111:96];
+    wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
+    wire [31:0] gather_index = gather_index_in_range ? scratch[gather_index_address] : 32'hffffffff;
+    wire [63:0] gather_address = {32'b0, external_address} +
+                                 {32'b0, gather_index} * {46'b0, word_count, 2'b00};
+    wire [63:0] gather_end = gather_address + {46'b0, word_count, 2'b00};
+    wire gather_legal = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
+                        gather_index_in_range && gather_index < {16'b0, gather_limit} &&
+                        dma_end <= LOCAL_WORDS && gather_end <= 64'h1_0000_0000;
+    wire dma_legal = is_gather ? gather_legal : dma_bounds;
+
+    // STREAM_GEMV fields.
+    wire [15:0] stream_act = command[63:48];
+    wire [15:0] stream_out = command[79:64];
+    wire [15:0] stream_rows = command[95:80];
+    wire [15:0] stream_columns = command[111:96];
+    wire [7:0] stream_tokens = command[119:112];
+    wire [31:0] stream_stride = ({16'b0, stream_columns} + 32'd3) >> 2;
+    wire [31:0] stream_row_beats = ({16'b0, stream_columns} + STREAM_BYTES - 1) / STREAM_BYTES;
+    wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats;
+    wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_tokens} * stream_stride;
+    wire [31:0] stream_out_end = {16'b0, stream_out} + {24'b0, stream_tokens} * {16'b0, stream_rows};
+    wire [63:0] stream_byte_end = {32'b0, external_address} + {32'b0, stream_beats} * STREAM_BYTES;
+    wire stream_legal = command[127:120] == 0 && stream_rows != 0 && stream_columns != 0 &&
+                        stream_columns <= STREAM_MAX_COLUMNS && stream_tokens != 0 &&
+                        stream_tokens <= STREAM_TOKENS && external_address % STREAM_BYTES == 0 &&
+                        stream_act_end <= LOCAL_WORDS && stream_out_end <= LOCAL_WORDS &&
+                        (stream_out_end <= stream_act || stream_out >= stream_act_end) &&
+                        stream_byte_end <= 64'h1_0000_0000;
+    wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end > prefetch_start) ||
+                            ({16'b0, stream_out} < prefetch_end && stream_out_end > prefetch_start);
+
     wire dma_ready, dma_done, dma_error, local_write;
     wire [15:0] dma_local;
     wire [31:0] local_write_data;
@@ -126,17 +187,20 @@ module v2_axi_top #(
                               (gemv_w < prefetch_end && weight_end > prefetch_start) ||
                               (gemv_y < prefetch_end && output_end > prefetch_start);
     // A background load owns its target range until the AXI read retires.
-    // Only an independent GEMV may bypass it.
+    // Only an independent GEMV or STREAM_GEMV may bypass it.
     wire prefetch_allows_dispatch = !prefetch_pending ||
-                                    (opcode == GEMV && !prefetch_conflicts);
+                                    (opcode == GEMV && !prefetch_conflicts) ||
+                                    (opcode == STREAM_GEMV && !stream_conflicts);
+    wire stream_reader_ready;
     assign command_ready = state == IDLE && !completion_valid && !halted &&
-                           prefetch_allows_dispatch && (!is_dma || dma_ready);
+                           prefetch_allows_dispatch && (!is_dma || dma_ready) &&
+                           (opcode != STREAM_GEMV || stream_reader_ready);
     wire dispatch = command_valid && command_ready;
 
     axi_word_dma dma (
-        .clk(clk), .reset(reset), .request_valid(dispatch && is_dma && dma_bounds),
+        .clk(clk), .reset(reset), .request_valid(dispatch && is_dma && dma_legal),
         .request_ready(dma_ready), .request_write(opcode == DMA_STORE),
-        .request_address(external_address), .request_local(local_base),
+        .request_address(is_gather ? gather_address[31:0] : external_address), .request_local(local_base),
         .request_words(word_count), .completion_valid(dma_done),
         .completion_error(dma_error), .local_address(dma_local),
         .local_write(local_write), .local_write_data(local_write_data),
@@ -193,9 +257,9 @@ module v2_axi_top #(
                     activation_words[32*word_index +: 32] =
                         scratch[activation_base + first_tile_word + word_index];
             for (lane = 0; lane < LANES; lane = lane + 1)
-                if (lane < active_lanes && int'(column) + lane < columns)
+                if (lane < active_lanes && column + lane < columns)
                     activations[8*lane +: 8] =
-                        activation_words[8*(int'(column[1:0]) + lane) +: 8];
+                        activation_words[8*(column[1:0] + lane) +: 8];
         end
     end
 
@@ -217,9 +281,9 @@ module v2_axi_top #(
                         weight_words[32*word_index +: 32] =
                             scratch[row_weights + first_tile_word + word_index];
                 for (lane = 0; lane < LANES; lane = lane + 1)
-                    if (lane < active_lanes && int'(column) + lane < columns)
+                    if (lane < active_lanes && column + lane < columns)
                         weights[8*lane +: 8] =
-                            weight_words[8*(int'(column[1:0]) + lane) +: 8];
+                            weight_words[8*(column[1:0] + lane) +: 8];
             end
         end
 
@@ -405,6 +469,78 @@ module v2_axi_top #(
         .write_address(scaled_write_address), .write_data(scaled_write_data)
     );
 
+    // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
+    wire stream_start = dispatch && opcode == STREAM_GEMV && stream_legal;
+    wire stream_out_valid, stream_out_ready, stream_reader_done, stream_reader_error;
+    wire [8*STREAM_BYTES-1:0] stream_out_data;
+    wire stream_engine_done, stream_engine_busy, stream_engine_stalled;
+    wire [15:0] stream_read_address, stream_write_address;
+    wire [31:0] stream_write_data;
+    wire stream_write_enable;
+    reg stream_engine_finished, stream_reader_finished, stream_failed;
+    wire stream_abort = stream_reader_done && stream_reader_error;
+
+    axi_stream_reader #(.DATA_BYTES(STREAM_BYTES), .MAX_OUTSTANDING(STREAM_OUTSTANDING)) weight_reader (
+        .clk(clk), .reset(reset),
+        .request_valid(stream_start), .request_ready(stream_reader_ready),
+        .request_address(external_address), .request_beats(stream_beats),
+        .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
+        .done(stream_reader_done), .error(stream_reader_error),
+        .m_axi_araddr(w_axi_araddr), .m_axi_arlen(w_axi_arlen), .m_axi_arsize(w_axi_arsize),
+        .m_axi_arburst(w_axi_arburst), .m_axi_arvalid(w_axi_arvalid), .m_axi_arready(w_axi_arready),
+        .m_axi_rdata(w_axi_rdata), .m_axi_rresp(w_axi_rresp), .m_axi_rlast(w_axi_rlast),
+        .m_axi_rvalid(w_axi_rvalid), .m_axi_rready(w_axi_rready)
+    );
+
+    stream_gemv #(.DATA_BYTES(STREAM_BYTES), .MAX_TOKENS(STREAM_TOKENS),
+                  .MAX_COLUMNS(STREAM_MAX_COLUMNS)) weight_stream (
+        .clk(clk), .reset(reset), .start(stream_start), .abort(stream_abort),
+        .activation(stream_act), .output_base(stream_out), .rows(stream_rows),
+        .columns(stream_columns), .tokens(stream_tokens),
+        .done(stream_engine_done), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
+        .read_address(stream_read_address), .read_data(scratch[stream_read_address]),
+        .write_enable(stream_write_enable), .write_address(stream_write_address),
+        .write_data(stream_write_data),
+        .in_valid(stream_out_valid), .in_ready(stream_out_ready), .in_data(stream_out_data)
+    );
+
+    // Free-running 64-bit telemetry. COUNTER_SNAPSHOT copies a coherent
+    // snapshot into scratch as low/high word pairs, from where DMA_STORE
+    // exports it. Index map is documented in docs/v2/TELEMETRY.md.
+    reg [63:0] counter [0:COUNTERS-1];
+    reg [63:0] snapshot [0:COUNTERS-1];
+    reg [15:0] snapshot_base;
+    reg [7:0] snapshot_word;
+    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * COUNTERS;
+    wire snapshot_legal = command[127:64] == 0 && command[47:16] == 0 &&
+                          snapshot_end <= LOCAL_WORDS;
+    wire matrix_state = state == DOT_START || state == DOT_TILE || state == DOT_WAIT ||
+                        state == STREAM_WAIT;
+    wire vector_state = state == TRANSFORMER_WAIT || state == VECTOR_ARGMAX ||
+                        state == VECTOR_REQUANTIZE;
+    wire [COUNTERS-1:0] counter_event = {
+        dispatch && opcode == CONFIG_UPDATE,                      // 11 configuration commands
+        state == IDLE && !command_valid && !halted,               // 10 waiting on host
+        state == DMA_WAIT,                                        // 9  foreground DMA wait
+        vector_state,                                             // 8  vector/attention
+        matrix_state,                                             // 7  matrix (GEMV/GEMM/stream)
+        stream_engine_stalled,                                    // 6  stream starved for weights
+        w_axi_rvalid && w_axi_rready,                             // 5  wide weight beats
+        m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
+        m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
+        completion_valid && completion_ready,                     // 2  completed commands
+        state != IDLE || prefetch_pending,                        // 1  busy
+        1'b1                                                      // 0  cycles
+    };
+    integer counter_index;
+    always @(posedge clk) begin
+        for (counter_index = 0; counter_index < COUNTERS; counter_index = counter_index + 1)
+            if (reset)
+                counter[counter_index] <= 0;
+            else if (counter_event[counter_index])
+                counter[counter_index] <= counter[counter_index] + 1'b1;
+    end
+
     task finish_command;
         input failed;
         begin
@@ -416,7 +552,7 @@ module v2_axi_top #(
         end
     endtask
 
-    integer result_column;
+    integer result_column, snapshot_index;
     always @(posedge clk) begin
         if (reset) begin
             state <= IDLE;
@@ -447,6 +583,11 @@ module v2_axi_top #(
             requant_multiplier <= 0;
             requant_shift <= 0;
             packed_word <= 0;
+            stream_engine_finished <= 0;
+            stream_reader_finished <= 0;
+            stream_failed <= 0;
+            snapshot_base <= 0;
+            snapshot_word <= 0;
         end else begin
             if (foreground_valid && completion_ready)
                 foreground_valid <= 0;
@@ -463,6 +604,8 @@ module v2_axi_top #(
                 scratch[dma_local] <= local_write_data;
             if (transform_write_enable)
                 scratch[transform_write_address] <= transform_write_data;
+            if (stream_write_enable)
+                scratch[stream_write_address] <= stream_write_data;
             case (state)
                 IDLE: if (dispatch) begin
                     foreground_tag <= command[15:8];
@@ -477,10 +620,30 @@ module v2_axi_top #(
                             end else
                                 finish_command(1'b1);
                         end
-                        DMA_LOAD, DMA_STORE: begin
-                            if (dma_bounds)
+                        DMA_LOAD, DMA_STORE, DMA_GATHER: begin
+                            if (dma_legal)
                                 state <= DMA_WAIT;
                             else
+                                finish_command(1'b1);
+                        end
+                        STREAM_GEMV: begin
+                            if (stream_legal) begin
+                                stream_engine_finished <= 0;
+                                stream_reader_finished <= 0;
+                                stream_failed <= 0;
+                                state <= STREAM_WAIT;
+                            end else
+                                finish_command(1'b1);
+                        end
+                        COUNTER_SNAPSHOT: begin
+                            if (snapshot_legal) begin
+                                for (snapshot_index = 0; snapshot_index < COUNTERS;
+                                     snapshot_index = snapshot_index + 1)
+                                    snapshot[snapshot_index] <= counter[snapshot_index];
+                                snapshot_base <= local_base;
+                                snapshot_word <= 0;
+                                state <= COUNTER_WRITE;
+                            end else
                                 finish_command(1'b1);
                         end
                         PREFETCH: begin
@@ -598,6 +761,27 @@ module v2_axi_top #(
                         row <= row + 1'b1;
                 end
                 TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
+                STREAM_WAIT: begin
+                    if (stream_engine_done)
+                        stream_engine_finished <= 1;
+                    if (stream_reader_done) begin
+                        stream_reader_finished <= 1;
+                        stream_failed <= stream_reader_error;
+                    end
+                    if (stream_abort)
+                        finish_command(1'b1);
+                    else if ((stream_engine_finished || stream_engine_done) &&
+                             (stream_reader_finished || stream_reader_done))
+                        finish_command(stream_failed);
+                end
+                COUNTER_WRITE: begin
+                    scratch[snapshot_base + snapshot_word] <= snapshot_word[0] ?
+                        snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
+                    if (snapshot_word + 1'b1 == 2 * COUNTERS)
+                        finish_command(1'b0);
+                    else
+                        snapshot_word <= snapshot_word + 1'b1;
+                end
                 default: finish_command(1'b1);
             endcase
         end

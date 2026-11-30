@@ -14,6 +14,7 @@ class DecoderProgram:
     memory: tuple
     observations: dict
     scratch_words: int
+    telemetry: tuple = ()
 
 
 def rope_coefficients(position, theta, head_dim=4):

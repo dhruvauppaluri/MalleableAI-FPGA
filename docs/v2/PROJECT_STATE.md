@@ -1,5 +1,47 @@
 # V2 project state
 
+## Current — 2026-11-30 (weight streaming, telemetry, P0 cleanup)
+
+The audit and design critique are in `AUDIT_20261130.md` and
+`DESIGN_CRITIQUE.md`. Items P0–P3 from the audit are done on this branch:
+
+- **P0, evidence and paths.**
+  - `generate()` runs the ADR-0012 scaled INT8 contract or refuses with
+    the reason. The legacy per-tensor engine is regression-only.
+  - The analytical metric is renamed `analytical_cycles`.
+  - `make test-rtl` includes the scaled and streaming decoders.
+  - The `int'` casts that broke Yosys 0.33 are removed.
+  - Acceptance audit note:
+    `evidence/scaled-acceptance/AUDIT_NOTE_20261130.md`.
+  - The archived Stories260K fixtures were replayed bit-exactly.
+- **P1, memory path.**
+  - `axi_stream_reader`: a 256-bit AXI read master with up to 4 bursts in
+    flight, credit-based so RREADY never drops, 4 KB-safe, and fail-closed
+    on SLVERR/DECERR.
+  - `stream_gemv`: lanes equal stream bytes, one weight pass shared by up
+    to 4 tokens, exact INT32 results.
+  - New commands `STREAM_GEMV` (12), `DMA_GATHER` (13) and
+    `COUNTER_SNAPSHOT` (14).
+  - `compile_scaled_decoder(..., stream_bytes=32)` lowers every projection
+    to `STREAM_GEMV` and each token's embedding to a gather.
+  - Stories260K-shaped decode: 96,935 → 36,083 cycles/token, and
+    253,855 → 53,295 under memory pressure.
+- **P2, on-chip memory.**
+  - Weights and the embedding table no longer occupy scratch: 47,974 →
+    7,014 words for that shape.
+  - The new activation banks are one-read/one-write synchronous memories,
+    and Yosys infers them as RAM.
+  - The remaining multi-port scratch (activations, KV history, tables) is
+    still a register array. Banking it is the next P2 step.
+- **P3, telemetry.** Twelve 64-bit counters with snapshot export
+  (`TELEMETRY.md`), reconciled with the testbench bus monitors.
+
+There is still no vendor synthesis, timing, F2 shell integration or board
+measurement, and Qwen-class shapes are not supported. Evidence:
+`evidence/stream-20261130/`.
+
+## Previous entries
+
 ## Scale-preserving acceptance passed — 2026-11-30
 
 The scaled Q16 integer decoder passes a frozen, freshly authored Stories260K corpus of 2,799 teacher-forced targets. Next-token agreement is 97.25% and NLL degradation is 0.118%. Its floating reference matches pinned upstream llama2.c at all positions. The corpus contains no reused protected held-out or LFM ten-run evidence. Full results and checksums are in `evidence/scaled-acceptance/results.json`.

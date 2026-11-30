@@ -37,12 +37,13 @@ def reference(spec, weights, prompt, decode_steps):
 
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
-                 config=None, step_configs=None):
+                 config=None, step_configs=None, stream_bytes=None, telemetry=False):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
-                                     step_configs=step_configs)
+                                     step_configs=step_configs, stream_bytes=stream_bytes,
+                                     telemetry=telemetry)
     expected = reference(spec, weights, prompt, decode_steps)
     if capture_intermediates and set(expected) != set(program.observations):
         missing = sorted(set(expected).difference(program.observations))
@@ -60,6 +61,9 @@ def main():
     parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
     parser.add_argument('--no-intermediates', action='store_true')
     parser.add_argument('--reconfigure', action='store_true')
+    parser.add_argument('--stream-bytes', type=int, default=None,
+                        help='stream weights from the wide port (STREAM_GEMV) at this beat width')
+    parser.add_argument('--telemetry', action='store_true')
     args = parser.parse_args()
     try:
         prompt = tuple(int(token) for token in args.prompt.split(','))
@@ -81,7 +85,8 @@ def main():
         step_configs = [cycle[position % len(cycle)]
                         for position in range(len(prompt) + args.decode_steps)]
     make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
-                 capture_intermediates=not args.no_intermediates, step_configs=step_configs)
+                 capture_intermediates=not args.no_intermediates, step_configs=step_configs,
+                 stream_bytes=args.stream_bytes, telemetry=args.telemetry)
 
 
 if __name__ == '__main__':

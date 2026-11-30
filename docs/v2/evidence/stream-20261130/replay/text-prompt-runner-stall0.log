@@ -1,0 +1,4 @@
+TOKEN step=0 cycles=139222 read_bytes=424976 write_bytes=44640 overlap=0 axi_stalls=239 conflict=0
+TOKEN step=1 cycles=103445 read_bytes=278784 write_bytes=44640 overlap=0 axi_stalls=239 conflict=0
+PASS: RTL decoder verified 2 tokens and 22320 reference words
+- sim/v2_axi_top_tb.sv:346: Verilog $finish

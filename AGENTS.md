@@ -1,18 +1,31 @@
 # Agent guidance
 
-## Current program — MalleableAI-FPGA V2 (2026-11-28)
+## Current program — MalleableAI-FPGA V2 (updated 2026-11-30)
 
-The project is MalleableAI-FPGA V2. Execute the plan in `docs/v2/`. Start from
-`docs/v2/PROJECT_STATE.md` and `docs/v2/NEXT_STEPS.md`. New work goes in
-`compiler/`, `optimizer/`, `rtl/{controller,memory,telemetry,attention}`, and
-`docs/v2/`. Do not change `Personality.config()` sizes without an ADR. V1 is
-frozen as tag `v1-four-personality-baseline`.
-Do not depend on the separate Qwen accelerator. Do not rerun consumed held-out
-or LFM ten-run evidence. Do not present simulated tok/s as board measurements.
-Preserve the dense INT8/INT32 numeric contract. OpenTPU is retired (ADR-0011);
-do not vendor it back. Do not change `Personality.config()` sizes without an ADR.
-Older overnight/benchmark-window instructions below are historical and do not
-block V2 source work on a feature branch.
+The project is MalleableAI-FPGA V2, a transformer inference accelerator
+targeting AWS EC2 F2 (VU47P + HBM). Start from `docs/v2/PROJECT_STATE.md`,
+`docs/v2/NEXT_STEPS.md`, `docs/v2/AUDIT_20261130.md` and
+`docs/v2/DESIGN_CRITIQUE.md`.
+
+**Where work goes:** `compiler/`, `optimizer/`, `rtl/{controller,compute,memory,telemetry,attention}`,
+`sim/` and `docs/v2/`.
+
+**Rules:**
+- The execution contract is ADR-0012 (scaled INT8/Q16). The legacy
+  per-tensor path is regression-only.
+- Hold every RTL change to the bit-exact differential decoder fixtures
+  (`make test-rtl`).
+- Use hardware counters (`docs/v2/TELEMETRY.md`), not the analytical cost
+  model, as the performance source.
+- Every paid AWS action needs explicit owner approval.
+- Do not rerun consumed held-out or LFM ten-run evidence.
+- Do not present simulated cycles as board tokens/s.
+- Preserve the dense INT8/INT32 numeric contract.
+- OpenTPU is retired (ADR-0011); do not vendor it back.
+- Do not change `Personality.config()` sizes without an ADR.
+
+V1 is frozen as tag `v1-four-personality-baseline`. Every section below
+is historical V1 guidance and does not override this one.
 
 ## Benchmark collection complete (2026-10-03)
 
