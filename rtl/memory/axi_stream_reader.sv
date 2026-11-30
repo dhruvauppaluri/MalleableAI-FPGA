@@ -69,10 +69,17 @@ module axi_stream_reader #(
     wire [31:0] cap = to_boundary < MAX_BURST ? to_boundary : MAX_BURST;
     wire [31:0] burst = issue_left < cap ? issue_left : cap;
     wire [31:0] free_beats = FIFO_DEPTH - {{(31-PTR){1'b0}}, count} - in_flight_beats;
-    assign m_axi_arvalid = active && !failed && issue_left != 0 &&
-                           outstanding < MAX_OUTSTANDING && free_beats >= burst;
-    assign m_axi_araddr = next_address;
-    assign m_axi_arlen = burst[7:0] - 8'd1;
+    // A burst is reserved (credit and outstanding slot) when ARVALID rises,
+    // and ARVALID, ARADDR and ARLEN then hold until ARREADY, as AXI requires,
+    // even if an error arrives meanwhile.
+    reg ar_pending;
+    reg [31:0] ar_address;
+    reg [7:0] ar_length;
+    wire reserve = active && !failed && !ar_pending && issue_left != 0 &&
+                   outstanding < MAX_OUTSTANDING && free_beats >= burst;
+    assign m_axi_arvalid = ar_pending;
+    assign m_axi_araddr = ar_address;
+    assign m_axi_arlen = ar_length;
     assign m_axi_arsize = SIZE[2:0];
     assign m_axi_arburst = 2'b01;
     assign m_axi_rready = 1'b1;
@@ -87,7 +94,7 @@ module axi_stream_reader #(
 
     assign request_ready = !active;
 
-    wire quiet = outstanding == 0 && !issue;
+    wire quiet = outstanding == 0 && !ar_pending && !reserve;
     wire finishing = active && quiet && ((failed || beat_error) || (issue_left == 0 && count == 0));
 
     always @(posedge clk) begin
@@ -103,6 +110,9 @@ module axi_stream_reader #(
             count <= 0;
             done <= 0;
             error <= 0;
+            ar_pending <= 0;
+            ar_address <= 0;
+            ar_length <= 0;
         end else begin
             done <= 0;
             if (request_valid && request_ready) begin
@@ -112,13 +122,17 @@ module axi_stream_reader #(
                 issue_left <= request_beats;
                 error <= 0;
             end
-            if (issue) begin
+            if (reserve) begin
+                ar_pending <= 1;
+                ar_address <= next_address;
+                ar_length <= burst[7:0] - 8'd1;
                 next_address <= next_address + burst * DATA_BYTES;
                 issue_left <= issue_left - burst;
-            end
-            outstanding <= outstanding + (issue ? 8'd1 : 8'd0) -
+            end else if (issue)
+                ar_pending <= 0;
+            outstanding <= outstanding + (reserve ? 8'd1 : 8'd0) -
                            (beat && m_axi_rlast ? 8'd1 : 8'd0);
-            in_flight_beats <= in_flight_beats + (issue ? burst : 32'd0) - (beat ? 32'd1 : 32'd0);
+            in_flight_beats <= in_flight_beats + (reserve ? burst : 32'd0) - (beat ? 32'd1 : 32'd0);
             if (beat_error)
                 failed <= 1;
             if (push) begin

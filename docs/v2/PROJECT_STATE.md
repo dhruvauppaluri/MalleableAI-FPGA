@@ -24,8 +24,8 @@ The audit and design critique are in `AUDIT_20261130.md` and
     `COUNTER_SNAPSHOT` (14).
   - `compile_scaled_decoder(..., stream_bytes=32)` lowers every projection
     to `STREAM_GEMV` and each token's embedding to a gather.
-  - Stories260K-shaped decode: 96,935 → 36,083 cycles/token, and
-    253,855 → 53,295 under memory pressure.
+  - Stories260K-shaped decode: 96,935 → 36,118 cycles/token, and
+    253,855 → 53,372 under memory pressure.
 - **P2, on-chip memory.**
   - Weights and the embedding table no longer occupy scratch: 47,974 →
     7,014 words for that shape.

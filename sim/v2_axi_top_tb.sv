@@ -128,7 +128,14 @@ module v2_axi_top_tb #(
     wire w_beat = w_axi_rvalid && w_axi_rready;
     wire w_load = (w_left == 0 || (w_left == 1 && w_beat)) && w_count != 0 &&
                   cycle >= w_queue_ready_cycle[w_head];
+    reg w_ar_waiting = 0;
+    reg [39:0] w_ar_held;
     always @(posedge clk) begin
+        // AXI: once ARVALID is high it holds, with stable ARADDR/ARLEN, until ARREADY.
+        if (!reset && w_ar_waiting && (!w_axi_arvalid || {w_axi_araddr, w_axi_arlen} != w_ar_held))
+            $fatal(1, "wide ARVALID dropped or changed before ARREADY");
+        w_ar_waiting <= !reset && w_axi_arvalid && !w_axi_arready;
+        w_ar_held <= {w_axi_araddr, w_axi_arlen};
         w_entropy <= {w_entropy[30:0], w_entropy[31] ^ w_entropy[21] ^ w_entropy[1] ^ w_entropy[0]};
         if (w_push) begin
             if (w_axi_arsize != $clog2(STREAM_BYTES) || w_axi_arburst != 1 ||

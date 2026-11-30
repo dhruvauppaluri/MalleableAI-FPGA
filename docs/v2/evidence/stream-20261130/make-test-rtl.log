@@ -16,13 +16,12 @@ rtl/compute/stream_gemv.sv:110: warning: @* is sensitive to all 4 words in array
 rtl/compute/stream_gemv.sv:111: warning: @* is sensitive to all 4 words in array 's1_act'.
 rtl/controller/v2_axi_top.sv:258: warning: @* is sensitive to all 256 words in array 'scratch'.
 sim/v2_axi_top_tb.sv:125: warning: @* is sensitive to all 8192 words in array 'memory'.
-sim/v2_axi_top_tb.sv:534: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:534:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:538: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:538:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:542: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:542:        : The statement will block permanently.
-PYTHONPATH=. python3 sim/v2_axi_fixture.py > build/v2_axi_fixture.hex.tmp && mv build/v2_axi_fixture.hex.tmp build/v2_axi_fixture.hex
+sim/v2_axi_top_tb.sv:541: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:541:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:545: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:545:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:549: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:549:        : The statement will block permanently.
 vvp build/v2_axi_top_tb.out +fixture=build/v2_axi_fixture.hex
 PASS: AXI/GEMV round trip cycles=85 read_beats=6 write_beats=2
 PASS: AXI read and write errors stop subsequent bursts
@@ -34,7 +33,7 @@ PASS: nine-row GEMV with 8 matrix columns took 18 cycles
 PASS: matched load/GEMV sequence serial=269 cycles prefetch=205 cycles coincident_tile_and_read_beats=9 blocked_conflict_cycles=43
 PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV
 PASS: GEMM reuses weights across two packed activation rows
-sim/v2_axi_top_tb.sv:722: $finish called at 20350000 (1ps)
+sim/v2_axi_top_tb.sv:729: $finish called at 20350000 (1ps)
 iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o build/v2_decoder_tb.out rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
 rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 2048 words in array 'scratch'.
 rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 2048 words in array 'scratch'.
@@ -53,12 +52,12 @@ rtl/compute/stream_gemv.sv:110: warning: @* is sensitive to all 4 words in array
 rtl/compute/stream_gemv.sv:111: warning: @* is sensitive to all 4 words in array 's1_act'.
 rtl/controller/v2_axi_top.sv:258: warning: @* is sensitive to all 2048 words in array 'scratch'.
 sim/v2_axi_top_tb.sv:125: warning: @* is sensitive to all 8192 words in array 'memory'.
-sim/v2_axi_top_tb.sv:534: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:534:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:538: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:538:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:542: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:542:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:541: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:541:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:545: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:545:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:549: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:549:        : The statement will block permanently.
 iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o build/v2_decoder_head8_tb.out rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
 rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 2048 words in array 'scratch'.
 rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 2048 words in array 'scratch'.
@@ -77,12 +76,12 @@ rtl/compute/stream_gemv.sv:110: warning: @* is sensitive to all 4 words in array
 rtl/compute/stream_gemv.sv:111: warning: @* is sensitive to all 4 words in array 's1_act'.
 rtl/controller/v2_axi_top.sv:258: warning: @* is sensitive to all 2048 words in array 'scratch'.
 sim/v2_axi_top_tb.sv:125: warning: @* is sensitive to all 8192 words in array 'memory'.
-sim/v2_axi_top_tb.sv:534: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:534:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:538: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:538:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:542: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:542:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:541: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:541:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:545: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:545:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:549: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:549:        : The statement will block permanently.
 PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_fixture
 vvp build/v2_decoder_tb.out +decoder=build/v2_decoder_fixture
 TOKEN step=0 cycles=4403 read_bytes=5816 write_bytes=692 overlap=0 axi_stalls=1731 conflict=0
@@ -94,7 +93,7 @@ TOKEN step=5 cycles=4123 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=15
 TOKEN step=6 cycles=4136 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1559 conflict=0
 TOKEN step=7 cycles=4059 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1474 conflict=0
 PASS: RTL decoder verified 8 tokens and 1448 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 332470000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 332470000 (1ps)
 PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_reconfigure --reconfigure --weight-policy prefetch
 vvp build/v2_decoder_tb.out +decoder=build/v2_decoder_reconfigure +stall_mode=3 +replay_epochs
 TOKEN step=0 cycles=6146 read_bytes=5816 write_bytes=692 overlap=2 axi_stalls=3542 conflict=0
@@ -106,7 +105,7 @@ TOKEN step=5 cycles=7606 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=
 TOKEN step=6 cycles=5645 read_bytes=5288 write_bytes=692 overlap=6 axi_stalls=3134 conflict=0
 TOKEN step=7 cycles=7655 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=3090 conflict=0
 PASS: RTL decoder verified 8 tokens and 1448 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 536420000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 536420000 (1ps)
 PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_head8 --head-dim 8 --width 32
 vvp build/v2_decoder_head8_tb.out +decoder=build/v2_decoder_head8
 TOKEN step=0 cycles=12933 read_bytes=20832 write_bytes=1252 overlap=0 axi_stalls=5681 conflict=0
@@ -118,7 +117,7 @@ TOKEN step=5 cycles=12395 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls
 TOKEN step=6 cycles=12457 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5332 conflict=0
 TOKEN step=7 cycles=12724 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5577 conflict=0
 PASS: RTL decoder verified 8 tokens and 2632 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 999930000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 999930000 (1ps)
 iverilog -g2012 -s scaled_requantize_tb -o build/scaled_requantize.out sim/scaled_requantize_tb.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 vvp build/scaled_requantize.out
 PASS: scale restoration ties, signed boundaries, overflow and invalid scale
@@ -127,58 +126,10 @@ PYTHONPATH=. python3 sim/scaled_requantize_fixture.py
 vvp build/v2_axi_top_tb.out +decoder=build/scaled_requantize_fixture +stall_mode=3
 TOKEN step=0 cycles=54 read_bytes=36 write_bytes=16 overlap=0 axi_stalls=23 conflict=0
 PASS: RTL decoder verified 1 tokens and 4 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 580000 (1ps)
-iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=4 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o build/v2_scaled_head4_tb.out rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 4 words in array 'acc'.
-rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 4 words in array 'acc'.
-rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 4 words in array 'next_acc'.
-rtl/controller/v2_scaled_ops.sv:145: warning: @* is sensitive to all 4 words in array 'weighted'.
-rtl/controller/v2_scaled_ops.sv:145: warning: @* is sensitive to all 4 words in array 'weighted'.
-rtl/compute/stream_gemv.sv:110: warning: @* is sensitive to all 4 words in array 'dot_value'.
-rtl/compute/stream_gemv.sv:111: warning: @* is sensitive to all 4 words in array 's1_act'.
-rtl/controller/v2_axi_top.sv:258: warning: @* is sensitive to all 8192 words in array 'scratch'.
-sim/v2_axi_top_tb.sv:125: warning: @* is sensitive to all 16384 words in array 'memory'.
-sim/v2_axi_top_tb.sv:534: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:534:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:538: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:538:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:542: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:542:        : The statement will block permanently.
-iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o build/v2_scaled_head8_tb.out rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/controller/v2_axi_top.sv:282: warning: @* is sensitive to all 8192 words in array 'scratch'.
-rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
-rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
-rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
-rtl/controller/v2_scaled_ops.sv:145: warning: @* is sensitive to all 8 words in array 'weighted'.
-rtl/controller/v2_scaled_ops.sv:145: warning: @* is sensitive to all 8 words in array 'weighted'.
-rtl/compute/stream_gemv.sv:110: warning: @* is sensitive to all 4 words in array 'dot_value'.
-rtl/compute/stream_gemv.sv:111: warning: @* is sensitive to all 4 words in array 's1_act'.
-rtl/controller/v2_axi_top.sv:258: warning: @* is sensitive to all 8192 words in array 'scratch'.
-sim/v2_axi_top_tb.sv:125: warning: @* is sensitive to all 16384 words in array 'memory'.
-sim/v2_axi_top_tb.sv:534: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:534:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:538: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:538:        : The statement will block permanently.
-sim/v2_axi_top_tb.sv:542: warning: wait expression is constant false.
-sim/v2_axi_top_tb.sv:542:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:353: $finish called at 580000 (1ps)
 vvp build/v2_scaled_head8_tb.out +scaled_boundaries
 PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
-sim/v2_axi_top_tb.sv:527: $finish called at 3620000 (1ps)
+sim/v2_axi_top_tb.sv:534: $finish called at 3620000 (1ps)
 PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_scaled_head4 --head-dim 4
 vvp build/v2_scaled_head4_tb.out +decoder=build/v2_scaled_head4 +stall_mode=3
 TOKEN step=0 cycles=24479 read_bytes=24804 write_bytes=3760 overlap=0 axi_stalls=14965 conflict=0
@@ -186,7 +137,7 @@ TOKEN step=1 cycles=9422 read_bytes=6416 write_bytes=3760 overlap=0 axi_stalls=4
 TOKEN step=2 cycles=9866 read_bytes=6480 write_bytes=3760 overlap=0 axi_stalls=4752 conflict=0
 TOKEN step=3 cycles=9934 read_bytes=6544 write_bytes=3760 overlap=0 axi_stalls=4682 conflict=0
 PASS: RTL decoder verified 4 tokens and 3760 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 537050000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 537050000 (1ps)
 PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_scaled_head8 --head-dim 8
 vvp build/v2_scaled_head8_tb.out +decoder=build/v2_scaled_head8 +stall_mode=3
 TOKEN step=0 cycles=24859 read_bytes=25204 write_bytes=3984 overlap=0 axi_stalls=15183 conflict=0
@@ -194,111 +145,36 @@ TOKEN step=1 cycles=9923 read_bytes=6880 write_bytes=3984 overlap=0 axi_stalls=4
 TOKEN step=2 cycles=10436 read_bytes=7008 write_bytes=3984 overlap=0 axi_stalls=5150 conflict=0
 TOKEN step=3 cycles=10597 read_bytes=7136 write_bytes=3984 overlap=0 axi_stalls=5171 conflict=0
 PASS: RTL decoder verified 4 tokens and 3984 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 558190000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 558190000 (1ps)
 make test-v2-stream PYTHON=python3
 make[1]: Entering directory '/home/user/MalleableAI-FPGA'
 vvp build/v2_scaled_head8_tb.out +stream_directed
 PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
-sim/v2_axi_top_tb.sv:452: $finish called at 6800000 (1ps)
+sim/v2_axi_top_tb.sv:459: $finish called at 6800000 (1ps)
 PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_stream_head4 --head-dim 4 --stream-bytes 32 --telemetry
 vvp build/v2_scaled_head4_tb.out +decoder=build/v2_stream_head4 +stall_mode=3
-TOKEN step=0 cycles=19480 read_bytes=17956 write_bytes=3856 overlap=0 axi_stalls=11203 conflict=0
-TOKEN step=1 cycles=6247 read_bytes=1616 write_bytes=3856 overlap=0 axi_stalls=1970 conflict=0
-TOKEN step=2 cycles=6332 read_bytes=1680 write_bytes=3856 overlap=0 axi_stalls=1939 conflict=0
-TOKEN step=3 cycles=6541 read_bytes=1744 write_bytes=3856 overlap=0 axi_stalls=1995 conflict=0
+TOKEN step=0 cycles=19524 read_bytes=17956 write_bytes=3856 overlap=0 axi_stalls=11221 conflict=0
+TOKEN step=1 cycles=6328 read_bytes=1616 write_bytes=3856 overlap=0 axi_stalls=2040 conflict=0
+TOKEN step=2 cycles=6385 read_bytes=1680 write_bytes=3856 overlap=0 axi_stalls=1974 conflict=0
+TOKEN step=3 cycles=6679 read_bytes=1744 write_bytes=3856 overlap=0 axi_stalls=2124 conflict=0
 PASS: RTL decoder verified 4 tokens and 3760 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 386040000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 389200000 (1ps)
 PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_stream_head8 --head-dim 8 --stream-bytes 32 --telemetry
 vvp build/v2_scaled_head8_tb.out +decoder=build/v2_stream_head8 +stall_mode=0
-TOKEN step=0 cycles=8347 read_bytes=18100 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
-TOKEN step=1 cycles=4338 read_bytes=1824 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
-TOKEN step=2 cycles=4478 read_bytes=1952 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
-TOKEN step=3 cycles=4618 read_bytes=2080 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
+TOKEN step=0 cycles=8362 read_bytes=18100 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
+TOKEN step=1 cycles=4353 read_bytes=1824 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
+TOKEN step=2 cycles=4493 read_bytes=1952 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
+TOKEN step=3 cycles=4633 read_bytes=2080 write_bytes=4080 overlap=0 axi_stalls=85 conflict=0
 PASS: RTL decoder verified 4 tokens and 3984 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 217850000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 218450000 (1ps)
 vvp build/v2_scaled_head8_tb.out +decoder=build/v2_stream_head8 +stall_mode=3
-TOKEN step=0 cycles=19725 read_bytes=18100 write_bytes=4080 overlap=0 axi_stalls=11286 conflict=0
-TOKEN step=1 cycles=6523 read_bytes=1824 write_bytes=4080 overlap=0 axi_stalls=2137 conflict=0
-TOKEN step=2 cycles=6772 read_bytes=1952 write_bytes=4080 overlap=0 axi_stalls=2268 conflict=0
-TOKEN step=3 cycles=6966 read_bytes=2080 write_bytes=4080 overlap=0 axi_stalls=2282 conflict=0
+TOKEN step=0 cycles=19725 read_bytes=18100 write_bytes=4080 overlap=0 axi_stalls=11265 conflict=0
+TOKEN step=1 cycles=6523 read_bytes=1824 write_bytes=4080 overlap=0 axi_stalls=2130 conflict=0
+TOKEN step=2 cycles=6772 read_bytes=1952 write_bytes=4080 overlap=0 axi_stalls=2258 conflict=0
+TOKEN step=3 cycles=6966 read_bytes=2080 write_bytes=4080 overlap=0 axi_stalls=2271 conflict=0
 PASS: RTL decoder verified 4 tokens and 3984 reference words
-sim/v2_axi_top_tb.sv:346: $finish called at 399900000 (1ps)
+sim/v2_axi_top_tb.sv:353: $finish called at 399900000 (1ps)
 make[1]: Leaving directory '/home/user/MalleableAI-FPGA'
-iverilog -g2012 -Wall -s int8_mac_tb -o build/int8_mac_tb.out rtl/int8_mac.sv sim/int8_mac_tb.sv
-iverilog -g2012 -Wall -s int8_dot_product_tb -o build/int8_dot_product_tb.out rtl/int8_dot_product.sv sim/int8_dot_product_tb.sv
-iverilog -g2012 -Wall -s int8_tiled_accumulator_tb -o build/int8_tiled_accumulator_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv sim/int8_tiled_accumulator_tb.sv
-iverilog -g2012 -Wall -s int8_postprocess_tb -o build/int8_postprocess_tb.out rtl/int8_postprocess.sv sim/int8_postprocess_tb.sv
-iverilog -g2012 -Wall -s malleable_accelerator_top_tb -o build/malleable_accelerator_top_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/malleable_accelerator_top.sv sim/malleable_accelerator_top_tb.sv
-rtl/malleable_accelerator_top.sv:231: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:236: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:239: warning: @* is sensitive to all 16 words in array 'activation_bank_a'.
-rtl/malleable_accelerator_top.sv:241: warning: @* is sensitive to all 16 words in array 'activation_bank_b'.
-rtl/malleable_accelerator_top.sv:243: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:244: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:246: warning: @* is sensitive to all 1024 words in array 'weight_memory'.
-rtl/malleable_accelerator_top.sv:268: warning: @* is sensitive to all 4 words in array 'descriptor_valid'.
-rtl/malleable_accelerator_top.sv:271: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:272: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:273: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:274: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:278: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:279: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:282: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:283: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:284: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:285: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:286: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:288: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:290: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:295: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:298: warning: @* is sensitive to all 64 words in array 'bias_valid'.
-rtl/malleable_accelerator_top.sv:299: warning: @* is sensitive to all 64 words in array 'multiplier_valid'.
-rtl/malleable_accelerator_top.sv:300: warning: @* is sensitive to all 64 words in array 'shift_valid'.
-rtl/malleable_accelerator_top.sv:301: warning: @* is sensitive to all 64 words in array 'multiplier_memory'.
-rtl/malleable_accelerator_top.sv:302: warning: @* is sensitive to all 64 words in array 'shift_memory'.
-iverilog -g2012 -Wall -s malleable_runtime_config_tb -o build/malleable_runtime_config_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/malleable_accelerator_top.sv sim/malleable_runtime_config_tb.sv
-rtl/malleable_accelerator_top.sv:231: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:236: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:239: warning: @* is sensitive to all 16 words in array 'activation_bank_a'.
-rtl/malleable_accelerator_top.sv:241: warning: @* is sensitive to all 16 words in array 'activation_bank_b'.
-rtl/malleable_accelerator_top.sv:243: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:244: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:246: warning: @* is sensitive to all 1024 words in array 'weight_memory'.
-rtl/malleable_accelerator_top.sv:268: warning: @* is sensitive to all 4 words in array 'descriptor_valid'.
-rtl/malleable_accelerator_top.sv:271: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:272: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:273: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:274: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:278: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:279: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:282: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:283: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
-rtl/malleable_accelerator_top.sv:284: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:285: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:286: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
-rtl/malleable_accelerator_top.sv:288: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
-rtl/malleable_accelerator_top.sv:290: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:295: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
-rtl/malleable_accelerator_top.sv:298: warning: @* is sensitive to all 64 words in array 'bias_valid'.
-rtl/malleable_accelerator_top.sv:299: warning: @* is sensitive to all 64 words in array 'multiplier_valid'.
-rtl/malleable_accelerator_top.sv:300: warning: @* is sensitive to all 64 words in array 'shift_valid'.
-rtl/malleable_accelerator_top.sv:301: warning: @* is sensitive to all 64 words in array 'multiplier_memory'.
-rtl/malleable_accelerator_top.sv:302: warning: @* is sensitive to all 64 words in array 'shift_memory'.
-iverilog -g2012 -Wall -s pingpong_scratchpad_tb -o build/pingpong_scratchpad_tb.out rtl/memory/pingpong_scratchpad.sv sim/pingpong_scratchpad_tb.sv
-iverilog -g2012 -Wall -s perf_counters_tb -o build/perf_counters_tb.out rtl/telemetry/perf_counters.sv sim/perf_counters_tb.sv
-iverilog -g2012 -Wall -s scheduler_lut_tb -o build/scheduler_lut_tb.out rtl/controller/scheduler_lut.sv sim/scheduler_lut_tb.sv
-iverilog -g2012 -Wall -s int8_residual_tb -o build/int8_residual_tb.out rtl/vector/int8_residual.sv sim/int8_residual_tb.sv
-iverilog -g2012 -Wall -s int8_rope_tb -o build/int8_rope_tb.out rtl/vector/int8_rope.sv sim/int8_rope_tb.sv
-iverilog -g2012 -Wall -s int8_rmsnorm_tb -o build/int8_rmsnorm_tb.out rtl/vector/int8_rmsnorm.sv sim/int8_rmsnorm_tb.sv
-iverilog -g2012 -Wall -s streaming_attention_tb -o build/streaming_attention_tb.out rtl/attention/streaming_attention.sv sim/streaming_attention_tb.sv
-rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
-rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
-rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
-iverilog -g2012 -Wall -s dma_overlap_tb -o build/dma_overlap_tb.out rtl/memory/dma_overlap.sv sim/dma_overlap_tb.sv
-iverilog -g2012 -Wall -s block_scale_acc_tb -o build/block_scale_acc_tb.out rtl/quantization/block_scale_acc.sv sim/block_scale_acc_tb.sv
-iverilog -g2012 -Wall -s int8_swiglu_tb -o build/int8_swiglu_tb.out rtl/vector/int8_swiglu.sv sim/int8_swiglu_tb.sv
-iverilog -g2012 -Wall -s kv_cache_tb -o build/kv_cache_tb.out rtl/memory/kv_cache.sv sim/kv_cache_tb.sv
-iverilog -g2012 -Wall -s int4_unpack_tb -o build/int4_unpack_tb.out rtl/quantization/int4_unpack.sv sim/int4_unpack_tb.sv
 vvp build/int8_mac_tb.out
 PASS: signed INT8 MAC verified with 10000 randomized cases
 sim/int8_mac_tb.sv:145: $finish called at 100106000 (1ps)
@@ -353,4 +229,4 @@ sim/kv_cache_tb.sv:101: $finish called at 236000 (1ps)
 vvp build/int4_unpack_tb.out
 PASS: int4 unpack 256 packed bytes
 sim/int4_unpack_tb.sv:28: $finish called at 256000 (1ps)
-rtl exit 0
+exit 0
