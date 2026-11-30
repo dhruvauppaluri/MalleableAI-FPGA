@@ -81,6 +81,8 @@ def main():
     parser.add_argument('--build', type=Path, default=Path('build'))
     parser.add_argument('--prompt', default='1,7,11')
     parser.add_argument('--decode-steps', type=int, default=4)
+    parser.add_argument('--lanes', nargs='*', default=[], metavar='N=SIMULATOR',
+                        help='extra simulators built with VECTOR_LANES=N (fused stream mode)')
     args = parser.parse_args()
     prompt = tuple(int(t) for t in args.prompt.split(','))
     spec = stories_shape(prompt, args.decode_steps)
@@ -88,6 +90,13 @@ def main():
     modes = ((None, True), (32, False), (32, True))
     runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall, fuse)
             for stall in (0, 3) for sb, fuse in modes]
+    lane_runs = []
+    for item in args.lanes:
+        lanes, simulator = item.split('=', 1)
+        for stall in (0, 3):
+            run = run_mode(simulator, args.build, spec, weights, prompt, args.decode_steps, 32, stall, True)
+            run['vector_lanes'] = int(lanes)
+            lane_runs.append(run)
     source = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
         'rtl/controller/v2_axi_top.sv', 'rtl/compute/stream_gemv.sv',
         'rtl/memory/axi_stream_reader.sv', 'compiler/scaled_decoder.py', 'compiler/codegen.py',
@@ -97,11 +106,12 @@ def main():
         'spec': spec, 'prompt': list(prompt), 'decode_steps': args.decode_steps,
         'wide_port_latency_cycles': 12, 'stream_outstanding_bursts': 4,
         'python': platform.python_version(), 'source_sha256': source, 'runs': runs,
+        'default_vector_lanes': 4, 'lane_sweep': lane_runs,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + '\n')
-    for run in runs:
-        print(f"{run['mode']:12s} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
+    for run in runs + lane_runs:
+        print(f"{run['mode']:12s} lanes={run.get('vector_lanes', 4)} stall={run['stall_mode']} scratch={run['scratch_words']:6d} "
               f"total={run['total_cycles']:9d} decode/token={run['decode_cycles_per_token']:10.1f}")
 
 

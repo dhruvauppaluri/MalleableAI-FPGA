@@ -5,7 +5,8 @@ module v2_axi_top_tb #(
     parameter integer AXI_WORDS = 8192,
     parameter integer PROGRAM_WORDS = 2048,
     parameter integer CHECK_WORDS = 4096,
-    parameter integer WATCHDOG_NS = 2000000
+    parameter integer WATCHDOG_NS = 2000000,
+    parameter integer VECTOR_LANES = 4
 );
     reg clk = 0;
     always #5 clk = !clk;
@@ -55,7 +56,7 @@ module v2_axi_top_tb #(
     wire w_axi_rready;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
-                 .STREAM_OUTSTANDING(4)) dut (.*);
+                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES)) dut (.*);
 
     reg [127:0] program_words [0:40];
     reg [31:0] memory [0:AXI_WORDS-1];

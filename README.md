@@ -38,7 +38,7 @@ synthetic weights, 3-token prompt plus 4 decoded tokens. Source:
 | Path | Scratch words | Decode cycles/token | Under memory pressure |
 | --- | ---: | ---: | ---: |
 | DMA-staged weights through scratch (previous design) | 47,974 | 96,935 | 253,855 |
-| Wide-port weight streaming, fused scales (current) | 5,990 | 29,353 | 38,792 |
+| Wide-port weight streaming, fused scales, 4 vector lanes (current) | 5,990 | 22,972 | 32,490 |
 
 With weights streamed, a decode token is now about 53% element-serial
 vector/attention work, 25% matrix work and 20% narrow DMA. Vector lanes

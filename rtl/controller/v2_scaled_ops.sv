@@ -1,18 +1,31 @@
 `timescale 1ns/1ps
 
-// Q16 transformer operations. Scratch reads are combinational. Each vector
-// state retires one element per clock, except for the explicitly split phases.
-module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
+// Q16 transformer operations. Scratch reads are combinational.
+//
+// VLANES consecutive words arrive on the a and b read ports (lane i reads
+// read_a + i). The division-free hot loops retire VLANES elements per clock:
+// the quantisation max scan, the RMS sum of squares, residual adds, and the
+// attention dot products and value accumulation (min(VLANES, HEAD_DIM)
+// head elements). States that divide by a per-vector value (packing,
+// RMS scaling, SwiGLU, attention output) and RoPE retire one element per
+// clock. Results are identical for every VLANES.
+module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1) (
     input wire clk, reset, start,
     input wire [7:0] operation,
     input wire [15:0] source, destination, auxiliary, extra, count, table_base,
     output reg done, error,
     output reg [15:0] read_a, read_b, read_c,
-    input wire [31:0] data_a, data_b, data_c,
+    input wire [32*VLANES-1:0] data_a_lanes, data_b_lanes,
+    input wire [31:0] data_c,
     output reg write_enable,
     output reg [15:0] write_address,
-    output reg [31:0] write_data
+    output reg [32*VLANES-1:0] write_data_lanes,
+    output reg [VLANES-1:0] write_mask
 );
+    localparam integer ATT_LANES = VLANES < HEAD_DIM ? VLANES : HEAD_DIM;
+    wire [31:0] data_a = data_a_lanes[31:0];
+    wire [31:0] data_b = data_b_lanes[31:0];
+    reg [31:0] write_data;
     localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15;
     localparam [4:0] IDLE = 0, QMAX = 1, QSTEP = 2, QPACK = 3, RMS_SUM = 4,
                      RMS_MEAN = 5, RMS_ROOT = 6, RMS_WRITE = 7, ROPE_WRITE = 8,
@@ -40,7 +53,41 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
     reg signed [74:0] weighted [0:HEAD_DIM-1];
 
     wire last = index == length - 1'b1;
-    wire last_lane = lane == LANE_BITS'(HEAD_DIM - 1);
+    wire vector_last = {1'b0, index} + VLANES >= {1'b0, length};
+    wire last_lane = {1'b0, lane_offset} + ATT_LANES >= HEAD_DIM;
+    wire attention_last_lane = last_lane;
+
+    // Per-lane views for the vectorised states.
+    integer vl;
+    reg [VLANES-1:0] lane_valid;
+    reg [31:0] lane_abs_max;
+    reg signed [95:0] lane_square_sum, lane_dot;
+    reg signed [95:0] lane_sum [0:VLANES-1];
+    reg lane_overflow;
+    always @* begin
+        lane_abs_max = 0;
+        lane_square_sum = 0;
+        lane_dot = 0;
+        lane_overflow = 0;
+        for (vl = 0; vl < VLANES; vl = vl + 1) begin
+            lane_valid[vl] = {16'd0, index} + vl < {16'd0, length};
+            lane_sum[vl] = $signed({{64{data_a_lanes[32*vl+31]}}, data_a_lanes[32*vl +: 32]}) +
+                           $signed({{64{data_b_lanes[32*vl+31]}}, data_b_lanes[32*vl +: 32]});
+            if (lane_valid[vl]) begin
+                if ((data_a_lanes[32*vl+31] ? -data_a_lanes[32*vl +: 32] : data_a_lanes[32*vl +: 32]) > lane_abs_max)
+                    lane_abs_max = data_a_lanes[32*vl+31] ? -data_a_lanes[32*vl +: 32] : data_a_lanes[32*vl +: 32];
+                lane_square_sum = lane_square_sum +
+                    $signed({{64{data_a_lanes[32*vl+31]}}, data_a_lanes[32*vl +: 32]}) *
+                    $signed({{64{data_a_lanes[32*vl+31]}}, data_a_lanes[32*vl +: 32]});
+                if (lane_sum[vl] > 96'sd2147483647 || lane_sum[vl] < -96'sd2147483648)
+                    lane_overflow = 1;
+            end
+            if (vl < ATT_LANES)
+                lane_dot = lane_dot +
+                    $signed({{64{data_a_lanes[32*vl+31]}}, data_a_lanes[32*vl +: 32]}) *
+                    $signed({{64{data_b_lanes[32*vl+31]}}, data_b_lanes[32*vl +: 32]});
+        end
+    end
     wire signed [95:0] a = {{64{data_a[31]}}, data_a};
     wire signed [95:0] b = {{64{data_b[31]}}, data_b};
     wire signed [95:0] c = {{64{data_c[31]}}, data_c};
@@ -111,6 +158,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
         result = 0;
         invalid = 0;
         write_enable = 0;
+        write_mask = 1;
+        write_data_lanes = 0;
         case (state)
             QSTEP: begin
                 write_address = aux;
@@ -131,8 +180,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                 write_enable = 1;
             end
             ADD_WRITE: begin
-                result = a + b;
                 write_enable = 1;
+                write_mask = lane_valid;
+                invalid = lane_overflow;
             end
             GLU_WRITE: begin
                 result = rounded(rounded(a * sigmoid, Q16) * b, Q16);
@@ -148,8 +198,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
             default: begin end
         endcase
         write_data = result[31:0];
-        if (write_enable && (result > 96'sd2147483647 || result < -96'sd2147483648))
+        if (write_enable && state != ADD_WRITE &&
+            (result > 96'sd2147483647 || result < -96'sd2147483648))
             invalid = 1;
+        if (state == ADD_WRITE)
+            for (vl = 0; vl < VLANES; vl = vl + 1)
+                write_data_lanes[32*vl +: 32] = lane_sum[vl][31:0];
+        else
+            write_data_lanes[31:0] = write_data;
         if (invalid)
             write_enable = 0;
     end
@@ -222,13 +278,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                     endcase
                 end
                 QMAX: begin
-                    if (abs_a > maximum)
-                        maximum <= abs_a;
-                    if (last) begin
+                    if (lane_abs_max > maximum)
+                        maximum <= lane_abs_max;
+                    if (vector_last) begin
                         index <= 0;
                         state <= QSTEP;
                     end else
-                        index <= index + 1'b1;
+                        index <= index + VLANES[15:0];
                 end
                 QSTEP: begin
                     step_size <= next_step == 0 ? 32'd1 : next_step;
@@ -243,12 +299,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                         index <= index + 1'b1;
                 end
                 RMS_SUM: begin
-                    sum <= sum + a*a;
-                    if (last) begin
+                    sum <= sum + lane_square_sum;
+                    if (vector_last) begin
                         index <= 0;
                         state <= RMS_MEAN;
                     end else
-                        index <= index + 1'b1;
+                        index <= index + VLANES[15:0];
                 end
                 RMS_MEAN: begin
                     mean_square <= averaged_square + {32'd0, data_c};
@@ -276,7 +332,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                         state <= ROPE_FIRST;
                     end
                 end
-                RMS_WRITE, ADD_WRITE, GLU_WRITE: begin
+                ADD_WRITE: begin
+                    if (vector_last) begin
+                        done <= 1;
+                        state <= IDLE;
+                    end else
+                        index <= index + VLANES[15:0];
+                end
+                RMS_WRITE, GLU_WRITE: begin
                     if (last) begin
                         done <= 1;
                         state <= IDLE;
@@ -284,12 +347,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                         index <= index + 1'b1;
                 end
                 ATT_DOT: begin
-                    sum <= sum + a*b;
-                    if (last_lane) begin
+                    sum <= sum + lane_dot;
+                    if (attention_last_lane) begin
                         lane <= 0;
                         state <= ATT_SCORE;
                     end else
-                        lane <= lane + 1'b1;
+                        lane <= lane + LANE_BITS'(ATT_LANES);
                 end
                 ATT_SCORE: begin
                     sum <= 0;
@@ -313,8 +376,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                     state <= ATT_ACCUM;
                 end
                 ATT_ACCUM: begin
-                    weighted[lane] <= weighted[lane] + 75'(b * $signed({1'b0, probability}));
-                    if (last_lane) begin
+                    for (vl = 0; vl < ATT_LANES; vl = vl + 1)
+                        weighted[lane_offset + vl] <= weighted[lane_offset + vl] +
+                            75'($signed({{64{data_b_lanes[32*vl+31]}}, data_b_lanes[32*vl +: 32]}) *
+                                $signed({1'b0, probability}));
+                    if (attention_last_lane) begin
                         lane <= 0;
                         if (last)
                             state <= ATT_WRITE;
@@ -323,10 +389,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8) (
                             state <= ATT_DOT;
                         end
                     end else
-                        lane <= lane + 1'b1;
+                        lane <= lane + LANE_BITS'(ATT_LANES);
                 end
                 ATT_WRITE: begin
-                    if (last_lane) begin
+                    if (lane == LANE_BITS'(HEAD_DIM - 1)) begin
                         done <= 1;
                         state <= IDLE;
                     end else

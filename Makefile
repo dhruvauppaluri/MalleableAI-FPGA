@@ -229,6 +229,18 @@ test-v2-scaled-decoder: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scal
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head8 --head-dim 8
 	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head8 +stall_mode=3
 	$(MAKE) test-v2-stream PYTHON=$(PYTHON)
+	$(MAKE) test-v2-lanes PYTHON=$(PYTHON)
+
+# Results must not depend on the vector lane count.
+.PHONY: test-v2-lanes
+test-v2-lanes: $(BUILD_DIR)/v2_lanes1_tb.out $(BUILD_DIR)/v2_lanes8_tb.out
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_lanes_head8 --head-dim 8 --stream-bytes 32
+	$(VVP) $(BUILD_DIR)/v2_lanes1_tb.out +decoder=$(BUILD_DIR)/v2_lanes_head8 +stall_mode=3
+	$(VVP) $(BUILD_DIR)/v2_lanes8_tb.out +decoder=$(BUILD_DIR)/v2_lanes_head8 +stall_mode=3
+	$(VVP) $(BUILD_DIR)/v2_lanes8_tb.out +scaled_boundaries
+
+$(BUILD_DIR)/v2_lanes%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -P v2_axi_top_tb.VECTOR_LANES=$* -o $@ $^
 
 # Weight streaming (STREAM_GEMV + DMA_GATHER) must match the staged path bit for bit.
 .PHONY: test-v2-stream
@@ -252,6 +264,10 @@ test-v2-scaled-checkpoint: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 	PYTHONPATH=. $(PYTHON) -m sim.scaled_decoder_fixture $(BUILD_DIR)/scaled_checkpoint_fixture --checkpoint "$(CHECKPOINT)"
 	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=0
 	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=3
+
+# Vector-lane sweep binaries for sim/benchmark_stream.py --lanes.
+$(BUILD_DIR)/scaled_vl%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GVECTOR_LANES=$* --Mdir $(BUILD_DIR)/scaled_vl$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 
 $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv

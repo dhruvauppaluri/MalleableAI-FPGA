@@ -15,7 +15,8 @@ module v2_axi_top #(
     parameter integer STREAM_BYTES = 32,
     parameter integer STREAM_TOKENS = 4,
     parameter integer STREAM_MAX_COLUMNS = 4096,
-    parameter integer STREAM_OUTSTANDING = 4
+    parameter integer STREAM_OUTSTANDING = 4,
+    parameter integer VECTOR_LANES = 4
 ) (
     input wire clk,
     input wire reset,
@@ -439,17 +440,27 @@ module v2_axi_top #(
     reg scaled_active;
     wire [15:0] legacy_read_a, legacy_read_b, legacy_read_c, legacy_write_address;
     wire [15:0] scaled_read_a, scaled_read_b, scaled_read_c, scaled_write_address;
-    wire [31:0] legacy_write_data, scaled_write_data;
+    wire [31:0] legacy_write_data;
     wire legacy_done, legacy_error, legacy_write_enable;
     wire scaled_done, scaled_error, scaled_write_enable;
     wire [15:0] transform_read_a = scaled_active ? scaled_read_a : legacy_read_a;
     wire [15:0] transform_read_b = scaled_active ? scaled_read_b : legacy_read_b;
     wire [15:0] transform_read_c = scaled_active ? scaled_read_c : legacy_read_c;
-    wire [15:0] transform_write_address = scaled_active ? scaled_write_address : legacy_write_address;
-    wire [31:0] transform_write_data = scaled_active ? scaled_write_data : legacy_write_data;
     wire transform_done = scaled_active ? scaled_done : legacy_done;
     wire transform_error = scaled_active ? scaled_error : legacy_error;
-    wire transform_write_enable = scaled_active ? scaled_write_enable : legacy_write_enable;
+    wire [32*VECTOR_LANES-1:0] scaled_write_lanes;
+    wire [VECTOR_LANES-1:0] scaled_write_mask;
+    // The scaled unit reads VECTOR_LANES consecutive words per port.
+    reg [32*VECTOR_LANES-1:0] scaled_data_a_lanes, scaled_data_b_lanes;
+    integer vector_lane;
+    always @* begin
+        for (vector_lane = 0; vector_lane < VECTOR_LANES; vector_lane = vector_lane + 1) begin
+            scaled_data_a_lanes[32*vector_lane +: 32] =
+                {16'd0, scaled_read_a} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_a + vector_lane] : 32'd0;
+            scaled_data_b_lanes[32*vector_lane +: 32] =
+                {16'd0, scaled_read_b} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_b + vector_lane] : 32'd0;
+        end
+    end
     wire [31:0] transform_data_a = scratch[transform_read_a];
     wire [31:0] transform_data_b = scratch[transform_read_b];
     wire [31:0] transform_data_c = scratch[transform_read_c];
@@ -472,15 +483,16 @@ module v2_axi_top #(
         .write_address(legacy_write_address), .write_data(legacy_write_data)
     );
 
-    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM)) scaled_transform (
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES)) scaled_transform (
         .clk(clk), .reset(reset), .start(transform_start && is_scaled), .operation(transform_op),
         .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
         .extra(extra), .count(vector_count), .table_base(exp_table),
         .done(scaled_done), .error(scaled_error),
         .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
-        .data_a(transform_data_a), .data_b(transform_data_b),
+        .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
         .data_c(transform_data_c), .write_enable(scaled_write_enable),
-        .write_address(scaled_write_address), .write_data(scaled_write_data)
+        .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
+        .write_mask(scaled_write_mask)
     );
 
     // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
@@ -567,7 +579,7 @@ module v2_axi_top #(
         end
     endtask
 
-    integer result_column, snapshot_index;
+    integer result_column, snapshot_index, vector_write;
     always @(posedge clk) begin
         if (reset) begin
             state <= IDLE;
@@ -617,8 +629,12 @@ module v2_axi_top #(
             end
             if (local_write)
                 scratch[dma_local] <= local_write_data;
-            if (transform_write_enable)
-                scratch[transform_write_address] <= transform_write_data;
+            if (scaled_active && scaled_write_enable) begin
+                for (vector_write = 0; vector_write < VECTOR_LANES; vector_write = vector_write + 1)
+                    if (scaled_write_mask[vector_write])
+                        scratch[scaled_write_address + vector_write] <= scaled_write_lanes[32*vector_write +: 32];
+            end else if (!scaled_active && legacy_write_enable)
+                scratch[legacy_write_address] <= legacy_write_data;
             if (stream_write_enable)
                 scratch[stream_write_address] <= stream_write_data;
             case (state)
