@@ -1,13 +1,12 @@
 # V2 project state
 
-## Scale-preserving implementation progress
+## Scale-preserving acceptance passed — 2026-11-30
 
-The new integer-only reference reaches 106/107 next-token agreement on calibration data. Compiler and RTL subtype 10 restore per-row scales with checked Q16 outputs, verified through AXI under backpressure. The existing RTL suite passes. Full checkpoint hardware quality remains open while the other Q16 vector operations and decoder lowering are implemented. See [the explicit contract and remaining work](SCALED_INTEGER_CONTRACT.md) and [calibration trace](evidence/scaled-integer-development/calibration-trace.json).
+The scaled Q16 integer decoder passes a frozen, freshly authored Stories260K corpus of 2,799 teacher-forced targets. Next-token agreement is 97.25% and NLL degradation is 0.118%. Its floating reference matches pinned upstream llama2.c at all positions. The corpus contains no reused protected held-out or LFM ten-run evidence. Full results and checksums are in `evidence/scaled-acceptance/results.json`.
 
+A five-layer compiler generated RTL tape passes 11 positions (three prompt plus eight generated) and 122,760 checks for intermediate values, logits, IDs and KV cache under changing configurations and variable AXI pressure. An independent pressure/seed run passed the same fixture. The user runnable `python -m tools.run_scaled_checkpoint` reads generated IDs from RTL simulation memory and was checked with text and ID prompts.
 
-## Latest gate status — 2026-11-29
-
-Fractional checkpoint packing is repaired (f8b591b). All RTL benches and 39 focused host tests pass with nonzero fixtures. Head dimensions 4 and 8 are supported and checked, including 2,632 reference words for head8. The pretrained Stories260K host integer contract **fails quality** (0/244 agreement). Scale-correct numerical execution is the immediate blocker; AWS F2 deployment acceptance is not closed. Prior random-weight evidence is superseded by the nonzero rerun recorded in NUMERICAL_VALIDATION.md. The pinned Stories260K RTL smoke also passes four positions and 1,026 reference-word checks against the current integer contract. No board tokens/s is known.
+Corrected path cycle and traffic study covers 1/2/4/8 columns, nominal and congested memory. It records no prefetch overlap and no physical clock. F2 shell/host transport, memory mapping, timing closure, device resource use, power and physical tokens/s remain unverified. See `FULL_CORRECTION_PLAN.md`, `SCALED_INTEGER_CONTRACT.md`, and `F2_DEPLOYMENT_REQUIREMENTS.md`.
 
 
 Updated 2026-11-29. The integration branch starts at PR #13 head

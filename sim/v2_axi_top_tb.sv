@@ -3,6 +3,8 @@ module v2_axi_top_tb #(
     parameter integer SCRATCH_WORDS = 256,
     parameter integer HEAD_DIM = 4,
     parameter integer AXI_WORDS = 8192,
+    parameter integer PROGRAM_WORDS = 2048,
+    parameter integer CHECK_WORDS = 4096,
     parameter integer WATCHDOG_NS = 2000000
 );
     reg clk = 0;
@@ -42,10 +44,11 @@ module v2_axi_top_tb #(
 
     reg [127:0] program_words [0:40];
     reg [31:0] memory [0:AXI_WORDS-1];
-    reg [127:0] decoder_program [0:2047];
-    reg [63:0] decoder_checks [0:4095];
+    reg [127:0] decoder_program [0:PROGRAM_WORDS-1];
+    reg [63:0] decoder_checks [0:CHECK_WORDS-1];
     reg [31:0] decoder_sizes [0:3];
     string decoder_path;
+    string result_path;
     reg [31:0] decoder_seed = 32'h581fcd29;
     integer stall_mode = 1;
     reg replay_epochs = 0;
@@ -172,8 +175,8 @@ module v2_axi_top_tb #(
         reg [7:0] pending_opcode [0:255];
         begin
             $readmemh({decoder_path, ".sizes"}, decoder_sizes);
-            if (decoder_sizes[0] > 2048 || decoder_sizes[1] > AXI_WORDS ||
-                decoder_sizes[2] > 4096 || decoder_sizes[3] > SCRATCH_WORDS)
+            if (decoder_sizes[0] > PROGRAM_WORDS || decoder_sizes[1] > AXI_WORDS ||
+                decoder_sizes[2] > CHECK_WORDS || decoder_sizes[3] > SCRATCH_WORDS)
                 $fatal(1, "decoder fixture exceeds testbench capacity");
             $readmemh({decoder_path, ".commands"}, decoder_program, 0, decoder_sizes[0] - 1);
             $readmemh({decoder_path, ".memory"}, memory, 0, decoder_sizes[1] - 1);
@@ -260,15 +263,114 @@ module v2_axi_top_tb #(
                     $fatal(1, "decoder word %0d at AXI byte address %0d got %h expected %h",
                            j, 4*word_address, memory[word_address], decoder_checks[j][31:0]);
             end
+            if ($value$plusargs("result=%s", result_path))
+                $writememh(result_path, memory, 0, decoder_sizes[1] - 1);
             $display("PASS: RTL decoder verified %0d tokens and %0d reference words",
                      num_steps, decoder_sizes[2]);
             $finish;
         end
     endtask
 
+    function automatic [127:0] scaled_descriptor(
+        input [7:0] opcode, subtype,
+        input [15:0] source, destination, length, auxiliary, extra, exp_table
+    );
+        scaled_descriptor = {8'd0, exp_table, extra, auxiliary, length,
+                             destination, source, subtype, 8'h5a, opcode};
+    endfunction
+
+    task automatic reset_test;
+        begin
+            reset = 1;
+            repeat (3) @(negedge clk);
+            reset = 0;
+        end
+    endtask
+
+    task automatic run_scaled_boundaries;
+        integer i;
+        begin
+            if (HEAD_DIM != 8 || SCRATCH_WORDS < 4353)
+                $fatal(1, "scaled boundary runner requires head dimension 8 and 4353 scratch words");
+            // Q16 quantization must handle abs(INT32_MIN), signed ties,
+            // and a partial output word zero-padded above the final byte.
+            memory[0] = 32'h80000000;
+            memory[1] = 32'h7fffffff;
+            memory[2] = 32'd8454661;
+            memory[3] = -32'sd8454662;
+            memory[4] = 32'd1;
+            memory[5] = 32'd127;
+            memory[6] = 32'd63;
+            memory[7] = -32'sd63;
+            memory[8] = 32'd3;
+            memory[9] = 32'd254;
+            memory[10] = -32'sd1;
+            memory[11] = 32'd1;
+            reset_test();
+            run_command({48'd0, 16'd12, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);
+            run_command(scaled_descriptor(7, 11, 0, 20, 5, 22, 0, 0), 0);
+            run_command(scaled_descriptor(7, 11, 8, 23, 4, 24, 0, 0), 0);
+            if (dut.scratch[20] !== 32'hff017f81 || dut.scratch[21] !== 0 ||
+                dut.scratch[22] !== 32'd16909321 || dut.scratch[23] !== 32'h01ff7f02 ||
+                dut.scratch[24] !== 2)
+                $fatal(1, "quantization signed range, rounding or packed tail mismatch");
+
+            // The sums of squares and attention dot products exceed INT64.
+            for (i = 0; i < 8; i = i + 1) begin
+                memory[i] = 32'h80000000;
+                memory[8 + i] = 32'h80000000;
+                memory[16 + i] = 32'h7fffffff;
+                memory[24 + i] = 32'h80000000;
+                memory[32 + i] = 32'h7fffffff;
+                memory[40 + i] = i[0] ? 32'hffff0000 : 32'h00010000;
+            end
+            memory[48] = 32'hffffffff;
+            memory[256] = 32'd1073741824;
+            memory[4352] = 32'd121;
+            run_command({48'd0, 16'd49, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);
+            run_command({48'd0, 16'd1, 16'd256, 32'd1024, 8'h5a, 8'd2}, 0);
+            run_command({48'd0, 16'd1, 16'd4352, 32'd17408, 8'h5a, 8'd2}, 0);
+            run_command(scaled_descriptor(7, 12, 0, 64, 8, 40, 48, 0), 0);
+            run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 256), 0);
+            for (i = 0; i < 8; i = i + 1) begin
+                if (dut.scratch[64 + i] !== (i[0] ? 32'h00010000 : 32'hffff0000))
+                    $fatal(1, "wide RMS mismatch on element %0d", i);
+                if (dut.scratch[72 + i] !== 32'h800001e4)
+                    $fatal(1, "wide attention/clamped exponential mismatch on element %0d", i);
+            end
+
+            run_command(scaled_descriptor(7, 14, 0, 64, 1, 8, 0, 0), 1);
+            if (dut.scratch[64] !== 32'hffff0000 || command_ready)
+                $fatal(1, "overflowing residual wrote a word or did not halt");
+
+            reset_test();
+            run_command(scaled_descriptor(7, 11, 0, 64, 5, 65, 0, 0), 1);
+            if (dut.scratch[64] !== 32'hffff0000 || command_ready)
+                $fatal(1, "overlapping quantization output wrote a word or did not halt");
+
+            reset_test();
+            run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 72), 1);
+            if (dut.scratch[72] !== 32'h800001e4 || command_ready)
+                $fatal(1, "overlapping attention table wrote a word or did not halt");
+
+            reset_test();
+            run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 16'hffff), 1);
+            if (dut.scratch[72] !== 32'h800001e4 || command_ready)
+                $fatal(1, "out-of-bounds attention table wrote a word or did not halt");
+            $display("PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths");
+            $finish;
+        end
+    endtask
+
     initial begin
-        if ($value$plusargs("decoder=%s", decoder_path))
+        if ($test$plusargs("scaled_boundaries")) begin
+            run_scaled_boundaries();
+            wait (1'b0);
+        end
+        if ($value$plusargs("decoder=%s", decoder_path)) begin
             run_decoder();
+            wait (1'b0);
+        end
         if (!$value$plusargs("fixture=%s", fixture))
             $fatal(1, "missing hardware program fixture");
         $readmemh(fixture, program_words);

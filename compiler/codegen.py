@@ -84,11 +84,12 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 word |= batch << 96
         elif op in ('ATTENTION', 'CACHE_READ', 'CACHE_WRITE') or (
                 op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
-            payload, inputs, output = _transform_payload(op, meta, local_words, head_dim // 4)
-            if any(not initialized.issuperset(region) or not set(region).isdisjoint(output)
-                   for region in inputs):
+            payload, inputs, outputs = _transform_payload(op, meta, local_words, head_dim)
+            if (any(not initialized.issuperset(region) for region in inputs)
+                    or any(_overlaps(region, output) for region in inputs for output in outputs)
+                    or len(outputs) == 2 and _overlaps(*outputs)):
                 raise ValueError('invalid transformer scratchpad dependencies')
-            initialized.update(output)
+            initialized.update(*outputs)
             word |= payload
         elif op == 'VECTOR_OP':
             vector_op = meta.get('op')
@@ -120,25 +121,61 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
     return tuple(program)
 
 
-_TRANSFORMERS = {'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7, 'scaled_requantize': 10}
+_TRANSFORMERS = {
+    'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7,
+    'scaled_requantize': 10, 'scaled_quantize': 11, 'scaled_rmsnorm': 12,
+    'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15,
+}
 
 
-def _transform_payload(op, meta, capacity, head_words):
+def _transform_payload(op, meta, capacity, head_dim):
     fields = {key: value for key, value in meta.items() if key != 'op'}
     vector = op == 'VECTOR_OP'
-    subtype = _TRANSFORMERS[meta['op']] if vector else (9 if op == 'ATTENTION' else 8)
-    names = ('source', 'output', 'count', 'auxiliary', 'extra')
-    expected = names if subtype in (3, 9, 10) else names[:4] if vector else names[:3]
-    values = _hardware_fields(fields if vector else meta, expected, (16,) * len(expected))
-    source, output, count, auxiliary, extra = (*values, *([0] * (5 - len(values))))
-    if not count or (subtype == 3 and not extra) or (subtype == 9 and count > 4096) or (subtype == 5 and count % head_words):
+    scaled_attention = op == 'ATTENTION' and meta.get('op') == 'scaled_attention'
+    if vector:
+        subtype = _TRANSFORMERS[meta['op']]
+    elif op == 'ATTENTION':
+        subtype = 16 if scaled_attention else 9
+    else:
+        subtype = 8
+    names = ('source', 'output', 'count', 'auxiliary', 'extra', 'table')
+    if subtype == 16:
+        expected = names
+    elif subtype in (3, 9, 10, 12, 15):
+        expected = names[:5]
+    else:
+        expected = names[:4] if vector else names[:3]
+    values = _hardware_fields(fields if vector or scaled_attention else meta, expected, (16,) * len(expected))
+    source, output, count, auxiliary, extra, table = (*values, *([0] * (6 - len(values))))
+    head_words = head_dim // 4
+    if (not count or (subtype == 3 and not extra)
+            or (subtype in (9, 16) and count > 4096)
+            or (subtype == 5 and count % head_words)
+            or (subtype == 13 and count % head_dim)):
         raise ValueError('invalid transformer shape')
     inputs = []
+    additional_outputs = []
     output_count = count
     if subtype == 3:
         inputs = [(source, count * extra), (auxiliary, 1)]
     elif subtype == 10:
         inputs = [(source, count), (auxiliary, count), (extra, 1)]
+    elif subtype == 11:
+        inputs = [(source, count)]
+        output_count = (count + 3) // 4
+        additional_outputs.append(_hardware_region(auxiliary, 1, capacity))
+    elif subtype == 12:
+        inputs = [(source, count), (auxiliary, count), (extra, 1)]
+    elif subtype == 13:
+        inputs = [(source, count), (auxiliary, head_dim)]
+    elif subtype == 14:
+        inputs = [(source, count), (auxiliary, count)]
+    elif subtype == 15:
+        inputs = [(source, count), (auxiliary, count), (extra, 4097)]
+    elif subtype == 16:
+        inputs = [(source, head_dim), (auxiliary, count * head_dim),
+                  (extra, count * head_dim), (table, 4097)]
+        output_count = head_dim
     elif subtype == 9:
         inputs = [(source, head_words), (auxiliary, count * head_words), (extra, count * head_words)]
         output_count = head_words
@@ -148,9 +185,9 @@ def _transform_payload(op, meta, capacity, head_words):
             auxiliary_count = 2 * count if subtype == 4 else 2 * head_words if subtype == 5 else count
             inputs.append((auxiliary, auxiliary_count))
     payload = ((subtype << 16) | (source << 24) | (output << 40) | (count << 56)
-               | (auxiliary << 72) | (extra << 88))
+               | (auxiliary << 72) | (extra << 88) | (table << 104))
     regions = [_hardware_region(base, size, capacity) for base, size in inputs]
-    return payload, regions, _hardware_region(output, output_count, capacity)
+    return payload, regions, [_hardware_region(output, output_count, capacity), *additional_outputs]
 
 
 def _hardware_fields(meta, names, widths):
@@ -167,6 +204,10 @@ def _hardware_region(base, count, capacity):
     if base + count > capacity:
         raise ValueError('hardware scratchpad range exceeds capacity')
     return range(base, base + count)
+
+
+def _overlaps(left, right):
+    return left.start < right.stop and right.start < left.stop
 
 
 def lower_vocab_projection(graph, config, *, activation_address, weight_address,

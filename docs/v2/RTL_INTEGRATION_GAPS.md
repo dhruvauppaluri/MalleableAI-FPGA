@@ -1,5 +1,14 @@
 # RTL integration gaps
 
+## Scale-preserving acceptance — 2026-11-30
+
+Fresh 20-story Stories260K acceptance passes on 2,799 target positions with 97.249% next-token agreement and 0.1178% NLL degradation. Pinned upstream llama2.c matched the floating reference on all 2,799 positions. The full metrics and corpus hashes are archived in evidence/scaled-acceptance/results.json. Five of twenty 16-token greedy continuations diverged before token 16. This distinction is recorded in the per-sequence results.
+
+The compiled five-layer decoder passed 122,760 checks over three prompt and eight generated positions with 8/4/2/8 column configurations under deterministic AXI backpressure. An independent seed/stall run passed. Four- and eight-element synthetic head paths pass RTL tests. A short actual RTL prompt generated tokens from the simulator memory dump through tools/run_scaled_checkpoint.py.
+
+The eight-column simulation study measured 700,623 cycles nominal and 1,873,242 cycles under mode-3 memory pressure across the three prompt and four subsequent positions. No clock is assumed. This is not an F2 rate. Test lint, Yosys structural synthesis, RTL regressions and bounded DMA proof passed. Full host discovery was terminated after hanging at startup of the existing Starlette TestClient event-stream test in the supplied AnyIO environment. Focused tests for the changed reference/compiler pass. No vendor place-and-route, F2 transport or physical measurement exists.
+
+
 ## Verification update — 2026-11-29
 
 Head dimensions 4 and 8 now have integrated RTL differential coverage, including full-head KV collection and RoPE pair indexing. Nonzero default/reconfiguration fixtures compare 1,448 words each, head8 compares 2,632. Passing integer-reference checks does not establish pretrained fidelity: the reference itself fails Stories260K quality. Per-row/activation scale-aware vector execution remains unimplemented.

@@ -14,7 +14,7 @@ ACCELERATOR_RTL := \
 
 V2_AXI_RTL := rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
-	rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv \
+	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
 .PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
@@ -219,3 +219,26 @@ test-v2-scaled-requantize: $(BUILD_DIR)/v2_axi_top_tb.out
 	$(VVP) $(BUILD_DIR)/scaled_requantize.out
 	PYTHONPATH=. $(PYTHON) sim/scaled_requantize_fixture.py
 	$(VVP) $< +decoder=$(BUILD_DIR)/scaled_requantize_fixture +stall_mode=3
+
+# Differential checks use both head sizes and deterministic AXI backpressure.
+.PHONY: test-v2-scaled-decoder
+test-v2-scaled-decoder: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +scaled_boundaries
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head4 --head-dim 4
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head4 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/v2_scaled_head8 --head-dim 8
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head8 +stall_mode=3
+
+$(BUILD_DIR)/v2_scaled_head%_tb.out: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=$* -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o $@ $^
+
+# Large pretrained fixtures use Verilator to avoid quadratic array sensitivity elaboration.
+.PHONY: test-v2-scaled-checkpoint
+test-v2-scaled-checkpoint: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+	@test -n "$(CHECKPOINT)" || (echo 'Set CHECKPOINT to the pinned Stories260K binary'; exit 2)
+	PYTHONPATH=. $(PYTHON) -m sim.scaled_decoder_fixture $(BUILD_DIR)/scaled_checkpoint_fixture --checkpoint "$(CHECKPOINT)"
+	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=0
+	$< +decoder=$(BUILD_DIR)/scaled_checkpoint_fixture +stall_mode=3
+
+$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv

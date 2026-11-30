@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "provenance": "Twenty newly authored short stories in original line order. All SentencePiece target tokens, with a BOS and full within-story causal history. No historical diagnostic, held-out, or calibration documents are included.",
+  "corpus_file": "stories.txt",
+  "corpus_sha256": "ef295f07aee009260572a4062522853401df3be19cf5469f978b66a8291ba3ed",
+  "target_count_by_document": [137, 144, 136, 134, 133, 129, 139, 147, 127, 139, 122, 122, 134, 135, 126, 134, 146, 132, 133, 250],
+  "calibration_sha256": "af4818a37521032893d51c3aef1b6e250dc685addb18e08ef3e584ea10cd0527",
+  "calibration_encoding": "UTF-8 of compact JSON array from sim.validate_v2_checkpoint.CALIBRATION; pre-existing development calibration; no fitting in this evaluation",
+  "checkpoint_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+  "tokenizer_sha256": "dfff07d929db979913f166ec94a6f5ecad4c70cfed8eb5c9cbe7e464455e46f5",
+  "greedy_prompt_tokens_excluding_bos": 16,
+  "greedy_generated_tokens": 16,
+  "independent_reference": {
+    "repository": "https://github.com/karpathy/llama2.c",
+    "revision": "350e04fe35433e6d2941dce5a1f53308f87058eb",
+    "file": "run.c",
+    "source_url": "https://raw.githubusercontent.com/karpathy/llama2.c/350e04fe35433e6d2941dce5a1f53308f87058eb/run.c",
+    "sha256": "9c4f2d5c6ae01b71726d1cc37530d71e60bff0ec7cc012565f16a43c1ca658bd",
+    "max_absolute_logit_error": 0.001,
+    "max_relative_l2_error": 0.00001
+  },
+  "teacher_forced_gate": {
+    "minimum_targets": 1024,
+    "minimum_next_token_agreement": 0.9,
+    "maximum_nll_degradation": 0.05
+  }
+}

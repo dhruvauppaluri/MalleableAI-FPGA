@@ -50,6 +50,8 @@ module v2_axi_top #(
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
+    localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
+                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
     localparam [2:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7;
 
@@ -256,6 +258,10 @@ module v2_axi_top #(
     wire [7:0] transform_op = command[23:16];
     wire [15:0] auxiliary = command[87:72];
     wire [15:0] extra = command[103:88];
+    wire [15:0] exp_table = command[119:104];
+    wire is_scaled_attention = opcode == ATTENTION && transform_op == SCALED_ATTEND;
+    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= SCALED_ATTEND;
+    wire is_scaled_quantize = opcode == VECTOR_OP && transform_op == SCALED_QUANTIZE;
     reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
     reg transform_shape;
     always @* begin
@@ -270,6 +276,25 @@ module v2_axi_top #(
                     auxiliary_words = vector_count;
                     extra_words = 1;
                     transform_shape = 1;
+                end
+                SCALED_QUANTIZE: begin
+                    destination_words = ({16'b0, vector_count} + 32'd3) >> 2;
+                    transform_shape = extra == 0;
+                end
+                SCALED_RMS: begin
+                    auxiliary_words = vector_count;
+                    extra_words = 1;
+                    transform_shape = 1;
+                end
+                SCALED_ROPE: begin
+                    auxiliary_words = HEAD_DIM;
+                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && extra == 0 && vector_count % HEAD_DIM == 0;
+                end
+                SCALED_RESIDUAL, SCALED_SWIGLU: begin
+                    auxiliary_words = vector_count;
+                    if (transform_op == SCALED_SWIGLU)
+                        extra_words = 4097;
+                    transform_shape = transform_op == SCALED_SWIGLU || extra == 0;
                 end
                 EMBED: begin
                     source_words = vector_count * {16'b0, extra};
@@ -297,6 +322,13 @@ module v2_axi_top #(
                 auxiliary_words = HEAD_WORDS * vector_count;
                 extra_words = HEAD_WORDS * vector_count;
                 transform_shape = transform_op == ATTEND && vector_count <= 4096;
+                if (is_scaled_attention) begin
+                    source_words = HEAD_DIM;
+                    destination_words = HEAD_DIM;
+                    auxiliary_words = HEAD_DIM * vector_count;
+                    extra_words = HEAD_DIM * vector_count;
+                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && vector_count <= 4096;
+                end
             end
             default: transform_shape = 0;
         endcase
@@ -315,20 +347,62 @@ module v2_axi_top #(
                            (endpoint <= target || address >= target_end));
         end
     endfunction
-    wire transform_legal = command[127:104] == 0 && transform_shape && vector_count != 0 &&
+    wire step_legal = !is_scaled_quantize ||
+                      (auxiliary < LOCAL_WORDS &&
+                       (auxiliary < vector_output || auxiliary >= transform_end) &&
+                       (auxiliary < vector_input || auxiliary >= vector_end));
+    wire transform_legal = command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
+                           transform_shape && vector_count != 0 && step_legal &&
                            transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
-                           legal_source(auxiliary, auxiliary_words, vector_output, transform_end) && legal_source(extra, extra_words, vector_output, transform_end);
-    wire [15:0] transform_read_a, transform_read_b, transform_read_c, transform_write_address;
-    wire [31:0] transform_write_data;
-    wire transform_done, transform_error, transform_write_enable;
+                           legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
+                           legal_source(extra, extra_words, vector_output, transform_end) &&
+                           legal_source(exp_table, is_scaled_attention ? 32'd4097 : 32'd0, vector_output, transform_end);
+
+    reg scaled_active;
+    wire [15:0] legacy_read_a, legacy_read_b, legacy_read_c, legacy_write_address;
+    wire [15:0] scaled_read_a, scaled_read_b, scaled_read_c, scaled_write_address;
+    wire [31:0] legacy_write_data, scaled_write_data;
+    wire legacy_done, legacy_error, legacy_write_enable;
+    wire scaled_done, scaled_error, scaled_write_enable;
+    wire [15:0] transform_read_a = scaled_active ? scaled_read_a : legacy_read_a;
+    wire [15:0] transform_read_b = scaled_active ? scaled_read_b : legacy_read_b;
+    wire [15:0] transform_read_c = scaled_active ? scaled_read_c : legacy_read_c;
+    wire [15:0] transform_write_address = scaled_active ? scaled_write_address : legacy_write_address;
+    wire [31:0] transform_write_data = scaled_active ? scaled_write_data : legacy_write_data;
+    wire transform_done = scaled_active ? scaled_done : legacy_done;
+    wire transform_error = scaled_active ? scaled_error : legacy_error;
+    wire transform_write_enable = scaled_active ? scaled_write_enable : legacy_write_enable;
+    wire [31:0] transform_data_a = scratch[transform_read_a];
+    wire [31:0] transform_data_b = scratch[transform_read_b];
+    wire [31:0] transform_data_c = scratch[transform_read_c];
+    wire transform_start = dispatch && transform_legal;
+
+    always @(posedge clk) begin
+        if (reset)
+            scaled_active <= 0;
+        else if (transform_start)
+            scaled_active <= is_scaled;
+    end
+
     v2_transformer_ops #(.HEAD_DIM(HEAD_DIM)) transform (
-        .clk(clk), .reset(reset), .start(dispatch && transform_legal), .operation(transform_op),
+        .clk(clk), .reset(reset), .start(transform_start && !is_scaled), .operation(transform_op),
         .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
-        .extra(extra), .count(vector_count), .done(transform_done), .error(transform_error),
-        .read_a(transform_read_a), .read_b(transform_read_b), .read_c(transform_read_c),
-        .data_a(scratch[transform_read_a]), .data_b(scratch[transform_read_b]),
-        .data_c(scratch[transform_read_c]), .write_enable(transform_write_enable),
-        .write_address(transform_write_address), .write_data(transform_write_data)
+        .extra(extra), .count(vector_count), .done(legacy_done), .error(legacy_error),
+        .read_a(legacy_read_a), .read_b(legacy_read_b), .read_c(legacy_read_c),
+        .data_a(transform_data_a), .data_b(transform_data_b),
+        .data_c(transform_data_c), .write_enable(legacy_write_enable),
+        .write_address(legacy_write_address), .write_data(legacy_write_data)
+    );
+
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM)) scaled_transform (
+        .clk(clk), .reset(reset), .start(transform_start && is_scaled), .operation(transform_op),
+        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
+        .extra(extra), .count(vector_count), .table_base(exp_table),
+        .done(scaled_done), .error(scaled_error),
+        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
+        .data_a(transform_data_a), .data_b(transform_data_b),
+        .data_c(transform_data_c), .write_enable(scaled_write_enable),
+        .write_address(scaled_write_address), .write_data(scaled_write_data)
     );
 
     task finish_command;

@@ -1,0 +1,88 @@
+"""Generate AXI commands and bit-exact scaled decoder checks."""
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+
+from compiler.decoder import pack_i8
+from compiler.fabric import FabricConfig
+from compiler.scaled_decoder import compile_scaled_decoder
+from compiler.scaled_integer import ScaledIntegerDecoder
+from sim.v2_decoder_fixture import write_fixture
+from tests.test_fabric_decode import _spec, synthetic_weights
+
+
+def reference(spec, weights, prompt, decode_steps):
+    model = ScaledIntegerDecoder(spec, weights)
+    expected = {}
+    tokens = list(prompt)
+    for position in range(len(prompt) + decode_steps):
+        logits, _ = model.step(tokens[position])
+        prefix = f't{position}.'
+        expected.update({prefix + name: value.reshape(-1).tolist()
+                         for name, value in model.trace.items()})
+        expected.update({prefix + name: (pack_i8(value.tolist()) if name.endswith('.packed_input')
+                                         else value.tolist())
+                         for name, value in model.projection_trace.items()})
+        generated = int(np.argmax(logits))
+        expected[prefix + 'token'] = [generated]
+        if position + 1 >= len(prompt):
+            tokens.append(generated)
+    for layer, (keys, values) in enumerate(model.cache):
+        # AXI cache layout is head, position, component.
+        expected[f'cache{layer}.keys'] = np.asarray(keys).transpose(1, 0, 2).reshape(-1).tolist()
+        expected[f'cache{layer}.values'] = np.asarray(values).transpose(1, 0, 2).reshape(-1).tolist()
+    return expected
+
+
+def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
+                 config=None, step_configs=None):
+    if config is None:
+        config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
+    program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
+                                     capture_intermediates=capture_intermediates,
+                                     step_configs=step_configs)
+    expected = reference(spec, weights, prompt, decode_steps)
+    if capture_intermediates and set(expected) != set(program.observations):
+        missing = sorted(set(expected).difference(program.observations))
+        unexpected = sorted(set(program.observations).difference(expected))
+        raise ValueError(f'reference and lowering disagree on observations: {missing=}, {unexpected=}')
+    return write_fixture(prefix, program, expected)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('prefix', type=Path)
+    parser.add_argument('--checkpoint', type=Path)
+    parser.add_argument('--prompt', default='1,7,11', help='comma-separated token IDs')
+    parser.add_argument('--decode-steps', type=int, default=1)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
+    parser.add_argument('--no-intermediates', action='store_true')
+    parser.add_argument('--reconfigure', action='store_true')
+    args = parser.parse_args()
+    try:
+        prompt = tuple(int(token) for token in args.prompt.split(','))
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.checkpoint:
+        from sim.validate_v2_checkpoint import load_checkpoint
+
+        spec, weights = load_checkpoint(args.checkpoint)
+    else:
+        spec = _spec(n_layers=2, d_model=16, n_heads=16 // args.head_dim, n_kv_heads=1,
+                     head_dim=args.head_dim, d_ff=32, vocab=32,
+                     seq=max(1, len(prompt) + args.decode_steps))
+        weights = synthetic_weights(spec)
+    step_configs = None
+    if args.reconfigure:
+        cycle = [FabricConfig(active_columns=columns, active_lanes=lanes, exec_mode='gemv')
+                 for columns, lanes in ((8, 16), (4, 8), (2, 16), (8, 8))]
+        step_configs = [cycle[position % len(cycle)]
+                        for position in range(len(prompt) + args.decode_steps)]
+    make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
+                 capture_intermediates=not args.no_intermediates, step_configs=step_configs)
+
+
+if __name__ == '__main__':
+    main()
