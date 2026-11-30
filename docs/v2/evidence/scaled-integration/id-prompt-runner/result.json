@@ -1,0 +1,68 @@
+{
+  "execution": "rtl-simulation",
+  "numeric_contract": "scaled-q16-v2-prototype",
+  "checkpoint_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+  "tokenizer_sha256": "dfff07d929db979913f166ec94a6f5ecad4c70cfed8eb5c9cbe7e464455e46f5",
+  "simulator_sha256": "00879838b4cfc8973ac16d956f3cf52b7e1bc4f46c155038f67798ef61a1a32b",
+  "simulator_command": [
+    "/workspace/MalleableAI-FPGA/build/scaled_checkpoint/Vv2_axi_top_tb",
+    "+decoder=/tmp/scaled-runner-ids/decoder",
+    "+stall_mode=3",
+    "+result=/tmp/scaled-runner-ids/result.hex"
+  ],
+  "prompt_ids": [
+    1,
+    7
+  ],
+  "generated_ids": [
+    419,
+    432
+  ],
+  "generated_text": "s,",
+  "verified_words": 2499,
+  "positions": [
+    {
+      "position": 0,
+      "cycles": 364207,
+      "read_bytes": 424976,
+      "write_bytes": 3332,
+      "overlap_cycles": 0,
+      "axi_stall_cycles": 236492,
+      "prefetch_conflict_cycles": 0
+    },
+    {
+      "position": 1,
+      "cycles": 246397,
+      "read_bytes": 278784,
+      "write_bytes": 3332,
+      "overlap_cycles": 0,
+      "axi_stall_cycles": 154457,
+      "prefetch_conflict_cycles": 0
+    },
+    {
+      "position": 2,
+      "cycles": 249900,
+      "read_bytes": 280064,
+      "write_bytes": 3332,
+      "overlap_cycles": 0,
+      "axi_stall_cycles": 156562,
+      "prefetch_conflict_cycles": 0
+    }
+  ],
+  "totals": {
+    "cycles": 860504,
+    "read_bytes": 983824,
+    "write_bytes": 9996,
+    "overlap_cycles": 0,
+    "axi_stall_cycles": 547511,
+    "prefetch_conflict_cycles": 0
+  },
+  "sha256": {
+    "decoder.commands": "3719c5e2935985a2ea9d9df5c11a935d21c64ccbf249d4fb3399109caaef8ac0",
+    "decoder.memory": "fab6a6b8291c9003d059e5c13448b02e12ce7c09f844b8694ec98a77b3260e30",
+    "decoder.checks": "fa8483fe3ac7e873ffd35ca05a518dfbaccb09d337ec6a1236e9290087d592fb",
+    "decoder.sizes": "16c06f0f1322f8c202e54a0cffc9e8bb770cf59c6736f828289b793a18ee744e",
+    "result.hex": "4eb554b8d9a041b430073006e94808730be690b7f8500dc4efe2287810fc5397",
+    "simulator.log": "2f519a0185df34472aa491df83e83fbb1219f355701cf6fbd52a8c505cb4e2dc"
+  }
+}

@@ -14,5 +14,29 @@
     "full-rtl-suite.log": "9a1ca4758d3a4e92463ea84f76e5526dbcf4edff2fcfbafd905dd0ba31d38caa",
     "verilator-lint.log": "c8f6563879d80a1aa4ac94fd7301dc970b2c1c871417c071d1a55f86147939b6",
     "yosys-structural-synthesis.log": "4197518d7f26733ae90195299647ce69b1f45b9405081eae58fd5445c08be507"
+  },
+  "logs_and_artifacts": {
+    "bounded-dma-proof.log": "2a451003c58276b8a678ec40b7f84a242cc624c046b39802e6b2e3edf97b73bd",
+    "checkpoint-mode0.log": "7bc8aef6daa58d714a8bb9a7ef1e053ba148c534825b9acdb1eea230e18eff5e",
+    "checkpoint-mode2-independent.log": "2661c649a25f188066277db52585501496416ecb12021d3c190fe311fd4f4649",
+    "checkpoint-mode3-reconfigure.log": "b8e7cd72ecd17ffcf12c453c867989010bef12916733c2ddbed293b3aba2ed73",
+    "focused-host-tests.log": "72b030bd8ff9cca9be8a044bf0481386885591c5992d6f0a4512edb1a75f41cc",
+    "full-rtl-suite.log": "9a1ca4758d3a4e92463ea84f76e5526dbcf4edff2fcfbafd905dd0ba31d38caa",
+    "id-prompt-runner/decoder.checks": "fa8483fe3ac7e873ffd35ca05a518dfbaccb09d337ec6a1236e9290087d592fb",
+    "id-prompt-runner/decoder.commands": "3719c5e2935985a2ea9d9df5c11a935d21c64ccbf249d4fb3399109caaef8ac0",
+    "id-prompt-runner/decoder.memory": "fab6a6b8291c9003d059e5c13448b02e12ce7c09f844b8694ec98a77b3260e30",
+    "id-prompt-runner/decoder.sizes": "16c06f0f1322f8c202e54a0cffc9e8bb770cf59c6736f828289b793a18ee744e",
+    "id-prompt-runner/result.hex": "4eb554b8d9a041b430073006e94808730be690b7f8500dc4efe2287810fc5397",
+    "id-prompt-runner/result.json": "a1e95a12a95e698ed018fa92b97ffa5d32e9d9a6bd15fefd9cf36969d309e651",
+    "id-prompt-runner/simulator.log": "2f519a0185df34472aa491df83e83fbb1219f355701cf6fbd52a8c505cb4e2dc",
+    "text-prompt-runner/decoder.checks": "704591c4139ea8c787822352538669e1050e46439c193cffc5b0a19821ffcc7c",
+    "text-prompt-runner/decoder.commands": "91760c2030579094e5bc805aae0772217444d2f5313bbf950da03a8f0a7eb617",
+    "text-prompt-runner/decoder.memory": "806e95352078017b62e6e91bf3064895495f0ebb60749ea494197c17db449b60",
+    "text-prompt-runner/decoder.sizes": "d7e8802581444e7302c8c15030614f842016ddcd1ec69e05a067f5ab8b357044",
+    "text-prompt-runner/result.hex": "8508767bdedcb30049b07c34210004b1275c2d42e231ca2faac38ad1232bf3fb",
+    "text-prompt-runner/result.json": "e40ffe55f15097d2cd736bf37327ef6b68f8349b76b88a010cc3675fdba7ab56",
+    "text-prompt-runner/simulator.log": "5e09df388e609a9a93648d915cee2bc29f5d2249b4ce39f2487ec0efa6be9d47",
+    "verilator-lint.log": "c8f6563879d80a1aa4ac94fd7301dc970b2c1c871417c071d1a55f86147939b6",
+    "yosys-structural-synthesis.log": "4197518d7f26733ae90195299647ce69b1f45b9405081eae58fd5445c08be507"
   }
 }

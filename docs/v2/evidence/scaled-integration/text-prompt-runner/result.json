@@ -1,0 +1,58 @@
+{
+  "execution": "rtl-simulation",
+  "numeric_contract": "scaled-q16-v2-prototype",
+  "checkpoint_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+  "tokenizer_sha256": "dfff07d929db979913f166ec94a6f5ecad4c70cfed8eb5c9cbe7e464455e46f5",
+  "simulator_sha256": "00879838b4cfc8973ac16d956f3cf52b7e1bc4f46c155038f67798ef61a1a32b",
+  "simulator_command": [
+    "/workspace/MalleableAI-FPGA/build/scaled_checkpoint/Vv2_axi_top_tb",
+    "+decoder=/tmp/scaled-runner-text/decoder",
+    "+stall_mode=0",
+    "+result=/tmp/scaled-runner-text/result.hex"
+  ],
+  "prompt_ids": [
+    1,
+    403
+  ],
+  "generated_ids": [
+    407
+  ],
+  "generated_text": "upon",
+  "verified_words": 22320,
+  "positions": [
+    {
+      "position": 0,
+      "cycles": 139222,
+      "read_bytes": 424976,
+      "write_bytes": 44640,
+      "overlap_cycles": 0,
+      "axi_stall_cycles": 239,
+      "prefetch_conflict_cycles": 0
+    },
+    {
+      "position": 1,
+      "cycles": 103445,
+      "read_bytes": 278784,
+      "write_bytes": 44640,
+      "overlap_cycles": 0,
+      "axi_stall_cycles": 239,
+      "prefetch_conflict_cycles": 0
+    }
+  ],
+  "totals": {
+    "cycles": 242667,
+    "read_bytes": 703760,
+    "write_bytes": 89280,
+    "overlap_cycles": 0,
+    "axi_stall_cycles": 478,
+    "prefetch_conflict_cycles": 0
+  },
+  "sha256": {
+    "decoder.commands": "91760c2030579094e5bc805aae0772217444d2f5313bbf950da03a8f0a7eb617",
+    "decoder.memory": "806e95352078017b62e6e91bf3064895495f0ebb60749ea494197c17db449b60",
+    "decoder.checks": "704591c4139ea8c787822352538669e1050e46439c193cffc5b0a19821ffcc7c",
+    "decoder.sizes": "d7e8802581444e7302c8c15030614f842016ddcd1ec69e05a067f5ab8b357044",
+    "result.hex": "8508767bdedcb30049b07c34210004b1275c2d42e231ca2faac38ad1232bf3fb",
+    "simulator.log": "5e09df388e609a9a93648d915cee2bc29f5d2249b4ce39f2487ec0efa6be9d47"
+  }
+}
