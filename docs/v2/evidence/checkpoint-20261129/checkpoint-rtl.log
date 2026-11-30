@@ -1,0 +1,21 @@
+/workspace/scratch/fpga-tools/icarus/usr/bin/iverilog -B /workspace/scratch/fpga-tools/icarus/usr/lib/x86_64-linux-gnu/ivl -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=32768 -P v2_axi_top_tb.AXI_WORDS=131072 -P v2_axi_top_tb.WATCHDOG_NS=20000000 -o build/v2_checkpoint_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:216: warning: @* is sensitive to all 32768 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
+rtl/controller/v2_axi_top.sv:192: warning: @* is sensitive to all 32768 words in array 'scratch'.
+PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_checkpoint_fixture --checkpoint "/workspace/scratch/stories260k/stories260K.bin" --decode-steps 1 --measure
+/workspace/scratch/fpga-tools/icarus/usr/bin/vvp build/v2_checkpoint_tb.out +decoder=build/v2_checkpoint_fixture +stall_mode=0
+TOKEN step=0 cycles=75000 read_bytes=260636 write_bytes=0 overlap=0 axi_stalls=0 conflict=0
+TOKEN step=1 cycles=66850 read_bytes=227856 write_bytes=0 overlap=0 axi_stalls=0 conflict=0
+TOKEN step=2 cycles=76998 read_bytes=260752 write_bytes=2052 overlap=0 axi_stalls=4 conflict=0
+TOKEN step=3 cycles=77115 read_bytes=260752 write_bytes=2052 overlap=0 axi_stalls=3 conflict=0
+PASS: RTL decoder verified 4 tokens and 1026 reference words
+sim/v2_axi_top_tb.sv:265: $finish called at 2959670000 (1ps)

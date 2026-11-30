@@ -1,0 +1,49 @@
+PYTHONPATH=.:$PYTHONPATH python3 sim/validate_v2_checkpoint.py "/workspace/scratch/stories260k/stories260K.bin" "/workspace/scratch/stories260k/tok512.model" --require-pass
+{
+  "checkpoint_sha256": "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696",
+  "tokenizer_sha256": "dfff07d929db979913f166ec94a6f5ecad4c70cfed8eb5c9cbe7e464455e46f5",
+  "spec": {
+    "family": "llama",
+    "d_model": 64,
+    "n_layers": 5,
+    "n_heads": 8,
+    "n_kv_heads": 4,
+    "head_dim": 8,
+    "d_ff": 172,
+    "vocab": 512,
+    "seq": 512,
+    "batch": 1,
+    "phase": "decode",
+    "rope_theta": 10000.0,
+    "rms_norm_eps": 1e-05
+  },
+  "calibration_positions": 107,
+  "evaluation_positions": 244,
+  "integer_logit_scale": 2.0733215734859538e-05,
+  "v2_integer_host_contract": {
+    "nll_degradation": 1.556779876111131,
+    "next_token_agreement": 0.0,
+    "passed": false,
+    "reference_perplexity": 9.725238984389952,
+    "candidate_perplexity": 335.6166989350758,
+    "logit_mae": 8.049449289445914
+  },
+  "int8_weights_fp_activations_diagnostic": {
+    "nll_degradation": -0.0006513976437199759,
+    "next_token_agreement": 0.9877049180327869,
+    "passed": true,
+    "reference_perplexity": 9.725238984389952,
+    "candidate_perplexity": 9.710839281027654,
+    "logit_mae": 0.05895127847613155
+  },
+  "scaled_matvec_evaluation_positions": 229,
+  "scaled_int8_matvec_fp_vector_diagnostic": {
+    "nll_degradation": 0.0024351986054352856,
+    "next_token_agreement": 0.9650655021834061,
+    "passed": true,
+    "reference_perplexity": 10.30471688333164,
+    "candidate_perplexity": 10.363417829550443,
+    "logit_mae": 0.10157614516237991
+  }
+}
+make: *** [Makefile:87: test-v2-checkpoint-quality] Error 1

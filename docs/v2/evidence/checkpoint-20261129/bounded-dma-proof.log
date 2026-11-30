@@ -1,0 +1,727 @@
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2025  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90)
+
+-- Running command `read_verilog -formal -sv rtl/memory/axi_word_dma.sv; prep -top axi_word_dma; async2sync; chformal -lower; sat -seq 16 -set-at 1 reset 1 -set-assumes -prove-asserts -verify' --
+
+1. Executing Verilog-2005 frontend: rtl/memory/axi_word_dma.sv
+Parsing formal SystemVerilog input from `rtl/memory/axi_word_dma.sv' to AST representation.
+Generating RTLIL representation for module `\axi_word_dma'.
+Successfully finished Verilog frontend.
+
+2. Executing PREP pass.
+
+2.1. Executing HIERARCHY pass (managing design hierarchy).
+
+2.1.1. Analyzing design hierarchy..
+Top module:  \axi_word_dma
+
+2.1.2. Analyzing design hierarchy..
+Top module:  \axi_word_dma
+Removed 0 unused modules.
+Module axi_word_dma directly or indirectly contains formal properties -> setting "keep" attribute.
+
+2.2. Executing PROC pass (convert processes to netlists).
+
+2.2.1. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Cleaned up 0 empty switches.
+
+2.2.2. Executing PROC_RMDEAD pass (remove dead branches from decision trees).
+Marked 1 switch rules as full_case in process $proc$rtl/memory/axi_word_dma.sv:177$77 in module axi_word_dma.
+Marked 5 switch rules as full_case in process $proc$rtl/memory/axi_word_dma.sv:92$50 in module axi_word_dma.
+Removed a total of 0 dead cases.
+
+2.2.3. Executing PROC_PRUNE pass (remove redundant assignments in processes).
+Removed 1 redundant assignment.
+Promoted 12 assignments to connections.
+
+2.2.4. Executing PROC_INIT pass (extract init attributes).
+Found init rule in `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:174$151'.
+  Set init value: \past_valid = 1'0
+
+2.2.5. Executing PROC_ARST pass (detect async resets in processes).
+
+2.2.6. Executing PROC_ROM pass (convert switches to ROMs).
+Converted 0 switches.
+<suppressed ~33 debug messages>
+
+2.2.7. Executing PROC_MUX pass (convert decision trees to multiplexers).
+Creating decoders for process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:174$151'.
+Creating decoders for process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+     1/22: $assert$rtl/memory/axi_word_dma.sv:236$143_EN
+     2/22: $assume$rtl/memory/axi_word_dma.sv:235$141_EN
+     3/22: $assert$rtl/memory/axi_word_dma.sv:233$139_EN
+     4/22: $assert$rtl/memory/axi_word_dma.sv:232$136_EN
+     5/22: $assert$rtl/memory/axi_word_dma.sv:229$134_EN
+     6/22: $assert$rtl/memory/axi_word_dma.sv:228$133_EN
+     7/22: $assert$rtl/memory/axi_word_dma.sv:225$131_EN
+     8/22: $assert$rtl/memory/axi_word_dma.sv:224$130_EN
+     9/22: $assert$rtl/memory/axi_word_dma.sv:212$119_EN
+    10/22: $assert$rtl/memory/axi_word_dma.sv:210$116_EN
+    11/22: $assert$rtl/memory/axi_word_dma.sv:208$115_EN
+    12/22: $assert$rtl/memory/axi_word_dma.sv:204$110_EN
+    13/22: $assert$rtl/memory/axi_word_dma.sv:203$108_EN
+    14/22: $assert$rtl/memory/axi_word_dma.sv:199$103_EN
+    15/22: $assert$rtl/memory/axi_word_dma.sv:198$101_EN
+    16/22: $assert$rtl/memory/axi_word_dma.sv:196$98_EN
+    17/22: $assert$rtl/memory/axi_word_dma.sv:195$96_EN
+    18/22: $assert$rtl/memory/axi_word_dma.sv:193$93_EN
+    19/22: $0\transferred_words[15:0]
+    20/22: $0\expected_words[15:0]
+    21/22: $0\address_outstanding[0:0]
+    22/22: $0\read_outstanding[0:0]
+Creating decoders for process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+     1/11: $0\completion_valid[0:0]
+     2/11: $0\read_error[0:0]
+     3/11: $0\address_sent[0:0]
+     4/11: $0\beats_left[8:0]
+     5/11: $0\burst_words[8:0]
+     6/11: $0\remaining[15:0]
+     7/11: $0\address[31:0]
+     8/11: $0\direction_write[0:0]
+     9/11: $0\state[2:0]
+    10/11: $0\local_address[15:0]
+    11/11: $0\completion_error[0:0]
+
+2.2.8. Executing PROC_DLATCH pass (convert process syncs to latches).
+
+2.2.9. Executing PROC_DFF pass (convert process syncs to FFs).
+Creating register for signal `\axi_word_dma.\past_valid' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$516' with positive edge clock.
+Creating register for signal `\axi_word_dma.\read_outstanding' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$517' with positive edge clock.
+Creating register for signal `\axi_word_dma.\address_outstanding' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$518' with positive edge clock.
+Creating register for signal `\axi_word_dma.\expected_words' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$519' with positive edge clock.
+Creating register for signal `\axi_word_dma.\transferred_words' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$520' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:222$1$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$521' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:223$2$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$522' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:225$3$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$523' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:227$4$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$524' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:229$5$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$525' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:231$6$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$526' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:232$7$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$527' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:233$8$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$528' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:235$9$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$529' with positive edge clock.
+Creating register for signal `\axi_word_dma.$past$rtl/memory/axi_word_dma.sv:236$10$0' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+  created $dff cell `$procdff$530' with positive edge clock.
+Creating register for signal `\axi_word_dma.\completion_valid' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$531' with positive edge clock.
+Creating register for signal `\axi_word_dma.\completion_error' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$532' with positive edge clock.
+Creating register for signal `\axi_word_dma.\local_address' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$533' with positive edge clock.
+Creating register for signal `\axi_word_dma.\state' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$534' with positive edge clock.
+Creating register for signal `\axi_word_dma.\direction_write' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$535' with positive edge clock.
+Creating register for signal `\axi_word_dma.\address' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$536' with positive edge clock.
+Creating register for signal `\axi_word_dma.\remaining' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$537' with positive edge clock.
+Creating register for signal `\axi_word_dma.\burst_words' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$538' with positive edge clock.
+Creating register for signal `\axi_word_dma.\beats_left' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$539' with positive edge clock.
+Creating register for signal `\axi_word_dma.\address_sent' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$540' with positive edge clock.
+Creating register for signal `\axi_word_dma.\read_error' using process `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+  created $dff cell `$procdff$541' with positive edge clock.
+
+2.2.10. Executing PROC_MEMWR pass (convert process memory writes to cells).
+
+2.2.11. Executing PROC_CLEAN pass (remove empty switches from decision trees).
+Removing empty process `axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:174$151'.
+Found and cleaned up 19 empty switches in `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+Removing empty process `axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:177$77'.
+Found and cleaned up 14 empty switches in `\axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+Removing empty process `axi_word_dma.$proc$rtl/memory/axi_word_dma.sv:92$50'.
+Cleaned up 33 empty switches.
+
+2.2.12. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+<suppressed ~19 debug messages>
+
+2.3. Executing FUTURE pass.
+
+2.4. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+
+2.5. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \axi_word_dma..
+Removed 0 unused cells and 190 unused wires.
+<suppressed ~1 debug messages>
+
+2.6. Executing CHECK pass (checking for obvious problems).
+Checking module axi_word_dma...
+Found and reported 0 problems.
+
+2.7. Executing OPT pass (performing simple optimizations).
+
+2.7.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+
+2.7.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\axi_word_dma'.
+<suppressed ~147 debug messages>
+Removed a total of 49 cells.
+
+2.7.3. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \axi_word_dma..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~35 debug messages>
+
+2.7.4. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \axi_word_dma.
+Performed a total of 0 changes.
+
+2.7.5. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\axi_word_dma'.
+<suppressed ~63 debug messages>
+Removed a total of 21 cells.
+
+2.7.6. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \axi_word_dma..
+Removed 0 unused cells and 70 unused wires.
+<suppressed ~1 debug messages>
+
+2.7.7. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+
+2.7.8. Rerunning OPT passes. (Maybe there is more to do..)
+
+2.7.9. Executing OPT_MUXTREE pass (detect dead branches in mux trees).
+Running muxtree optimizer on module \axi_word_dma..
+  Creating internal representation of mux trees.
+  Evaluating internal representation of mux trees.
+  Analyzing evaluation results.
+Removed 0 multiplexer ports.
+<suppressed ~28 debug messages>
+
+2.7.10. Executing OPT_REDUCE pass (consolidate $*mux and $reduce_* inputs).
+  Optimizing cells in module \axi_word_dma.
+Performed a total of 0 changes.
+
+2.7.11. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\axi_word_dma'.
+Removed a total of 0 cells.
+
+2.7.12. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \axi_word_dma..
+
+2.7.13. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+
+2.7.14. Finished OPT passes. (There is nothing left to do.)
+
+2.8. Executing WREDUCE pass (reducing word size of cells).
+Removed top 1 bits (of 11) from port B of cell axi_word_dma.$sub$rtl/memory/axi_word_dma.sv:59$11 ($sub).
+Removed top 7 bits (of 16) from port B of cell axi_word_dma.$gt$rtl/memory/axi_word_dma.sv:60$12 ($gt).
+Removed top 2 bits (of 11) from port B of cell axi_word_dma.$lt$rtl/memory/axi_word_dma.sv:61$14 ($lt).
+Removed top 1 bits (of 33) from port A of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:63$16 ($add).
+Removed top 15 bits (of 33) from port B of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:63$16 ($add).
+Removed top 1 bits (of 17) from port A of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:64$17 ($add).
+Removed top 1 bits (of 17) from port B of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:64$17 ($add).
+Removed top 7 bits (of 8) from port B of cell axi_word_dma.$sub$rtl/memory/axi_word_dma.sv:76$39 ($sub).
+Removed top 1 bits (of 3) from port B of cell axi_word_dma.$eq$rtl/memory/axi_word_dma.sv:79$40 ($eq).
+Removed top 1 bits (of 3) from port B of cell axi_word_dma.$eq$rtl/memory/axi_word_dma.sv:80$41 ($eq).
+Removed top 7 bits (of 16) from port B of cell axi_word_dma.$eq$rtl/memory/axi_word_dma.sv:136$58 ($eq).
+Removed top 21 bits (of 32) from port B of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:141$61 ($add).
+Removed top 7 bits (of 16) from port B of cell axi_word_dma.$sub$rtl/memory/axi_word_dma.sv:142$62 ($sub).
+Removed top 8 bits (of 9) from port B of cell axi_word_dma.$eq$rtl/memory/axi_word_dma.sv:155$67 ($eq).
+Removed top 5 bits (of 13) from port A of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:200$104 ($add).
+Removed top 12 bits (of 13) from port B of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:200$104 ($add).
+Removed top 4 bits (of 13) from port Y of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:200$104 ($add).
+Removed top 1 bits (of 13) from port A of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:199$106 ($add).
+Removed top 2 bits (of 13) from port B of cell axi_word_dma.$add$rtl/memory/axi_word_dma.sv:199$106 ($add).
+Removed top 2 bits (of 3) from port B of cell axi_word_dma.$procmux$334_CMP0 ($eq).
+Removed top 2 bits (of 3) from mux cell axi_word_dma.$procmux$441 ($mux).
+Removed top 2 bits (of 3) from mux cell axi_word_dma.$procmux$451 ($mux).
+Removed top 4 bits (of 13) from wire axi_word_dma.$add$rtl/memory/axi_word_dma.sv:200$104_Y.
+Removed top 2 bits (of 3) from wire axi_word_dma.$procmux$441_Y.
+Removed top 2 bits (of 3) from wire axi_word_dma.$procmux$451_Y.
+
+2.9. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \axi_word_dma..
+Removed 0 unused cells and 3 unused wires.
+<suppressed ~1 debug messages>
+
+2.10. Executing MEMORY_COLLECT pass (generating $mem cells).
+
+2.11. Executing OPT pass (performing simple optimizations).
+
+2.11.1. Executing OPT_EXPR pass (perform const folding).
+Optimizing module axi_word_dma.
+
+2.11.2. Executing OPT_MERGE pass (detect identical cells).
+Finding identical cells in module `\axi_word_dma'.
+Removed a total of 0 cells.
+
+2.11.3. Executing OPT_CLEAN pass (remove unused cells and wires).
+Finding unused cells or wires in module \axi_word_dma..
+
+2.11.4. Finished fast OPT passes.
+
+2.12. Printing statistics.
+
+=== axi_word_dma ===
+
+   Number of wires:                256
+   Number of wire bits:           1644
+   Number of public wires:          62
+   Number of public wire bits:     517
+   Number of ports:                 39
+   Number of port bits:            326
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:                247
+     $add                            7
+     $check                         18
+     $dff                           26
+     $eq                            14
+     $gt                             1
+     $le                             3
+     $logic_and                     26
+     $logic_not                     17
+     $logic_or                       7
+     $lt                             2
+     $mux                          108
+     $ne                             1
+     $pmux                           9
+     $reduce_bool                    4
+     $sub                            4
+
+2.13. Executing CHECK pass (checking for obvious problems).
+Checking module axi_word_dma...
+Found and reported 0 problems.
+
+3. Executing ASYNC2SYNC pass.
+
+4. Executing SAT pass (solving SAT problems in the circuit).
+
+Setting up time step 1:
+Import set-constraint for this timestep: \reset = 1'1
+Final constraint equation: \reset = 1'1
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$651 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$647 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$645 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$641 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$639 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$635 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$633 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$629 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$627 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$623 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$621 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$617 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$615 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$611 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$609 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$605 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$603 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$599 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$597 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$593 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$591 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$587 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$585 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$581 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$579 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$575 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$573 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$569 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$567 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$563 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$561 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$557 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$555 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$551 = 1'0
+Import set-constraint from init attribute: $auto$async2sync.cc:110:execute$549 = 1'1
+Import set-constraint from init attribute: $auto$async2sync.cc:101:execute$545 = 1'0
+Import set-constraint from init attribute: \past_valid = 1'0
+Final init constraint equation: { \past_valid $auto$async2sync.cc:101:execute$545 $auto$async2sync.cc:110:execute$549 $auto$async2sync.cc:101:execute$551 $auto$async2sync.cc:110:execute$555 $auto$async2sync.cc:101:execute$557 $auto$async2sync.cc:110:execute$561 $auto$async2sync.cc:101:execute$563 $auto$async2sync.cc:110:execute$567 $auto$async2sync.cc:101:execute$569 $auto$async2sync.cc:110:execute$573 $auto$async2sync.cc:101:execute$575 $auto$async2sync.cc:110:execute$579 $auto$async2sync.cc:101:execute$581 $auto$async2sync.cc:110:execute$585 $auto$async2sync.cc:101:execute$587 $auto$async2sync.cc:110:execute$591 $auto$async2sync.cc:101:execute$593 $auto$async2sync.cc:110:execute$597 $auto$async2sync.cc:101:execute$599 $auto$async2sync.cc:110:execute$603 $auto$async2sync.cc:101:execute$605 $auto$async2sync.cc:110:execute$609 $auto$async2sync.cc:101:execute$611 $auto$async2sync.cc:110:execute$615 $auto$async2sync.cc:101:execute$617 $auto$async2sync.cc:110:execute$621 $auto$async2sync.cc:101:execute$623 $auto$async2sync.cc:110:execute$627 $auto$async2sync.cc:101:execute$629 $auto$async2sync.cc:110:execute$633 $auto$async2sync.cc:101:execute$635 $auto$async2sync.cc:110:execute$639 $auto$async2sync.cc:101:execute$641 $auto$async2sync.cc:110:execute$645 $auto$async2sync.cc:101:execute$647 $auto$async2sync.cc:110:execute$651 } = 37'0010101010101010101010101010101010101
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 2:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 3:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 4:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 5:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 6:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 7:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 8:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 9:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 10:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 11:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 12:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 13:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 14:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 15:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Setting up time step 16:
+Final constraint equation: { } = { }
+Imported 337 cells to SAT database.
+Import constraint from assume cell: $auto$async2sync.cc:110:execute$651 when $auto$async2sync.cc:101:execute$647.
+Import proof for assert: $auto$async2sync.cc:110:execute$645 when $auto$async2sync.cc:101:execute$641.
+Import proof for assert: $auto$async2sync.cc:110:execute$639 when $auto$async2sync.cc:101:execute$635.
+Import proof for assert: $auto$async2sync.cc:110:execute$633 when $auto$async2sync.cc:101:execute$629.
+Import proof for assert: $auto$async2sync.cc:110:execute$627 when $auto$async2sync.cc:101:execute$623.
+Import proof for assert: $auto$async2sync.cc:110:execute$621 when $auto$async2sync.cc:101:execute$617.
+Import proof for assert: $auto$async2sync.cc:110:execute$615 when $auto$async2sync.cc:101:execute$611.
+Import proof for assert: $auto$async2sync.cc:110:execute$609 when $auto$async2sync.cc:101:execute$605.
+Import proof for assert: $auto$async2sync.cc:110:execute$603 when $auto$async2sync.cc:101:execute$599.
+Import proof for assert: $auto$async2sync.cc:110:execute$597 when $auto$async2sync.cc:101:execute$593.
+Import proof for assert: $auto$async2sync.cc:110:execute$591 when $auto$async2sync.cc:101:execute$587.
+Import proof for assert: $auto$async2sync.cc:110:execute$585 when $auto$async2sync.cc:101:execute$581.
+Import proof for assert: $auto$async2sync.cc:110:execute$579 when $auto$async2sync.cc:101:execute$575.
+Import proof for assert: $auto$async2sync.cc:110:execute$573 when $auto$async2sync.cc:101:execute$569.
+Import proof for assert: $auto$async2sync.cc:110:execute$567 when $auto$async2sync.cc:101:execute$563.
+Import proof for assert: $auto$async2sync.cc:110:execute$561 when $auto$async2sync.cc:101:execute$557.
+Import proof for assert: $auto$async2sync.cc:110:execute$555 when $auto$async2sync.cc:101:execute$551.
+Import proof for assert: $auto$async2sync.cc:110:execute$549 when $auto$async2sync.cc:101:execute$545.
+
+Solving problem with 173520 variables and 473544 clauses..
+SAT proof finished - no model found: SUCCESS!
+
+                  /$$$$$$      /$$$$$$$$     /$$$$$$$    
+                 /$$__  $$    | $$_____/    | $$__  $$   
+                | $$  \ $$    | $$          | $$  \ $$   
+                | $$  | $$    | $$$$$       | $$  | $$   
+                | $$  | $$    | $$__/       | $$  | $$   
+                | $$/$$ $$    | $$          | $$  | $$   
+                |  $$$$$$/ /$$| $$$$$$$$ /$$| $$$$$$$//$$
+                 \____ $$$|__/|________/|__/|_______/|__/
+                       \__/                              
+
+End of script. Logfile hash: 63f5c85629, CPU: user 28.14s system 0.80s, MEM: 179.54 MB peak
+Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90)
+Time spent: 99% 1x sat (28 sec), 0% 5x opt_clean (0 sec), ...
