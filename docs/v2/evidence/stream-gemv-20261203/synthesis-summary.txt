@@ -1,0 +1,9 @@
+synthesis-v2-axi-1x16.log:  Number of cells: 4295
+synthesis-v2-axi-1x4.log:  Number of cells: 4115
+synthesis-v2-axi-2x16.log:  Number of cells: 4454
+synthesis-v2-axi-4x16.log:  Number of cells: 4767
+synthesis-v2-axi-8x16.log:  Number of cells: 5394
+synthesis-1.log:  Number of cells: 15029
+synthesis-2.log:  Number of cells: 15046
+synthesis-4.log:  Number of cells: 15078
+synthesis-8.log:  Number of cells: 15142

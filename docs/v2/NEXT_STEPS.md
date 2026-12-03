@@ -47,8 +47,9 @@ overlapping divider fill with the next vector operation):
    and re-check the critical path.
 2. Bank the scratch (item 3) so it infers RAM, and re-run at the decoder's
    real `LOCAL_WORDS`.
-3. Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
-   onto DSPs.
+3. ~~Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
+   onto DSPs.~~ Cause found (dynamic sub-word writes); restructured in
+   simulation and under Yosys. Confirm in Vivado.
 4. Pipeline whatever remains on the critical path, then iterate with
    `docs/v2/evidence/f2-ooc/synth.tcl`.
 

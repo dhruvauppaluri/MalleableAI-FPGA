@@ -457,6 +457,8 @@ module v2_axi_top_tb #(
                        read_beats - narrow_before, dut.scratch[204]);
             run_command({64'd0, 16'd8190, 32'd0, 8'd15, 8'd14}, 1);
             run_stream_q16_directed();
+            run_stream_shapes();
+            run_stream_extremes();
             $display("PASS: STREAM_GEMV one weight pass for %0d tokens, masking, faults; DMA_GATHER bounds; counter snapshot", tokens_n);
             $finish;
         end
@@ -586,6 +588,156 @@ module v2_axi_top_tb #(
             if (command_ready)
                 $fatal(1, "SwiGLU fault did not halt the device");
             $display("PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt");
+        end
+    endtask
+
+
+    // Fused STREAM_GEMV_Q16 over an arbitrary shape, checked against a
+    // behavioural model: exact INT32 dot products, then round(acc*scale*step/2^30).
+    // Row scales across the whole legal Q30 range, including bit 30 and 2^31 - 1.
+    function automatic [31:0] shape_scale(input integer r);
+        case (r % 4)
+            0: shape_scale = 32'h0400_0000 + r * 32'h0011_3377;
+            1: shape_scale = 32'h4000_0000 + r;
+            2: shape_scale = 32'h7fff_fff0 + (r % 16);
+            default: shape_scale = 32'h2000_0000 ^ (r * 32'h3141);
+        endcase
+    endfunction
+
+    task automatic stream_q16_shape(input integer rows_n, input integer cols_n,
+                                    input integer tokens_n, input integer salt);
+        integer beats, row_words, group_words, t, r, c, g, word, base, stride_n;
+        reg signed [7:0] wv, av;
+        reg signed [95:0] acc, product, magnitude, rounded_value;
+        reg [31:0] scale_value, step_value;
+        begin
+            beats = (cols_n + STREAM_BYTES - 1) / STREAM_BYTES;
+            row_words = beats * STREAM_WORDS;
+            group_words = STREAM_WORDS + STREAM_WORDS * row_words;
+            stride_n = (cols_n + 3) / 4;
+            base = 32'h6000 >> 2;
+            word = base;
+            for (g = 0; g < (rows_n + STREAM_WORDS - 1) / STREAM_WORDS; g = g + 1) begin
+                for (r = 0; r < STREAM_WORDS; r = r + 1)
+                    memory[word + r] = (g * STREAM_WORDS + r < rows_n) ?
+                        shape_scale(g * STREAM_WORDS + r) : 0;
+                word = word + STREAM_WORDS;
+                for (r = 0; r < STREAM_WORDS && g * STREAM_WORDS + r < rows_n; r = r + 1) begin
+                    for (c = 0; c < row_words; c = c + 1)
+                        memory[word + c] = ((g * STREAM_WORDS + r) * row_words + c + salt) * 32'h2545f491;
+                    word = word + row_words;
+                end
+            end
+            for (t = 0; t < tokens_n * stride_n; t = t + 1)
+                memory[(32'h2000 >> 2) + t] = (977 + t + salt) * 32'h85ebca6b;
+            for (t = 0; t < tokens_n; t = t + 1)
+                memory[(32'h2100 >> 2) + t] = (t % 4 == 0) ? 3 : (t % 4 == 1) ? 517 : (t % 4 == 2) ? 100 : 7;
+            reset_test();
+            run_command({48'd0, 16'(tokens_n * stride_n), 16'd0, 32'h2000, 8'd40, 8'd2}, 0);
+            run_command({48'd0, 16'(tokens_n), 16'd64, 32'h2100, 8'd41, 8'd2}, 0);
+            run_command({16'd64, 16'(cols_n), 16'(rows_n), 16'd128, 16'd0,
+                         32'(32'h6000 | (tokens_n - 1)), 8'd42, 8'd15}, 0);
+            for (t = 0; t < tokens_n; t = t + 1)
+                for (r = 0; r < rows_n; r = r + 1) begin
+                    acc = 0;
+                    for (c = 0; c < cols_n; c = c + 1) begin
+                        wv = memory[base + (r / STREAM_WORDS) * group_words + STREAM_WORDS
+                                    + (r % STREAM_WORDS) * row_words + c / 4] >> (8 * (c % 4));
+                        av = memory[(32'h2000 >> 2) + t * stride_n + c / 4] >> (8 * (c % 4));
+                        acc = acc + wv * av;
+                    end
+                    scale_value = memory[base + (r / STREAM_WORDS) * group_words + (r % STREAM_WORDS)];
+                    step_value = memory[(32'h2100 >> 2) + t];
+                    product = acc * $signed({64'd0, scale_value}) * $signed({64'd0, step_value});
+                    magnitude = product < 0 ? -product : product;
+                    rounded_value = (magnitude + 96'sd536870912) >>> 30;
+                    if (product < 0)
+                        rounded_value = -rounded_value;
+                    if ($signed(dut.scratch[128 + t * rows_n + r]) != rounded_value[31:0])
+                        $fatal(1, "Q16 shape rows=%0d cols=%0d tokens=%0d: token %0d row %0d got %0d expected %0d",
+                               rows_n, cols_n, tokens_n, t, r,
+                               $signed(dut.scratch[128 + t * rows_n + r]), $signed(rounded_value[31:0]));
+                end
+        end
+    endtask
+
+    task automatic run_stream_shapes;
+        integer mode;
+        begin
+            // Single-beat rows with four tokens saturate the result queue (only
+            // visible without stalls); partial scale groups, one-column rows
+            // (tail bytes) and multi-beat rows. Each shape runs with no stalls
+            // and under random stalls.
+            for (mode = 0; mode < 4; mode = mode + 3) begin
+                stall_mode = mode;
+                stream_q16_shape(40, 24, 4, 1);
+                stream_q16_shape(7, 1, 2, 2);
+                stream_q16_shape(33, 64, 4, 3);
+                stream_q16_shape(8, 32, 1, 4);
+                stream_q16_shape(9, 33, 4, 5);
+                stream_q16_shape(25, 96, 2, 6);
+                stream_q16_shape(1, 130, 3, 7);
+                stream_q16_shape(64, 8, 4, 8);
+                stream_q16_shape(64, 32, 4, 9);
+            end
+            $display("PASS: STREAM_GEMV_Q16 shape sweep (single-beat rows, tails, partial groups, 1-4 tokens)");
+        end
+    endtask
+
+
+    // One 1x1 projection (weight 1, activation 1) with extreme row scale and
+    // step, so the result is round(scale * step / 2^30).
+    task automatic stream_q16_extreme(input [31:0] scale_value, input [31:0] step_value);
+        reg [95:0] product, rounded_value;
+        begin
+            memory[32'h6000 >> 2] = scale_value;
+            memory[(32'h6000 >> 2) + 1] = 0;
+            memory[(32'h6000 >> 2) + 8] = 32'd1;           // weight byte 0 of row 0
+            memory[32'h2000 >> 2] = 32'd1;                 // activation byte 0
+            memory[32'h2100 >> 2] = step_value;
+            product = {64'd0, scale_value} * {64'd0, step_value};
+            rounded_value = (product + 96'd536870912) >> 30;
+            reset_test();
+            run_command({48'd0, 16'd1, 16'd0, 32'h2000, 8'd50, 8'd2}, 0);
+            run_command({48'd0, 16'd1, 16'd64, 32'h2100, 8'd51, 8'd2}, 0);
+            run_command({16'd64, 16'd1, 16'd1, 16'd128, 16'd0, 32'h6000, 8'd52, 8'd15}, 0);
+            if (dut.scratch[128] !== rounded_value[31:0])
+                $fatal(1, "Q16 extremes scale=%h step=%h got %h expected %h",
+                       scale_value, step_value, dut.scratch[128], rounded_value[31:0]);
+        end
+    endtask
+
+    // Invalid scale metadata (bit 31 set) must fail the command and write nothing.
+    task automatic stream_q16_bad_scale(input [31:0] scale_value);
+        begin
+            memory[32'h6000 >> 2] = scale_value;
+            memory[(32'h6000 >> 2) + 1] = 0;
+            memory[(32'h6000 >> 2) + 8] = 32'd1;
+            memory[32'h2000 >> 2] = 32'd1;
+            memory[32'h2100 >> 2] = 32'd5;
+            reset_test();
+            run_command({48'd0, 16'd1, 16'd0, 32'h2000, 8'd53, 8'd2}, 0);
+            run_command({48'd0, 16'd1, 16'd64, 32'h2100, 8'd54, 8'd2}, 0);
+            run_command({48'd0, 16'd1, 16'd128, 32'd0, 8'd55, 8'd2}, 0);   // sentinel at 128
+            dut.scratch[128] = 32'hdeadbeef;
+            run_command({16'd64, 16'd1, 16'd1, 16'd128, 16'd0, 32'h6000, 8'd56, 8'd15}, 1);
+            if (dut.scratch[128] !== 32'hdeadbeef || command_ready)
+                $fatal(1, "invalid scale %h wrote a result or did not halt", scale_value);
+        end
+    endtask
+
+    task automatic run_stream_extremes;
+        begin
+            stall_mode = 0;
+            stream_q16_bad_scale(32'h80000000);
+            stream_q16_bad_scale(32'hffffffff);
+            stream_q16_extreme(32'd1, 32'h7fffffff);
+            stream_q16_extreme(32'h7fffffff, 32'd1);
+            stream_q16_extreme(32'h40000000, 32'h40000000);
+            stream_q16_extreme(32'h40000001, 32'h40000005);
+            stream_q16_extreme(32'h7fffffff, 32'd2);
+            stream_q16_extreme(32'd3, 32'h40000000);
+            $display("PASS: STREAM_GEMV_Q16 extreme scales and steps up to 2^31 - 1");
         end
     endtask
 
