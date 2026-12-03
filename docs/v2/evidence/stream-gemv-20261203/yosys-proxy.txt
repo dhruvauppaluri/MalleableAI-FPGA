@@ -1,0 +1,22 @@
+Yosys synth_xilinx -family xcup, stream_gemv alone (a proxy; Vivado maps RAM and DSPs differently):
+before (M1 tree):
+   Number of cells:              18945
+     DSP48E2                       144
+     FDRE                         2658
+     LUT2                          965
+     LUT3                         2427
+     LUT4                          247
+     LUT5                          341
+     LUT6                         5526
+     RAM64M8                      2048
+
+after (M2):
+   Number of cells:              11180
+     DSP48E2                       144
+     FDRE                         4809
+     LUT1                            6
+     LUT2                          771
+     LUT3                         1284
+     LUT4                           98
+     LUT5                          789
+     LUT6                         1840

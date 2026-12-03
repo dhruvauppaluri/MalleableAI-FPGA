@@ -1,5 +1,21 @@
 # V2 project state
 
+## Current — 2026-12-03, `stream_gemv` restructured for FPGA mapping (M2)
+
+- Activation storage is 32 memories of 128x32 (one read and one write port each)
+  instead of four 128x256 memories with dynamic sub-word writes. Vivado built
+  the old form from 1,024 one-bit-wide RAMB18s; a tool should now use about 32.
+  Unverified until Vivado is re-run.
+- The 8x8 products are explicit registered multipliers (`use_dsp`) feeding a
+  registered two-level adder tree, instead of 128 multiplies and a 32-input
+  adder in one cycle. The scale restoration is a four-stage registered pipeline.
+- Result queue depth is 8, with space accounted for every pipeline stage, and a
+  simulation-only guard fails on a true queue overflow.
+- Yosys proxy for `stream_gemv` alone: about 9.5k LUTs -> about 4.8k, LUTRAM gone.
+- Cost: decode +0.7% cycles, time to first token +0.2%.
+- New tests: shape sweep with and without stalls, extreme scales and steps,
+  invalid scale metadata. See `evidence/stream-gemv-20261203/`.
+
 ## Current — 2026-12-03, exact division (M1)
 
 Vivado found the vector unit's per-element 96-bit divisions on a 75 ns
@@ -36,10 +52,10 @@ fill. Clock-rate benefit is not measured until Vivado is re-run.
 - **Measured** on an 8-token Stories260K-shaped prompt, comparing the
   staged path with the current one (numbers before the exact-division
   change were 756,187 → 122,934 and 93,960 → 26,356):
-  - Time to first token: 777,875 → 144,622 cycles.
-  - Decode: 96,671 → 29,067 cycles/token.
-  - Decode under memory pressure: 257,273 → 41,953.
-  - Evidence: `evidence/exact-division-20261203/results.json`.
+  - Time to first token: 777,875 → 144,852 cycles.
+  - Decode: 96,671 → 29,283 cycles/token.
+  - Decode under memory pressure: 257,273 → 42,218.
+  - Evidence: `evidence/stream-gemv-20261203/results.json`.
 
 ## Current — 2026-11-30 (weight streaming, telemetry, P0 cleanup)
 

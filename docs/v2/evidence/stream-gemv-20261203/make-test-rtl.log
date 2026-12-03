@@ -1,0 +1,1000 @@
+iverilog -g2012 -Wall -s v2_axi_top_tb -o build/v2_axi_top_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 4 words in array 'next_acc'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:327: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 4 words in array 'dot_total'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 16 words in array 'group_sum'.
+rtl/controller/v2_axi_top.sv:273: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:459: warning: @* is sensitive to all 256 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:461: warning: @* is sensitive to all 256 words in array 'scratch'.
+sim/v2_axi_top_tb.sv:126: warning: @* is sensitive to all 8192 words in array 'memory'.
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+vvp build/v2_axi_top_tb.out +fixture=build/v2_axi_fixture.hex
+PASS: AXI/GEMV round trip cycles=85 read_beats=6 write_beats=2
+PASS: AXI read and write errors stop subsequent bursts
+PASS: GEMV command 1_lane=30 cycles 3_lanes=18 cycles
+PASS: nine-row GEMV with 1 matrix columns took 60 cycles
+PASS: nine-row GEMV with 2 matrix columns took 36 cycles
+PASS: nine-row GEMV with 4 matrix columns took 24 cycles
+PASS: nine-row GEMV with 8 matrix columns took 18 cycles
+PASS: matched load/GEMV sequence serial=269 cycles prefetch=205 cycles coincident_tile_and_read_beats=9 blocked_conflict_cycles=43
+PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV
+PASS: GEMM reuses weights across two packed activation rows
+sim/v2_axi_top_tb.sv:1014: $finish called at 20350000 (1ps)
+iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o build/v2_decoder_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 4 words in array 'next_acc'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:327: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 4 words in array 'dot_total'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 16 words in array 'group_sum'.
+rtl/controller/v2_axi_top.sv:273: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:459: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:461: warning: @* is sensitive to all 2048 words in array 'scratch'.
+sim/v2_axi_top_tb.sv:126: warning: @* is sensitive to all 8192 words in array 'memory'.
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=2048 -o build/v2_decoder_head8_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:327: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 4 words in array 'dot_total'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 16 words in array 'group_sum'.
+rtl/controller/v2_axi_top.sv:273: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:459: warning: @* is sensitive to all 2048 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:461: warning: @* is sensitive to all 2048 words in array 'scratch'.
+sim/v2_axi_top_tb.sv:126: warning: @* is sensitive to all 8192 words in array 'memory'.
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_fixture
+vvp build/v2_decoder_tb.out +decoder=build/v2_decoder_fixture
+TOKEN step=0 cycles=4403 read_bytes=5816 write_bytes=692 overlap=0 axi_stalls=1731 conflict=0
+TOKEN step=1 cycles=4056 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1519 conflict=0
+TOKEN step=2 cycles=4169 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1624 conflict=0
+TOKEN step=3 cycles=4041 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1486 conflict=0
+TOKEN step=4 cycles=4105 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1544 conflict=0
+TOKEN step=5 cycles=4123 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1554 conflict=0
+TOKEN step=6 cycles=4136 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1559 conflict=0
+TOKEN step=7 cycles=4059 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1474 conflict=0
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 332470000 (1ps)
+PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_reconfigure --reconfigure --weight-policy prefetch
+vvp build/v2_decoder_tb.out +decoder=build/v2_decoder_reconfigure +stall_mode=3 +replay_epochs
+TOKEN step=0 cycles=6146 read_bytes=5816 write_bytes=692 overlap=2 axi_stalls=3542 conflict=0
+TOKEN step=1 cycles=7569 read_bytes=5288 write_bytes=692 overlap=130 axi_stalls=3050 conflict=0
+TOKEN step=2 cycles=5583 read_bytes=5288 write_bytes=692 overlap=7 axi_stalls=3104 conflict=0
+TOKEN step=3 cycles=7683 read_bytes=5288 write_bytes=692 overlap=132 axi_stalls=3192 conflict=0
+TOKEN step=4 cycles=5597 read_bytes=5288 write_bytes=692 overlap=5 axi_stalls=3102 conflict=0
+TOKEN step=5 cycles=7606 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=3064 conflict=0
+TOKEN step=6 cycles=5645 read_bytes=5288 write_bytes=692 overlap=6 axi_stalls=3134 conflict=0
+TOKEN step=7 cycles=7655 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=3090 conflict=0
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 536420000 (1ps)
+PYTHONPATH=. python3 sim/v2_decoder_fixture.py build/v2_decoder_head8 --head-dim 8 --width 32
+vvp build/v2_decoder_head8_tb.out +decoder=build/v2_decoder_head8
+TOKEN step=0 cycles=12933 read_bytes=20832 write_bytes=1252 overlap=0 axi_stalls=5681 conflict=0
+TOKEN step=1 cycles=12280 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5277 conflict=0
+TOKEN step=2 cycles=12258 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5229 conflict=0
+TOKEN step=3 cycles=12271 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5220 conflict=0
+TOKEN step=4 cycles=12383 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5308 conflict=0
+TOKEN step=5 cycles=12395 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5296 conflict=0
+TOKEN step=6 cycles=12457 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5332 conflict=0
+TOKEN step=7 cycles=12724 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5577 conflict=0
+PASS: RTL decoder verified 8 tokens and 2632 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 999930000 (1ps)
+iverilog -g2012 -s scaled_requantize_tb -o build/scaled_requantize.out sim/scaled_requantize_tb.sv rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
+vvp build/scaled_requantize.out
+PASS: scale restoration ties, signed boundaries, overflow and invalid scale
+sim/scaled_requantize_tb.sv:30: $finish called at 150000 (1ps)
+PYTHONPATH=. python3 sim/scaled_requantize_fixture.py
+vvp build/v2_axi_top_tb.out +decoder=build/scaled_requantize_fixture +stall_mode=3
+TOKEN step=0 cycles=54 read_bytes=36 write_bytes=16 overlap=0 axi_stalls=23 conflict=0
+PASS: RTL decoder verified 1 tokens and 4 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 580000 (1ps)
+iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=4 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o build/v2_scaled_head4_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 4 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 4 words in array 'next_acc'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:327: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 4 words in array 'dot_total'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 16 words in array 'group_sum'.
+rtl/controller/v2_axi_top.sv:273: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:459: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:461: warning: @* is sensitive to all 8192 words in array 'scratch'.
+sim/v2_axi_top_tb.sv:126: warning: @* is sensitive to all 16384 words in array 'memory'.
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+iverilog -g2012 -Wall -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -o build/v2_scaled_head8_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:297: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:103: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/controller/v2_scaled_ops.sv:327: warning: @* is sensitive to all 4 words in array 'lane_sum'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 4 words in array 'dot_total'.
+rtl/compute/stream_gemv.sv:229: warning: @* is sensitive to all 16 words in array 'group_sum'.
+rtl/controller/v2_axi_top.sv:273: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:459: warning: @* is sensitive to all 8192 words in array 'scratch'.
+rtl/controller/v2_axi_top.sv:461: warning: @* is sensitive to all 8192 words in array 'scratch'.
+sim/v2_axi_top_tb.sv:126: warning: @* is sensitive to all 16384 words in array 'memory'.
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+vvp build/v2_scaled_head8_tb.out +scaled_boundaries
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+sim/v2_axi_top_tb.sv:815: $finish called at 4610000 (1ps)
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_scaled_head4 --head-dim 4
+vvp build/v2_scaled_head4_tb.out +decoder=build/v2_scaled_head4 +stall_mode=3
+TOKEN step=0 cycles=24958 read_bytes=24804 write_bytes=3760 overlap=0 axi_stalls=14880 conflict=0
+TOKEN step=1 cycles=9979 read_bytes=6416 write_bytes=3760 overlap=0 axi_stalls=4509 conflict=0
+TOKEN step=2 cycles=10360 read_bytes=6480 write_bytes=3760 overlap=0 axi_stalls=4826 conflict=0
+TOKEN step=3 cycles=10383 read_bytes=6544 write_bytes=3760 overlap=0 axi_stalls=4783 conflict=0
+PASS: RTL decoder verified 4 tokens and 3760 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 556840000 (1ps)
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_scaled_head8 --head-dim 8
+vvp build/v2_scaled_head8_tb.out +decoder=build/v2_scaled_head8 +stall_mode=3
+TOKEN step=0 cycles=25380 read_bytes=25204 write_bytes=3984 overlap=0 axi_stalls=15276 conflict=0
+TOKEN step=1 cycles=10571 read_bytes=6880 write_bytes=3984 overlap=0 axi_stalls=5069 conflict=0
+TOKEN step=2 cycles=10619 read_bytes=7008 write_bytes=3984 overlap=0 axi_stalls=5049 conflict=0
+TOKEN step=3 cycles=10921 read_bytes=7136 write_bytes=3984 overlap=0 axi_stalls=5283 conflict=0
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 574950000 (1ps)
+make test-v2-stream PYTHON=python3
+make[1]: Entering directory '/home/user/MalleableAI-FPGA'
+vvp build/v2_scaled_head8_tb.out +stream_directed
+PASS: STREAM_GEMV_Q16 two scale groups, three steps, invalid step and overflow
+PASS: STREAM_GEMV_Q16 shape sweep (single-beat rows, tails, partial groups, 1-4 tokens)
+PASS: STREAM_GEMV_Q16 extreme scales and steps up to 2^31 - 1
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+sim/v2_axi_top_tb.sv:463: $finish called at 66970000 (1ps)
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_stream_head4 --head-dim 4 --stream-bytes 32 --telemetry
+vvp build/v2_scaled_head4_tb.out +decoder=build/v2_stream_head4 +stall_mode=3
+TOKEN step=0 cycles=26194 read_bytes=17156 write_bytes=8112 overlap=0 axi_stalls=11919 conflict=0
+TOKEN step=1 cycles=5127 read_bytes=656 write_bytes=2768 overlap=0 axi_stalls=1124 conflict=0
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 313250000 (1ps)
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_stream_head8 --head-dim 8 --stream-bytes 32 --telemetry
+vvp build/v2_scaled_head8_tb.out +decoder=build/v2_stream_head8 +stall_mode=0
+TOKEN step=0 cycles=14244 read_bytes=17396 write_bytes=8592 overlap=0 axi_stalls=207 conflict=0
+TOKEN step=1 cycles=3894 read_bytes=928 write_bytes=2928 overlap=0 axi_stalls=69 conflict=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 181420000 (1ps)
+vvp build/v2_scaled_head8_tb.out +decoder=build/v2_stream_head8 +stall_mode=3
+TOKEN step=0 cycles=26194 read_bytes=17396 write_bytes=8592 overlap=0 axi_stalls=12157 conflict=0
+TOKEN step=1 cycles=5267 read_bytes=928 write_bytes=2928 overlap=0 axi_stalls=1307 conflict=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 314650000 (1ps)
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_stream_unfused_head8 --head-dim 8 --stream-bytes 32 --unfused
+vvp build/v2_scaled_head8_tb.out +decoder=build/v2_stream_unfused_head8 +stall_mode=3
+TOKEN step=0 cycles=20148 read_bytes=18100 write_bytes=3984 overlap=0 axi_stalls=11283 conflict=0
+TOKEN step=1 cycles=6906 read_bytes=1824 write_bytes=3984 overlap=0 axi_stalls=2052 conflict=0
+TOKEN step=2 cycles=7138 read_bytes=1952 write_bytes=3984 overlap=0 axi_stalls=2274 conflict=0
+TOKEN step=3 cycles=7148 read_bytes=2080 write_bytes=3984 overlap=0 axi_stalls=2225 conflict=0
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 413440000 (1ps)
+make[1]: Leaving directory '/home/user/MalleableAI-FPGA'
+make test-v2-lanes PYTHON=python3
+make[1]: Entering directory '/home/user/MalleableAI-FPGA'
+iverilog -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -P v2_axi_top_tb.VECTOR_LANES=1 -o build/v2_lanes1_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+iverilog -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 -P v2_axi_top_tb.VECTOR_LANES=8 -o build/v2_lanes8_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+sim/v2_axi_top_tb.sv:822: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:822:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:830: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:830:        : The statement will block permanently.
+sim/v2_axi_top_tb.sv:834: warning: wait expression is constant false.
+sim/v2_axi_top_tb.sv:834:        : The statement will block permanently.
+PYTHONPATH=. python3 sim/scaled_decoder_fixture.py build/v2_lanes_head8 --head-dim 8 --stream-bytes 32
+vvp build/v2_lanes1_tb.out +decoder=build/v2_lanes_head8 +stall_mode=3
+TOKEN step=0 cycles=27254 read_bytes=17396 write_bytes=8496 overlap=0 axi_stalls=12120 conflict=0
+TOKEN step=1 cycles=5528 read_bytes=928 write_bytes=2832 overlap=0 axi_stalls=1119 conflict=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 327860000 (1ps)
+vvp build/v2_lanes8_tb.out +decoder=build/v2_lanes_head8 +stall_mode=3
+TOKEN step=0 cycles=25858 read_bytes=17396 write_bytes=8496 overlap=0 axi_stalls=12068 conflict=0
+TOKEN step=1 cycles=5125 read_bytes=928 write_bytes=2832 overlap=0 axi_stalls=1312 conflict=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 309870000 (1ps)
+vvp build/v2_lanes8_tb.out +scaled_boundaries
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+sim/v2_axi_top_tb.sv:815: $finish called at 4540000 (1ps)
+make[1]: Leaving directory '/home/user/MalleableAI-FPGA'
+iverilog -g2012 -Wall -s div_tb -o build/div_tb.out rtl/arith/div_pipe.sv rtl/arith/div_seq.sv sim/div_tb.sv
+verilator --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir build/scaled_checkpoint rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv sim/v2_axi_top_tb.sv
+%Warning-WIDTHEXPAND: rtl/attention/streaming_attention.sv:58:18: Operator ASSIGN expects 33 bits on the Assign RHS, but Assign RHS's VARREF 'numerator' generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform.attend'
+   58 |         adjusted = numerator;
+      |                  ^
+                      ... For warning description see https://verilator.org/warn/WIDTHEXPAND?v=5.020
+                      ... Use "/* verilator lint_off WIDTHEXPAND */" and lint_on around source to disable this message.
+%Warning-WIDTHEXPAND: rtl/attention/streaming_attention.sv:61:33: Operator DIVS expects 33 bits on the RHS, but RHS's VARREF 'denominator' generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform.attend'
+   61 |         floor_divide = adjusted / denominator;
+      |                                 ^
+%Warning-WIDTHTRUNC: rtl/attention/streaming_attention.sv:61:22: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's DIVS generates 33 bits.
+                                                               : ... note: In instance 'v2_axi_top_tb.dut.transform.attend'
+   61 |         floor_divide = adjusted / denominator;
+      |                      ^
+%Warning-WIDTHTRUNC: rtl/attention/streaming_attention.sv:71:17: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's SHIFTRS generates 64 bits.
+                                                               : ... note: In instance 'v2_axi_top_tb.dut.transform.attend'
+   71 |         rescale = product >>> 8;
+      |                 ^
+%Warning-WIDTHEXPAND: rtl/vector/int8_swiglu.sv:19:18: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'x' generates 8 bits.
+                                                     : ... note: In instance 'v2_axi_top_tb.dut.transform.bytes[3].gate'
+   19 |         idx = (x + 9'sd128) >>> 4;
+      |                  ^
+%Warning-WIDTHEXPAND: rtl/vector/int8_swiglu.sv:19:18: Operator ADD expects 32 bits on the RHS, but RHS's CONST '9'sh80' generates 9 bits.
+                                                     : ... note: In instance 'v2_axi_top_tb.dut.transform.bytes[3].gate'
+   19 |         idx = (x + 9'sd128) >>> 4;
+      |                  ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:71:38: Operator ADD expects 32 bits on the LHS, but LHS's REPLICATE generates 17 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+   71 |     wire vector_last = {1'b0, index} + VLANES >= {1'b0, length};
+      |                                      ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:72:42: Operator ADD expects 32 bits on the LHS, but LHS's REPLICATE generates 17 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+   72 |     wire last_lane = {1'b0, lane_offset} + ATT_LANES >= HEAD_DIM;
+      |                                          ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:298:24: Operator ASSIGN expects 96 bits on the Assign RHS, but Assign RHS's FUNCREF 'rshift_round72' generates 72 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+  298 |                 result = rshift_round72(rope_value, 30);
+      |                        ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:309:24: Operator ASSIGN expects 96 bits on the Assign RHS, but Assign RHS's FUNCREF 'rshift_round72' generates 72 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+  309 |                 result = rshift_round72(g3_product, 16);
+      |                        ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_scaled_ops.sv:381:22: Operator ASSIGNDLY expects 34 bits on the Assign RHS, but Assign RHS's FUNCREF 'rshift_round72' generates 72 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+  381 |             g2_gated <= rshift_round72({{22{g1_product[49]}}, g1_product}, 16);
+      |                      ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:537:46: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'lane_offset' generates 16 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+  537 |                         weighted[lane_offset + vl] <= weighted[lane_offset + vl] +
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_scaled_ops.sv:537:76: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'lane_offset' generates 16 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.scaled_transform'
+  537 |                         weighted[lane_offset + vl] <= weighted[lane_offset + vl] +
+      |                                                                            ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:58:35: Operator SUB expects 32 bits on the RHS, but RHS's SIGNED generates 9 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+   58 |                 product = product - $signed({1'b0, divisor}) + 32'sd1;
+      |                                   ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:59:30: Operator DIVS expects 32 bits on the RHS, but RHS's SIGNED generates 9 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+   59 |             result = product / $signed({1'b0, divisor});
+      |                              ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:93:82: Operator COND expects 64 bits on the Conditional True, but Conditional True's VARREF 'data_a' generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+   93 |         .clk(clk), .reset(reset), .start(state == ATT_START), .q(HEAD_WORDS == 1 ? data_a : query),
+      |                                                                                  ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:95:46: Operator COND expects 64 bits on the Conditional True, but Conditional True's VARREF 'data_b' generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+   95 |         .causal_ok(1'b1), .k(HEAD_WORDS == 1 ? data_b : key),
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:96:28: Operator COND expects 64 bits on the Conditional True, but Conditional True's VARREF 'data_c' generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+   96 |         .v(HEAD_WORDS == 1 ? data_c : value), .busy(), .done(attention_done),
+      |                            ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:121:26: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'aux' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  121 |             read_b = aux + 2 * (index % HEAD_WORDS);
+      |                          ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:121:39: Operator MODDIV expects 32 bits on the LHS, but LHS's VARREF 'index' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  121 |             read_b = aux + 2 * (index % HEAD_WORDS);
+      |                                       ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_transformer_ops.sv:121:20: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  121 |             read_b = aux + 2 * (index % HEAD_WORDS);
+      |                    ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:130:26: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'src' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  130 |             read_a = src + head_word;
+      |                          ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_transformer_ops.sv:130:20: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  130 |             read_a = src + head_word;
+      |                    ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:131:26: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'aux' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  131 |             read_b = aux + HEAD_WORDS * index + head_word;
+      |                          ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_transformer_ops.sv:131:20: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  131 |             read_b = aux + HEAD_WORDS * index + head_word;
+      |                    ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:132:28: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'spare' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  132 |             read_c = spare + HEAD_WORDS * index + head_word;
+      |                            ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_transformer_ops.sv:132:20: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  132 |             read_c = spare + HEAD_WORDS * index + head_word;
+      |                    ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_transformer_ops.sv:133:33: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'dst' generates 16 bits.
+                                                                 : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  133 |             write_address = dst + head_word;
+      |                                 ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_transformer_ops.sv:133:27: Operator ASSIGN expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                                : ... note: In instance 'v2_axi_top_tb.dut.transform'
+  133 |             write_address = dst + head_word;
+      |                           ^
+%Warning-WIDTHEXPAND: rtl/controller/fabric_config.sv:37:44: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'lanes' generates 16 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.decode'
+   37 | wire lanes_ok = (lanes != 16'd0) && (lanes <= LANES);
+      |                                            ^~
+%Warning-WIDTHEXPAND: rtl/controller/fabric_config.sv:42:29: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'kind7_cols' generates 8 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.decode'
+   42 |                 (kind7_cols <= MATRIX_COLUMNS) &&
+      |                             ^~
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:93:30: Operator ASSIGNW expects 16 bits on the Assign RHS, but Assign RHS's MUL generates 32 bits.
+                                                     : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+   93 |     wire [15:0] padded_words = row_beats * WORDS_PER_BEAT;
+      |                              ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:146:44: Operator ADD expects 32 bits on the LHS, but LHS's REPLICATE generates 5 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  146 |     wire queue_room = {1'b0, result_count} + lasts_in_flight < RESULT_DEPTH;
+      |                                            ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:146:44: Operator ADD expects 32 bits on the RHS, but RHS's VARREF 'lasts_in_flight' generates 3 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  146 |     wire queue_room = {1'b0, result_count} + lasts_in_flight < RESULT_DEPTH;
+      |                                            ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:188:38: Operator DIV expects 32 bits on the LHS, but LHS's VARREF 'load_word' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  188 |                     memory[load_word / WORDS_PER_BEAT] <= load_value;
+      |                                      ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:187:69: Operator MODDIV expects 32 bits on the LHS, but LHS's VARREF 'load_word' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  187 |                 if (state == LOAD && load_token == gt && (load_word % WORDS_PER_BEAT) == gw)
+      |                                                                     ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:190:32: Bit extraction of array[127:0] requires 7 bit index, not 16 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  190 |                     q <= memory[beat_index];
+      |                                ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:217:47: Operator ADD expects 19 bits on the RHS, but RHS's VARREF 'product_value' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  217 |                     group_value = group_value + product_value;
+      |                                               ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:229:45: Operator ADD expects 32 bits on the RHS, but RHS's ARRAYSEL generates 19 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  229 |                 dot_total[t] = dot_total[t] + group_sum[t][p];
+      |                                             ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:272:38: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  272 |         d0_raw <= result[result_head][drain_token];
+      |                                      ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:274:33: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  274 |         d0_address <= token_base[drain_token] + result_row[result_head];
+      |                                 ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:283:56: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  283 |         d2_product <= d1_product * $signed({33'd0, step[d1_token][30:0]});
+      |                                                        ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:285:33: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  285 |         d2_bad <= d1_bad || step[d1_token][31] || step[d1_token] == 0;
+      |                                 ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:285:55: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  285 |         d2_bad <= d1_bad || step[d1_token][31] || step[d1_token] == 0;
+      |                                                       ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:296:26: Operator EQ expects 32 bits on the LHS, but LHS's VARREF 'result_count' generates 4 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  296 |             result_count == RESULT_DEPTH && !(drain && drain_last))
+      |                          ^~
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:331:43: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'columns' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  331 |                     row_beats <= (columns + DATA_BYTES - 1) / DATA_BYTES;
+      |                                           ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:331:31: Operator ASSIGNDLY expects 16 bits on the Assign RHS, but Assign RHS's DIV generates 32 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  331 |                     row_beats <= (columns + DATA_BYTES - 1) / DATA_BYTES;
+      |                               ^~
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:332:52: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'columns' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  332 |                     beats_left <= rows * ((columns + DATA_BYTES - 1) / DATA_BYTES) +
+      |                                                    ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:333:51: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'rows' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  333 |                                   (scaled ? (rows + GROUP - 1) / GROUP : 0);
+      |                                                   ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:346:54: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'output_base' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  346 |                         token_base[t] <= output_base + t * rows;
+      |                                                      ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:346:39: Operator ASSIGNDLY expects 16 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  346 |                         token_base[t] <= output_base + t * rows;
+      |                                       ^~
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:352:25: Bit extraction of array[3:0] requires 2 bit index, not 8 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  352 |                     step[step_index] <= read_data;
+      |                         ^
+%Warning-WIDTHTRUNC: rtl/compute/stream_gemv.sv:381:48: Bit extraction of array[7:0] requires 3 bit index, not 16 bits.
+                                                      : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  381 |                         s1_scale <= group_scale[group_row];
+      |                                                ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:388:57: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'group_row' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  388 |                             if (scale_mode && group_row + 16'd1 == GROUP && row_index + 16'd1 != row_count)
+      |                                                         ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:388:57: Operator ADD expects 32 bits on the RHS, but RHS's CONST '16'h1' generates 16 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  388 |                             if (scale_mode && group_row + 16'd1 == GROUP && row_index + 16'd1 != row_count)
+      |                                                         ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:416:46: Operator COND expects 4 bits on the Conditional True, but Conditional True's CONST '1'h1' generates 1 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  416 |                         (s2_valid && s2_last ? 1'b1 : 1'b0) -
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:416:46: Operator COND expects 4 bits on the Conditional False, but Conditional False's CONST '1'h0' generates 1 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  416 |                         (s2_valid && s2_last ? 1'b1 : 1'b0) -
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:417:46: Operator COND expects 4 bits on the Conditional True, but Conditional True's CONST '1'h1' generates 1 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  417 |                         (drain && drain_last ? 1'b1 : 1'b0);
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/compute/stream_gemv.sv:417:46: Operator COND expects 4 bits on the Conditional False, but Conditional False's CONST '1'h0' generates 1 bits.
+                                                       : ... note: In instance 'v2_axi_top_tb.dut.weight_stream'
+  417 |                         (drain && drain_last ? 1'b1 : 1'b0);
+      |                                              ^
+%Warning-WIDTHEXPAND: rtl/memory/axi_stream_reader.sv:79:32: Operator LT expects 32 bits on the LHS, but LHS's VARREF 'outstanding' generates 8 bits.
+                                                           : ... note: In instance 'v2_axi_top_tb.dut.weight_reader'
+   79 |                    outstanding < MAX_OUTSTANDING && free_beats >= burst;
+      |                                ^
+%Warning-WIDTHEXPAND: rtl/memory/axi_stream_reader.sv:144:36: Operator COND expects 8 bits on the Conditional True, but Conditional True's CONST '1'h1' generates 1 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.weight_reader'
+  144 |             count <= count + (push ? 1'b1 : 1'b0) - (pop ? 1'b1 : 1'b0);
+      |                                    ^
+%Warning-WIDTHEXPAND: rtl/memory/axi_stream_reader.sv:144:36: Operator COND expects 8 bits on the Conditional False, but Conditional False's CONST '1'h0' generates 1 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.weight_reader'
+  144 |             count <= count + (push ? 1'b1 : 1'b0) - (pop ? 1'b1 : 1'b0);
+      |                                    ^
+%Warning-WIDTHEXPAND: rtl/memory/axi_stream_reader.sv:144:58: Operator COND expects 8 bits on the Conditional True, but Conditional True's CONST '1'h1' generates 1 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.weight_reader'
+  144 |             count <= count + (push ? 1'b1 : 1'b0) - (pop ? 1'b1 : 1'b0);
+      |                                                          ^
+%Warning-WIDTHEXPAND: rtl/memory/axi_stream_reader.sv:144:58: Operator COND expects 8 bits on the Conditional False, but Conditional False's CONST '1'h0' generates 1 bits.
+                                                            : ... note: In instance 'v2_axi_top_tb.dut.weight_reader'
+  144 |             count <= count + (push ? 1'b1 : 1'b0) - (pop ? 1'b1 : 1'b0);
+      |                                                          ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_axi_top.sv:124:24: Operator ASSIGNW expects 16 bits on the Assign RHS, but Assign RHS's SHIFTR generates 18 bits.
+                                                        : ... note: In instance 'v2_axi_top_tb.dut'
+  124 |     wire [15:0] stride = ({2'b0, gemv_columns} + 18'd3) >> 2;
+      |                        ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:145:31: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'dma_end' generates 17 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  145 |     wire dma_bounds = dma_end <= LOCAL_WORDS
+      |                               ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:152:55: Operator LT expects 32 bits on the LHS, but LHS's VARREF 'gather_index_address' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  152 |     wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
+      |                                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:159:33: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'dma_end' generates 17 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  159 |                         dma_end <= LOCAL_WORDS && gather_end <= 64'h1_0000_0000;
+      |                                 ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:186:63: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'stream_columns' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  186 |                         stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS &&
+      |                                                               ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:187:61: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'stream_tokens' generates 8 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  187 |                         stream_tokens != 0 && stream_tokens <= STREAM_TOKENS &&
+      |                                                             ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:190:69: Operator GTE expects 32 bits on the LHS, but LHS's VARREF 'stream_out' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  190 |                         (stream_out_end <= stream_act || stream_out >= stream_act_end) &&
+      |                                                                     ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:201:39: Operator LT expects 17 bits on the LHS, but LHS's VARREF 'gemv_a' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  201 |     wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
+      |                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:202:39: Operator LT expects 17 bits on the LHS, but LHS's VARREF 'gemv_w' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  202 |                               (gemv_w < prefetch_end && weight_end > prefetch_start) ||
+      |                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:203:39: Operator LT expects 17 bits on the LHS, but LHS's VARREF 'gemv_y' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  203 |                               (gemv_y < prefetch_end && output_end > prefetch_start);
+      |                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:273:49: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'activation_base' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  273 |                         scratch[activation_base + first_tile_word + word_index];
+      |                                                 ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:273:49: Operator ADD expects 32 bits on the RHS, but RHS's VARREF 'first_tile_word' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  273 |                         scratch[activation_base + first_tile_word + word_index];
+      |                                                 ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:271:37: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'first_tile_word' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  271 |                 if (first_tile_word + word_index < weight_stride)
+      |                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:277:57: Operator ADD expects 32 bits on the LHS, but LHS's SEL generates 2 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  277 |                         activation_words[8*(column[1:0] + lane) +: 8];
+      |                                                         ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:275:51: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'column' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  275 |                 if (lane < active_lanes && column + lane < columns)
+      |                                                   ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:297:49: Operator ADD expects 32 bits on the RHS, but RHS's VARREF 'first_tile_word' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  297 |                             scratch[row_weights + first_tile_word + word_index];
+      |                                                 ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:295:41: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'first_tile_word' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  295 |                     if (first_tile_word + word_index < weight_stride)
+      |                                         ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:301:57: Operator ADD expects 32 bits on the LHS, but LHS's SEL generates 2 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  301 |                             weight_words[8*(column[1:0] + lane) +: 8];
+      |                                                         ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:299:55: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'column' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  299 |                     if (lane < active_lanes && column + lane < columns)
+      |                                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:319:55: Operator GTE expects 32 bits on the LHS, but LHS's VARREF 'gemv_y' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  319 |                       (output_end <= gemv_a || gemv_y >= activation_end) &&
+      |                                                       ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:320:55: Operator GTE expects 32 bits on the LHS, but LHS's VARREF 'gemv_y' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  320 |                       (output_end <= gemv_w || gemv_y >= weight_end);
+      |                                                       ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:330:36: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'vector_end' generates 17 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  330 |                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
+      |                                    ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:330:65: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'packed_end' generates 17 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  330 |                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
+      |                                                                 ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:331:37: Operator LTE expects 17 bits on the RHS, but RHS's VARREF 'vector_input' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  331 |                         (packed_end <= vector_input || vector_output >= vector_end);
+      |                                     ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:331:70: Operator GTE expects 17 bits on the LHS, but LHS's VARREF 'vector_output' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  331 |                         (packed_end <= vector_input || vector_output >= vector_end);
+      |                                                                      ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:333:57: Operator LTE expects 32 bits on the LHS, but LHS's VARREF 'vector_end' generates 17 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  333 |                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
+      |                                                         ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:334:39: Operator LT expects 32 bits on the LHS, but LHS's VARREF 'vector_output' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  334 |                         vector_output < LOCAL_WORDS &&
+      |                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:335:72: Operator GTE expects 17 bits on the LHS, but LHS's VARREF 'vector_output' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  335 |                         (vector_output < vector_input || vector_output >= vector_end);
+      |                                                                        ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:347:22: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  347 |         source_words = vector_count;
+      |                      ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:348:27: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  348 |         destination_words = vector_count;
+      |                           ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:355:37: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  355 |                     auxiliary_words = vector_count;
+      |                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:364:37: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  364 |                     auxiliary_words = vector_count;
+      |                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:370:102: Operator MODDIV expects 32 bits on the LHS, but LHS's VARREF 'vector_count' generates 16 bits.
+                                                          : ... note: In instance 'v2_axi_top_tb.dut'
+  370 |                     transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && extra == 0 && vector_count % HEAD_DIM == 0;
+      |                                                                                                      ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:373:37: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  373 |                     auxiliary_words = vector_count;
+      |                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:389:66: Operator MODDIV expects 32 bits on the LHS, but LHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  389 |                     transform_shape = extra == 0 && vector_count % HEAD_WORDS == 0;
+      |                                                                  ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:392:37: Operator ASSIGN expects 32 bits on the Assign RHS, but Assign RHS's VARREF 'vector_count' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  392 |                     auxiliary_words = vector_count;
+      |                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:426:59: Operator GTE expects 32 bits on the LHS, but LHS's VARREF 'address' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  426 |                            (endpoint <= target || address >= target_end));
+      |                                                           ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:430:34: Operator LT expects 32 bits on the LHS, but LHS's VARREF 'auxiliary' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  430 |                       (auxiliary < LOCAL_WORDS &&
+      |                                  ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:431:64: Operator GTE expects 32 bits on the LHS, but LHS's VARREF 'auxiliary' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  431 |                        (auxiliary < vector_output || auxiliary >= transform_end) &&
+      |                                                                ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:432:63: Operator GTE expects 17 bits on the LHS, but LHS's VARREF 'auxiliary' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  432 |                        (auxiliary < vector_input || auxiliary >= vector_end));
+      |                                                               ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:459:92: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'scaled_read_a' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  459 |                 {16'd0, scaled_read_a} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_a + vector_lane] : 32'd0;
+      |                                                                                            ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:461:92: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'scaled_read_b' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  461 |                 {16'd0, scaled_read_b} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_b + vector_lane] : 32'd0;
+      |                                                                                            ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_axi_top.sv:587:26: Operator ASSIGNDLY expects 16 bits on the Assign RHS, but Assign RHS's VARREF 'LANES' generates 32 bits.
+                                                        : ... note: In instance 'v2_axi_top_tb.dut'
+  587 |             active_lanes <= LANES;
+      |                          ^~
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:635:54: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'scaled_write_address' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  635 |                         scratch[scaled_write_address + vector_write] <= scaled_write_lanes[32*vector_write +: 32];
+      |                                                      ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:750:53: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'output_base' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  750 |                                 scratch[output_base + row + result_column] <= dot_result[result_column];
+      |                                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:750:53: Operator ADD expects 32 bits on the RHS, but RHS's VARREF 'row' generates 16 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  750 |                                 scratch[output_base + row + result_column] <= dot_result[result_column];
+      |                                                     ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:811:43: Operator ADD expects 16 bits on the RHS, but RHS's VARREF 'snapshot_word' generates 8 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  811 |                     scratch[snapshot_base + snapshot_word] <= snapshot_word[0] ?
+      |                                           ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_axi_top.sv:812:33: Bit extraction of array[11:0] requires 4 bit index, not 8 bits.
+                                                        : ... note: In instance 'v2_axi_top_tb.dut'
+  812 |                         snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
+      |                                 ^
+%Warning-WIDTHTRUNC: rtl/controller/v2_axi_top.sv:812:71: Bit extraction of array[11:0] requires 4 bit index, not 8 bits.
+                                                        : ... note: In instance 'v2_axi_top_tb.dut'
+  812 |                         snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
+      |                                                                       ^
+%Warning-WIDTHEXPAND: rtl/controller/v2_axi_top.sv:813:39: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'snapshot_word' generates 8 bits.
+                                                         : ... note: In instance 'v2_axi_top_tb.dut'
+  813 |                     if (snapshot_word + 1'b1 == 2 * COUNTERS)
+      |                                       ^
+%Warning-WIDTHEXPAND: sim/v2_axi_top_tb.sv:142:30: Operator NEQ expects 32 bits on the LHS, but LHS's VARREF 'w_axi_arsize' generates 3 bits.
+                                                 : ... note: In instance 'v2_axi_top_tb'
+  142 |             if (w_axi_arsize != $clog2(STREAM_BYTES) || w_axi_arburst != 1 ||
+      |                              ^~
+%Warning-WIDTHEXPAND: sim/v2_axi_top_tb.sv:152:50: Operator ADD expects 32 bits on the RHS, but RHS's NEQ generates 1 bits.
+                                                 : ... note: In instance 'v2_axi_top_tb'
+  152 |                 w_max_outstanding <= w_count + 1 + (w_left != 0);
+      |                                                  ^
+%Warning-WIDTHEXPAND: sim/v2_axi_top_tb.sv:151:29: Operator ADD expects 32 bits on the RHS, but RHS's NEQ generates 1 bits.
+                                                 : ... note: In instance 'v2_axi_top_tb'
+  151 |             if (w_count + 1 + (w_left != 0) > w_max_outstanding)
+      |                             ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:409:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  409 |                         wv = memory[(32'h1000 >> 2) + r * (row_bytes / 4) + c / 4] >> (8 * (c % 4));
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:410:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  410 |                         av = memory[(32'h2000 >> 2) + t * 10 + c / 4] >> (8 * (c % 4));
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:502:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  502 |                         wv = memory[base + (r / 8) * (8 + 8 * 16) + 8 + (r % 8) * 16 + c / 4] >> (8 * (c % 4));
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:503:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  503 |                         av = memory[(32'h2000 >> 2) + t * 10 + c / 4] >> (8 * (c % 4));
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:644:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  644 |                         wv = memory[base + (r / STREAM_WORDS) * group_words + STREAM_WORDS
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:646:28: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  646 |                         av = memory[(32'h2000 >> 2) + t * stride_n + c / 4] >> (8 * (c % 4));
+      |                            ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:900:20: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  900 |             weight = r + 1;
+      |                    ^
+%Warning-WIDTHTRUNC: sim/v2_axi_top_tb.sv:927:20: Operator ASSIGN expects 8 bits on the Assign RHS, but Assign RHS's ADD generates 32 bits.
+                                                : ... note: In instance 'v2_axi_top_tb'
+  927 |             weight = r + 2;
+      |                    ^
+%Warning-LATCH: rtl/attention/streaming_attention.sv:87:1: Latch inferred for signal 'v2_axi_top_tb.dut.transform.attend.qs' (not all control paths of combinational always assign a value)
+                                                         : ... Suggest use of always_latch for intentional latches
+   87 | always @(*)
+      | ^~~~~~
+%Warning-LATCH: rtl/attention/streaming_attention.sv:87:1: Latch inferred for signal 'v2_axi_top_tb.dut.transform.attend.ks' (not all control paths of combinational always assign a value)
+                                                         : ... Suggest use of always_latch for intentional latches
+   87 | always @(*)
+      | ^~~~~~
+%Warning-LATCH: rtl/attention/streaming_attention.sv:87:1: Latch inferred for signal 'v2_axi_top_tb.dut.transform.attend.vs' (not all control paths of combinational always assign a value)
+                                                         : ... Suggest use of always_latch for intentional latches
+   87 | always @(*)
+      | ^~~~~~
+make[1]: Entering directory '/home/user/MalleableAI-FPGA/build/scaled_checkpoint'
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated.o /usr/share/verilator/include/verilated.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_timing.o /usr/share/verilator/include/verilated_timing.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_threads.o /usr/share/verilator/include/verilated_threads.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -x c++-header Vv2_axi_top_tb__pch.h -o Vv2_axi_top_tb__pch.h.fast.gch
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -x c++-header Vv2_axi_top_tb__pch.h -o Vv2_axi_top_tb__pch.h.slow.gch
+echo "" > Vv2_axi_top_tb__ALL.verilator_deplist.tmp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb.o Vv2_axi_top_tb.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h6f4feace__1.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__1.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h6f4feace__2.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__2.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h6f4feace__3.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__3.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1.cpp
+g++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.fast -c -o Vv2_axi_top_tb__main.o Vv2_axi_top_tb__main.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb__ConstPool_0.o Vv2_axi_top_tb__ConstPool_0.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb___024root__Slow.o Vv2_axi_top_tb___024root__Slow.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0__Slow.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0__Slow.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0__Slow.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0__Slow.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1__Slow.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1__Slow.cpp
+g++   -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-overloaded-virtual -Wno-shadow -Wno-sign-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable     -DVL_TIME_CONTEXT   -fcoroutines -include Vv2_axi_top_tb__pch.h.slow -c -o Vv2_axi_top_tb__Syms.o Vv2_axi_top_tb__Syms.cpp
+Archive ar -rcs Vv2_axi_top_tb__ALL.a Vv2_axi_top_tb.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__1.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__2.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__3.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1.o Vv2_axi_top_tb__main.o Vv2_axi_top_tb__ConstPool_0.o Vv2_axi_top_tb___024root__Slow.o Vv2_axi_top_tb___024root__DepSet_h6f4feace__0__Slow.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__0__Slow.o Vv2_axi_top_tb___024root__DepSet_h03d630bf__1__Slow.o Vv2_axi_top_tb__Syms.o
+g++     verilated.o verilated_timing.o verilated_threads.o Vv2_axi_top_tb__ALL.a    -pthread -lpthread -latomic   -o Vv2_axi_top_tb
+rm Vv2_axi_top_tb__ALL.verilator_deplist.tmp
+make[1]: Leaving directory '/home/user/MalleableAI-FPGA/build/scaled_checkpoint'
+vvp build/div_tb.out
+PASS: div_pipe (400/400/400 vectors) and div_seq match integer division
+sim/div_tb.sv:196: $finish called at 32530000 (1ps)
+vvp build/v2_scaled_head8_tb.out +arith_faults
+PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt
+sim/v2_axi_top_tb.sv:826: $finish called at 85970000 (1ps)
+PYTHONPATH=. python3 sim/arith_fixture.py build/arith_head4 --head-dim 4 --cases 36 --seed 4
+cases: {'quantize': 6, 'rmsnorm': 6, 'swiglu': 6, 'attention': 6, 'rope': 6, 'residual': 6}
+vvp build/v2_scaled_head4_tb.out +decoder=build/arith_head4 +stall_mode=3
+TOKEN step=0 cycles=13605 read_bytes=16512 write_bytes=36 overlap=0 axi_stalls=9364 conflict=0
+TOKEN step=1 cycles=515 read_bytes=316 write_bytes=156 overlap=0 axi_stalls=192 conflict=0
+TOKEN step=2 cycles=620 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=335 conflict=0
+TOKEN step=3 cycles=751 read_bytes=656 write_bytes=16 overlap=0 axi_stalls=400 conflict=0
+TOKEN step=4 cycles=73 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=17 conflict=0
+TOKEN step=5 cycles=478 read_bytes=480 write_bytes=240 overlap=0 axi_stalls=263 conflict=0
+TOKEN step=6 cycles=60 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=20 conflict=0
+TOKEN step=7 cycles=301 read_bytes=108 write_bytes=52 overlap=0 axi_stalls=88 conflict=0
+TOKEN step=8 cycles=604 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=315 conflict=0
+TOKEN step=9 cycles=821 read_bytes=784 write_bytes=16 overlap=0 axi_stalls=412 conflict=0
+TOKEN step=10 cycles=118 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=62 conflict=0
+TOKEN step=11 cycles=337 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=203 conflict=0
+TOKEN step=12 cycles=266 read_bytes=176 write_bytes=48 overlap=0 axi_stalls=126 conflict=0
+TOKEN step=13 cycles=377 read_bytes=204 write_bytes=100 overlap=0 axi_stalls=113 conflict=0
+TOKEN step=14 cycles=75 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=18 conflict=0
+TOKEN step=15 cycles=134 read_bytes=48 write_bytes=16 overlap=0 axi_stalls=49 conflict=0
+TOKEN step=16 cycles=56 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=16 conflict=0
+TOKEN step=17 cycles=458 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=301 conflict=0
+TOKEN step=18 cycles=271 read_bytes=200 write_bytes=56 overlap=0 axi_stalls=115 conflict=0
+TOKEN step=19 cycles=549 read_bytes=324 write_bytes=160 overlap=0 axi_stalls=222 conflict=0
+TOKEN step=20 cycles=69 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=12 conflict=0
+TOKEN step=21 cycles=232 read_bytes=176 write_bytes=16 overlap=0 axi_stalls=91 conflict=0
+TOKEN step=22 cycles=118 read_bytes=64 write_bytes=48 overlap=0 axi_stalls=46 conflict=0
+TOKEN step=23 cycles=523 read_bytes=480 write_bytes=240 overlap=0 axi_stalls=308 conflict=0
+TOKEN step=24 cycles=250 read_bytes=148 write_bytes=44 overlap=0 axi_stalls=124 conflict=0
+TOKEN step=25 cycles=800 read_bytes=492 write_bytes=244 overlap=0 axi_stalls=383 conflict=0
+TOKEN step=26 cycles=584 read_bytes=504 write_bytes=252 overlap=0 axi_stalls=291 conflict=0
+TOKEN step=27 cycles=724 read_bytes=624 write_bytes=16 overlap=0 axi_stalls=387 conflict=0
+TOKEN step=28 cycles=105 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=49 conflict=0
+TOKEN step=29 cycles=148 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=82 conflict=0
+TOKEN step=30 cycles=256 read_bytes=160 write_bytes=44 overlap=0 axi_stalls=126 conflict=0
+TOKEN step=31 cycles=208 read_bytes=36 write_bytes=16 overlap=0 axi_stalls=34 conflict=0
+TOKEN step=32 cycles=647 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=362 conflict=0
+TOKEN step=33 cycles=681 read_bytes=720 write_bytes=16 overlap=0 axi_stalls=300 conflict=0
+TOKEN step=34 cycles=101 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=45 conflict=0
+TOKEN step=35 cycles=410 read_bytes=376 write_bytes=188 overlap=0 axi_stalls=237 conflict=0
+PASS: RTL decoder verified 36 tokens and 826 reference words
+sim/v2_axi_top_tb.sv:354: $finish called at 263290000 (1ps)
+cases: {'quantize': 100, 'rmsnorm': 100, 'swiglu': 100, 'attention': 100, 'rope': 100, 'residual': 100}
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+cases: {'quantize': 100, 'rmsnorm': 100, 'swiglu': 100, 'attention': 100, 'rope': 100, 'residual': 100}
+PASS: RTL decoder verified 600 tokens and 13404 reference words
+cases: {'quantize': 100, 'rmsnorm': 100, 'swiglu': 100, 'attention': 100, 'rope': 100, 'residual': 100}
+PASS: RTL decoder verified 600 tokens and 13662 reference words
+iverilog -g2012 -Wall -s int8_mac_tb -o build/int8_mac_tb.out rtl/int8_mac.sv sim/int8_mac_tb.sv
+iverilog -g2012 -Wall -s int8_dot_product_tb -o build/int8_dot_product_tb.out rtl/int8_dot_product.sv sim/int8_dot_product_tb.sv
+iverilog -g2012 -Wall -s int8_tiled_accumulator_tb -o build/int8_tiled_accumulator_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv sim/int8_tiled_accumulator_tb.sv
+iverilog -g2012 -Wall -s int8_postprocess_tb -o build/int8_postprocess_tb.out rtl/int8_postprocess.sv sim/int8_postprocess_tb.sv
+iverilog -g2012 -Wall -s malleable_accelerator_top_tb -o build/malleable_accelerator_top_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/malleable_accelerator_top.sv sim/malleable_accelerator_top_tb.sv
+rtl/malleable_accelerator_top.sv:231: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:236: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:239: warning: @* is sensitive to all 16 words in array 'activation_bank_a'.
+rtl/malleable_accelerator_top.sv:241: warning: @* is sensitive to all 16 words in array 'activation_bank_b'.
+rtl/malleable_accelerator_top.sv:243: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:244: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:246: warning: @* is sensitive to all 1024 words in array 'weight_memory'.
+rtl/malleable_accelerator_top.sv:268: warning: @* is sensitive to all 4 words in array 'descriptor_valid'.
+rtl/malleable_accelerator_top.sv:271: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:272: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:273: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:274: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:278: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:279: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:282: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:283: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:284: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:285: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:286: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:288: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:290: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:295: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:298: warning: @* is sensitive to all 64 words in array 'bias_valid'.
+rtl/malleable_accelerator_top.sv:299: warning: @* is sensitive to all 64 words in array 'multiplier_valid'.
+rtl/malleable_accelerator_top.sv:300: warning: @* is sensitive to all 64 words in array 'shift_valid'.
+rtl/malleable_accelerator_top.sv:301: warning: @* is sensitive to all 64 words in array 'multiplier_memory'.
+rtl/malleable_accelerator_top.sv:302: warning: @* is sensitive to all 64 words in array 'shift_memory'.
+iverilog -g2012 -Wall -s malleable_runtime_config_tb -o build/malleable_runtime_config_tb.out rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/malleable_accelerator_top.sv sim/malleable_runtime_config_tb.sv
+rtl/malleable_accelerator_top.sv:231: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:236: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:239: warning: @* is sensitive to all 16 words in array 'activation_bank_a'.
+rtl/malleable_accelerator_top.sv:241: warning: @* is sensitive to all 16 words in array 'activation_bank_b'.
+rtl/malleable_accelerator_top.sv:243: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:244: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:246: warning: @* is sensitive to all 1024 words in array 'weight_memory'.
+rtl/malleable_accelerator_top.sv:268: warning: @* is sensitive to all 4 words in array 'descriptor_valid'.
+rtl/malleable_accelerator_top.sv:271: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:272: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:273: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:274: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:278: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:279: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:282: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:283: warning: @* is sensitive to all 4 words in array 'descriptor_input_count'.
+rtl/malleable_accelerator_top.sv:284: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:285: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:286: warning: @* is sensitive to all 4 words in array 'descriptor_output_count'.
+rtl/malleable_accelerator_top.sv:288: warning: @* is sensitive to all 4 words in array 'descriptor_weight_base'.
+rtl/malleable_accelerator_top.sv:290: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:295: warning: @* is sensitive to all 4 words in array 'descriptor_param_base'.
+rtl/malleable_accelerator_top.sv:298: warning: @* is sensitive to all 64 words in array 'bias_valid'.
+rtl/malleable_accelerator_top.sv:299: warning: @* is sensitive to all 64 words in array 'multiplier_valid'.
+rtl/malleable_accelerator_top.sv:300: warning: @* is sensitive to all 64 words in array 'shift_valid'.
+rtl/malleable_accelerator_top.sv:301: warning: @* is sensitive to all 64 words in array 'multiplier_memory'.
+rtl/malleable_accelerator_top.sv:302: warning: @* is sensitive to all 64 words in array 'shift_memory'.
+iverilog -g2012 -Wall -s pingpong_scratchpad_tb -o build/pingpong_scratchpad_tb.out rtl/memory/pingpong_scratchpad.sv sim/pingpong_scratchpad_tb.sv
+iverilog -g2012 -Wall -s perf_counters_tb -o build/perf_counters_tb.out rtl/telemetry/perf_counters.sv sim/perf_counters_tb.sv
+iverilog -g2012 -Wall -s scheduler_lut_tb -o build/scheduler_lut_tb.out rtl/controller/scheduler_lut.sv sim/scheduler_lut_tb.sv
+iverilog -g2012 -Wall -s int8_residual_tb -o build/int8_residual_tb.out rtl/vector/int8_residual.sv sim/int8_residual_tb.sv
+iverilog -g2012 -Wall -s int8_rope_tb -o build/int8_rope_tb.out rtl/vector/int8_rope.sv sim/int8_rope_tb.sv
+iverilog -g2012 -Wall -s int8_rmsnorm_tb -o build/int8_rmsnorm_tb.out rtl/vector/int8_rmsnorm.sv sim/int8_rmsnorm_tb.sv
+iverilog -g2012 -Wall -s streaming_attention_tb -o build/streaming_attention_tb.out rtl/attention/streaming_attention.sv sim/streaming_attention_tb.sv
+rtl/attention/streaming_attention.sv:95: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:109: warning: @* is sensitive to all 8 words in array 'acc'.
+rtl/attention/streaming_attention.sv:121: warning: @* is sensitive to all 8 words in array 'next_acc'.
+iverilog -g2012 -Wall -s dma_overlap_tb -o build/dma_overlap_tb.out rtl/memory/dma_overlap.sv sim/dma_overlap_tb.sv
+iverilog -g2012 -Wall -s block_scale_acc_tb -o build/block_scale_acc_tb.out rtl/quantization/block_scale_acc.sv sim/block_scale_acc_tb.sv
+iverilog -g2012 -Wall -s int8_swiglu_tb -o build/int8_swiglu_tb.out rtl/vector/int8_swiglu.sv sim/int8_swiglu_tb.sv
+iverilog -g2012 -Wall -s kv_cache_tb -o build/kv_cache_tb.out rtl/memory/kv_cache.sv sim/kv_cache_tb.sv
+iverilog -g2012 -Wall -s int4_unpack_tb -o build/int4_unpack_tb.out rtl/quantization/int4_unpack.sv sim/int4_unpack_tb.sv
+vvp build/int8_mac_tb.out
+PASS: signed INT8 MAC verified with 10000 randomized cases
+sim/int8_mac_tb.sv:145: $finish called at 100106000 (1ps)
+vvp build/int8_dot_product_tb.out
+PASS: 4-lane signed INT8 dot product verified
+sim/int8_dot_product_tb.sv:155: $finish called at 25066000 (1ps)
+vvp build/int8_tiled_accumulator_tb.out
+PASS: tiled accumulation verified with 1000 randomized reductions
+sim/int8_tiled_accumulator_tb.sv:175: $finish called at 89990000 (1ps)
+vvp build/int8_postprocess_tb.out
+PASS: bias, requantization, saturation, and ReLU verified
+sim/int8_postprocess_tb.sv:141: $finish called at 10011000 (1ps)
+vvp build/malleable_accelerator_top_tb.out
+PASS: autonomous accelerator verified with 1000 dense layers and 100 two-layer networks
+sim/malleable_accelerator_top_tb.sv:513: $finish called at 1507216000 (1ps)
+vvp build/malleable_runtime_config_tb.out
+PASS: runtime fabric lane commits preserve state and numeric results
+sim/malleable_runtime_config_tb.sv:454: $finish called at 1910000 (1ps)
+vvp build/pingpong_scratchpad_tb.out
+PASS: ping-pong scratchpad preserves exclusive bank ownership
+sim/pingpong_scratchpad_tb.sv:117: $finish called at 96000 (1ps)
+vvp build/perf_counters_tb.out
+PASS: telemetry counters sample and freeze
+sim/perf_counters_tb.sv:34: $finish called at 85000 (1ps)
+vvp build/scheduler_lut_tb.out
+PASS: deterministic scheduler LUT stays legal
+sim/scheduler_lut_tb.sv:30: $finish called at 1000 (1ps)
+vvp build/int8_residual_tb.out
+PASS: int8 residual saturation
+sim/int8_residual_tb.sv:29: $finish called at 2000000 (1ps)
+vvp build/int8_rope_tb.out
+PASS: int8 RoPE rotate-half
+sim/int8_rope_tb.sv:41: $finish called at 500000 (1ps)
+vvp build/int8_rmsnorm_tb.out
+PASS: integer RMSNorm
+sim/int8_rmsnorm_tb.sv:98: $finish called at 226000 (1ps)
+vvp build/streaming_attention_tb.out
+PASS: streaming attention online softmax
+sim/streaming_attention_tb.sv:168: $finish called at 10410000 (1ps)
+vvp build/dma_overlap_tb.out
+PASS: dma overlap serial=73 pingpong=46 overlap=27
+sim/dma_overlap_tb.sv:71: $finish called at 1265000 (1ps)
+vvp build/block_scale_acc_tb.out
+PASS: per-block scaled accumulation
+sim/block_scale_acc_tb.sv:50: $finish called at 71000 (1ps)
+vvp build/int8_swiglu_tb.out
+PASS: int8 swiglu LUT
+sim/int8_swiglu_tb.sv:64: $finish called at 4000000 (1ps)
+vvp build/kv_cache_tb.out
+PASS: kv cache persist across config strobe
+sim/kv_cache_tb.sv:101: $finish called at 236000 (1ps)
+vvp build/int4_unpack_tb.out
+PASS: int4 unpack 256 packed bytes
+sim/int4_unpack_tb.sv:28: $finish called at 256000 (1ps)
+exit 0

@@ -36,14 +36,14 @@ has run on an FPGA yet.
 Stories260K shape (d=64, 5 layers, 8 Q / 4 KV heads, vocab 512),
 synthetic weights, 8-token prompt plus 4 decoded tokens, 4 vector lanes.
 Every row is bit-exact against the host reference. Source:
-[evidence/exact-division-20261203](docs/v2/evidence/exact-division-20261203/results.json).
+[evidence/stream-gemv-20261203](docs/v2/evidence/stream-gemv-20261203/results.json).
 
 | Weight path | Scratch words | Time to first token | Decode cycles/token | Decode under memory pressure |
 | --- | ---: | ---: | ---: | ---: |
 | DMA-staged through scratch (previous) | 48,060 | 777,875 | 96,671 | 257,273 |
-| Wide-port streaming | 7,100 | 258,345 | 35,860 | 56,578 |
-| + fused row-scale restoration | 6,076 | 204,001 | 29,067 | 42,005 |
-| + 4-token prefill batching (current) | 11,143 | 144,622 | 29,067 | 41,953 |
+| Wide-port streaming | 7,100 | 260,073 | 36,076 | 56,783 |
+| + fused row-scale restoration | 6,076 | 205,729 | 29,282 | 42,145 |
+| + 4-token prefill batching (current) | 11,143 | 144,852 | 29,283 | 42,218 |
 
 These numbers include the exact pipelined dividers that replaced the
 combinational ones (about +10% decode cycles and +18% time to first token
@@ -51,8 +51,8 @@ versus the earlier 26,356 and 122,934). Vivado had placed the old dividers
 on a 75 ns path, so the cycle cost buys the clock rate; that gain is not
 yet measured, because no post-change synthesis has been run.
 
-Vector lanes (fused, batched): 1 lane gives 39,048 decode cycles/token,
-4 lanes 29,067 and 8 lanes 27,406.
+Vector lanes (fused, batched): 1 lane gives 39,264 decode cycles/token,
+4 lanes 29,283 and 8 lanes 27,622.
 
 ## Layout
 

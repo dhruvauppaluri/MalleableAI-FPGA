@@ -18,7 +18,7 @@ Read `docs/v2/PROJECT_STATE.md`, `docs/v2/NEXT_STEPS.md`,
 
 All of it is bit-exact in RTL simulation, and `make test-rtl` covers it.
 On an 8-token Stories260K-shaped prompt, time to first token drops
-777,875 → 144,622 cycles and decode 96,671 → 29,067 cycles/token. These
+777,875 → 144,852 cycles and decode 96,671 → 29,283 cycles/token. These
 include the exact registered dividers added after Vivado found the old
 combinational dividers on a 75 ns path (2026-12-03, `evidence/f2-ooc/`);
 the clock-rate benefit is not yet re-measured.
