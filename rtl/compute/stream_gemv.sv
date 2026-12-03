@@ -92,7 +92,6 @@ module stream_gemv #(
     reg [15:0] load_word, load_row_base;
     wire [15:0] padded_words = row_beats * WORDS_PER_BEAT;
     wire load_valid_word = load_word < stride;
-    assign read_address = state == STEP ? step_addr + {8'd0, step_index} : load_row_base + load_word;
     wire [1:0] tail_bytes = column_count[1:0];
     wire partial_word = load_word + 16'd1 == stride && tail_bytes != 0;
     wire [31:0] byte_mask = !load_valid_word ? 32'd0 :
@@ -101,6 +100,46 @@ module stream_gemv #(
                             tail_bytes == 2'd2 ? 32'h0000ffff : 32'h00ffffff;
     wire [31:0] load_value = read_data & byte_mask;
     wire load_last = load_word + 16'd1 == padded_words && load_token + 8'd1 == token_count;
+
+    // ----- Read address: one cycle ahead -----
+    // Scratch data arrives one cycle after its address (registered read), so
+    // the address presented in cycle t is the word consumed in cycle t+1. It is
+    // formed from the counter values that hold after this clock edge; in IDLE
+    // those come from the start inputs, since the first word is read at dispatch.
+    reg [1:0] n_state;
+    reg [7:0] n_step_index;
+    reg [15:0] n_step_addr, n_load_word, n_load_row_base;
+    always @* begin
+        n_state = state;
+        n_step_index = step_index;
+        n_step_addr = step_addr;
+        n_load_word = load_word;
+        n_load_row_base = load_row_base;
+        case (state)
+            IDLE: if (start && rows != 0 && columns != 0 && tokens != 0) begin
+                n_state = scaled ? STEP : LOAD;
+                n_step_index = 0;
+                n_step_addr = step_base;
+                n_load_word = 0;
+                n_load_row_base = activation;
+            end
+            STEP: if (step_index + 8'd1 == token_count) begin
+                n_step_index = 0;
+                n_state = LOAD;
+            end else
+                n_step_index = step_index + 1'b1;
+            LOAD: if (load_last)
+                n_state = STREAM;
+            else if (load_word + 16'd1 == padded_words) begin
+                n_load_word = 0;
+                n_load_row_base = load_row_base + stride;
+            end else
+                n_load_word = load_word + 1'b1;
+            default: begin end
+        endcase
+    end
+    assign read_address = n_state == STEP ? n_step_addr + {8'd0, n_step_index} :
+                          n_load_row_base + n_load_word;
 
     // ----- Stream pipeline -----
     // a0 accept -> a1 products -> a2 group sums -> a3 row dot -> accumulate -> queue.

@@ -17,6 +17,9 @@ module axi_word_dma (
     output reg [15:0] local_address,
     output wire local_write,
     output wire [31:0] local_write_data,
+    // Synchronous scratch read for DMA_STORE: local_read_address is the word
+    // whose data appears on local_read_data one cycle later (read-first).
+    output wire [15:0] local_read_address,
     input wire [31:0] local_read_data,
     // Low while the scratch write port is taken by a compute writer this
     // cycle: the read beat then waits (RREADY stays low) instead of being lost.
@@ -86,6 +89,10 @@ module axi_word_dma (
     assign m_axi_awsize = 3'd2;
     assign m_axi_awburst = 2'b01;
     assign m_axi_awvalid = state == WRITE && !address_sent;
+    // The beat on the write bus next cycle is the current one, or the one
+    // after it when this cycle accepts a write beat (then it is already
+    // presented, so its data is ready when WVALID rises for it).
+    assign local_read_address = local_address + {15'b0, write_beat};
     assign m_axi_wdata = local_read_data;
     assign m_axi_wstrb = 4'hf;
     assign m_axi_wlast = beats_left == 1;
@@ -177,8 +184,15 @@ module axi_word_dma (
     reg past_valid = 0;
     reg read_outstanding, address_outstanding;
     reg [15:0] expected_words, transferred_words;
+    // Formal scratch model: the word returned in a cycle is a fixed function of
+    // the address presented in the previous cycle (synchronous, read-first).
+    function [31:0] fmem(input [15:0] a);
+        fmem = {a, a ^ 16'h9e37};
+    endfunction
     always @(posedge clk) begin
         past_valid <= 1;
+        if (past_valid)
+            assume (local_read_data == fmem($past(local_read_address)));
         if (reset) begin
             read_outstanding <= 0;
             address_outstanding <= 0;
@@ -213,6 +227,9 @@ module axi_word_dma (
                     assert (address_outstanding && !m_axi_wvalid);
                 if (local_write)
                     assert (m_axi_rvalid && m_axi_rready && m_axi_rresp == 0);
+                // Every store beat carries the word addressed by the DMA.
+                if (m_axi_wvalid)
+                    assert (m_axi_wdata == fmem(local_address));
             end
             if (m_axi_arvalid && m_axi_arready)
                 read_outstanding <= 1;
@@ -234,8 +251,8 @@ module axi_word_dma (
                 if ($past(m_axi_wvalid && !m_axi_wready)) begin
                     assert (m_axi_wvalid && m_axi_wlast == $past(m_axi_wlast));
                     assert (local_address == $past(local_address));
-                    // Scratch ownership fixes the data at a stalled write address.
-                    assume (local_read_data == $past(local_read_data));
+                    // Stalled: the presented address is unchanged, so the
+                    // registered data (and wdata) is unchanged too.
                     assert (m_axi_wdata == $past(m_axi_wdata));
                 end
             end

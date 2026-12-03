@@ -83,7 +83,7 @@ module v2_axi_top #(
                      SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
     localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
-                     STREAM_WAIT = 8, COUNTER_WRITE = 9;
+                     STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10;
 
     reg [3:0] state;
     reg halted;
@@ -109,6 +109,23 @@ module v2_axi_top #(
     wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
     wire [31:0] rd_b0 = scratch_rdata[32*VECTOR_LANES +: 32];
     wire [31:0] rd_c = scratch_rdata[32*2*VECTOR_LANES +: 32];
+    // Registered view of every read port: data for the address presented in
+    // the previous cycle (read-first). Every product reader uses it. The
+    // product build (LEGACY_OPS=0) reads block RAM directly; the regression
+    // build keeps combinational LUTRAM for the legacy operations (the
+    // `rd_*` view) and registers it here for everyone else.
+    localparam integer SCRATCH_SYNC = LEGACY_OPS == 0;
+    wire [32*RPORTS-1:0] scratch_rdata_q;
+    wire [31:0] rq_a0 = scratch_rdata_q[0 +: 32];
+    wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
+    wire [31:0] rq_c = scratch_rdata_q[32*2*VECTOR_LANES +: 32];
+    generate if (SCRATCH_SYNC) begin : block_read
+        assign scratch_rdata_q = scratch_rdata;
+    end else begin : registered_read
+        reg [32*RPORTS-1:0] held;
+        always @(posedge clk) held <= scratch_rdata;
+        assign scratch_rdata_q = held;
+    end endgenerate
     wire [SCRATCH_BANKS-1:0] bank_we;
     wire [16*SCRATCH_BANKS-1:0] bank_waddr;
     wire [32*SCRATCH_BANKS-1:0] bank_wdata;
@@ -122,8 +139,9 @@ module v2_axi_top #(
     reg [30:0] requant_multiplier;
     reg [5:0] requant_shift;
     reg [31:0] packed_word;
-    wire signed [31:0] vector_value = rd_a0;
-    wire argmax_update = row == 0 || vector_value > best_value;
+    wire signed [31:0] vector_value = rd_a0;          // legacy requantize (combinational read)
+    wire signed [31:0] argmax_value = rq_a0;          // argmax (one-cycle read latency)
+    wire argmax_update = row == 0 || argmax_value > best_value;
     wire [15:0] winning_index = argmax_update ? row : best_index;
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
@@ -169,19 +187,25 @@ module v2_axi_top #(
     wire dma_bounds = dma_end <= LOCAL_WORDS
                       && command[127:80] == 0;
 
-    // DMA_GATHER: copy row scratch[index] of an external table. The index is
-    // read from scratch at dispatch and bounds-checked against `limit`.
+    // DMA_GATHER: copy row scratch[index] of an external table. The index word
+    // is read during dispatch (one-cycle read latency); GATHER_INDEX then
+    // bounds-checks it against `limit` and issues the DMA request.
     wire [15:0] gather_index_address = command[95:80];
     wire [15:0] gather_limit = command[111:96];
     wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
-    wire [31:0] gather_index = gather_index_in_range ? rd_a0 : 32'hffffffff;
-    wire [63:0] gather_address = {32'b0, external_address} +
-                                 {32'b0, gather_index} * {46'b0, word_count, 2'b00};
-    wire [63:0] gather_end = gather_address + {46'b0, word_count, 2'b00};
-    wire gather_legal = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
-                        gather_index_in_range && gather_index < {16'b0, gather_limit} &&
-                        dma_end <= LOCAL_WORDS && gather_end <= 64'h1_0000_0000;
-    wire dma_legal = is_gather ? gather_legal : dma_bounds;
+    wire gather_shape = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
+                        gather_index_in_range && dma_end <= LOCAL_WORDS;
+    reg [31:0] gather_table;
+    reg [15:0] gather_local, gather_words, gather_bound;
+    reg gather_shape_ok;
+    wire [31:0] gather_index = rq_a0;
+    wire [63:0] gather_address = {32'b0, gather_table} +
+                                 {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
+    wire [63:0] gather_end = gather_address + {46'b0, gather_words, 2'b00};
+    wire gather_legal = gather_shape_ok && gather_index < {16'b0, gather_bound} &&
+                        gather_end <= 64'h1_0000_0000;
+    wire gather_issue = state == GATHER_INDEX && gather_legal;
+    wire dma_legal = dma_bounds;
 
     // STREAM_GEMV (12): INT32 results. STREAM_GEMV_Q16 (15): fused scale
     // restoration; the weight address is 8-byte aligned, so its low three
@@ -219,9 +243,9 @@ module v2_axi_top #(
                              stream_step_end > prefetch_start);
 
     wire dma_ready, dma_done, dma_error, local_write;
-    wire [15:0] dma_local;
+    wire [15:0] dma_local, dma_read_local;
     wire [31:0] local_write_data;
-    wire [31:0] local_read_data = rd_a0;
+    wire [31:0] local_read_data = rq_a0;
     wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
                               (gemv_w < prefetch_end && weight_end > prefetch_start) ||
                               (gemv_y < prefetch_end && output_end > prefetch_start);
@@ -237,13 +261,15 @@ module v2_axi_top #(
     wire dispatch = command_valid && command_ready;
 
     axi_word_dma dma (
-        .clk(clk), .reset(reset), .request_valid(dispatch && is_dma && dma_legal),
-        .request_ready(dma_ready), .request_write(opcode == DMA_STORE),
-        .request_address(is_gather ? gather_address[31:0] : external_address), .request_local(local_base),
-        .request_words(word_count), .completion_valid(dma_done),
+        .clk(clk), .reset(reset),
+        .request_valid((dispatch && is_dma && !is_gather && dma_legal) || gather_issue),
+        .request_ready(dma_ready), .request_write(state != GATHER_INDEX && opcode == DMA_STORE),
+        .request_address(state == GATHER_INDEX ? gather_address[31:0] : external_address),
+        .request_local(state == GATHER_INDEX ? gather_local : local_base),
+        .request_words(state == GATHER_INDEX ? gather_words : word_count), .completion_valid(dma_done),
         .completion_error(dma_error), .local_address(dma_local),
         .local_write(local_write), .local_write_data(local_write_data),
-        .local_read_data(local_read_data),
+        .local_read_address(dma_read_local), .local_read_data(local_read_data),
         .local_write_ready(dma_write_ok),
         .m_axi_araddr(m_axi_araddr),
         .m_axi_arlen(m_axi_arlen),
@@ -490,8 +516,8 @@ module v2_axi_top #(
     wire [32*VECTOR_LANES-1:0] scaled_write_lanes;
     wire [VECTOR_LANES-1:0] scaled_write_mask;
     // The scaled unit reads VECTOR_LANES consecutive words per port.
-    wire [32*VECTOR_LANES-1:0] scaled_data_a_lanes = scratch_rdata[0 +: 32*VECTOR_LANES];
-    wire [32*VECTOR_LANES-1:0] scaled_data_b_lanes = scratch_rdata[32*VECTOR_LANES +: 32*VECTOR_LANES];
+    wire [32*VECTOR_LANES-1:0] scaled_data_a_lanes = scratch_rdata_q[0 +: 32*VECTOR_LANES];
+    wire [32*VECTOR_LANES-1:0] scaled_data_b_lanes = scratch_rdata_q[32*VECTOR_LANES +: 32*VECTOR_LANES];
     wire [31:0] transform_data_a = rd_a0;
     wire [31:0] transform_data_b = rd_b0;
     wire [31:0] transform_data_c = rd_c;
@@ -532,7 +558,7 @@ module v2_axi_top #(
         .done(scaled_done), .error(scaled_error),
         .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
         .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
-        .data_c(transform_data_c), .write_enable(scaled_write_enable),
+        .data_c(rq_c), .write_enable(scaled_write_enable),
         .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
         .write_mask(scaled_write_mask)
     );
@@ -567,7 +593,7 @@ module v2_axi_top #(
         .columns(stream_columns), .tokens(stream_tokens),
         .scaled(stream_scaled), .step_base(stream_step),
         .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
-        .read_address(stream_read_address), .read_data(rd_a0),
+        .read_address(stream_read_address), .read_data(rq_a0),
         .write_enable(stream_write_enable), .write_address(stream_write_address),
         .write_data(stream_write_data),
         .in_valid(stream_out_valid), .in_ready(stream_out_ready), .in_data(stream_out_data)
@@ -689,27 +715,39 @@ module v2_axi_top #(
     end endgenerate
 
     // ----- Scratch read ports -----
+    // One-cycle-latency readers present the address for the data they consume
+    // in the NEXT cycle, so in IDLE the port already serves the command being
+    // dispatched (its first read).
+    wire scaled_select = state == IDLE ? is_scaled : scaled_active;
     reg [15:0] a0_address;
     always @* begin
         a0_address = gather_index_address;              // IDLE: gather index at dispatch
         case (state)
+            IDLE: if (is_stream)
+                    a0_address = stream_read_address;
+                else if (opcode == VECTOR_OP && transform_op == ARGMAX)
+                    a0_address = vector_input;
+                else if ((opcode == VECTOR_OP || opcode == ATTENTION) && is_scaled)
+                    a0_address = scaled_read_a;
             STREAM_WAIT: a0_address = stream_read_address;
-            VECTOR_ARGMAX, VECTOR_REQUANTIZE: a0_address = activation_base + row;
-            DMA_WAIT: a0_address = dma_local;
+            VECTOR_ARGMAX: a0_address = activation_base + row + 1'b1;    // next row's word
+            VECTOR_REQUANTIZE: a0_address = activation_base + row;
+            DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
             default: begin end
         endcase
     end
     assign scratch_raddr[0 +: 16] = a0_address;
-    assign scratch_raddr[16*VECTOR_LANES +: 16] = scaled_active ? scaled_read_b : legacy_read_b;
-    assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_active ? scaled_read_c : legacy_read_c;
+    assign scratch_raddr[16*VECTOR_LANES +: 16] = scaled_select ? scaled_read_b : legacy_read_b;
+    assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_select ? scaled_read_c : legacy_read_c;
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
         assign scratch_raddr[16*gl +: 16] = scaled_read_a + gl;
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
     end endgenerate
 
-    scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS)) scratch_ram (
+    scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
+                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1)) scratch_ram (
         .clk(clk), .write_enable(bank_we), .write_address(bank_waddr), .write_data(bank_wdata),
         .read_address(scratch_raddr), .read_data(scratch_rdata));
 
@@ -769,6 +807,11 @@ module v2_axi_top #(
             snapshot_base <= 0;
             snapshot_word <= 0;
             fw_valid <= {FW{1'b0}};
+            gather_table <= 0;
+            gather_local <= 0;
+            gather_words <= 0;
+            gather_bound <= 0;
+            gather_shape_ok <= 0;
         end else begin
             if (foreground_valid && completion_ready)
                 foreground_valid <= 0;
@@ -797,11 +840,19 @@ module v2_axi_top #(
                             end else
                                 finish_command(1'b1);
                         end
-                        DMA_LOAD, DMA_STORE, DMA_GATHER: begin
+                        DMA_LOAD, DMA_STORE: begin
                             if (dma_legal)
                                 state <= DMA_WAIT;
                             else
                                 finish_command(1'b1);
+                        end
+                        DMA_GATHER: begin
+                            gather_table <= external_address;
+                            gather_local <= local_base;
+                            gather_words <= word_count;
+                            gather_bound <= gather_limit;
+                            gather_shape_ok <= gather_shape;
+                            state <= GATHER_INDEX;
                         end
                         STREAM_GEMV, STREAM_GEMV_Q16: begin
                             if (stream_legal) begin
@@ -877,6 +928,12 @@ module v2_axi_top #(
                         default: finish_command(1'b1);
                     endcase
                 end
+                GATHER_INDEX: begin
+                    if (gather_legal)
+                        state <= DMA_WAIT;
+                    else
+                        finish_command(1'b1);
+                end
                 DMA_WAIT: if (dma_done)
                     finish_command(dma_error);
                 DOT_START: state <= DOT_TILE;
@@ -925,7 +982,7 @@ module v2_axi_top #(
                         finish_command(1'b0);
                     end else begin
                         if (argmax_update) begin
-                            best_value <= vector_value;
+                            best_value <= argmax_value;
                             best_index <= row;
                         end
                         row <= row + 1'b1;

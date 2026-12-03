@@ -39,3 +39,4 @@ third_party/opentpu/build/
 
 # Evidence logs are deliberate records.
 !docs/v2/evidence/**/*.log
+.claude/worktrees/
