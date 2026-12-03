@@ -44,7 +44,7 @@ Every row is bit-exact against the host reference. Source:
 | DMA-staged through scratch (previous) | 48,060 | 777,875 | 96,671 | 257,273 |
 | Wide-port streaming | 7,100 | 260,073 | 36,076 | 56,783 |
 | + fused row-scale restoration | 6,076 | 205,729 | 29,282 | 42,145 |
-| + 4-token prefill batching (current) | 11,143 | 144,852 | 29,283 | 42,218 |
+| + 4-token prefill batching (current) | 11,143 | 141,972 | 28,443 | 42,218 |
 
 These numbers include the exact pipelined dividers that replaced the
 combinational ones (about +10% decode cycles and +18% time to first token
