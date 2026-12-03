@@ -109,6 +109,15 @@ module v2_axi_top #(
     wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
     wire [31:0] rd_b0 = scratch_rdata[32*VECTOR_LANES +: 32];
     wire [31:0] rd_c = scratch_rdata[32*2*VECTOR_LANES +: 32];
+    // Registered view of every read port: data for the address presented in
+    // the previous cycle (synchronous-read semantics, read-first). Consumers
+    // converted to one-cycle read latency use these; the legacy operations use
+    // the combinational view above. (M3b: scratch moves to block RAM.)
+    reg [32*RPORTS-1:0] scratch_rdata_q;
+    wire [31:0] rq_a0 = scratch_rdata_q[0 +: 32];
+    wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
+    wire [31:0] rq_c = scratch_rdata_q[32*2*VECTOR_LANES +: 32];
+    always @(posedge clk) scratch_rdata_q <= scratch_rdata;
     wire [SCRATCH_BANKS-1:0] bank_we;
     wire [16*SCRATCH_BANKS-1:0] bank_waddr;
     wire [32*SCRATCH_BANKS-1:0] bank_wdata;
@@ -689,10 +698,20 @@ module v2_axi_top #(
     end endgenerate
 
     // ----- Scratch read ports -----
+    // One-cycle-latency readers present the address for the data they consume
+    // in the NEXT cycle, so in IDLE the port already serves the command being
+    // dispatched (its first read).
+    wire scaled_select = state == IDLE ? is_scaled : scaled_active;
     reg [15:0] a0_address;
     always @* begin
         a0_address = gather_index_address;              // IDLE: gather index at dispatch
         case (state)
+            IDLE: if (is_stream)
+                    a0_address = stream_read_address;
+                else if (opcode == VECTOR_OP && transform_op == ARGMAX)
+                    a0_address = vector_input;
+                else if ((opcode == VECTOR_OP || opcode == ATTENTION) && is_scaled)
+                    a0_address = scaled_read_a;
             STREAM_WAIT: a0_address = stream_read_address;
             VECTOR_ARGMAX, VECTOR_REQUANTIZE: a0_address = activation_base + row;
             DMA_WAIT: a0_address = dma_local;
@@ -701,8 +720,8 @@ module v2_axi_top #(
         endcase
     end
     assign scratch_raddr[0 +: 16] = a0_address;
-    assign scratch_raddr[16*VECTOR_LANES +: 16] = scaled_active ? scaled_read_b : legacy_read_b;
-    assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_active ? scaled_read_c : legacy_read_c;
+    assign scratch_raddr[16*VECTOR_LANES +: 16] = scaled_select ? scaled_read_b : legacy_read_b;
+    assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_select ? scaled_read_c : legacy_read_c;
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
         assign scratch_raddr[16*gl +: 16] = scaled_read_a + gl;
