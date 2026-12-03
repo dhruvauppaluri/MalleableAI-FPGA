@@ -31,6 +31,10 @@
 
 ## Tools and physical hardware
 
+- Vivado out-of-context synthesis for the VU47P (2026-12-03) misses 250 MHz
+  by 70.9 ns because of the per-element divisions in `v2_scaled_ops`;
+  `scratch` maps to registers. See `evidence/f2-ooc/` and `NEXT_STEPS.md`.
+
 - Yosys `synth-v2-axi` is structural (`proc; opt; memory_collect`), not
   technology mapping. No Vivado run, timing, resources or Fmax exist.
 - The wide-port testbench model uses a fixed 12-cycle latency and its own

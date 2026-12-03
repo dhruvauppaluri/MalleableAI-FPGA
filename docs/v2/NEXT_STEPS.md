@@ -10,6 +10,45 @@
 - Layer-major prefill batching: up to 4 prompt tokens share each weight
   pass and one KV-history load.
 
+## F2 synthesis findings (2026-12-03) — these reorder the list below
+
+Vivado 2025.2 out-of-context synthesis for the VU47P (default parameters,
+`docs/v2/evidence/f2-ooc/`) found:
+
+- **Timing fails by 70.9 ns at 250 MHz.** The estimated critical path is
+  about 75 ns, so roughly 13 MHz as written. It runs from `v2_scaled_ops`
+  to a scratch write through 717 logic levels, 601 of them carry chains:
+  the per-element 96-bit divisions (`rounded()`, `/ length`) in one clock
+  cycle. This is the same division problem as item 1 below, now measured,
+  and it caps every cycle-count gain until it is fixed.
+- **`v2_scaled_ops` uses 101k LUTs (42% of the design).** Those dividers
+  are the cause.
+- **`scratch` mapped to registers**, as the critique predicted. The run
+  used the default `LOCAL_WORDS=256`, but the decoder needs 6,000–11,000
+  words, so register mapping would be far worse at the real size.
+- **`stream_gemv` reported 1,024 RAMB18s (512 tiles)**, where the four
+  activation banks should need about 32. This is unexplained. Check the
+  Vivado synthesis log for RAM-mapping messages before assuming a cause.
+- **`stream_gemv` also uses 67k LUTs and only 16 DSPs**; the 8x8 products
+  mostly land in LUTs.
+- Resource use is otherwise modest: 18% of LUTs, 0.5% of registers, 1.9%
+  of DSPs.
+
+Caveats: the run was `-no_timing_driven`, synthesis only (no place and
+route, no clock source location), and the default parameters are not the
+parameters the decoder fixtures run with. Treat the numbers as an upper
+bound on delay and a starting point, not a final result.
+
+**Order of work from here:**
+1. Replace the per-element divisions with reciprocal multiplies (item 1
+   below). Re-synthesise and re-check the critical path.
+2. Bank the scratch (item 3) so it infers RAM, and re-run at the decoder's
+   real `LOCAL_WORDS`.
+3. Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
+   onto DSPs.
+4. Pipeline whatever remains on the critical path, then iterate with
+   `docs/v2/evidence/f2-ooc/synth.tcl`.
+
 ## Remaining, ordered by measured impact
 
 These are measured at the Stories260K shape and extrapolated to Qwen3-0.6B.
