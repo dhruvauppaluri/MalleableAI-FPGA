@@ -235,9 +235,9 @@ module v2_axi_top #(
                              stream_step_end > prefetch_start);
 
     wire dma_ready, dma_done, dma_error, local_write;
-    wire [15:0] dma_local;
+    wire [15:0] dma_local, dma_read_local;
     wire [31:0] local_write_data;
-    wire [31:0] local_read_data = rd_a0;
+    wire [31:0] local_read_data = rq_a0;
     wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
                               (gemv_w < prefetch_end && weight_end > prefetch_start) ||
                               (gemv_y < prefetch_end && output_end > prefetch_start);
@@ -261,7 +261,7 @@ module v2_axi_top #(
         .request_words(state == GATHER_INDEX ? gather_words : word_count), .completion_valid(dma_done),
         .completion_error(dma_error), .local_address(dma_local),
         .local_write(local_write), .local_write_data(local_write_data),
-        .local_read_data(local_read_data),
+        .local_read_address(dma_read_local), .local_read_data(local_read_data),
         .local_write_ready(dma_write_ok),
         .m_axi_araddr(m_axi_araddr),
         .m_axi_arlen(m_axi_arlen),
@@ -724,7 +724,7 @@ module v2_axi_top #(
             STREAM_WAIT: a0_address = stream_read_address;
             VECTOR_ARGMAX: a0_address = activation_base + row + 1'b1;    // next row's word
             VECTOR_REQUANTIZE: a0_address = activation_base + row;
-            DMA_WAIT: a0_address = dma_local;
+            DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
             default: begin end
         endcase
