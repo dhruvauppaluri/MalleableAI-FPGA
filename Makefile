@@ -272,11 +272,15 @@ test-v2-product: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 		echo 'FAIL: product build accepted a legacy-opcode program'; exit 1; \
 	else echo 'PASS: product build rejects legacy opcodes (staged GEMV, requantise)'; fi
 
-test-scratch-mem: $(BUILD_DIR)/scratch_mem_tb.out
-	$(VVP) $<
+SCRATCH_MODES := 00 01 10 11
+test-scratch-mem: $(foreach m,$(SCRATCH_MODES),$(BUILD_DIR)/scratch_mem_tb_$(m).out)
+	@for m in $(SCRATCH_MODES); do $(VVP) $(BUILD_DIR)/scratch_mem_tb_$$m.out | tee $(BUILD_DIR)/scratch_mem_$$m.log; \
+		grep -q '^PASS' $(BUILD_DIR)/scratch_mem_$$m.log || exit 1; done
 
-$(BUILD_DIR)/scratch_mem_tb.out: rtl/memory/scratch_mem.sv sim/scratch_mem_tb.sv | $(BUILD_DIR)
-	$(IVERILOG) -g2012 -Wall -s scratch_mem_tb -o $@ $^
+# Suffix: SYNC_READ then WRITE_STAGE.
+$(BUILD_DIR)/scratch_mem_tb_%.out: rtl/memory/scratch_mem.sv sim/scratch_mem_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s scratch_mem_tb -P scratch_mem_tb.SYNC_READ=$(word 1,$(subst _, ,$(shell echo $* | sed 's/./& /g'))) \
+		-P scratch_mem_tb.WRITE_STAGE=$(word 2,$(shell echo $* | sed 's/./& /g')) -o $@ $^
 
 # The F2 synthesis scripts, tested against stubs (needs tclsh; Vivado itself is not exercised).
 .PHONY: test-f2-tools

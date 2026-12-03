@@ -110,14 +110,22 @@ module v2_axi_top #(
     wire [31:0] rd_b0 = scratch_rdata[32*VECTOR_LANES +: 32];
     wire [31:0] rd_c = scratch_rdata[32*2*VECTOR_LANES +: 32];
     // Registered view of every read port: data for the address presented in
-    // the previous cycle (synchronous-read semantics, read-first). Consumers
-    // converted to one-cycle read latency use these; the legacy operations use
-    // the combinational view above. (M3b: scratch moves to block RAM.)
-    reg [32*RPORTS-1:0] scratch_rdata_q;
+    // the previous cycle (read-first). Every product reader uses it. The
+    // product build (LEGACY_OPS=0) reads block RAM directly; the regression
+    // build keeps combinational LUTRAM for the legacy operations (the
+    // `rd_*` view) and registers it here for everyone else.
+    localparam integer SCRATCH_SYNC = LEGACY_OPS == 0;
+    wire [32*RPORTS-1:0] scratch_rdata_q;
     wire [31:0] rq_a0 = scratch_rdata_q[0 +: 32];
     wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
     wire [31:0] rq_c = scratch_rdata_q[32*2*VECTOR_LANES +: 32];
-    always @(posedge clk) scratch_rdata_q <= scratch_rdata;
+    generate if (SCRATCH_SYNC) begin : block_read
+        assign scratch_rdata_q = scratch_rdata;
+    end else begin : registered_read
+        reg [32*RPORTS-1:0] held;
+        always @(posedge clk) held <= scratch_rdata;
+        assign scratch_rdata_q = held;
+    end endgenerate
     wire [SCRATCH_BANKS-1:0] bank_we;
     wire [16*SCRATCH_BANKS-1:0] bank_waddr;
     wire [32*SCRATCH_BANKS-1:0] bank_wdata;
@@ -738,7 +746,8 @@ module v2_axi_top #(
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
     end endgenerate
 
-    scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS)) scratch_ram (
+    scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
+                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1)) scratch_ram (
         .clk(clk), .write_enable(bank_we), .write_address(bank_waddr), .write_data(bank_wdata),
         .read_address(scratch_raddr), .read_data(scratch_rdata));
 

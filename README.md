@@ -24,7 +24,7 @@ has run on an FPGA yet.
 | Embedding row gather by on-device token id (`DMA_GATHER`) | **simulated** |
 | Hardware counters with `COUNTER_SNAPSHOT` ([TELEMETRY.md](docs/v2/TELEMETRY.md)) | **simulated** |
 | Vector lanes (`VECTOR_LANES`) for the division-free vector and attention loops | **simulated**, identical results at 1, 4 and 8 lanes |
-| Banked scratch memory (one write port per bank, replicated read ports) and a product build without the legacy column GEMV and vector operations | **simulated**, bit-exact, no cycle cost; Yosys sees RAM-shaped memories instead of a register array; not yet re-synthesised in Vivado |
+| Banked scratch memory (one write port per bank, replicated read ports): block RAM with registered reads and a registered write port in the product build, and a product build without the legacy column GEMV and vector operations | **simulated**, bit-exact; +1.5% decode cycles for the read latency; Vivado on the pre-block-RAM design confirmed RAM inference and cut slack from -70.9 to -11.8 ns; block-RAM version not yet re-synthesised |
 | Exact registered division in the vector unit (no combinational wide divide): pipelined and sequential restoring dividers, `/127` by an exhaustively checked reciprocal | **simulated**, bit-exact on 3,000 random extreme-value cases plus all decoder fixtures; not yet re-synthesised in Vivado |
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
 | Qwen3 / Qwen3.5 / LFM2 on the V2 path | **not supported** (head_dim 128, q/k-norm and vocabulary tiling are not implemented); `generate()` refuses them explicitly |
@@ -44,7 +44,7 @@ Every row is bit-exact against the host reference. Source:
 | DMA-staged through scratch (previous) | 48,060 | 777,875 | 96,671 | 257,273 |
 | Wide-port streaming | 7,100 | 260,073 | 36,076 | 56,783 |
 | + fused row-scale restoration | 6,076 | 205,729 | 29,282 | 42,145 |
-| + 4-token prefill batching (current) | 11,143 | 141,972 | 28,443 | 42,218 |
+| + 4-token prefill batching (current) | 11,143 | 143,500 | 28,874 | 41,799 |
 
 These numbers include the exact pipelined dividers that replaced the
 combinational ones (about +10% decode cycles and +18% time to first token
