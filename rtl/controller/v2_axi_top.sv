@@ -508,8 +508,8 @@ module v2_axi_top #(
     wire [32*VECTOR_LANES-1:0] scaled_write_lanes;
     wire [VECTOR_LANES-1:0] scaled_write_mask;
     // The scaled unit reads VECTOR_LANES consecutive words per port.
-    wire [32*VECTOR_LANES-1:0] scaled_data_a_lanes = scratch_rdata[0 +: 32*VECTOR_LANES];
-    wire [32*VECTOR_LANES-1:0] scaled_data_b_lanes = scratch_rdata[32*VECTOR_LANES +: 32*VECTOR_LANES];
+    wire [32*VECTOR_LANES-1:0] scaled_data_a_lanes = scratch_rdata_q[0 +: 32*VECTOR_LANES];
+    wire [32*VECTOR_LANES-1:0] scaled_data_b_lanes = scratch_rdata_q[32*VECTOR_LANES +: 32*VECTOR_LANES];
     wire [31:0] transform_data_a = rd_a0;
     wire [31:0] transform_data_b = rd_b0;
     wire [31:0] transform_data_c = rd_c;
@@ -550,7 +550,7 @@ module v2_axi_top #(
         .done(scaled_done), .error(scaled_error),
         .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
         .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
-        .data_c(transform_data_c), .write_enable(scaled_write_enable),
+        .data_c(rq_c), .write_enable(scaled_write_enable),
         .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
         .write_mask(scaled_write_mask)
     );
