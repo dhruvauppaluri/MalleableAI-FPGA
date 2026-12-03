@@ -15,9 +15,13 @@
 
 ## RTL structure
 
-- Scratch (`v2_axi_top.scratch`) is a multi-port register array (activations,
-  KV history, exp table, RoPE coefficients) and will not map to block
-  RAM as is.
+- Scratch is a banked distributed-RAM (LUTRAM) memory with a replica per read
+  port: about 7% of the VU47P at 12k words by the Yosys estimate. The large
+  read-mostly regions (exp table, KV history) could move to block or UltraRAM
+  with registered reads, which needs wait states in the vector unit. Not
+  Vivado-confirmed.
+- The legacy column GEMV, vector and attention operations exist only under
+  `LEGACY_OPS=1`. `make formal-v2-dma` needs Yosys 0.34 or newer (`chformal -lower`).
 - Packing, RMS scaling, SwiGLU, attention output and RoPE retire one element
   per clock; the division-free loops use `VECTOR_LANES`. Their divisions are
   now registered and exact (pipelined restoring dividers), which adds fill

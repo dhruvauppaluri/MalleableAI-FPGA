@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -177,6 +177,9 @@ synth-v2-axi: | $(BUILD_DIR)
 		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-$$1x$$2.log -p \
 		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat" || exit 1; \
 	done
+	$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-legacy.log -p \
+		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS 8 -set LANES 16 -set LEGACY_OPS 1 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat"
+
 
 formal-v2-dma: | $(BUILD_DIR)
 	$(YOSYS) -q -l $(BUILD_DIR)/formal-v2-dma.log -p 'read_verilog -formal -sv rtl/memory/axi_word_dma.sv; prep -top axi_word_dma; async2sync; chformal -lower; sat -seq 16 -set-at 1 reset 1 -set-assumes -prove-asserts -verify'
@@ -247,6 +250,32 @@ test-v2-arith: $(BUILD_DIR)/div_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out $(BUI
 $(BUILD_DIR)/div_tb.out: rtl/arith/div_pipe.sv rtl/arith/div_seq.sv sim/div_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s div_tb -o $@ $^
 
+# The product build (LEGACY_OPS=0, the Verilator binary) runs the same stream, boundary,
+# fault and streamed-decoder checks, and must refuse legacy opcodes.
+.PHONY: test-v2-product test-scratch-mem
+# Each check must print a PASS line; a crash or a missing line fails the target.
+PRODUCT_TB = $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+test-v2-product: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+	@for plus in +stream_directed +scaled_boundaries +arith_faults; do \
+		$(PRODUCT_TB) $$plus > $(BUILD_DIR)/product_check.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/product_check.log | tail -1 || { tail -4 $(BUILD_DIR)/product_check.log; echo "FAIL: $$plus"; exit 1; }; \
+	done
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/product_stream8 --head-dim 8 --stream-bytes 32 --telemetry
+	@for mode in 0 3; do \
+		$(PRODUCT_TB) +decoder=$(BUILD_DIR)/product_stream8 +stall_mode=$$mode > $(BUILD_DIR)/product_check.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/product_check.log || { tail -4 $(BUILD_DIR)/product_check.log; echo "FAIL: streamed decoder stall $$mode"; exit 1; }; \
+	done
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/product_staged --head-dim 8
+	@if $(PRODUCT_TB) +decoder=$(BUILD_DIR)/product_staged +stall_mode=0 >/dev/null 2>&1; then \
+		echo 'FAIL: product build accepted a legacy-opcode program'; exit 1; \
+	else echo 'PASS: product build rejects legacy opcodes (staged GEMV, requantise)'; fi
+
+test-scratch-mem: $(BUILD_DIR)/scratch_mem_tb.out
+	$(VVP) $<
+
+$(BUILD_DIR)/scratch_mem_tb.out: rtl/memory/scratch_mem.sv sim/scratch_mem_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s scratch_mem_tb -o $@ $^
+
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes
 test-v2-lanes: $(BUILD_DIR)/v2_lanes1_tb.out $(BUILD_DIR)/v2_lanes8_tb.out
@@ -283,7 +312,11 @@ test-v2-scaled-checkpoint: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 
 # Vector-lane sweep binaries for sim/benchmark_stream.py --lanes.
 $(BUILD_DIR)/scaled_vl%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
-	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GVECTOR_LANES=$* --Mdir $(BUILD_DIR)/scaled_vl$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 -GVECTOR_LANES=$* --Mdir $(BUILD_DIR)/scaled_vl$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+# Same testbench with the legacy operations enabled: the staged-GEMV baseline in the benchmark.
+$(BUILD_DIR)/scaled_legacy/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=1 --Mdir $(BUILD_DIR)/scaled_legacy $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 
 $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
-	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv

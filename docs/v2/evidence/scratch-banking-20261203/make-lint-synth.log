@@ -1,0 +1,168 @@
+verilator --lint-only --Wall -Wno-fatal --top-module int8_mac rtl/int8_mac.sv
+%Warning-DECLFILENAME: rtl/controller/fabric_config.sv:5:8: Filename 'fabric_config' does not match MODULE name: 'fabric_config_decode'
+    5 | module fabric_config_decode #(
+      |        ^~~~~~~~~~~~~~~~~~~~
+                       ... For warning description see https://verilator.org/warn/DECLFILENAME?v=5.020
+                       ... Use "/* verilator lint_off DECLFILENAME */" and lint_on around source to disable this message.
+%Warning-DECLFILENAME: rtl/controller/fabric_config.sv:5:8: Filename 'fabric_config' does not match MODULE name: 'fabric_config_decode'
+    5 | module fabric_config_decode #(
+      |        ^~~~~~~~~~~~~~~~~~~~
+                       ... For warning description see https://verilator.org/warn/DECLFILENAME?v=5.020
+                       ... Use "/* verilator lint_off DECLFILENAME */" and lint_on around source to disable this message.
+%Warning-DECLFILENAME: rtl/controller/fabric_config.sv:5:8: Filename 'fabric_config' does not match MODULE name: 'fabric_config_decode'
+    5 | module fabric_config_decode #(
+      |        ^~~~~~~~~~~~~~~~~~~~
+                       ... For warning description see https://verilator.org/warn/DECLFILENAME?v=5.020
+                       ... Use "/* verilator lint_off DECLFILENAME */" and lint_on around source to disable this message.
+%Warning-DECLFILENAME: rtl/controller/fabric_config.sv:5:8: Filename 'fabric_config' does not match MODULE name: 'fabric_config_decode'
+    5 | module fabric_config_decode #(
+      |        ^~~~~~~~~~~~~~~~~~~~
+                       ... For warning description see https://verilator.org/warn/DECLFILENAME?v=5.020
+                       ... Use "/* verilator lint_off DECLFILENAME */" and lint_on around source to disable this message.
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+yosys -q -l build/synthesis-v2-axi-legacy.log -p \
+	"read_verilog -sv rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv; chparam -set MATRIX_COLUMNS 8 -set LANES 16 -set LEGACY_OPS 1 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat"
+Warning: Replacing memory \side with list of registers. See rtl/arith/div_pipe.sv:74
+Warning: Replacing memory \dens with list of registers. See rtl/arith/div_pipe.sv:73
+Warning: Replacing memory \quo with list of registers. See rtl/arith/div_pipe.sv:71
+Warning: Replacing memory \low with list of registers. See rtl/arith/div_pipe.sv:70
+Warning: Replacing memory \rem with list of registers. See rtl/arith/div_pipe.sv:69
+Warning: Replacing memory \ovf with list of registers. See rtl/arith/div_pipe.sv:68
+Warning: Replacing memory \valid with list of registers. See rtl/arith/div_pipe.sv:65
+Warning: Replacing memory \group_scale with list of registers. See rtl/compute/stream_gemv.sv:375
+Warning: Replacing memory \accumulator with list of registers. See rtl/compute/stream_gemv.sv:348
+Warning: Replacing memory \token_base with list of registers. See rtl/compute/stream_gemv.sv:344
+Warning: Replacing memory \s2_dot with list of registers. See rtl/compute/stream_gemv.sv:256
+Warning: Replacing memory \dot_total with list of registers. See rtl/compute/stream_gemv.sv:229, rtl/compute/stream_gemv.sv:227
+Warning: Replacing memory \group_sum with list of registers. See rtl/compute/stream_gemv.sv:219
+Warning: Replacing memory \fw_data with list of registers. See rtl/controller/v2_axi_top.sv:898
+Warning: Replacing memory \snapshot with list of registers. See rtl/controller/v2_axi_top.sv:819
+Warning: Replacing memory \bwd with list of registers. See rtl/controller/v2_axi_top.sv:676
+Warning: Replacing memory \bwa with list of registers. See rtl/controller/v2_axi_top.sv:675
+Warning: Replacing memory \fw_addr with list of registers. See rtl/controller/v2_axi_top.sv:897, rtl/controller/v2_axi_top.sv:662
+Warning: Replacing memory \cwd with list of registers. See rtl/controller/v2_axi_top.sv:638
+Warning: Replacing memory \cwa with list of registers. See rtl/controller/v2_axi_top.sv:637
+Warning: Replacing memory \counter with list of registers. See rtl/controller/v2_axi_top.sv:608
+Warning: Replacing memory \lane_sum with list of registers. See rtl/controller/v2_scaled_ops.sv:103, rtl/controller/v2_scaled_ops.sv:97
+Warning: Replacing memory \acc with list of registers. See rtl/attention/streaming_attention.sv:136
+Warning: Replacing memory \next_acc with list of registers. See rtl/attention/streaming_attention.sv:121, rtl/attention/streaming_attention.sv:95
+exit 0

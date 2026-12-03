@@ -41,7 +41,7 @@ def read_counters(result_path, addresses):
 
 
 def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes, stall_mode,
-             fuse_scales=True, prefill_batch=4):
+             fuse_scales=True, prefill_batch=4, legacy_simulator=None):
     name = ('staged' if not stream_bytes else 'stream' if not fuse_scales
             else 'stream-fused' if prefill_batch == 1 else f'fused-batch{prefill_batch}')
     prefix = Path(build) / f'bench_{name}'
@@ -53,6 +53,11 @@ def run_mode(simulator, build, spec, weights, prompt, decode_steps, stream_bytes
     expected = reference(spec, weights, prompt, decode_steps)
     write_fixture(prefix, program, expected)
     result = prefix.with_suffix('.result.hex')
+    if stream_bytes is None or not fuse_scales:
+        # Staged GEMV and the unfused stream use legacy opcodes (column GEMV, requantise).
+        if legacy_simulator is None:
+            raise ValueError('the staged and unfused baselines need --legacy (a LEGACY_OPS=1 simulator)')
+        simulator = legacy_simulator
     run = subprocess.run([simulator, f'+decoder={prefix}', f'+stall_mode={stall_mode}',
                           f'+result={result}'], capture_output=True, text=True, check=False)
     if run.returncode != 0 or 'PASS: RTL decoder verified' not in run.stdout:
@@ -86,6 +91,8 @@ def main():
     parser.add_argument('--build', type=Path, default=Path('build'))
     parser.add_argument('--prompt', default='1,7,11')
     parser.add_argument('--decode-steps', type=int, default=4)
+    parser.add_argument('--legacy', default=None,
+                        help='LEGACY_OPS=1 simulator, used only for the staged-GEMV baseline row')
     parser.add_argument('--lanes', nargs='*', default=[], metavar='N=SIMULATOR',
                         help='extra simulators built with VECTOR_LANES=N (fused stream mode)')
     args = parser.parse_args()
@@ -94,7 +101,7 @@ def main():
     weights = synthetic_weights(spec)
     modes = ((None, True, 1), (32, False, 1), (32, True, 1), (32, True, 4))
     runs = [run_mode(args.simulator, args.build, spec, weights, prompt, args.decode_steps, sb, stall,
-                     fuse, batch)
+                     fuse, batch, args.legacy)
             for stall in (0, 3) for sb, fuse, batch in modes]
     lane_runs = []
     for item in args.lanes:

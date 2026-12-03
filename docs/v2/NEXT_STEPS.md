@@ -45,8 +45,9 @@ decode and +18% time to first token, and can be trimmed later by
 overlapping divider fill with the next vector operation):
 1. ~~Replace the per-element divisions.~~ Done in simulation; re-synthesise
    and re-check the critical path.
-2. Bank the scratch (item 3) so it infers RAM, and re-run at the decoder's
-   real `LOCAL_WORDS`.
+2. ~~Bank the scratch so it infers RAM.~~ Done as banked LUTRAM with one write
+   port per bank (M3). Re-run Vivado at the decoder's real `LOCAL_WORDS`;
+   consider block or UltraRAM for the exp table and KV history afterwards.
 3. ~~Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
    onto DSPs.~~ Cause found (dynamic sub-word writes); restructured in
    simulation and under Yosys. Confirm in Vivado.

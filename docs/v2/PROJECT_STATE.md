@@ -1,5 +1,23 @@
 # V2 project state
 
+## Current — 2026-12-03, banked scratch and the product build (M3)
+
+- **Scratch is a banked memory** (`rtl/memory/scratch_mem.sv`): 8 banks, one write
+  port per bank, one replica per read port, all reads still combinational. At the
+  decoder's size Yosys sees 72 memories of 1536x32 (1R1W), where the old design
+  was one register array with about 19 read ports and 9 writers that Vivado built
+  from flip-flops. Estimated cost is about 69k LUTs of distributed RAM plus 19k of
+  read logic (about 7% of the VU47P). Unverified until Vivado is re-run.
+- **One write bus.** Compute writers win; a DMA beat waits one cycle (`RREADY` low)
+  only when it collides on a bank. FSM writes are staged for a cycle.
+- **`LEGACY_OPS` (default 0) selects the product build.** It omits the column
+  GEMV/GEMM, the legacy vector and attention operations and their opcodes; the
+  product synthesises to the same size for any column count. `LEGACY_OPS=1`
+  keeps the regression programs running.
+- Zero cycle cost on the decoder benchmark (decode 29,283, time to first token 144,852).
+- New: `scratch_mem` randomised test, `make test-v2-product` (and a check that the
+  product build rejects legacy opcodes). Evidence: `evidence/scratch-banking-20261203/`.
+
 ## Current — 2026-12-03, `stream_gemv` restructured for FPGA mapping (M2)
 
 - Activation storage is 32 memories of 128x32 (one read and one write port each)
