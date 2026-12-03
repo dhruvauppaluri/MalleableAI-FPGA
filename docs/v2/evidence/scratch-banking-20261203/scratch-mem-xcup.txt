@@ -1,0 +1,5 @@
+     LUT2                          312
+     LUT4                           18
+     LUT6                        18738
+     RAM64M8                      8640
+   Number of cells:              28543

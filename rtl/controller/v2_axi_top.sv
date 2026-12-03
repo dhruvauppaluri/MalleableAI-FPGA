@@ -16,7 +16,12 @@ module v2_axi_top #(
     parameter integer STREAM_TOKENS = 4,
     parameter integer STREAM_MAX_COLUMNS = 4096,
     parameter integer STREAM_OUTSTANDING = 4,
-    parameter integer VECTOR_LANES = 4
+    parameter integer VECTOR_LANES = 4,
+    // 1 keeps the original column GEMV/GEMM, legacy vector/attention operations
+    // and their opcodes (used by the regression suites). 0 is the product build:
+    // weight streaming, gather, scaled vector operations and telemetry only.
+    parameter integer LEGACY_OPS = 0,
+    parameter integer SCRATCH_BANKS = 8
 ) (
     input wire clk,
     input wire reset,
@@ -93,7 +98,22 @@ module v2_axi_top #(
     assign completion_tag = prefetch_visible ? prefetch_tag : foreground_tag;
     reg [15:0] active_lanes;
     reg [7:0] active_columns;
-    reg [31:0] scratch [0:LOCAL_WORDS-1];
+    // Scratch is a banked memory with replicated combinational read ports.
+    // Port A0 is shared (by address mux) by every reader that is never active
+    // together with another: argmax, the gather index, DMA store, the stream
+    // engine's loads and the legacy vector operations. A1.. and B0.. carry the
+    // scaled unit's vector lanes, and C its third operand.
+    localparam integer RPORTS = 2 * VECTOR_LANES + 1;
+    wire [16*RPORTS-1:0] scratch_raddr;
+    wire [32*RPORTS-1:0] scratch_rdata;
+    wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
+    wire [31:0] rd_b0 = scratch_rdata[32*VECTOR_LANES +: 32];
+    wire [31:0] rd_c = scratch_rdata[32*2*VECTOR_LANES +: 32];
+    wire [SCRATCH_BANKS-1:0] bank_we;
+    wire [16*SCRATCH_BANKS-1:0] bank_waddr;
+    wire [32*SCRATCH_BANKS-1:0] bank_wdata;
+    wire dma_write_ok;
+    reg [31:0] mirror [0:LOCAL_WORDS-1];   // multi-port view for the legacy column GEMV only
     reg [15:0] activation_base, weight_base, output_base;
     reg [15:0] rows, columns, row, column;
     reg [15:0] weight_stride, matrix_weight_base, activations_remaining;
@@ -102,15 +122,19 @@ module v2_axi_top #(
     reg [30:0] requant_multiplier;
     reg [5:0] requant_shift;
     reg [31:0] packed_word;
-    wire signed [31:0] vector_value = scratch[activation_base + row];
+    wire signed [31:0] vector_value = rd_a0;
     wire argmax_update = row == 0 || vector_value > best_value;
     wire [15:0] winning_index = argmax_update ? row : best_index;
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
-    int8_postprocess requantize (
-        .accumulator(vector_value), .bias(32'sd0), .multiplier(requant_multiplier),
-        .shift(requant_shift), .relu_enable(1'b0), .result(quantized)
-    );
+    generate if (LEGACY_OPS != 0) begin : legacy_requantize
+        int8_postprocess requantize (
+            .accumulator(vector_value), .bias(32'sd0), .multiplier(requant_multiplier),
+            .shift(requant_shift), .relu_enable(1'b0), .result(quantized)
+        );
+    end else begin : no_requantize
+        assign quantized = 8'sd0;
+    end endgenerate
 
     wire [7:0] opcode = command[7:0];
     wire [31:0] external_address = command[47:16];
@@ -150,7 +174,7 @@ module v2_axi_top #(
     wire [15:0] gather_index_address = command[95:80];
     wire [15:0] gather_limit = command[111:96];
     wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
-    wire [31:0] gather_index = gather_index_in_range ? scratch[gather_index_address] : 32'hffffffff;
+    wire [31:0] gather_index = gather_index_in_range ? rd_a0 : 32'hffffffff;
     wire [63:0] gather_address = {32'b0, external_address} +
                                  {32'b0, gather_index} * {46'b0, word_count, 2'b00};
     wire [63:0] gather_end = gather_address + {46'b0, word_count, 2'b00};
@@ -197,7 +221,7 @@ module v2_axi_top #(
     wire dma_ready, dma_done, dma_error, local_write;
     wire [15:0] dma_local;
     wire [31:0] local_write_data;
-    wire [31:0] local_read_data = scratch[dma_local];
+    wire [31:0] local_read_data = rd_a0;
     wire prefetch_conflicts = (gemv_a < prefetch_end && activation_end > prefetch_start) ||
                               (gemv_w < prefetch_end && weight_end > prefetch_start) ||
                               (gemv_y < prefetch_end && output_end > prefetch_start);
@@ -220,6 +244,7 @@ module v2_axi_top #(
         .completion_error(dma_error), .local_address(dma_local),
         .local_write(local_write), .local_write_data(local_write_data),
         .local_read_data(local_read_data),
+        .local_write_ready(dma_write_ok),
         .m_axi_araddr(m_axi_araddr),
         .m_axi_arlen(m_axi_arlen),
         .m_axi_arsize(m_axi_arsize),
@@ -263,56 +288,70 @@ module v2_axi_top #(
     reg [32*TILE_WORDS-1:0] activation_words;
     reg [8*LANES-1:0] activations;
     integer word_index, lane;
-    always @* begin
-        activation_words = 0;
-        activations = 0;
-        if (state == DOT_TILE) begin
-            for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
-                if (first_tile_word + word_index < weight_stride)
-                    activation_words[32*word_index +: 32] =
-                        scratch[activation_base + first_tile_word + word_index];
-            for (lane = 0; lane < LANES; lane = lane + 1)
-                if (lane < active_lanes && column + lane < columns)
-                    activations[8*lane +: 8] =
-                        activation_words[8*(column[1:0] + lane) +: 8];
-        end
-    end
-
     genvar matrix_column;
-    generate for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : compute_column
-        reg [32*TILE_WORDS-1:0] weight_words;
-        reg [8*LANES-1:0] weights;
-        integer word_index, lane;
-        wire [16:0] output_row = {1'b0, row} + matrix_column;
-        wire [31:0] row_weights = {16'b0, weight_base} + matrix_column * {16'b0, weight_stride};
-        assign enabled[matrix_column] = matrix_column < active_columns &&
-                                        output_row < {1'b0, rows};
+    generate if (LEGACY_OPS != 0) begin : legacy_gemv
         always @* begin
-            weight_words = 0;
-            weights = 0;
-            if (state == DOT_TILE && enabled[matrix_column]) begin
+            activation_words = 0;
+            activations = 0;
+            if (state == DOT_TILE) begin
                 for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
                     if (first_tile_word + word_index < weight_stride)
-                        weight_words[32*word_index +: 32] =
-                            scratch[row_weights + first_tile_word + word_index];
+                        activation_words[32*word_index +: 32] =
+                            mirror[activation_base + first_tile_word + word_index];
                 for (lane = 0; lane < LANES; lane = lane + 1)
                     if (lane < active_lanes && column + lane < columns)
-                        weights[8*lane +: 8] =
-                            weight_words[8*(column[1:0] + lane) +: 8];
+                        activations[8*lane +: 8] =
+                            activation_words[8*(column[1:0] + lane) +: 8];
             end
         end
 
-        int8_tiled_accumulator #(.LANES(LANES)) dot (
-            .clk(clk), .reset(reset), .start(state == DOT_START && enabled[matrix_column]),
-            .tile_valid(state == DOT_TILE && enabled[matrix_column] && tile_accept),
-            .tile_ready(tile_ready[matrix_column]), .tile_last(tile_last),
-            .activations(enabled[matrix_column] ? activations : {8*LANES{1'b0}}),
-            .weights(weights), .result(dot_result[matrix_column]), .busy(),
-            .done(dot_done[matrix_column]), .overflow(dot_overflow[matrix_column])
-        );
+        for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : compute_column
+            reg [32*TILE_WORDS-1:0] weight_words;
+            reg [8*LANES-1:0] weights;
+            integer word_index, lane;
+            wire [16:0] output_row = {1'b0, row} + matrix_column;
+            wire [31:0] row_weights = {16'b0, weight_base} + matrix_column * {16'b0, weight_stride};
+            assign enabled[matrix_column] = matrix_column < active_columns &&
+                                            output_row < {1'b0, rows};
+            always @* begin
+                weight_words = 0;
+                weights = 0;
+                if (state == DOT_TILE && enabled[matrix_column]) begin
+                    for (word_index = 0; word_index < TILE_WORDS; word_index = word_index + 1)
+                        if (first_tile_word + word_index < weight_stride)
+                            weight_words[32*word_index +: 32] =
+                                mirror[row_weights + first_tile_word + word_index];
+                    for (lane = 0; lane < LANES; lane = lane + 1)
+                        if (lane < active_lanes && column + lane < columns)
+                            weights[8*lane +: 8] =
+                                weight_words[8*(column[1:0] + lane) +: 8];
+                end
+            end
+
+            int8_tiled_accumulator #(.LANES(LANES)) dot (
+                .clk(clk), .reset(reset), .start(state == DOT_START && enabled[matrix_column]),
+                .tile_valid(state == DOT_TILE && enabled[matrix_column] && tile_accept),
+                .tile_ready(tile_ready[matrix_column]), .tile_last(tile_last),
+                .activations(enabled[matrix_column] ? activations : {8*LANES{1'b0}}),
+                .weights(weights), .result(dot_result[matrix_column]), .busy(),
+                .done(dot_done[matrix_column]), .overflow(dot_overflow[matrix_column])
+            );
+        end
+    end else begin : no_gemv
+        always @* begin
+            activation_words = 0;
+            activations = 0;
+        end
+        for (matrix_column = 0; matrix_column < MATRIX_COLUMNS; matrix_column = matrix_column + 1) begin : tie
+            assign enabled[matrix_column] = 1'b0;
+            assign tile_ready[matrix_column] = 1'b0;
+            assign dot_done[matrix_column] = 1'b0;
+            assign dot_overflow[matrix_column] = 1'b0;
+            assign dot_result[matrix_column] = 32'sd0;
+        end
     end endgenerate
 
-    wire gemv_legal = command[127:112] == 0 && (opcode == GEMM || command[111:96] == 0) &&
+    wire gemv_legal = LEGACY_OPS != 0 && command[127:112] == 0 && (opcode == GEMM || command[111:96] == 0) &&
                       gemv_rows != 0 && gemv_columns != 0 && matrix_batch != 0 &&
                       activation_end <= LOCAL_WORDS && weight_end <= LOCAL_WORDS &&
                       output_end <= LOCAL_WORDS &&
@@ -325,7 +364,7 @@ module v2_axi_top #(
     wire [16:0] vector_end = {1'b0, vector_input} + {1'b0, vector_count};
     wire [16:0] packed_end = {1'b0, vector_output} +
                              (({1'b0, vector_count} + 17'd3) >> 2);
-    wire requant_legal = command[127:109] == 0 && command[23:16] == REQUANTIZE &&
+    wire requant_legal = LEGACY_OPS != 0 && command[127:109] == 0 && command[23:16] == REQUANTIZE &&
                         command[102:72] != 0 && vector_count != 0 &&
                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
                         (packed_end <= vector_input || vector_output >= vector_end);
@@ -430,7 +469,7 @@ module v2_axi_top #(
                       (auxiliary < LOCAL_WORDS &&
                        (auxiliary < vector_output || auxiliary >= transform_end) &&
                        (auxiliary < vector_input || auxiliary >= vector_end));
-    wire transform_legal = command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
+    wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
                            transform_shape && vector_count != 0 && step_legal &&
                            transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
                            legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
@@ -451,19 +490,11 @@ module v2_axi_top #(
     wire [32*VECTOR_LANES-1:0] scaled_write_lanes;
     wire [VECTOR_LANES-1:0] scaled_write_mask;
     // The scaled unit reads VECTOR_LANES consecutive words per port.
-    reg [32*VECTOR_LANES-1:0] scaled_data_a_lanes, scaled_data_b_lanes;
-    integer vector_lane;
-    always @* begin
-        for (vector_lane = 0; vector_lane < VECTOR_LANES; vector_lane = vector_lane + 1) begin
-            scaled_data_a_lanes[32*vector_lane +: 32] =
-                {16'd0, scaled_read_a} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_a + vector_lane] : 32'd0;
-            scaled_data_b_lanes[32*vector_lane +: 32] =
-                {16'd0, scaled_read_b} + vector_lane < LOCAL_WORDS ? scratch[scaled_read_b + vector_lane] : 32'd0;
-        end
-    end
-    wire [31:0] transform_data_a = scratch[transform_read_a];
-    wire [31:0] transform_data_b = scratch[transform_read_b];
-    wire [31:0] transform_data_c = scratch[transform_read_c];
+    wire [32*VECTOR_LANES-1:0] scaled_data_a_lanes = scratch_rdata[0 +: 32*VECTOR_LANES];
+    wire [32*VECTOR_LANES-1:0] scaled_data_b_lanes = scratch_rdata[32*VECTOR_LANES +: 32*VECTOR_LANES];
+    wire [31:0] transform_data_a = rd_a0;
+    wire [31:0] transform_data_b = rd_b0;
+    wire [31:0] transform_data_c = rd_c;
     wire transform_start = dispatch && transform_legal;
 
     always @(posedge clk) begin
@@ -473,15 +504,26 @@ module v2_axi_top #(
             scaled_active <= is_scaled;
     end
 
-    v2_transformer_ops #(.HEAD_DIM(HEAD_DIM)) transform (
-        .clk(clk), .reset(reset), .start(transform_start && !is_scaled), .operation(transform_op),
-        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
-        .extra(extra), .count(vector_count), .done(legacy_done), .error(legacy_error),
-        .read_a(legacy_read_a), .read_b(legacy_read_b), .read_c(legacy_read_c),
-        .data_a(transform_data_a), .data_b(transform_data_b),
-        .data_c(transform_data_c), .write_enable(legacy_write_enable),
-        .write_address(legacy_write_address), .write_data(legacy_write_data)
-    );
+    generate if (LEGACY_OPS != 0) begin : legacy_transform
+        v2_transformer_ops #(.HEAD_DIM(HEAD_DIM)) transform (
+            .clk(clk), .reset(reset), .start(transform_start && !is_scaled), .operation(transform_op),
+            .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
+            .extra(extra), .count(vector_count), .done(legacy_done), .error(legacy_error),
+            .read_a(legacy_read_a), .read_b(legacy_read_b), .read_c(legacy_read_c),
+            .data_a(transform_data_a), .data_b(transform_data_b),
+            .data_c(transform_data_c), .write_enable(legacy_write_enable),
+            .write_address(legacy_write_address), .write_data(legacy_write_data)
+        );
+    end else begin : no_transform
+        assign legacy_done = 1'b0;
+        assign legacy_error = 1'b0;
+        assign legacy_read_a = 16'd0;
+        assign legacy_read_b = 16'd0;
+        assign legacy_read_c = 16'd0;
+        assign legacy_write_enable = 1'b0;
+        assign legacy_write_address = 16'd0;
+        assign legacy_write_data = 32'd0;
+    end endgenerate
 
     v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES)) scaled_transform (
         .clk(clk), .reset(reset), .start(transform_start && is_scaled), .operation(transform_op),
@@ -525,7 +567,7 @@ module v2_axi_top #(
         .columns(stream_columns), .tokens(stream_tokens),
         .scaled(stream_scaled), .step_base(stream_step),
         .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
-        .read_address(stream_read_address), .read_data(scratch[stream_read_address]),
+        .read_address(stream_read_address), .read_data(rd_a0),
         .write_enable(stream_write_enable), .write_address(stream_write_address),
         .write_data(stream_write_data),
         .in_valid(stream_out_valid), .in_ready(stream_out_ready), .in_data(stream_out_data)
@@ -567,6 +609,117 @@ module v2_axi_top #(
             else if (counter_event[counter_index])
                 counter[counter_index] <= counter[counter_index] + 1'b1;
     end
+
+    // ----- Scratch write bus -----
+    // Compute writers (scaled vector unit, legacy ops, stream drain, and the
+    // FSM's staged writes) are mutually exclusive by command; the DMA write
+    // takes whatever bank is free and otherwise waits one beat.
+    localparam integer BANK_BITS = $clog2(SCRATCH_BANKS);
+    localparam integer FW = MATRIX_COLUMNS > 1 ? MATRIX_COLUMNS : 1;
+    initial begin
+        if (FW > SCRATCH_BANKS || VECTOR_LANES > SCRATCH_BANKS)
+            $fatal(1, "SCRATCH_BANKS must cover MATRIX_COLUMNS and VECTOR_LANES");
+        if (LOCAL_WORDS % SCRATCH_BANKS != 0)
+            $fatal(1, "LOCAL_WORDS must be a multiple of SCRATCH_BANKS");
+    end
+    reg [FW-1:0] fw_valid;
+    reg [15:0] fw_addr [0:FW-1];
+    reg [31:0] fw_data [0:FW-1];
+
+    reg [SCRATCH_BANKS-1:0] cwe;
+    reg [15:0] cwa [0:SCRATCH_BANKS-1];
+    reg [31:0] cwd [0:SCRATCH_BANKS-1];
+    reg [15:0] write_word;
+    integer wb, wl, wf;
+    always @* begin
+        cwe = 0;
+        for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
+            cwa[wb] = 0;
+            cwd[wb] = 0;
+        end
+        write_word = 0;
+        if (scaled_active && scaled_write_enable)
+            for (wl = 0; wl < VECTOR_LANES; wl = wl + 1)
+                if (scaled_write_mask[wl]) begin
+                    write_word = scaled_write_address + wl;
+                    cwe[write_word[BANK_BITS-1:0]] = 1'b1;
+                    cwa[write_word[BANK_BITS-1:0]] = write_word;
+                    cwd[write_word[BANK_BITS-1:0]] = scaled_write_lanes[32*wl +: 32];
+                end
+        if (!scaled_active && legacy_write_enable) begin
+            cwe[legacy_write_address[BANK_BITS-1:0]] = 1'b1;
+            cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
+            cwd[legacy_write_address[BANK_BITS-1:0]] = legacy_write_data;
+        end
+        if (stream_write_enable) begin
+            cwe[stream_write_address[BANK_BITS-1:0]] = 1'b1;
+            cwa[stream_write_address[BANK_BITS-1:0]] = stream_write_address;
+            cwd[stream_write_address[BANK_BITS-1:0]] = stream_write_data;
+        end
+        for (wf = 0; wf < FW; wf = wf + 1)
+            if (fw_valid[wf]) begin
+                cwe[fw_addr[wf][BANK_BITS-1:0]] = 1'b1;
+                cwa[fw_addr[wf][BANK_BITS-1:0]] = fw_addr[wf];
+                cwd[fw_addr[wf][BANK_BITS-1:0]] = fw_data[wf];
+            end
+    end
+
+    wire [BANK_BITS-1:0] dma_bank = dma_local[BANK_BITS-1:0];
+    assign dma_write_ok = !cwe[dma_bank];
+    reg [SCRATCH_BANKS-1:0] bwe;
+    reg [15:0] bwa [0:SCRATCH_BANKS-1];
+    reg [31:0] bwd [0:SCRATCH_BANKS-1];
+    always @* begin
+        bwe = cwe;
+        for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
+            bwa[wb] = cwa[wb];
+            bwd[wb] = cwd[wb];
+        end
+        if (local_write) begin
+            bwe[dma_bank] = 1'b1;
+            bwa[dma_bank] = dma_local;
+            bwd[dma_bank] = local_write_data;
+        end
+    end
+    genvar gb;
+    generate for (gb = 0; gb < SCRATCH_BANKS; gb = gb + 1) begin : write_bus
+        assign bank_we[gb] = bwe[gb];
+        assign bank_waddr[16*gb +: 16] = bwa[gb];
+        assign bank_wdata[32*gb +: 32] = bwd[gb];
+    end endgenerate
+
+    // ----- Scratch read ports -----
+    reg [15:0] a0_address;
+    always @* begin
+        a0_address = gather_index_address;              // IDLE: gather index at dispatch
+        case (state)
+            STREAM_WAIT: a0_address = stream_read_address;
+            VECTOR_ARGMAX, VECTOR_REQUANTIZE: a0_address = activation_base + row;
+            DMA_WAIT: a0_address = dma_local;
+            TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
+            default: begin end
+        endcase
+    end
+    assign scratch_raddr[0 +: 16] = a0_address;
+    assign scratch_raddr[16*VECTOR_LANES +: 16] = scaled_active ? scaled_read_b : legacy_read_b;
+    assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_active ? scaled_read_c : legacy_read_c;
+    genvar gl;
+    generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
+        assign scratch_raddr[16*gl +: 16] = scaled_read_a + gl;
+        assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
+    end endgenerate
+
+    scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS)) scratch_ram (
+        .clk(clk), .write_enable(bank_we), .write_address(bank_waddr), .write_data(bank_wdata),
+        .read_address(scratch_raddr), .read_data(scratch_rdata));
+
+    generate if (LEGACY_OPS != 0) begin : legacy_mirror
+        integer mb;
+        always @(posedge clk)
+            for (mb = 0; mb < SCRATCH_BANKS; mb = mb + 1)
+                if (bank_we[mb])
+                    mirror[bank_waddr[16*mb +: 16]] <= bank_wdata[32*mb +: 32];
+    end endgenerate
 
     task finish_command;
         input failed;
@@ -615,6 +768,7 @@ module v2_axi_top #(
             stream_failed <= 0;
             snapshot_base <= 0;
             snapshot_word <= 0;
+            fw_valid <= {FW{1'b0}};
         end else begin
             if (foreground_valid && completion_ready)
                 foreground_valid <= 0;
@@ -627,16 +781,8 @@ module v2_axi_top #(
                 if (dma_error)
                     halted <= 1;
             end
-            if (local_write)
-                scratch[dma_local] <= local_write_data;
-            if (scaled_active && scaled_write_enable) begin
-                for (vector_write = 0; vector_write < VECTOR_LANES; vector_write = vector_write + 1)
-                    if (scaled_write_mask[vector_write])
-                        scratch[scaled_write_address + vector_write] <= scaled_write_lanes[32*vector_write +: 32];
-            end else if (!scaled_active && legacy_write_enable)
-                scratch[legacy_write_address] <= legacy_write_data;
-            if (stream_write_enable)
-                scratch[stream_write_address] <= stream_write_data;
+            // FSM writes are staged for one cycle and enter the scratch write bus.
+            fw_valid <= {FW{1'b0}};
             case (state)
                 IDLE: if (dispatch) begin
                     foreground_tag <= command[15:8];
@@ -746,8 +892,11 @@ module v2_axi_top #(
                     else begin
                         for (result_column = 0; result_column < MATRIX_COLUMNS;
                              result_column = result_column + 1)
-                            if (enabled[result_column])
-                                scratch[output_base + row + result_column] <= dot_result[result_column];
+                            if (enabled[result_column]) begin
+                                fw_valid[result_column] <= 1'b1;
+                                fw_addr[result_column] <= output_base + row + result_column;
+                                fw_data[result_column] <= dot_result[result_column];
+                            end
                         if (last_row_group) begin
                             if (activations_remaining == 1)
                                 finish_command(1'b0);
@@ -770,7 +919,9 @@ module v2_axi_top #(
                 end
                 VECTOR_ARGMAX: begin
                     if (row + 1'b1 == rows) begin
-                        scratch[output_base] <= {16'b0, winning_index};
+                        fw_valid[0] <= 1'b1;
+                        fw_addr[0] <= output_base;
+                        fw_data[0] <= {16'b0, winning_index};
                         finish_command(1'b0);
                     end else begin
                         if (argmax_update) begin
@@ -782,7 +933,9 @@ module v2_axi_top #(
                 end
                 VECTOR_REQUANTIZE: begin
                     if (row[1:0] == 2'd3 || row + 1'b1 == rows) begin
-                        scratch[output_base + (row >> 2)] <= packed_next;
+                        fw_valid[0] <= 1'b1;
+                        fw_addr[0] <= output_base + (row >> 2);
+                        fw_data[0] <= packed_next;
                         packed_word <= 0;
                     end else
                         packed_word <= packed_next;
@@ -808,7 +961,9 @@ module v2_axi_top #(
                         finish_command(stream_failed);
                 end
                 COUNTER_WRITE: begin
-                    scratch[snapshot_base + snapshot_word] <= snapshot_word[0] ?
+                    fw_valid[0] <= 1'b1;
+                    fw_addr[0] <= snapshot_base + snapshot_word;
+                    fw_data[0] <= snapshot_word[0] ?
                         snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
                     if (snapshot_word + 1'b1 == 2 * COUNTERS)
                         finish_command(1'b0);

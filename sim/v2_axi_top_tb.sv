@@ -6,7 +6,8 @@ module v2_axi_top_tb #(
     parameter integer PROGRAM_WORDS = 2048,
     parameter integer CHECK_WORDS = 4096,
     parameter integer WATCHDOG_NS = 2000000,
-    parameter integer VECTOR_LANES = 4
+    parameter integer VECTOR_LANES = 4,
+    parameter integer LEGACY_OPS = 1
 );
     reg clk = 0;
     always #5 clk = !clk;
@@ -56,7 +57,7 @@ module v2_axi_top_tb #(
     wire w_axi_rready;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
-                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES)) dut (.*);
+                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS)) dut (.*);
 
     reg [127:0] program_words [0:40];
     reg [31:0] memory [0:AXI_WORDS-1];
@@ -410,7 +411,7 @@ module v2_axi_top_tb #(
                         av = memory[(32'h2000 >> 2) + t * 10 + c / 4] >> (8 * (c % 4));
                         expected = expected + wv * av;
                     end
-                    got = $signed(dut.scratch[64 + t * rows_n + r]);
+                    got = $signed(dut.scratch_ram.peek(64 + t * rows_n + r));
                     if (got != expected)
                         $fatal(1, "stream token %0d row %0d got %0d expected %0d", t, r, got, expected);
                 end
@@ -438,8 +439,8 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd2, 16'd100, 32'h3100, 8'd9, 8'd2}, 0);
             run_command({16'd0, 16'd4, 16'd100, 16'd6, 16'd10, 32'h3000, 8'd10, 8'd13}, 0);
             for (b = 0; b < 6; b = b + 1)
-                if (dut.scratch[10 + b] !== 32'h5000 + 12 + b)
-                    $fatal(1, "gather word %0d got %h", b, dut.scratch[10 + b]);
+                if (dut.scratch_ram.peek(10 + b) !== 32'h5000 + 12 + b)
+                    $fatal(1, "gather word %0d got %h", b, dut.scratch_ram.peek(10 + b));
             run_command({16'd0, 16'd4, 16'd101, 16'd6, 16'd10, 32'h3000, 8'd11, 8'd13}, 1);
             reset_test();
             // Counters: wide and narrow beat counts match the bus monitors.
@@ -448,14 +449,14 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd30, 16'd0, 32'h2000, 8'd12, 8'd2}, 0);
             run_command(stream_word(8'd13, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd2), 0);
             run_command({64'd0, 16'd200, 32'd0, 8'd14, 8'd14}, 0);
-            if (dut.scratch[200 + 2*5] != w_beats - wide_before ||
-                dut.scratch[200 + 2*3] != read_beats - narrow_before ||
-                dut.scratch[200 + 2*2] != 2 || dut.scratch[200] == 0 ||
-                dut.scratch[200 + 2*7] == 0)
+            if (dut.scratch_ram.peek(200 + 2*5) != w_beats - wide_before ||
+                dut.scratch_ram.peek(200 + 2*3) != read_beats - narrow_before ||
+                dut.scratch_ram.peek(200 + 2*2) != 2 || dut.scratch_ram.peek(200) == 0 ||
+                dut.scratch_ram.peek(200 + 2*7) == 0)
                 $fatal(1, "counter snapshot mismatch wide=%0d/%0d narrow=%0d/%0d completed=%0d",
-                       dut.scratch[210], w_beats - wide_before, dut.scratch[206],
-                       read_beats - narrow_before, dut.scratch[204]);
-            run_command({64'd0, 16'd8190, 32'd0, 8'd15, 8'd14}, 1);
+                       dut.scratch_ram.peek(210), w_beats - wide_before, dut.scratch_ram.peek(206),
+                       read_beats - narrow_before, dut.scratch_ram.peek(204));
+            run_command({64'd0, 16'(SCRATCH_WORDS - 8), 32'd0, 8'd15, 8'd14}, 1);   // beyond the memory
             run_stream_q16_directed();
             run_stream_shapes();
             run_stream_extremes();
@@ -510,9 +511,9 @@ module v2_axi_top_tb #(
                     rounded_value = (magnitude + 96'sd536870912) >>> 30;
                     if (product < 0)
                         rounded_value = -rounded_value;
-                    if ($signed(dut.scratch[64 + t * rows_n + r]) != rounded_value[31:0])
+                    if ($signed(dut.scratch_ram.peek(64 + t * rows_n + r)) != rounded_value[31:0])
                         $fatal(1, "Q16 stream token %0d row %0d got %0d expected %0d", t, r,
-                               $signed(dut.scratch[64 + t * rows_n + r]), $signed(rounded_value[31:0]));
+                               $signed(dut.scratch_ram.peek(64 + t * rows_n + r)), $signed(rounded_value[31:0]));
                 end
             // A zero step is invalid metadata and fails the command.
             reset_test();
@@ -552,10 +553,10 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
             run_command(scaled_descriptor(7, 12, 0, 24, 8, 8, 16, 0), 1);
             for (i = 0; i < 4; i = i + 1)
-                if (dut.scratch[24 + i] !== 32'd30)
-                    $fatal(1, "RMS element %0d before the fault was not written correctly: %0d", i, dut.scratch[24 + i]);
+                if (dut.scratch_ram.peek(24 + i) !== 32'd30)
+                    $fatal(1, "RMS element %0d before the fault was not written correctly: %0d", i, dut.scratch_ram.peek(24 + i));
             for (i = 4; i < 8; i = i + 1)
-                if (dut.scratch[24 + i] !== 32'hdeadbeef)
+                if (dut.scratch_ram.peek(24 + i) !== 32'hdeadbeef)
                     $fatal(1, "RMS element %0d at or after the fault was written", i);
             if (command_ready)
                 $fatal(1, "RMS fault did not halt the device");
@@ -579,11 +580,11 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd4097, 16'd256, 32'd1024, 8'h5a, 8'd2}, 0);   // table
             run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
             run_command(scaled_descriptor(7, 15, 0, 24, 8, 8, 256, 0), 1);
-            if (dut.scratch[24] !== 32'd500 || dut.scratch[25] !== -32'sd1000 || dut.scratch[26] !== 32'd1500)
+            if (dut.scratch_ram.peek(24) !== 32'd500 || dut.scratch_ram.peek(25) !== -32'sd1000 || dut.scratch_ram.peek(26) !== 32'd1500)
                 $fatal(1, "SwiGLU elements before the fault wrong: %0d %0d %0d",
-                       $signed(dut.scratch[24]), $signed(dut.scratch[25]), $signed(dut.scratch[26]));
+                       $signed(dut.scratch_ram.peek(24)), $signed(dut.scratch_ram.peek(25)), $signed(dut.scratch_ram.peek(26)));
             for (i = 3; i < 8; i = i + 1)
-                if (dut.scratch[24 + i] !== 32'hdeadbeef)
+                if (dut.scratch_ram.peek(24 + i) !== 32'hdeadbeef)
                     $fatal(1, "SwiGLU element %0d at or after the fault was written", i);
             if (command_ready)
                 $fatal(1, "SwiGLU fault did not halt the device");
@@ -653,10 +654,10 @@ module v2_axi_top_tb #(
                     rounded_value = (magnitude + 96'sd536870912) >>> 30;
                     if (product < 0)
                         rounded_value = -rounded_value;
-                    if ($signed(dut.scratch[128 + t * rows_n + r]) != rounded_value[31:0])
+                    if ($signed(dut.scratch_ram.peek(128 + t * rows_n + r)) != rounded_value[31:0])
                         $fatal(1, "Q16 shape rows=%0d cols=%0d tokens=%0d: token %0d row %0d got %0d expected %0d",
                                rows_n, cols_n, tokens_n, t, r,
-                               $signed(dut.scratch[128 + t * rows_n + r]), $signed(rounded_value[31:0]));
+                               $signed(dut.scratch_ram.peek(128 + t * rows_n + r)), $signed(rounded_value[31:0]));
                 end
         end
     endtask
@@ -701,9 +702,9 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd1, 16'd0, 32'h2000, 8'd50, 8'd2}, 0);
             run_command({48'd0, 16'd1, 16'd64, 32'h2100, 8'd51, 8'd2}, 0);
             run_command({16'd64, 16'd1, 16'd1, 16'd128, 16'd0, 32'h6000, 8'd52, 8'd15}, 0);
-            if (dut.scratch[128] !== rounded_value[31:0])
+            if (dut.scratch_ram.peek(128) !== rounded_value[31:0])
                 $fatal(1, "Q16 extremes scale=%h step=%h got %h expected %h",
-                       scale_value, step_value, dut.scratch[128], rounded_value[31:0]);
+                       scale_value, step_value, dut.scratch_ram.peek(128), rounded_value[31:0]);
         end
     endtask
 
@@ -718,10 +719,10 @@ module v2_axi_top_tb #(
             reset_test();
             run_command({48'd0, 16'd1, 16'd0, 32'h2000, 8'd53, 8'd2}, 0);
             run_command({48'd0, 16'd1, 16'd64, 32'h2100, 8'd54, 8'd2}, 0);
-            run_command({48'd0, 16'd1, 16'd128, 32'd0, 8'd55, 8'd2}, 0);   // sentinel at 128
-            dut.scratch[128] = 32'hdeadbeef;
+            memory[32'h7000 >> 2] = 32'hdeadbeef;
+            run_command({48'd0, 16'd1, 16'd128, 32'h7000, 8'd55, 8'd2}, 0);   // sentinel at 128
             run_command({16'd64, 16'd1, 16'd1, 16'd128, 16'd0, 32'h6000, 8'd56, 8'd15}, 1);
-            if (dut.scratch[128] !== 32'hdeadbeef || command_ready)
+            if (dut.scratch_ram.peek(128) !== 32'hdeadbeef || command_ready)
                 $fatal(1, "invalid scale %h wrote a result or did not halt", scale_value);
         end
     endtask
@@ -764,9 +765,9 @@ module v2_axi_top_tb #(
             run_command({48'd0, 16'd12, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);
             run_command(scaled_descriptor(7, 11, 0, 20, 5, 22, 0, 0), 0);
             run_command(scaled_descriptor(7, 11, 8, 23, 4, 24, 0, 0), 0);
-            if (dut.scratch[20] !== 32'hff017f81 || dut.scratch[21] !== 0 ||
-                dut.scratch[22] !== 32'd16909321 || dut.scratch[23] !== 32'h01ff7f02 ||
-                dut.scratch[24] !== 2)
+            if (dut.scratch_ram.peek(20) !== 32'hff017f81 || dut.scratch_ram.peek(21) !== 0 ||
+                dut.scratch_ram.peek(22) !== 32'd16909321 || dut.scratch_ram.peek(23) !== 32'h01ff7f02 ||
+                dut.scratch_ram.peek(24) !== 2)
                 $fatal(1, "quantization signed range, rounding or packed tail mismatch");
 
             // The sums of squares and attention dot products exceed INT64.
@@ -787,29 +788,29 @@ module v2_axi_top_tb #(
             run_command(scaled_descriptor(7, 12, 0, 64, 8, 40, 48, 0), 0);
             run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 256), 0);
             for (i = 0; i < 8; i = i + 1) begin
-                if (dut.scratch[64 + i] !== (i[0] ? 32'h00010000 : 32'hffff0000))
+                if (dut.scratch_ram.peek(64 + i) !== (i[0] ? 32'h00010000 : 32'hffff0000))
                     $fatal(1, "wide RMS mismatch on element %0d", i);
-                if (dut.scratch[72 + i] !== 32'h800001e4)
+                if (dut.scratch_ram.peek(72 + i) !== 32'h800001e4)
                     $fatal(1, "wide attention/clamped exponential mismatch on element %0d", i);
             end
 
             run_command(scaled_descriptor(7, 14, 0, 64, 1, 8, 0, 0), 1);
-            if (dut.scratch[64] !== 32'hffff0000 || command_ready)
+            if (dut.scratch_ram.peek(64) !== 32'hffff0000 || command_ready)
                 $fatal(1, "overflowing residual wrote a word or did not halt");
 
             reset_test();
             run_command(scaled_descriptor(7, 11, 0, 64, 5, 65, 0, 0), 1);
-            if (dut.scratch[64] !== 32'hffff0000 || command_ready)
+            if (dut.scratch_ram.peek(64) !== 32'hffff0000 || command_ready)
                 $fatal(1, "overlapping quantization output wrote a word or did not halt");
 
             reset_test();
             run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 72), 1);
-            if (dut.scratch[72] !== 32'h800001e4 || command_ready)
+            if (dut.scratch_ram.peek(72) !== 32'h800001e4 || command_ready)
                 $fatal(1, "overlapping attention table wrote a word or did not halt");
 
             reset_test();
             run_command(scaled_descriptor(8, 16, 0, 72, 2, 8, 24, 16'hffff), 1);
-            if (dut.scratch[72] !== 32'h800001e4 || command_ready)
+            if (dut.scratch_ram.peek(72) !== 32'h800001e4 || command_ready)
                 $fatal(1, "out-of-bounds attention table wrote a word or did not halt");
             $display("PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths");
             $finish;

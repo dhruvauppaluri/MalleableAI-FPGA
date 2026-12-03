@@ -18,6 +18,9 @@ module axi_word_dma (
     output wire local_write,
     output wire [31:0] local_write_data,
     input wire [31:0] local_read_data,
+    // Low while the scratch write port is taken by a compute writer this
+    // cycle: the read beat then waits (RREADY stays low) instead of being lost.
+    input wire local_write_ready,
 
     output wire [31:0] m_axi_araddr,
     output wire [7:0] m_axi_arlen,
@@ -77,7 +80,7 @@ module axi_word_dma (
     assign m_axi_arsize = 3'd2;
     assign m_axi_arburst = 2'b01;
     assign m_axi_arvalid = state == READ_ADDRESS;
-    assign m_axi_rready = state == READ_DATA;
+    assign m_axi_rready = state == READ_DATA && local_write_ready;
     assign m_axi_awaddr = address;
     assign m_axi_awlen = m_axi_arlen;
     assign m_axi_awsize = 3'd2;

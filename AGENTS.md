@@ -20,6 +20,9 @@ targeting AWS EC2 F2 (VU47P + HBM). It lives on `main`. Start from `docs/v2/PROJ
 - Every paid AWS action needs explicit owner approval.
 - Do not rerun consumed held-out or LFM ten-run evidence.
 - Do not present simulated cycles as board tokens/s.
+- `LEGACY_OPS=0` is the product build (weight streaming, gather, scaled vector
+  operations, telemetry); the column GEMV and legacy operations exist only under
+  `LEGACY_OPS=1`, for the regression suites.
 - Preserve the dense INT8/INT32 numeric contract.
 - OpenTPU is retired (ADR-0011); do not vendor it back.
 - Do not change `Personality.config()` sizes without an ADR.

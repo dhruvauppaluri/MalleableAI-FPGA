@@ -24,6 +24,7 @@ has run on an FPGA yet.
 | Embedding row gather by on-device token id (`DMA_GATHER`) | **simulated** |
 | Hardware counters with `COUNTER_SNAPSHOT` ([TELEMETRY.md](docs/v2/TELEMETRY.md)) | **simulated** |
 | Vector lanes (`VECTOR_LANES`) for the division-free vector and attention loops | **simulated**, identical results at 1, 4 and 8 lanes |
+| Banked scratch memory (one write port per bank, replicated read ports) and a product build without the legacy column GEMV and vector operations | **simulated**, bit-exact, no cycle cost; Yosys sees RAM-shaped memories instead of a register array; not yet re-synthesised in Vivado |
 | Exact registered division in the vector unit (no combinational wide divide): pipelined and sequential restoring dividers, `/127` by an exhaustively checked reciprocal | **simulated**, bit-exact on 3,000 random extreme-value cases plus all decoder fixtures; not yet re-synthesised in Vivado |
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
 | Qwen3 / Qwen3.5 / LFM2 on the V2 path | **not supported** (head_dim 128, q/k-norm and vocabulary tiling are not implemented); `generate()` refuses them explicitly |
@@ -36,7 +37,7 @@ has run on an FPGA yet.
 Stories260K shape (d=64, 5 layers, 8 Q / 4 KV heads, vocab 512),
 synthetic weights, 8-token prompt plus 4 decoded tokens, 4 vector lanes.
 Every row is bit-exact against the host reference. Source:
-[evidence/stream-gemv-20261203](docs/v2/evidence/stream-gemv-20261203/results.json).
+[evidence/scratch-banking-20261203](docs/v2/evidence/scratch-banking-20261203/results.json).
 
 | Weight path | Scratch words | Time to first token | Decode cycles/token | Decode under memory pressure |
 | --- | ---: | ---: | ---: | ---: |
@@ -59,7 +60,8 @@ Vector lanes (fused, batched): 1 lane gives 39,264 decode cycles/token,
 ```text
 rtl/controller/   v2_axi_top (command FSM), scaled vector ops, fabric config
 rtl/compute/      stream_gemv weight-streaming matrix engine
-rtl/memory/       axi_stream_reader (wide), axi_word_dma (32-bit)
+rtl/memory/       scratch_mem (banked), axi_stream_reader (wide), axi_word_dma (32-bit)
+rtl/arith/        exact pipelined and sequential dividers
 rtl/              verified dense INT8 MAC / dot product / accumulator / postprocess
 compiler/         scaled_integer reference, scaled_decoder lowering, codegen (ISA)
 sim/              testbenches, fixture generators, benchmarks
@@ -72,9 +74,12 @@ docs/v2/          architecture, audit, critique, contracts, evidence
 ```sh
 make test-rtl          # every RTL regression, including scaled and streaming decoders
 make test-v2-stream    # streaming engine, gather, counters, streamed decoder fixtures
+make test-v2-product   # the product build (LEGACY_OPS=0) and its rejection of legacy opcodes
+make test-v2-arith     # exact dividers, fault ordering, random extreme-value vector ops
 make verify            # tests + Verilator lint + Yosys structural synthesis
 make build/scaled_checkpoint/Vv2_axi_top_tb
-PYTHONPATH=. python3 sim/benchmark_stream.py build/scaled_checkpoint/Vv2_axi_top_tb out.json
+make build/scaled_legacy/Vv2_axi_top_tb   # staged baseline row only
+PYTHONPATH=. python3 sim/benchmark_stream.py build/scaled_checkpoint/Vv2_axi_top_tb out.json --legacy build/scaled_legacy/Vv2_axi_top_tb
 ```
 
 Requires Icarus Verilog 12, Verilator 5, Yosys and Python 3 with NumPy.

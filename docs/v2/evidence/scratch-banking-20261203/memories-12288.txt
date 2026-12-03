@@ -1,0 +1,11 @@
+Memories Yosys infers in the product v2_axi_top (LOCAL_WORDS=12288, VECTOR_LANES=4), by shape:
+count  width  depth  read_ports  write_ports
+   72     32   1536           1            1
+   32     32    128           1            1
+    1     16      8           1            1
+    1     32      4           1            1
+    1     32      8           1            1
+    1     32     32           1            4
+    1     75      4           5            8
+    1    256    128           1            1
+total memories: 110
