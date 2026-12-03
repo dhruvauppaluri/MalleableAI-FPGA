@@ -1,0 +1,1 @@
+checked all 2^32 inputs, mismatches=0 first=0

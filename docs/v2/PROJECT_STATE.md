@@ -1,5 +1,27 @@
 # V2 project state
 
+## Current — 2026-12-03, exact division (M1)
+
+Vivado found the vector unit's per-element 96-bit divisions on a 75 ns
+path (`evidence/f2-ooc/`). They are replaced, with identical results, by:
+
+- rounding shifts for constant powers of two;
+- a multiply by `ceil(2^39/127)` for the quantisation step (exhaustively
+  checked over all 2^32 inputs, `sim/exhaustive_recip127.c`);
+- `div_seq`, a sequential restoring divider, for the once-per-vector RMS mean;
+- `div_pipe`, a pipelined restoring divider (one result per clock), for the
+  quantise, RMS-scale, SwiGLU sigmoid and attention-output stages.
+
+Fault ordering is unchanged: elements before a failing one are written, the
+rest are not (`+arith_faults`, passes on both the old and new RTL).
+
+Verification (`make test-v2-arith`, part of `make test-rtl`): divider unit
+tests, 3,000 random extreme-value cases against the Python reference (seven
+injected mutants all caught), and every existing decoder fixture bit-exact.
+
+Cost: decode +10% and time to first token +18% in cycles, from pipeline
+fill. Clock-rate benefit is not measured until Vivado is re-run.
+
 ## Current — 2026-11-30, second pass (fused scales, vector lanes, prefill batching)
 
 - **`STREAM_GEMV_Q16` (opcode 15).** Row scales travel in the weight
@@ -12,11 +34,12 @@
   one KV-history load, and every position keeps its bit-exact
   observations.
 - **Measured** on an 8-token Stories260K-shaped prompt, comparing the
-  staged path with the current one:
-  - Time to first token: 756,187 → 122,934 cycles.
-  - Decode: 93,960 → 26,356 cycles/token.
-  - Decode under memory pressure: 254,665 → 39,169.
-  - Evidence: `evidence/stream-20261130/results.json`.
+  staged path with the current one (numbers before the exact-division
+  change were 756,187 → 122,934 and 93,960 → 26,356):
+  - Time to first token: 777,875 → 144,622 cycles.
+  - Decode: 96,671 → 29,067 cycles/token.
+  - Decode under memory pressure: 257,273 → 41,953.
+  - Evidence: `evidence/exact-division-20261203/results.json`.
 
 ## Current — 2026-11-30 (weight streaming, telemetry, P0 cleanup)
 

@@ -39,9 +39,12 @@ route, no clock source location), and the default parameters are not the
 parameters the decoder fixtures run with. Treat the numbers as an upper
 bound on delay and a starting point, not a final result.
 
-**Order of work from here:**
-1. Replace the per-element divisions with reciprocal multiplies (item 1
-   below). Re-synthesise and re-check the critical path.
+**Order of work from here** (item 1 is done, see the M1 note in
+`PROJECT_STATE.md`; the cycle cost of the exact dividers is about +10%
+decode and +18% time to first token, and can be trimmed later by
+overlapping divider fill with the next vector operation):
+1. ~~Replace the per-element divisions.~~ Done in simulation; re-synthesise
+   and re-check the critical path.
 2. Bank the scratch (item 3) so it infers RAM, and re-run at the decoder's
    real `LOCAL_WORDS`.
 3. Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
