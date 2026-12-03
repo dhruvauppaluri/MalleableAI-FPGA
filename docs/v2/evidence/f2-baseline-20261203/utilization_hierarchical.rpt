@@ -1,0 +1,40 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Thu Dec  3 22:21:59 2026
+| Host         : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command      : report_utilization -hierarchical -file utilization_hierarchical.rpt
+| Design       : v2_axi_top
+| Device       : xcvu47p-fsvh2892-2-e
+| Speed File   : -2
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------+------------+
+|        Instance        |          Module          | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | URAM | DSP Blocks |
++------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------+------------+
+| v2_axi_top             |                    (top) |     104003 |      33927 |   69764 |  312 | 9959 |      0 |     32 |    0 |        229 |
+|   (v2_axi_top)         |                    (top) |        332 |        332 |       0 |    0 | 1829 |      0 |      0 |    0 |          9 |
+|   dma                  |             axi_word_dma |       1724 |       1724 |       0 |    0 |   98 |      0 |      0 |    0 |          0 |
+|   scaled_transform     |            v2_scaled_ops |      14148 |      13930 |       0 |  218 | 5708 |      0 |      0 |    0 |         78 |
+|     (scaled_transform) |            v2_scaled_ops |       6737 |       6736 |       0 |    1 | 1303 |      0 |      0 |    0 |         78 |
+|     attention_div      | div_pipe__parameterized2 |       2899 |       2834 |       0 |   65 | 1588 |      0 |      0 |    0 |          0 |
+|     mean_div           |                  div_seq |        192 |        192 |       0 |    0 |  233 |      0 |      0 |    0 |          0 |
+|     quantise_div       |                 div_pipe |        954 |        944 |       0 |   10 |  254 |      0 |      0 |    0 |          0 |
+|     rms_div            | div_pipe__parameterized0 |       2012 |       1951 |       0 |   61 | 1156 |      0 |      0 |    0 |          0 |
+|     sigmoid_div        | div_pipe__parameterized1 |       1354 |       1273 |       0 |   81 | 1174 |      0 |      0 |    0 |          0 |
+|   scratch_ram          |              scratch_mem |      84250 |      15130 |   69120 |    0 |    0 |      0 |      0 |    0 |          0 |
+|   weight_reader        |        axi_stream_reader |       1029 |        437 |     592 |    0 |  200 |      0 |      0 |    0 |          0 |
+|   weight_stream        |              stream_gemv |       2520 |       2374 |      52 |   94 | 2124 |      0 |     32 |    0 |        142 |
++------------------------+--------------------------+------------+------------+---------+------+------+--------+--------+------+------------+
+
+
