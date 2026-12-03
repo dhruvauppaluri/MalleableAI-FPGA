@@ -18,9 +18,10 @@
 - Scratch (`v2_axi_top.scratch`) is a multi-port register array (activations,
   KV history, exp table, RoPE coefficients) and will not map to block
   RAM as is.
-- Scaled vector stages that divide per element (packing, RMS scaling, SwiGLU,
-  attention output) and RoPE are element-serial; the division-free loops use
-  `VECTOR_LANES`.
+- Packing, RMS scaling, SwiGLU, attention output and RoPE retire one element
+  per clock; the division-free loops use `VECTOR_LANES`. Their divisions are
+  now registered and exact (pipelined restoring dividers), which adds fill
+  latency per vector (about +10% decode cycles at the Stories260K shape).
 - `exec_mode` and `tile` in `CONFIG_UPDATE` are validated but not stored.
   Lanes and columns only operand-isolate the legacy column array.
 - Orphan modules not instantiated by `v2_axi_top`: `kv_cache`,
@@ -30,6 +31,10 @@
 - Commands are host-driven, one at a time, with no on-device fetch.
 
 ## Tools and physical hardware
+
+- Vivado out-of-context synthesis for the VU47P (2026-12-03) misses 250 MHz
+  by 70.9 ns because of the per-element divisions in `v2_scaled_ops`;
+  `scratch` maps to registers. See `evidence/f2-ooc/` and `NEXT_STEPS.md`.
 
 - Yosys `synth-v2-axi` is structural (`proc; opt; memory_collect`), not
   technology mapping. No Vivado run, timing, resources or Fmax exist.

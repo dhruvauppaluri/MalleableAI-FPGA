@@ -12,12 +12,12 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
-.PHONY: all test test-rtl test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
+.PHONY: all test test-rtl test-v2-arith test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
 
 all: verify
 
@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -230,6 +230,22 @@ test-v2-scaled-decoder: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scal
 	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/v2_scaled_head8 +stall_mode=3
 	$(MAKE) test-v2-stream PYTHON=$(PYTHON)
 	$(MAKE) test-v2-lanes PYTHON=$(PYTHON)
+
+# Exact division: unit tests for the dividers, fault ordering of the pipelined
+# stages, and random extreme-value vector operations against the Python reference.
+.PHONY: test-v2-arith
+test-v2-arith: $(BUILD_DIR)/div_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+	$(VVP) $(BUILD_DIR)/div_tb.out
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +arith_faults
+	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/arith_head4 --head-dim 4 --cases 36 --seed 4
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/arith_head4 +stall_mode=3
+	@for seed in 1 2 3; do \
+		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/arith_head8_$$seed --head-dim 8 --cases 600 --seed $$seed || exit 1; \
+		$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/arith_head8_$$seed +stall_mode=3 | grep -E '^PASS' || exit 1; \
+	done
+
+$(BUILD_DIR)/div_tb.out: rtl/arith/div_pipe.sv rtl/arith/div_seq.sv sim/div_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -Wall -s div_tb -o $@ $^
 
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes

@@ -18,13 +18,22 @@ Read `docs/v2/PROJECT_STATE.md`, `docs/v2/NEXT_STEPS.md`,
 
 All of it is bit-exact in RTL simulation, and `make test-rtl` covers it.
 On an 8-token Stories260K-shaped prompt, time to first token drops
-756,187 → 122,934 cycles and decode 93,960 → 26,356 cycles/token.
+777,875 → 144,622 cycles and decode 96,671 → 29,067 cycles/token. These
+include the exact registered dividers added after Vivado found the old
+combinational dividers on a 75 ns path (2026-12-03, `evidence/f2-ooc/`);
+the clock-rate benefit is not yet re-measured.
 
 **Next:** `docs/v2/NEXT_STEPS.md`; exact reciprocal division comes
 first.
 
-**Not done:** Qwen-class shapes, vendor synthesis/timing, F2
-integration, board measurements.
+**F2 OOC synthesis (2026-12-03):** Vivado 2025.2 synthesized the
+default V2 AXI top for the VU47P on an F2 host with timing-driven
+optimization disabled. The 250 MHz post-synthesis setup estimate
+missed by 70.900 ns. The multi-port scratch mapped to registers.
+See [the reports and reproduction command](v2/evidence/f2-ooc/README.md).
+
+**Pending:** Qwen-class shapes, F2 shell and HBM integration,
+post-route timing, and board measurements.
 
 ## Current program — MalleableAI-FPGA V2 (2026-11-28)
 

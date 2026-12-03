@@ -528,6 +528,67 @@ module v2_axi_top_tb #(
         end
     endtask
 
+
+    // Fault ordering of the pipelined division stages: elements before the
+    // failing one are written, the failing element and everything after it are
+    // not, and the command reports an error and halts.
+    task automatic run_arith_faults;
+        integer i;
+        begin
+            if (HEAD_DIM != 8 || SCRATCH_WORDS < 4353)
+                $fatal(1, "arith fault runner requires head dimension 8 and 4353 scratch words");
+            // ---- RMS: element 4 overflows INT32 after scaling ----
+            for (i = 0; i < 8; i = i + 1) begin
+                memory[i] = (i == 4) ? 32'd100000 : 32'd1;
+                memory[8 + i] = (i == 4) ? 32'd1073741824 : 32'd1048576;
+                memory[20 + i] = 32'hdeadbeef;
+            end
+            memory[16] = 32'd0;
+            reset_test();
+            run_command({48'd0, 16'd16, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);         // values+gains
+            run_command({48'd0, 16'd1, 16'd16, 32'd64, 8'h5a, 8'd2}, 0);         // epsilon
+            run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
+            run_command(scaled_descriptor(7, 12, 0, 24, 8, 8, 16, 0), 1);
+            for (i = 0; i < 4; i = i + 1)
+                if (dut.scratch[24 + i] !== 32'd30)
+                    $fatal(1, "RMS element %0d before the fault was not written correctly: %0d", i, dut.scratch[24 + i]);
+            for (i = 4; i < 8; i = i + 1)
+                if (dut.scratch[24 + i] !== 32'hdeadbeef)
+                    $fatal(1, "RMS element %0d at or after the fault was written", i);
+            if (command_ready)
+                $fatal(1, "RMS fault did not halt the device");
+
+            // ---- SwiGLU: element 3 reads an out-of-range table entry ----
+            memory[0] = 32'd1000;
+            memory[1] = -32'sd2000;
+            memory[2] = 32'd3000;
+            memory[3] = 32'd0;                 // index 0 -> bad table entry
+            for (i = 4; i < 8; i = i + 1)
+                memory[i] = 32'd5;
+            for (i = 0; i < 8; i = i + 1) begin
+                memory[8 + i] = 32'd65536;
+                memory[20 + i] = 32'hdeadbeef;
+            end
+            for (i = 0; i < 4097; i = i + 1)
+                memory[256 + i] = 32'd1073741824;
+            memory[256] = 32'd1073741825;
+            reset_test();
+            run_command({48'd0, 16'd16, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);          // gate+up
+            run_command({48'd0, 16'd4097, 16'd256, 32'd1024, 8'h5a, 8'd2}, 0);   // table
+            run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
+            run_command(scaled_descriptor(7, 15, 0, 24, 8, 8, 256, 0), 1);
+            if (dut.scratch[24] !== 32'd500 || dut.scratch[25] !== -32'sd1000 || dut.scratch[26] !== 32'd1500)
+                $fatal(1, "SwiGLU elements before the fault wrong: %0d %0d %0d",
+                       $signed(dut.scratch[24]), $signed(dut.scratch[25]), $signed(dut.scratch[26]));
+            for (i = 3; i < 8; i = i + 1)
+                if (dut.scratch[24 + i] !== 32'hdeadbeef)
+                    $fatal(1, "SwiGLU element %0d at or after the fault was written", i);
+            if (command_ready)
+                $fatal(1, "SwiGLU fault did not halt the device");
+            $display("PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt");
+        end
+    endtask
+
     task automatic run_scaled_boundaries;
         integer i;
         begin
@@ -607,6 +668,10 @@ module v2_axi_top_tb #(
         if ($test$plusargs("stream_directed")) begin
             run_stream_directed();
             wait (1'b0);
+        end
+        if ($test$plusargs("arith_faults")) begin
+            run_arith_faults();
+            $finish;
         end
         if ($test$plusargs("scaled_boundaries")) begin
             run_scaled_boundaries();

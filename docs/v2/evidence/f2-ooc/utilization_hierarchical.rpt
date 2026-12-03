@@ -1,0 +1,40 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Thu Dec  3 08:25:53 2026
+| Host         : [redacted] running 64-bit Ubuntu 24.04.1 LTS
+| Command      : report_utilization -hierarchical -file utilization_hierarchical.rpt
+| Design       : v2_axi_top
+| Device       : xcvu47p-fsvh2892-2-e
+| Speed File   : -2
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++-----------------------------+------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+
+|           Instance          |         Module         | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | URAM | DSP Blocks |
++-----------------------------+------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+
+| v2_axi_top                  |                  (top) |     239636 |     238996 |     640 |    0 | 13988 |      0 |   1024 |    0 |        170 |
+|   (v2_axi_top)              |                  (top) |        307 |        307 |       0 |    0 | 10126 |      0 |      0 |    0 |         10 |
+|   compute_column[0].dot     | int8_tiled_accumulator |      16784 |      16784 |       0 |    0 |   103 |      0 |      0 |    0 |          0 |
+|     (compute_column[0].dot) | int8_tiled_accumulator |       8285 |       8285 |       0 |    0 |    69 |      0 |      0 |    0 |          0 |
+|     dot_product             |       int8_dot_product |       8499 |       8499 |       0 |    0 |    34 |      0 |      0 |    0 |          0 |
+|   dma                       |           axi_word_dma |      13011 |      13011 |       0 |    0 |   157 |      0 |      0 |    0 |          0 |
+|   requantize                |       int8_postprocess |      15242 |      15242 |       0 |    0 |     0 |      0 |      0 |    0 |          4 |
+|   scaled_transform          |          v2_scaled_ops |     101107 |     101107 |       0 |    0 |   925 |      0 |      0 |    0 |         82 |
+|   transform                 |     v2_transformer_ops |      25005 |      25005 |       0 |    0 |   357 |      0 |      0 |    0 |         58 |
+|     (transform)             |     v2_transformer_ops |       3194 |       3194 |       0 |    0 |   141 |      0 |      0 |    0 |         22 |
+|     attend                  |    streaming_attention |      19551 |      19551 |       0 |    0 |   216 |      0 |      0 |    0 |         28 |
+|     rotate_high             |              int8_rope |        932 |        932 |       0 |    0 |     0 |      0 |      0 |    0 |          4 |
+|     rotate_low              |            int8_rope_0 |       1328 |       1328 |       0 |    0 |     0 |      0 |      0 |    0 |          4 |
+|   weight_reader             |      axi_stream_reader |       1194 |        602 |     592 |    0 |   198 |      0 |      0 |    0 |          0 |
+|   weight_stream             |            stream_gemv |      67046 |      66998 |      48 |    0 |  2122 |      0 |   1024 |    0 |         16 |
++-----------------------------+------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+

@@ -20,10 +20,11 @@ has run on an FPGA yet.
 | --- | --- |
 | Scale-preserving integer decoder contract ([ADR-0012](docs/adr/0012-scaled-integer-transformer-contract.md)): per-row INT8 weights, dynamic INT8 inputs, Q16 vectors | Host quality gate passed on a fresh Stories260K corpus: 97.25% next-token agreement, 0.12% NLL degradation over 2,799 positions |
 | Compiler lowering of a complete Llama-style GQA decoder (embedding, RMSNorm, RoPE, attention, SwiGLU, residuals, LM head, argmax, KV cache) to hardware commands | **simulated**, bit-exact against the host reference at every observed tensor, under randomised AXI backpressure |
-| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes, fused row-scale restoration, and one weight pass shared by up to 4 prompt tokens | **simulated**, bit-exact; on an 8-token Stories260K-shaped run, 6.2× faster to first token and 3.6× faster per decode token than the staged path |
+| Weight streaming: wide AXI read master (multiple bursts in flight) feeding `stream_gemv`, with lanes equal to stream bytes, fused row-scale restoration, and one weight pass shared by up to 4 prompt tokens | **simulated**, bit-exact; on an 8-token Stories260K-shaped run, 5.4× faster to first token and 3.3× faster per decode token than the staged path |
 | Embedding row gather by on-device token id (`DMA_GATHER`) | **simulated** |
 | Hardware counters with `COUNTER_SNAPSHOT` ([TELEMETRY.md](docs/v2/TELEMETRY.md)) | **simulated** |
 | Vector lanes (`VECTOR_LANES`) for the division-free vector and attention loops | **simulated**, identical results at 1, 4 and 8 lanes |
+| Exact registered division in the vector unit (no combinational wide divide): pipelined and sequential restoring dividers, `/127` by an exhaustively checked reciprocal | **simulated**, bit-exact on 3,000 random extreme-value cases plus all decoder fixtures; not yet re-synthesised in Vivado |
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
 | Qwen3 / Qwen3.5 / LFM2 on the V2 path | **not supported** (head_dim 128, q/k-norm and vocabulary tiling are not implemented); `generate()` refuses them explicitly |
 | INT4 on V2 | not implemented in the datapath; no accepted quality contract |
@@ -35,18 +36,23 @@ has run on an FPGA yet.
 Stories260K shape (d=64, 5 layers, 8 Q / 4 KV heads, vocab 512),
 synthetic weights, 8-token prompt plus 4 decoded tokens, 4 vector lanes.
 Every row is bit-exact against the host reference. Source:
-[evidence/stream-20261130](docs/v2/evidence/stream-20261130/results.json).
+[evidence/exact-division-20261203](docs/v2/evidence/exact-division-20261203/results.json).
 
 | Weight path | Scratch words | Time to first token | Decode cycles/token | Decode under memory pressure |
 | --- | ---: | ---: | ---: | ---: |
-| DMA-staged through scratch (previous) | 48,060 | 756,187 | 93,960 | 254,665 |
-| Wide-port streaming | 7,100 | 236,657 | 33,149 | 53,705 |
-| + fused row-scale restoration | 6,076 | 182,313 | 26,356 | 39,162 |
-| + 4-token prefill batching (current) | 11,143 | 122,934 | 26,356 | 39,169 |
+| DMA-staged through scratch (previous) | 48,060 | 777,875 | 96,671 | 257,273 |
+| Wide-port streaming | 7,100 | 258,345 | 35,860 | 56,578 |
+| + fused row-scale restoration | 6,076 | 204,001 | 29,067 | 42,005 |
+| + 4-token prefill batching (current) | 11,143 | 144,622 | 29,067 | 41,953 |
 
-Vector lanes (fused, batched): 1 lane gives 36,337 decode cycles/token,
-4 lanes 26,356 and 8 lanes 24,695. The remaining vector time sits in
-stages that divide per element; see [next steps](docs/v2/NEXT_STEPS.md).
+These numbers include the exact pipelined dividers that replaced the
+combinational ones (about +10% decode cycles and +18% time to first token
+versus the earlier 26,356 and 122,934). Vivado had placed the old dividers
+on a 75 ns path, so the cycle cost buys the clock rate; that gain is not
+yet measured, because no post-change synthesis has been run.
+
+Vector lanes (fused, batched): 1 lane gives 39,048 decode cycles/token,
+4 lanes 29,067 and 8 lanes 27,406.
 
 ## Layout
 
