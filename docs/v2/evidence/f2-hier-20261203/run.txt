@@ -1,0 +1,7 @@
+part xcvu47p-fsvh2892-2-e
+clock_ns 4.0
+flatten none
+timing_driven 1
+generics LOCAL_WORDS=12288 HEAD_DIM=8
+sources rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv  	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv  	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv  	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
+vivado 2025.2

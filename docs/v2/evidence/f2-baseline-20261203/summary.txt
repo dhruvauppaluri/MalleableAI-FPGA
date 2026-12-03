@@ -1,0 +1,32 @@
+label: baseline
+date_utc: 20261203
+commit: d052ebbf76ea78a8b51fb3f79bd63f1fec21213c
+uncommitted_changes: no
+synth.tcl options: 
+part xcvu47p-fsvh2892-2-e
+clock_ns 4.0
+flatten rebuilt
+timing_driven 1
+generics LOCAL_WORDS=12288 HEAD_DIM=8
+sources rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv  	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv  	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv  	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
+vivado 2025.2
+
+== utilization (synthesized, whole design)
+| CLB LUTs*                  | 104003 |     0 |          0 |   1303680 |  7.98 |
+|   LUT as Logic             |  33927 |     0 |          0 |   1303680 |  2.60 |
+|   LUT as Memory            |  70076 |     0 |          0 |    600960 | 11.66 |
+| CLB Registers              |   9959 |     0 |          0 |   2607360 |  0.38 |
+| Block RAM Tile    |   16 |     0 |          0 |      2016 |  0.79 |
+|   RAMB36/FIFO*    |    0 |     0 |          0 |      2016 |  0.00 |
+|   RAMB18          |   32 |     0 |          0 |      4032 |  0.79 |
+| URAM              |    0 |     0 |          0 |       960 |  0.00 |
+| DSPs           |  229 |     0 |          0 |      9024 |  2.54 |
+
+== timing (post-synthesis estimate; no placement)
+Setup :       546325  Failing Endpoints,  Worst Slack      -11.841ns,  Total Violation -6235988.345ns
+Hold  :            0  Failing Endpoints,  Worst Slack        0.036ns,  Total Violation        0.000ns
+
+== synthesis messages worth reading
+RAM not inferred (Synth 8-4767): 0
+RAM inferred as block RAM (Synth 8-3971): 0
+DSP warnings: 1117 lines mention DSP

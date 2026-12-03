@@ -94,3 +94,22 @@ These are measured at the Stories260K shape and extrapolated to Qwen3-0.6B.
    - prefill batch size against scratch
    - vector lane count against area
    - prefetch depth
+
+## Vivado re-run after M1-M3 (2026-12-03, commit d052ebb, xcvu47p, 4 ns, LOCAL_WORDS=12288)
+
+Evidence: [f2-baseline-20261203](evidence/f2-baseline-20261203/), [f2-hier-20261203](evidence/f2-hier-20261203/).
+Post-synthesis estimate, no placement.
+
+| | Before (f2-ooc) | After |
+| --- | ---: | ---: |
+| Worst setup slack | -70.9 ns | -11.8 ns (hier run -12.6 ns) |
+| Logic levels, worst path | 717 (601 carry) | 72 (22 carry) |
+| Whole design LUTs | 239,636 | 104,003 (69,764 as LUTRAM) |
+| `v2_scaled_ops` LUTs | 101,107 | 11,133 |
+| `stream_gemv` RAMB18 / DSP | 1,024 / 16 | 32 / 142 |
+| Scratch | registers (Synth 8-4767) | LUTRAM, 85,737 LUTs; 8-4767 count 0 |
+
+The fixes worked. The design is still about 64 MHz, not 250: the worst path chains two
+combinational scratch reads (exponential-table lookup, then a second read feeding a
+`rope_product` DSP) into a scratch write enable. **M3b: register the scratch read data and
+pipeline the consuming loops**, then re-run `docs/v2/F2_RUN_PROMPTS.md`.
