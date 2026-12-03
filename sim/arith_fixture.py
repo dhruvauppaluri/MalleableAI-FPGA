@@ -47,6 +47,7 @@ class Builder:
         self.observations = {}
         self.expected = {}
         self.work = 4100                      # scratch above the exponential table
+        self.high = self.work + 1000          # scratch high-water mark
         self.table = 0
         self.cases = 0
         address = self.external(self.model.exponential.tolist())
@@ -150,10 +151,15 @@ class Builder:
         self.end_case()
         return True
 
-    def attention(self):
+    def attention_long(self):
+        """Hundreds to over a thousand keys: exercises the score buffer."""
+        return self.attention(self.rng.choice([100, 300, 777, 1200, 2049]))
+
+    def attention(self, n=None):
         rng = self.rng
         hd = self.head_dim
-        n = rng.randint(1, 40)
+        if n is None:
+            n = rng.randint(1, 40)
         bits = rng.choice([4, 10, 14, 16, 20, 26])
         query = magnitude_vector(rng, hd, bits)
         keys = [magnitude_vector(rng, hd, bits) for _ in range(n)]
@@ -165,13 +171,16 @@ class Builder:
         except OverflowError:
             return False
         base = self.work
+        keys_at, values_at = base + 16, base + 16 + n * hd
+        out_at = values_at + n * hd
+        self.high = max(self.high, out_at + hd + 64)
         self.load(f'a{self.cases}.q', [v & 0xffffffff for v in query], base)
-        self.load(f'a{self.cases}.k', [v & 0xffffffff for k in keys for v in k], base + 16)
-        self.load(f'a{self.cases}.v', [v & 0xffffffff for k in values for v in k], base + 16 + 8 * 40)
+        self.load(f'a{self.cases}.k', [v & 0xffffffff for k in keys for v in k], keys_at)
+        self.load(f'a{self.cases}.v', [v & 0xffffffff for k in values for v in k], values_at)
         self.schedule.append(Instr('ATTENTION', f'a{self.cases}', dict(
-            op='scaled_attention', source=base, output=base + 700, count=n,
-            auxiliary=base + 16, extra=base + 16 + 8 * 40, table=self.table)))
-        self.observe(f'a{self.cases}.out', base + 700, [int(v) for v in expected])
+            op='scaled_attention', source=base, output=out_at, count=n,
+            auxiliary=keys_at, extra=values_at, table=self.table)))
+        self.observe(f'a{self.cases}.out', out_at, [int(v) for v in expected])
         self.end_case()
         return True
 
@@ -214,16 +223,18 @@ class Builder:
         return True
 
 
-def build(prefix, head_dim, cases, seed):
+def build(prefix, head_dim, cases, seed, long_attention=False):
     builder = Builder(head_dim, seed)
     makers = [builder.quantize, builder.rmsnorm, builder.swiglu, builder.attention,
               builder.rope, builder.residual]
+    if long_attention:
+        makers.append(builder.attention_long)
     done = {m.__name__: 0 for m in makers}
     while builder.cases < cases:
         maker = makers[builder.cases % len(makers)]
         if maker() is not False:
             done[maker.__name__] += 1
-    scratch = builder.work + 1000
+    scratch = builder.high
     commands = emit_hardware_v1(builder.schedule, lanes=16, matrix_columns=8,
                                 local_words=scratch, head_dim=head_dim)
     program = DecoderProgram(commands, tuple(builder.memory), builder.observations, scratch)
@@ -237,8 +248,10 @@ def main():
     parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
     parser.add_argument('--cases', type=int, default=240)
     parser.add_argument('--seed', type=int, default=20261203)
+    parser.add_argument('--long-attention', action='store_true',
+                        help='add attention cases with hundreds to thousands of keys (large simulators only)')
     args = parser.parse_args()
-    done = build(args.prefix, args.head_dim, args.cases, args.seed)
+    done = build(args.prefix, args.head_dim, args.cases, args.seed, args.long_attention)
     print('cases:', done)
 
 

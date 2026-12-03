@@ -44,7 +44,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      RMS_MEAN = 5, RMS_ROOT = 6, RMS_WRITE = 7, ROPE_WRITE = 8,
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
-                     ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17;
+                     ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     localparam signed [95:0] ATT_SCALE = HEAD_DIM == 4 ? 96'sd536870912 : 96'sd379625062;
@@ -66,6 +66,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [42:0] total_probability;
     reg [31:0] probability;
     reg signed [74:0] weighted [0:HEAD_DIM-1];
+    // Pass 1 stores every normalised score here so pass 2 does not recompute the
+    // dot products. |score| < 2^53 for head dimensions up to 128, so 72 bits suffice.
+    reg signed [71:0] score_memory [0:4095];
+    wire signed [71:0] stored_score = score_memory[index[11:0]];
 
     wire last = index == length - 1'b1;
     wire vector_last = {1'b0, index} + VLANES >= {1'b0, length};
@@ -512,20 +516,24 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         lane <= lane + LANE_BITS'(ATT_LANES);
                 end
                 ATT_SCORE: begin
+                    // Pass 1 only: remember the score, track the maximum.
                     sum <= 0;
-                    if (attention_second_pass) begin
-                        score_hold <= normalized_score;
-                        state <= ATT_EXP;
+                    score_memory[index[11:0]] <= normalized_score[71:0];
+                    if (index == 0 || normalized_score > max_score)
+                        max_score <= normalized_score;
+                    if (last) begin
+                        index <= 0;
+                        attention_second_pass <= 1;
+                        state <= ATT_LOAD;
                     end else begin
-                        if (index == 0 || normalized_score > max_score)
-                            max_score <= normalized_score;
-                        if (last) begin
-                            index <= 0;
-                            attention_second_pass <= 1;
-                        end else
-                            index <= index + 1'b1;
+                        index <= index + 1'b1;
                         state <= ATT_DOT;
                     end
+                end
+                ATT_LOAD: begin
+                    // Pass 2: fetch the stored score of key `index`.
+                    score_hold <= {{24{stored_score[71]}}, stored_score};
+                    state <= ATT_EXP;
                 end
                 ATT_EXP: begin
                     probability <= data_c;
@@ -547,7 +555,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                             end
                         else begin
                             index <= index + 1'b1;
-                            state <= ATT_DOT;
+                            state <= ATT_LOAD;
                         end
                     end else
                         lane <= lane + LANE_BITS'(ATT_LANES);

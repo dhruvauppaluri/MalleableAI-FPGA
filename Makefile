@@ -246,6 +246,8 @@ test-v2-arith: $(BUILD_DIR)/div_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out $(BUI
 		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/arith_head8_$$seed --head-dim 8 --cases 600 --seed $$seed || exit 1; \
 		$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/arith_head8_$$seed +stall_mode=3 | grep -E '^PASS' || exit 1; \
 	done
+	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/arith_long --head-dim 8 --cases 84 --seed 7 --long-attention
+	$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/arith_long +stall_mode=3 | grep -E '^PASS'
 
 $(BUILD_DIR)/div_tb.out: rtl/arith/div_pipe.sv rtl/arith/div_seq.sv sim/div_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s div_tb -o $@ $^
