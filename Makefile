@@ -276,6 +276,12 @@ test-scratch-mem: $(BUILD_DIR)/scratch_mem_tb.out
 $(BUILD_DIR)/scratch_mem_tb.out: rtl/memory/scratch_mem.sv sim/scratch_mem_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s scratch_mem_tb -o $@ $^
 
+# The F2 synthesis scripts, tested against stubs (needs tclsh; Vivado itself is not exercised).
+.PHONY: test-f2-tools
+test-f2-tools:
+	tools/f2/test_synth_tcl.sh
+	tools/f2/test_run_synth.sh
+
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes
 test-v2-lanes: $(BUILD_DIR)/v2_lanes1_tb.out $(BUILD_DIR)/v2_lanes8_tb.out
