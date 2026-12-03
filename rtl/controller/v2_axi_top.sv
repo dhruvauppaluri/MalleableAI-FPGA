@@ -585,7 +585,7 @@ module v2_axi_top #(
         .columns(stream_columns), .tokens(stream_tokens),
         .scaled(stream_scaled), .step_base(stream_step),
         .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy), .stalled(stream_engine_stalled),
-        .read_address(stream_read_address), .read_data(rd_a0),
+        .read_address(stream_read_address), .read_data(rq_a0),
         .write_enable(stream_write_enable), .write_address(stream_write_address),
         .write_data(stream_write_data),
         .in_valid(stream_out_valid), .in_ready(stream_out_ready), .in_data(stream_out_data)
