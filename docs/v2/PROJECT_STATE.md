@@ -17,6 +17,8 @@
   (`HBM_LANES`, `LANE_STRIPE`, `LANE_MAX_BURST`, local addressing), the lane
   fabric, the 512-bit AXI4 → 256-bit AXI3 adapter, and `hbm_bench`.
   Bit-identical for 1–32 lanes.
+- **Wider heads:** HEAD_DIM 4–128 (score scale round(2^30/sqrt(d))), and
+  Qwen3-style QK-norm lowered to per-head scaled RMSNorm.
 - Evidence: `evidence/seq-engine-20261215/`. No Vivado run, no F2.
 
 ## Current — 2026-12-03, banked scratch and the product build (M3)

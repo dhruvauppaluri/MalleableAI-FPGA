@@ -14,12 +14,14 @@ proposed.
 - STATE slots with commit/rollback (engine only).
 - 1–32 striped HBM lanes, the lane fabric, the 512/256 adapter, and the
   standalone HBM benchmark.
+- Head dimensions 16–128 and Qwen3-style QK-norm (`test-v2-wide-heads`).
 - Counters 12–14.
 - `make test-rtl` adds `test-seq-state`, `test-v2-seq` and `test-v2-hbm`.
 
 **Not done:**
 - Vivado re-run (not available here).
-- Qwen3-0.6B shapes (plan P3).
+- The rest of plan P3: half-split RoPE, and vocabulary tiling past 65,535
+  rows (needs wider scratch addressing or a running argmax across tiles).
 - ADR-0013 ablations.
 - Convolution and recurrent engines (ADR-0015).
 - F2 (needs approval for each paid action).
@@ -37,7 +39,8 @@ proposed.
 - Prefill and decode stay unified in V2.
 
 **Next:** Vivado re-run of the new top on an F2 or Linux build host;
-then P3 (Qwen3-0.6B Q16 baseline).
+then half-split RoPE and vocabulary tiling, then the Qwen3-0.6B Q16 baseline
+on a fresh split.
 
 ## Current — V2 streaming decoder (2026-11-30)
 
