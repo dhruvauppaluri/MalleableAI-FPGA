@@ -1,0 +1,259 @@
+`timescale 1ns/1ps
+
+// Striped multi-lane read master (ADR-0014, HBM lanes).
+//
+// The front side is axi_stream_reader's: one request moves `beats` aligned
+// DATA_BYTES-wide beats, in address order, into an output stream. The back side
+// is LANES independent AXI read ports (one per HBM pseudo-channel). The global
+// address space is interleaved in STRIPE_BYTES chunks: chunk c lives on lane
+// c % LANES. A request is cut into bursts that never leave a chunk (and so never
+// cross 4 KB, STRIPE_BYTES <= 4096) and are at most MAX_BURST beats (16 for
+// AXI3 ports, up to the 4 KB limit for AXI4).
+//
+// Bursts are issued in address order, at most one per cycle, each only when its
+// lane has a free outstanding slot and FIFO credit for every beat in flight, so
+// RREADY never drops. Each lane returns its bursts in order; an order queue of
+// (lane, beats) records the issue sequence, and the merger drains the lane
+// FIFOs in that sequence, so the output is in address order whatever the
+// lanes' relative latencies.
+//
+// LOCAL_ADDRESSING = 1 presents each lane with its local address
+// ((chunk / LANES) * STRIPE_BYTES + offset), as a pseudo-channel port without
+// the HBM switch expects; 0 presents the global address.
+//
+// Errors are sticky: no new bursts, outstanding beats are drained and dropped,
+// and completion reports the error once every lane is quiet.
+module hbm_striped_reader #(
+    parameter integer LANES = 4,
+    parameter integer DATA_BYTES = 32,
+    parameter integer ADDR_BITS = 34,
+    parameter integer STRIPE_BYTES = 4096,
+    parameter integer MAX_BURST = 16,
+    parameter integer OUTSTANDING = 4,
+    parameter integer LANE_FIFO = 64,
+    parameter integer ORDER_DEPTH = 64,
+    parameter integer LOCAL_ADDRESSING = 0
+) (
+    input wire clk,
+    input wire reset,
+
+    input wire request_valid,
+    output wire request_ready,
+    input wire [ADDR_BITS-1:0] request_address,
+    input wire [31:0] request_beats,
+
+    output wire out_valid,
+    input wire out_ready,
+    output wire [8*DATA_BYTES-1:0] out_data,
+    output reg done,
+    output reg error,
+
+    output wire [LANES*ADDR_BITS-1:0] m_axi_araddr,
+    output wire [LANES*8-1:0] m_axi_arlen,
+    output wire [LANES*3-1:0] m_axi_arsize,
+    output wire [LANES*2-1:0] m_axi_arburst,
+    output wire [LANES-1:0] m_axi_arvalid,
+    input wire [LANES-1:0] m_axi_arready,
+    input wire [LANES*8*DATA_BYTES-1:0] m_axi_rdata,
+    input wire [LANES*2-1:0] m_axi_rresp,
+    input wire [LANES-1:0] m_axi_rlast,
+    input wire [LANES-1:0] m_axi_rvalid,
+    output wire [LANES-1:0] m_axi_rready
+);
+    localparam integer SIZE = $clog2(DATA_BYTES);
+    localparam integer STRIPE_BITS = $clog2(STRIPE_BYTES);
+    localparam integer LANE_BITS = LANES > 1 ? $clog2(LANES) : 1;
+    localparam integer FIFO_PTR = $clog2(LANE_FIFO);
+    localparam integer ORDER_PTR = $clog2(ORDER_DEPTH);
+    localparam integer CHUNK_BEATS = STRIPE_BYTES / DATA_BYTES;
+
+    initial begin
+        if ((LANES & (LANES - 1)) != 0 || LANES < 1)
+            $fatal(1, "LANES must be a power of two");
+        if ((STRIPE_BYTES & (STRIPE_BYTES - 1)) != 0 || STRIPE_BYTES > 4096 || STRIPE_BYTES < DATA_BYTES)
+            $fatal(1, "STRIPE_BYTES must be a power of two from DATA_BYTES to 4096");
+        if (MAX_BURST < 1 || MAX_BURST > 256)
+            $fatal(1, "MAX_BURST must be 1 to 256 beats");
+        if ((LANE_FIFO & (LANE_FIFO - 1)) != 0 || LANE_FIFO < MAX_BURST)
+            $fatal(1, "LANE_FIFO must be a power of two holding one burst");
+        if ((ORDER_DEPTH & (ORDER_DEPTH - 1)) != 0)
+            $fatal(1, "ORDER_DEPTH must be a power of two");
+    end
+
+    reg active, failed;
+    reg [ADDR_BITS-1:0] next_address;
+    reg [31:0] issue_left;
+
+    // ----- Next burst -----
+    wire [LANE_BITS-1:0] burst_lane = LANES > 1 ? next_address[STRIPE_BITS +: LANE_BITS] : 1'b0;
+    wire [31:0] chunk_left = CHUNK_BEATS - {{(32-STRIPE_BITS+SIZE){1'b0}}, next_address[STRIPE_BITS-1:SIZE]};
+    wire [31:0] cap = chunk_left < MAX_BURST ? chunk_left : MAX_BURST;
+    wire [31:0] burst = issue_left < cap ? issue_left : cap;
+    wire [ADDR_BITS-1:0] lane_address;
+    generate if (LOCAL_ADDRESSING != 0 && LANES > 1) begin : local_map
+        assign lane_address = {{LANE_BITS{1'b0}}, next_address[ADDR_BITS-1:STRIPE_BITS+LANE_BITS],
+                               next_address[STRIPE_BITS-1:0]};
+    end else begin : global_map
+        assign lane_address = next_address;
+    end endgenerate
+
+    // ----- Per-lane state -----
+    reg [LANES-1:0] ar_pending;
+    reg [ADDR_BITS-1:0] ar_address [0:LANES-1];
+    reg [7:0] ar_length [0:LANES-1];
+    reg [7:0] outstanding [0:LANES-1];
+    reg [15:0] in_flight [0:LANES-1];
+    reg [FIFO_PTR:0] fifo_count [0:LANES-1];
+    reg [FIFO_PTR-1:0] fifo_head [0:LANES-1];
+    reg [FIFO_PTR-1:0] fifo_tail [0:LANES-1];
+
+    // ----- Order queue: (lane, beats) per issued burst -----
+    reg [LANE_BITS-1:0] order_lane [0:ORDER_DEPTH-1];
+    reg [8:0] order_beats [0:ORDER_DEPTH-1];
+    reg [ORDER_PTR-1:0] order_head, order_tail;
+    reg [ORDER_PTR:0] order_count;
+    reg [8:0] head_left;          // beats still to deliver of the head burst
+
+    wire [31:0] lane_free = LANE_FIFO - {{(31-FIFO_PTR){1'b0}}, fifo_count[burst_lane]} -
+                            {16'd0, in_flight[burst_lane]};
+    wire reserve = active && !failed && issue_left != 0 && !ar_pending[burst_lane] &&
+                   outstanding[burst_lane] < OUTSTANDING && lane_free >= burst &&
+                   order_count < ORDER_DEPTH;
+
+    // ----- Merge -----
+    wire [LANE_BITS-1:0] merge_lane = order_lane[order_head];
+    wire merge_has_burst = order_count != 0;
+    wire merge_data_ready = merge_has_burst && fifo_count[merge_lane] != 0;
+    assign out_valid = merge_data_ready && !failed;
+    wire pop = out_valid && out_ready;
+    wire [8:0] merge_left = head_left == 0 ? order_beats[order_head] : head_left;
+
+    reg [8*DATA_BYTES-1:0] lane_head_data [0:LANES-1];
+    assign out_data = lane_head_data[merge_lane];
+
+    reg [LANES-1:0] beat_now, last_now, error_now;
+    wire any_error = |error_now;
+    integer l;
+    always @* begin
+        for (l = 0; l < LANES; l = l + 1) begin
+            beat_now[l] = m_axi_rvalid[l] && m_axi_rready[l];
+            last_now[l] = beat_now[l] && m_axi_rlast[l];
+            error_now[l] = beat_now[l] && m_axi_rresp[2*l +: 2] != 2'b00;
+        end
+    end
+
+    reg quiet;
+    always @* begin
+        quiet = !reserve;
+        for (l = 0; l < LANES; l = l + 1)
+            if (ar_pending[l] || outstanding[l] != 0)
+                quiet = 0;
+    end
+    assign request_ready = !active;
+    wire finishing = active && quiet &&
+                     ((failed || any_error) || (issue_left == 0 && order_count == 0));
+
+    genvar g;
+    generate for (g = 0; g < LANES; g = g + 1) begin : lane
+        reg [8*DATA_BYTES-1:0] fifo [0:LANE_FIFO-1];
+        assign m_axi_araddr[g*ADDR_BITS +: ADDR_BITS] = ar_address[g];
+        assign m_axi_arlen[8*g +: 8] = ar_length[g];
+        assign m_axi_arsize[3*g +: 3] = SIZE[2:0];
+        assign m_axi_arburst[2*g +: 2] = 2'b01;
+        assign m_axi_arvalid[g] = ar_pending[g];
+        assign m_axi_rready[g] = 1'b1;
+        always @* lane_head_data[g] = fifo[fifo_head[g]];
+        wire push = beat_now[g] && !failed && !any_error;
+        wire take = pop && merge_lane == g;
+        always @(posedge clk) begin
+            if (push)
+                fifo[fifo_tail[g]] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+        end
+        always @(posedge clk) begin
+            if (reset) begin
+                ar_pending[g] <= 0;
+                ar_address[g] <= 0;
+                ar_length[g] <= 0;
+                outstanding[g] <= 0;
+                in_flight[g] <= 0;
+                fifo_count[g] <= 0;
+                fifo_head[g] <= 0;
+                fifo_tail[g] <= 0;
+            end else begin
+                if (reserve && burst_lane == g) begin
+                    ar_pending[g] <= 1;
+                    ar_address[g] <= lane_address;
+                    ar_length[g] <= burst[7:0] - 8'd1;
+                end else if (m_axi_arvalid[g] && m_axi_arready[g])
+                    ar_pending[g] <= 0;
+                outstanding[g] <= outstanding[g] + ((reserve && burst_lane == g) ? 8'd1 : 8'd0) -
+                                  (last_now[g] ? 8'd1 : 8'd0);
+                in_flight[g] <= in_flight[g] + ((reserve && burst_lane == g) ? burst[15:0] : 16'd0) -
+                                (beat_now[g] ? 16'd1 : 16'd0);
+                if (push)
+                    fifo_tail[g] <= fifo_tail[g] + 1'b1;
+                if (take)
+                    fifo_head[g] <= fifo_head[g] + 1'b1;
+                fifo_count[g] <= fifo_count[g] + (push ? 1'b1 : 1'b0) - (take ? 1'b1 : 1'b0);
+                if (finishing && (failed || any_error)) begin
+                    fifo_count[g] <= 0;
+                    fifo_head[g] <= 0;
+                    fifo_tail[g] <= 0;
+                end
+            end
+        end
+    end endgenerate
+
+    always @(posedge clk) begin
+        if (reset) begin
+            active <= 0;
+            failed <= 0;
+            next_address <= 0;
+            issue_left <= 0;
+            order_head <= 0;
+            order_tail <= 0;
+            order_count <= 0;
+            head_left <= 0;
+            done <= 0;
+            error <= 0;
+        end else begin
+            done <= 0;
+            if (request_valid && request_ready) begin
+                active <= 1;
+                failed <= request_address[SIZE-1:0] != 0 || request_beats == 0;
+                next_address <= request_address;
+                issue_left <= request_beats;
+                error <= 0;
+            end
+            if (reserve) begin
+                next_address <= next_address + burst * DATA_BYTES;
+                issue_left <= issue_left - burst;
+                order_lane[order_tail] <= burst_lane;
+                order_beats[order_tail] <= burst[8:0];
+                order_tail <= order_tail + 1'b1;
+            end
+            if (any_error)
+                failed <= 1;
+            if (pop) begin
+                if (merge_left == 1) begin
+                    order_head <= order_head + 1'b1;
+                    head_left <= 0;
+                end else
+                    head_left <= merge_left - 1'b1;
+            end
+            order_count <= order_count + (reserve ? 1'b1 : 1'b0) -
+                           ((pop && merge_left == 1) ? 1'b1 : 1'b0);
+            if (finishing) begin
+                active <= 0;
+                done <= 1;
+                error <= failed || any_error;
+                if (failed || any_error) begin
+                    order_head <= 0;
+                    order_tail <= 0;
+                    order_count <= 0;
+                    head_left <= 0;
+                end
+            end
+        end
+    end
+endmodule

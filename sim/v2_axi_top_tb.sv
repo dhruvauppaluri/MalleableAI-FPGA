@@ -7,7 +7,11 @@ module v2_axi_top_tb #(
     parameter integer CHECK_WORDS = 4096,
     parameter integer WATCHDOG_NS = 2000000,
     parameter integer VECTOR_LANES = 4,
-    parameter integer LEGACY_OPS = 1
+    parameter integer LEGACY_OPS = 1,
+    parameter integer HBM_LANES = 1,
+    parameter integer LANE_STRIPE = 4096,
+    parameter integer LANE_MAX_BURST = 128,
+    parameter integer LANE_LOCAL_ADDRESSING = 0
 );
     reg clk = 0;
     always #5 clk = !clk;
@@ -44,31 +48,23 @@ module v2_axi_top_tb #(
     wire m_axi_bready;
     localparam integer STREAM_BYTES = 32;
     localparam integer STREAM_WORDS = STREAM_BYTES / 4;
-    wire [31:0] w_axi_araddr;
-    wire [7:0] w_axi_arlen;
-    wire [2:0] w_axi_arsize;
-    wire [1:0] w_axi_arburst;
-    wire w_axi_arvalid;
-    wire w_axi_arready;
-    reg [8*STREAM_BYTES-1:0] w_axi_rdata;
-    wire [1:0] w_axi_rresp;
-    wire w_axi_rlast;
-    wire w_axi_rvalid;
-    wire w_axi_rready;
-    // Sequence-state port (wide, 34-bit addresses).
-    wire [33:0] s_axi_araddr, s_axi_awaddr;
-    wire [7:0] s_axi_arlen, s_axi_awlen;
-    wire [2:0] s_axi_arsize, s_axi_awsize;
-    wire [1:0] s_axi_arburst, s_axi_awburst;
-    wire s_axi_arvalid, s_axi_rready, s_axi_awvalid, s_axi_wlast, s_axi_wvalid, s_axi_bready;
-    wire s_axi_arready, s_axi_rlast, s_axi_rvalid, s_axi_awready, s_axi_wready, s_axi_bvalid;
-    reg [8*STREAM_BYTES-1:0] s_axi_rdata;
-    wire [8*STREAM_BYTES-1:0] s_axi_wdata;
-    wire [STREAM_BYTES-1:0] s_axi_wstrb;
-    wire [1:0] s_axi_rresp, s_axi_bresp;
+    localparam integer L = HBM_LANES;
+    localparam integer LA = 34;
+    wire [L*LA-1:0] hbm_araddr, hbm_awaddr;
+    wire [L*8-1:0] hbm_arlen, hbm_awlen;
+    wire [L*3-1:0] hbm_arsize, hbm_awsize;
+    wire [L*2-1:0] hbm_arburst, hbm_awburst;
+    wire [L-1:0] hbm_arvalid, hbm_rready, hbm_awvalid, hbm_wlast, hbm_wvalid, hbm_bready;
+    reg [L-1:0] hbm_arready, hbm_rlast, hbm_rvalid, hbm_awready, hbm_wready, hbm_bvalid;
+    reg [L*8*STREAM_BYTES-1:0] hbm_rdata;
+    wire [L*8*STREAM_BYTES-1:0] hbm_wdata;
+    wire [L*STREAM_BYTES-1:0] hbm_wstrb;
+    reg [L*2-1:0] hbm_rresp, hbm_bresp;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
-                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS)) dut (.*);
+                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS),
+                 .HBM_LANES(HBM_LANES), .LANE_STRIPE(LANE_STRIPE), .LANE_MAX_BURST(LANE_MAX_BURST),
+                 .LANE_LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) dut (.*);
 
     reg [127:0] program_words [0:40];
     reg [31:0] memory [0:AXI_WORDS-1];
@@ -115,165 +111,138 @@ module v2_axi_top_tb #(
     assign m_axi_bvalid = pending_write_response && (stall_mode == 0 || entropy[4]);
     assign m_axi_bresp = write_fault ? 2'b10 : 2'b00;
 
-    // Wide weight port: up to 8 queued bursts, fixed request-to-data latency,
-    // independent LFSR stalls, burst and alignment checks, optional fault.
+    // HBM lanes: each lane queues up to W_QUEUE read bursts with a lane-specific
+    // request-to-data latency and independent LFSR stalls, accepts single- or
+    // multi-beat writes with per-word strobes, checks burst legality and that
+    // every burst lies in a chunk owned by its lane, and maps local addresses
+    // back to the shared memory. w_beats / s_beats count every lane's read beats,
+    // s_write_beats every write beat. A fault index makes that read beat SLVERR.
     localparam integer W_QUEUE = 8;
-    reg [31:0] w_queue_address [0:W_QUEUE-1];
-    reg [8:0] w_queue_beats [0:W_QUEUE-1];
-    integer w_queue_ready_cycle [0:W_QUEUE-1];
-    integer w_head = 0, w_tail = 0, w_count = 0;
-    reg [31:0] w_address;
-    reg [8:0] w_left = 0;
+    localparam integer STRIPE_BITS = $clog2(LANE_STRIPE);
     integer w_latency = 12;
-    reg [31:0] w_entropy = 32'h6d2b79f5;
     integer w_beats = 0, w_bursts = 0, w_max_outstanding = 0, w_fault_beat = -1;
-    wire w_stall = stall_mode != 0 && !w_entropy[3] && (stall_mode != 3 || congested);
-    assign w_axi_arready = w_count < W_QUEUE && (stall_mode == 0 || w_entropy[0]);
-    assign w_axi_rvalid = w_left != 0 && !w_stall;
-    assign w_axi_rlast = w_left == 1;
-    assign w_axi_rresp = w_beats == w_fault_beat ? 2'b10 : 2'b00;
-    integer w_lane;
-    always @* begin
-        for (w_lane = 0; w_lane < STREAM_WORDS; w_lane = w_lane + 1)
-            w_axi_rdata[32*w_lane +: 32] = memory[(w_address >> 2) + w_lane];
-    end
-    wire w_push = w_axi_arvalid && w_axi_arready;
-    wire w_beat = w_axi_rvalid && w_axi_rready;
-    wire w_load = (w_left == 0 || (w_left == 1 && w_beat)) && w_count != 0 &&
-                  cycle >= w_queue_ready_cycle[w_head];
-    reg w_ar_waiting = 0;
-    reg [39:0] w_ar_held;
-    always @(posedge clk) begin
-        // AXI: once ARVALID is high it holds, with stable ARADDR/ARLEN, until ARREADY.
-        if (!reset && w_ar_waiting && (!w_axi_arvalid || {w_axi_araddr, w_axi_arlen} != w_ar_held))
-            $fatal(1, "wide ARVALID dropped or changed before ARREADY");
-        w_ar_waiting <= !reset && w_axi_arvalid && !w_axi_arready;
-        w_ar_held <= {w_axi_araddr, w_axi_arlen};
-        w_entropy <= {w_entropy[30:0], w_entropy[31] ^ w_entropy[21] ^ w_entropy[1] ^ w_entropy[0]};
-        if (w_push) begin
-            if (w_axi_arsize != $clog2(STREAM_BYTES) || w_axi_arburst != 1 ||
-                w_axi_araddr % STREAM_BYTES != 0 ||
-                (w_axi_araddr & 4095) + STREAM_BYTES * (int'(w_axi_arlen) + 1) > 4096)
-                $fatal(1, "invalid wide read burst");
-            w_queue_address[w_tail] <= w_axi_araddr;
-            w_queue_beats[w_tail] <= {1'b0, w_axi_arlen} + 1'b1;
-            w_queue_ready_cycle[w_tail] <= cycle + w_latency;
-            w_tail <= (w_tail + 1) % W_QUEUE;
-            w_bursts <= w_bursts + 1;
-            if (w_count + 1 + (w_left != 0) > w_max_outstanding)
-                w_max_outstanding <= w_count + 1 + (w_left != 0);
-        end
-        if (w_beat)
-            w_beats <= w_beats + 1;
-        if (w_load) begin
-            w_address <= w_queue_address[w_head];
-            w_left <= w_queue_beats[w_head];
-            w_head <= (w_head + 1) % W_QUEUE;
-        end else if (w_beat) begin
-            w_left <= w_left - 1'b1;
-            w_address <= w_address + STREAM_BYTES;
-        end
-        w_count <= w_count + (w_push ? 1 : 0) - (w_load ? 1 : 0);
-        if (reset) begin
-            w_head <= 0;
-            w_tail <= 0;
-            w_count <= 0;
-            w_left <= 0;
+    integer s_write_beats = 0, s_fault_beat = -1;
+    wire [31:0] s_beats = w_beats;
+    reg [31:0] lane_entropy [0:L-1];
+    reg [31:0] q_address [0:L-1][0:W_QUEUE-1];
+    integer q_beats [0:L-1][0:W_QUEUE-1];
+    integer q_ready [0:L-1][0:W_QUEUE-1];
+    integer q_head [0:L-1], q_tail [0:L-1], q_count [0:L-1];
+    reg [31:0] r_address [0:L-1];
+    integer r_left [0:L-1];
+    reg aw_held [0:L-1];
+    reg b_pending [0:L-1];
+    reg [31:0] aw_address [0:L-1];
+    integer aw_left [0:L-1];
+    integer w_count = 0, w_left = 0;       // totals over lanes, for quiet checks
+
+    function automatic [31:0] lane_global(input integer lane_id, input [LA-1:0] a);
+        if (LANE_LOCAL_ADDRESSING != 0 && L > 1)
+            lane_global = 32'((((a >> STRIPE_BITS) * L + lane_id) << STRIPE_BITS) |
+                              (a & (LANE_STRIPE - 1)));
+        else
+            lane_global = a[31:0];
+    endfunction
+
+    integer ml, mw;
+    wire lane_fault = w_beats == w_fault_beat || w_beats == s_fault_beat;
+    always_comb begin
+        for (ml = 0; ml < L; ml = ml + 1) begin
+            hbm_arready[ml] = q_count[ml] < W_QUEUE && (stall_mode == 0 || lane_entropy[ml][0]);
+            hbm_rvalid[ml] = r_left[ml] != 0 &&
+                             !(stall_mode != 0 && !lane_entropy[ml][3] && (stall_mode != 3 || congested));
+            hbm_rlast[ml] = r_left[ml] == 1;
+            hbm_rresp[2*ml +: 2] = lane_fault ? 2'b10 : 2'b00;
+            for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
+                hbm_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = memory[(r_address[ml] >> 2) + mw];
+            hbm_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
+            hbm_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
+            hbm_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
+            hbm_bresp[2*ml +: 2] = 2'b00;
         end
     end
 
-
-    // Sequence-state port: queued reads with fixed latency and LFSR stalls
-    // (like the weight port), and writes with per-word strobes.
-    reg [31:0] s_queue_address [0:W_QUEUE-1];
-    reg [8:0] s_queue_beats [0:W_QUEUE-1];
-    integer s_queue_ready_cycle [0:W_QUEUE-1];
-    integer s_head = 0, s_tail = 0, s_count = 0;
-    reg [31:0] s_address;
-    reg [8:0] s_left = 0;
-    reg [31:0] s_entropy = 32'h2545f491;
-    integer s_beats = 0, s_write_beats = 0, s_fault_beat = -1;
-    wire s_stall = stall_mode != 0 && !s_entropy[5] && (stall_mode != 3 || congested);
-    assign s_axi_arready = s_count < W_QUEUE && (stall_mode == 0 || s_entropy[1]);
-    assign s_axi_rvalid = s_left != 0 && !s_stall;
-    assign s_axi_rlast = s_left == 1;
-    assign s_axi_rresp = s_beats == s_fault_beat ? 2'b10 : 2'b00;
-    integer s_lane;
-    always @* begin
-        for (s_lane = 0; s_lane < STREAM_WORDS; s_lane = s_lane + 1)
-            s_axi_rdata[32*s_lane +: 32] = memory[(s_address >> 2) + s_lane];
-    end
-    wire s_push = s_axi_arvalid && s_axi_arready;
-    wire s_beat = s_axi_rvalid && s_axi_rready;
-    wire s_load = (s_left == 0 || (s_left == 1 && s_beat)) && s_count != 0 &&
-                  cycle >= s_queue_ready_cycle[s_head];
-    reg s_aw_held = 0, s_w_held = 0, s_b_pending = 0;
-    reg [31:0] s_aw_address;
-    reg [8:0] s_aw_left = 0;
-    assign s_axi_awready = !s_aw_held && !s_b_pending && (stall_mode == 0 || s_entropy[2]);
-    assign s_axi_wready = s_aw_held && s_aw_left != 0 && (stall_mode == 0 || s_entropy[3]);
-    assign s_axi_bvalid = s_b_pending && (stall_mode == 0 || s_entropy[4]);
-    assign s_axi_bresp = 2'b00;
-    integer s_word;
+    reg [31:0] g_addr;
+    integer lane_beats_now, outstanding_now;
     always @(posedge clk) begin
-        s_entropy <= {s_entropy[30:0], s_entropy[31] ^ s_entropy[21] ^ s_entropy[1] ^ s_entropy[0]};
-        if (s_push) begin
-            if (s_axi_arsize != $clog2(STREAM_BYTES) || s_axi_arburst != 1 ||
-                s_axi_araddr % STREAM_BYTES != 0 || s_axi_araddr >= 4 * AXI_WORDS ||
-                (s_axi_araddr & 4095) + STREAM_BYTES * (int'(s_axi_arlen) + 1) > 4096)
-                $fatal(1, "invalid sequence-state read burst");
-            s_queue_address[s_tail] <= s_axi_araddr[31:0];
-            s_queue_beats[s_tail] <= {1'b0, s_axi_arlen} + 1'b1;
-            s_queue_ready_cycle[s_tail] <= cycle + w_latency;
-            s_tail <= (s_tail + 1) % W_QUEUE;
-        end
-        if (s_beat)
-            s_beats <= s_beats + 1;
-        if (s_load) begin
-            s_address <= s_queue_address[s_head];
-            s_left <= s_queue_beats[s_head];
-            s_head <= (s_head + 1) % W_QUEUE;
-        end else if (s_beat) begin
-            s_left <= s_left - 1'b1;
-            s_address <= s_address + STREAM_BYTES;
-        end
-        s_count <= s_count + (s_push ? 1 : 0) - (s_load ? 1 : 0);
-        if (s_axi_awvalid && s_axi_awready) begin
-            if (s_axi_awsize != $clog2(STREAM_BYTES) || s_axi_awburst != 1 ||
-                s_axi_awaddr % STREAM_BYTES != 0 || s_axi_awaddr >= 4 * AXI_WORDS ||
-                (s_axi_awaddr & 4095) + STREAM_BYTES * (int'(s_axi_awlen) + 1) > 4096)
-                $fatal(1, "invalid sequence-state write burst");
-            s_aw_held <= 1;
-            s_aw_address <= s_axi_awaddr[31:0];
-            s_aw_left <= {1'b0, s_axi_awlen} + 1'b1;
-        end
-        if (s_axi_wvalid && s_axi_wready) begin
-            if (s_axi_wlast != (s_aw_left == 1))
-                $fatal(1, "invalid sequence-state WLAST");
-            for (s_word = 0; s_word < STREAM_WORDS; s_word = s_word + 1)
-                if (s_axi_wstrb[4*s_word +: 4] == 4'hf)
-                    memory[(s_aw_address >> 2) + s_word] <= s_axi_wdata[32*s_word +: 32];
-                else if (s_axi_wstrb[4*s_word +: 4] != 4'h0)
-                    $fatal(1, "partial-word sequence-state strobe");
-            s_write_beats <= s_write_beats + 1;
-            s_aw_address <= s_aw_address + STREAM_BYTES;
-            s_aw_left <= s_aw_left - 1'b1;
-            if (s_axi_wlast) begin
-                s_aw_held <= 0;
-                s_b_pending <= 1;
+        lane_beats_now = 0;
+        for (ml = 0; ml < L; ml = ml + 1) begin
+            if (reset) begin
+                q_head[ml] = 0; q_tail[ml] = 0; q_count[ml] = 0; r_left[ml] = 0;
+                aw_held[ml] = 0; b_pending[ml] = 0; aw_left[ml] = 0;
+                lane_entropy[ml] = 32'h6d2b79f5 ^ (32'h9e3779b9 * (ml + 1));
+            end else begin
+                lane_entropy[ml] = {lane_entropy[ml][30:0], lane_entropy[ml][31] ^ lane_entropy[ml][21] ^
+                                    lane_entropy[ml][1] ^ lane_entropy[ml][0]};
+                if (hbm_arvalid[ml] && hbm_arready[ml]) begin
+                    g_addr = lane_global(ml, hbm_araddr[ml*LA +: LA]);
+                    if (hbm_arsize[3*ml +: 3] != $clog2(STREAM_BYTES) || hbm_arburst[2*ml +: 2] != 1 ||
+                        g_addr % STREAM_BYTES != 0 || g_addr >= 4 * AXI_WORDS ||
+                        hbm_arlen[8*ml +: 8] + 1 > LANE_MAX_BURST ||
+                        (g_addr & 4095) + STREAM_BYTES * (hbm_arlen[8*ml +: 8] + 1) > 4096 ||
+                        ((g_addr >> STRIPE_BITS) % L) != ml ||
+                        (g_addr >> STRIPE_BITS) != ((g_addr + STREAM_BYTES * hbm_arlen[8*ml +: 8]) >> STRIPE_BITS))
+                        $fatal(1, "invalid lane %0d read burst at %h", ml, g_addr);
+                    q_address[ml][q_tail[ml]] = g_addr;
+                    q_beats[ml][q_tail[ml]] = hbm_arlen[8*ml +: 8] + 1;
+                    q_ready[ml][q_tail[ml]] = cycle + w_latency + 3 * ml;
+                    q_tail[ml] = (q_tail[ml] + 1) % W_QUEUE;
+                    q_count[ml] = q_count[ml] + 1;
+                    w_bursts = w_bursts + 1;
+                end
+                if (hbm_rvalid[ml] && hbm_rready[ml]) begin
+                    lane_beats_now = lane_beats_now + 1;
+                    r_left[ml] = r_left[ml] - 1;
+                    r_address[ml] = r_address[ml] + STREAM_BYTES;
+                end
+                if (r_left[ml] == 0 && q_count[ml] != 0 && cycle >= q_ready[ml][q_head[ml]]) begin
+                    r_address[ml] = q_address[ml][q_head[ml]];
+                    r_left[ml] = q_beats[ml][q_head[ml]];
+                    q_head[ml] = (q_head[ml] + 1) % W_QUEUE;
+                    q_count[ml] = q_count[ml] - 1;
+                end
+                if (hbm_awvalid[ml] && hbm_awready[ml]) begin
+                    g_addr = lane_global(ml, hbm_awaddr[ml*LA +: LA]);
+                    if (hbm_awsize[3*ml +: 3] != $clog2(STREAM_BYTES) || hbm_awburst[2*ml +: 2] != 1 ||
+                        g_addr % STREAM_BYTES != 0 || g_addr >= 4 * AXI_WORDS ||
+                        ((g_addr >> STRIPE_BITS) % L) != ml ||
+                        (g_addr & 4095) + STREAM_BYTES * (hbm_awlen[8*ml +: 8] + 1) > 4096)
+                        $fatal(1, "invalid lane %0d write burst at %h", ml, g_addr);
+                    aw_held[ml] = 1;
+                    aw_address[ml] = g_addr;
+                    aw_left[ml] = hbm_awlen[8*ml +: 8] + 1;
+                end
+                if (hbm_wvalid[ml] && hbm_wready[ml]) begin
+                    if (hbm_wlast[ml] != (aw_left[ml] == 1))
+                        $fatal(1, "invalid lane %0d WLAST", ml);
+                    for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
+                        if (hbm_wstrb[ml*STREAM_BYTES + 4*mw +: 4] == 4'hf)
+                            memory[(aw_address[ml] >> 2) + mw] <= hbm_wdata[ml*8*STREAM_BYTES + 32*mw +: 32];
+                        else if (hbm_wstrb[ml*STREAM_BYTES + 4*mw +: 4] != 4'h0)
+                            $fatal(1, "partial-word lane write strobe");
+                    s_write_beats = s_write_beats + 1;
+                    aw_address[ml] = aw_address[ml] + STREAM_BYTES;
+                    aw_left[ml] = aw_left[ml] - 1;
+                    if (hbm_wlast[ml]) begin
+                        aw_held[ml] = 0;
+                        b_pending[ml] = 1;
+                    end
+                end
+                if (hbm_bvalid[ml] && hbm_bready[ml])
+                    b_pending[ml] = 0;
             end
         end
-        if (s_axi_bvalid && s_axi_bready)
-            s_b_pending <= 0;
-        if (reset) begin
-            s_head <= 0;
-            s_tail <= 0;
-            s_count <= 0;
-            s_left <= 0;
-            s_aw_held <= 0;
-            s_aw_left <= 0;
-            s_b_pending <= 0;
+        w_beats = w_beats + lane_beats_now;
+        w_count = 0;
+        w_left = 0;
+        outstanding_now = 0;
+        for (ml = 0; ml < L; ml = ml + 1) begin
+            w_count = w_count + q_count[ml];
+            w_left = w_left + r_left[ml];
+            outstanding_now = outstanding_now + q_count[ml] + (r_left[ml] != 0);
         end
+        if (outstanding_now > w_max_outstanding)
+            w_max_outstanding = outstanding_now;
     end
 
     always @(posedge clk) begin
@@ -643,7 +612,7 @@ module v2_axi_top_tb #(
             w_fault_beat = w_beats + 3;
             run_command(stream_word(8'd8, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd3), 1);
             w_fault_beat = -1;
-            if (w_count != 0 || w_left != 0 || dut.weight_reader.outstanding != 0)
+            if (w_count != 0 || w_left != 0 || dut.weight_reader.active)
                 $fatal(1, "failed stream left bursts outstanding");
             reset_test();
             // Gather row index 2 of a 4-row, 6-word table; then an out-of-range index.
@@ -1236,10 +1205,10 @@ module v2_axi_top_tb #(
 
     initial begin
         #WATCHDOG_NS;
-        $display("watchdog: state=%0d halted=%0d command_valid=%0d ready=%0d opcode=%0d completion=%0d stream_state=%0d reader_active=%0d issue_left=%0d fifo=%0d outstanding=%0d w_left=%0d w_count=%0d",
+        $display("watchdog: state=%0d halted=%0d command_valid=%0d ready=%0d opcode=%0d completion=%0d stream_state=%0d reader_active=%0d issue_left=%0d w_left=%0d w_count=%0d",
                  dut.state, dut.halted, command_valid, command_ready, command[7:0], completion_valid,
                  dut.weight_stream.state, dut.weight_reader.active, dut.weight_reader.issue_left,
-                 dut.weight_reader.count, dut.weight_reader.outstanding, w_left, w_count);
+                 w_left, w_count);
         $fatal(1, "AXI/GEMV watchdog expired");
     end
 endmodule

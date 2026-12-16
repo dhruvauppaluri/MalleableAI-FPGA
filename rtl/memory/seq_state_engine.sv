@@ -28,7 +28,13 @@ module seq_state_engine #(
     parameter integer MAX_HEAD_DIM = 8,
     parameter integer VLANES = 4,
     parameter integer ATT_LANES = 4,
-    parameter integer OUTSTANDING = 4
+    parameter integer OUTSTANDING = 4,
+    // Read lanes (hbm_striped_reader): LANES ports, STRIPE_BYTES interleave,
+    // MAX_BURST beats per burst (16 for AXI3 HBM ports).
+    parameter integer LANES = 1,
+    parameter integer STRIPE_BYTES = 4096,
+    parameter integer MAX_BURST = 128,
+    parameter integer LOCAL_ADDRESSING = 0
 ) (
     input wire clk,
     input wire reset,
@@ -67,18 +73,18 @@ module seq_state_engine #(
     output wire [32*VLANES-1:0] att_data,
     input wire att_ready,
 
-    // Wide AXI master.
-    output wire [ADDR_BITS-1:0] m_axi_araddr,
-    output wire [7:0] m_axi_arlen,
-    output wire [2:0] m_axi_arsize,
-    output wire [1:0] m_axi_arburst,
-    output wire m_axi_arvalid,
-    input wire m_axi_arready,
-    input wire [8*DATA_BYTES-1:0] m_axi_rdata,
-    input wire [1:0] m_axi_rresp,
-    input wire m_axi_rlast,
-    input wire m_axi_rvalid,
-    output wire m_axi_rready,
+    // Wide AXI read lanes (lane-major buses) and one write master (global addresses).
+    output wire [LANES*ADDR_BITS-1:0] m_axi_araddr,
+    output wire [LANES*8-1:0] m_axi_arlen,
+    output wire [LANES*3-1:0] m_axi_arsize,
+    output wire [LANES*2-1:0] m_axi_arburst,
+    output wire [LANES-1:0] m_axi_arvalid,
+    input wire [LANES-1:0] m_axi_arready,
+    input wire [LANES*8*DATA_BYTES-1:0] m_axi_rdata,
+    input wire [LANES*2-1:0] m_axi_rresp,
+    input wire [LANES-1:0] m_axi_rlast,
+    input wire [LANES-1:0] m_axi_rvalid,
+    output wire [LANES-1:0] m_axi_rready,
     output reg [ADDR_BITS-1:0] m_axi_awaddr,
     output wire [7:0] m_axi_awlen,
     output wire [2:0] m_axi_awsize,
@@ -245,8 +251,10 @@ module seq_state_engine #(
     wire issue_request = state == S_ISSUE && filled && seg_words[segment] != 0 &&
                          reader_ready && gear_take == 0;
 
-    axi_stream_reader #(.DATA_BYTES(DATA_BYTES), .MAX_OUTSTANDING(OUTSTANDING),
-                        .ADDR_BITS(ADDR_BITS)) reader (
+    hbm_striped_reader #(.LANES(LANES), .DATA_BYTES(DATA_BYTES), .ADDR_BITS(ADDR_BITS),
+                         .STRIPE_BYTES(STRIPE_BYTES), .MAX_BURST(MAX_BURST),
+                         .OUTSTANDING(OUTSTANDING), .LANE_FIFO(MAX_BURST < 32 ? 64 : 2 * MAX_BURST),
+                         .LOCAL_ADDRESSING(LOCAL_ADDRESSING)) reader (
         .clk(clk), .reset(reset),
         .request_valid(issue_request), .request_ready(reader_ready),
         .request_address(request_address), .request_beats(request_beats),

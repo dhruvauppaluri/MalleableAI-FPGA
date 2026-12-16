@@ -4,12 +4,13 @@
 // STREAM_GEMV. Tagged completion remains valid until accepted. Reset after a
 // failed descriptor.
 //
-// Three AXI paths: the 32-bit m_axi port serves descriptors, activations and
-// gathers; the wide w_axi port streams weights straight into the stream_gemv
-// lanes without touching scratch; the wide s_axi port belongs to the sequence
-// state engine (SEQ_CFG / SEQ_APPEND / SEQ_ATTEND, ADR-0014), which keeps KV in
-// external memory and streams it into the attention unit without staging it
-// in scratch.
+// AXI paths: the 32-bit m_axi port serves descriptors, activations and
+// gathers. HBM_LANES wide lanes (one per HBM pseudo-channel) carry the weight
+// stream, which goes straight into the stream_gemv lanes without touching
+// scratch, and the sequence state engine (SEQ_CFG / SEQ_APPEND / SEQ_ATTEND,
+// ADR-0014), which keeps KV in external memory and streams it into the
+// attention unit. Both are striped over every lane; hbm_lane_fabric arbitrates
+// each lane, critical (consumer-blocked) requests first.
 module v2_axi_top #(
     parameter integer LANES = 4,
     parameter integer MATRIX_COLUMNS = 1,
@@ -30,7 +31,14 @@ module v2_axi_top #(
     parameter integer ADDR_BITS = 34,
     parameter integer SEQ_LAYERS = 32,
     parameter integer SEQ_POS_BITS = 24,
-    parameter integer SCORE_WORDS = 4096
+    parameter integer SCORE_WORDS = 4096,
+    // HBM lanes (ADR-0014): weights and sequence state are striped over
+    // HBM_LANES ports in LANE_STRIPE-byte chunks; bursts are at most
+    // LANE_MAX_BURST beats (16 for native AXI3 pseudo-channel ports).
+    parameter integer HBM_LANES = 1,
+    parameter integer LANE_STRIPE = 4096,
+    parameter integer LANE_MAX_BURST = 128,
+    parameter integer LANE_LOCAL_ADDRESSING = 0
 ) (
     input wire clk,
     input wire reset,
@@ -69,43 +77,33 @@ module v2_axi_top #(
     input wire m_axi_bvalid,
     output wire m_axi_bready,
 
-    output wire [31:0] w_axi_araddr,
-    output wire [7:0] w_axi_arlen,
-    output wire [2:0] w_axi_arsize,
-    output wire [1:0] w_axi_arburst,
-    output wire w_axi_arvalid,
-    input wire w_axi_arready,
-    input wire [8*STREAM_BYTES-1:0] w_axi_rdata,
-    input wire [1:0] w_axi_rresp,
-    input wire w_axi_rlast,
-    input wire w_axi_rvalid,
-    output wire w_axi_rready,
-
-    output wire [ADDR_BITS-1:0] s_axi_araddr,
-    output wire [7:0] s_axi_arlen,
-    output wire [2:0] s_axi_arsize,
-    output wire [1:0] s_axi_arburst,
-    output wire s_axi_arvalid,
-    input wire s_axi_arready,
-    input wire [8*STREAM_BYTES-1:0] s_axi_rdata,
-    input wire [1:0] s_axi_rresp,
-    input wire s_axi_rlast,
-    input wire s_axi_rvalid,
-    output wire s_axi_rready,
-    output wire [ADDR_BITS-1:0] s_axi_awaddr,
-    output wire [7:0] s_axi_awlen,
-    output wire [2:0] s_axi_awsize,
-    output wire [1:0] s_axi_awburst,
-    output wire s_axi_awvalid,
-    input wire s_axi_awready,
-    output wire [8*STREAM_BYTES-1:0] s_axi_wdata,
-    output wire [STREAM_BYTES-1:0] s_axi_wstrb,
-    output wire s_axi_wlast,
-    output wire s_axi_wvalid,
-    input wire s_axi_wready,
-    input wire [1:0] s_axi_bresp,
-    input wire s_axi_bvalid,
-    output wire s_axi_bready
+    // HBM lanes (lane-major buses): striped weight and sequence-state reads,
+    // sequence-state writes.
+    output wire [HBM_LANES*ADDR_BITS-1:0] hbm_araddr,
+    output wire [HBM_LANES*8-1:0] hbm_arlen,
+    output wire [HBM_LANES*3-1:0] hbm_arsize,
+    output wire [HBM_LANES*2-1:0] hbm_arburst,
+    output wire [HBM_LANES-1:0] hbm_arvalid,
+    input wire [HBM_LANES-1:0] hbm_arready,
+    input wire [HBM_LANES*8*STREAM_BYTES-1:0] hbm_rdata,
+    input wire [HBM_LANES*2-1:0] hbm_rresp,
+    input wire [HBM_LANES-1:0] hbm_rlast,
+    input wire [HBM_LANES-1:0] hbm_rvalid,
+    output wire [HBM_LANES-1:0] hbm_rready,
+    output wire [HBM_LANES*ADDR_BITS-1:0] hbm_awaddr,
+    output wire [HBM_LANES*8-1:0] hbm_awlen,
+    output wire [HBM_LANES*3-1:0] hbm_awsize,
+    output wire [HBM_LANES*2-1:0] hbm_awburst,
+    output wire [HBM_LANES-1:0] hbm_awvalid,
+    input wire [HBM_LANES-1:0] hbm_awready,
+    output wire [HBM_LANES*8*STREAM_BYTES-1:0] hbm_wdata,
+    output wire [HBM_LANES*STREAM_BYTES-1:0] hbm_wstrb,
+    output wire [HBM_LANES-1:0] hbm_wlast,
+    output wire [HBM_LANES-1:0] hbm_wvalid,
+    input wire [HBM_LANES-1:0] hbm_wready,
+    input wire [HBM_LANES*2-1:0] hbm_bresp,
+    input wire [HBM_LANES-1:0] hbm_bvalid,
+    output wire [HBM_LANES-1:0] hbm_bready
 );
     localparam integer HEAD_WORDS = HEAD_DIM / 4;
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
@@ -560,6 +558,23 @@ module v2_axi_top #(
     wire [31:0] transform_data_c = rd_c;
     wire transform_start = dispatch && transform_legal;
 
+    // ----- Lane fabric master side: [0] weight stream, [1] sequence state -----
+    wire [2*HBM_LANES*ADDR_BITS-1:0] fab_araddr;
+    wire [2*HBM_LANES*8-1:0] fab_arlen;
+    wire [2*HBM_LANES*3-1:0] fab_arsize;
+    wire [2*HBM_LANES*2-1:0] fab_arburst;
+    wire [2*HBM_LANES-1:0] fab_arvalid, fab_arready, fab_rlast, fab_rvalid;
+    wire [2*HBM_LANES*8*STREAM_BYTES-1:0] fab_rdata;
+    wire [2*HBM_LANES*2-1:0] fab_rresp;
+    wire [ADDR_BITS-1:0] seq_awaddr;
+    wire [7:0] seq_awlen;
+    wire [2:0] seq_awsize;
+    wire [1:0] seq_awburst;
+    wire seq_awvalid, seq_awready, seq_wlast, seq_wvalid, seq_wready, seq_bvalid, seq_bready;
+    wire [8*STREAM_BYTES-1:0] seq_wdata;
+    wire [STREAM_BYTES-1:0] seq_wstrb;
+    wire [1:0] seq_bresp;
+
     // ----- Sequence state engine (SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18) -----
     // SEQ_CFG:    [23:16] layer, [31:24] field, [95:32] value.
     // SEQ_ATTEND: [23:16] layer, [31:24] KV head, [47:32] query, [63:48] output,
@@ -601,7 +616,9 @@ module v2_axi_top #(
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
-                       .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING)) sequence_state (
+                       .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
+                       .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
+                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) sequence_state (
         .clk(clk), .reset(reset),
         .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
         .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
@@ -613,15 +630,22 @@ module v2_axi_top #(
         .busy(seq_busy), .done(seq_done), .error(seq_error),
         .scratch_address(seq_scratch_address), .scratch_data(rq_a0),
         .att_valid(seq_att_valid), .att_data(seq_att_data), .att_ready(seq_att_ready),
-        .m_axi_araddr(s_axi_araddr), .m_axi_arlen(s_axi_arlen), .m_axi_arsize(s_axi_arsize),
-        .m_axi_arburst(s_axi_arburst), .m_axi_arvalid(s_axi_arvalid), .m_axi_arready(s_axi_arready),
-        .m_axi_rdata(s_axi_rdata), .m_axi_rresp(s_axi_rresp), .m_axi_rlast(s_axi_rlast),
-        .m_axi_rvalid(s_axi_rvalid), .m_axi_rready(s_axi_rready),
-        .m_axi_awaddr(s_axi_awaddr), .m_axi_awlen(s_axi_awlen), .m_axi_awsize(s_axi_awsize),
-        .m_axi_awburst(s_axi_awburst), .m_axi_awvalid(s_axi_awvalid), .m_axi_awready(s_axi_awready),
-        .m_axi_wdata(s_axi_wdata), .m_axi_wstrb(s_axi_wstrb), .m_axi_wlast(s_axi_wlast),
-        .m_axi_wvalid(s_axi_wvalid), .m_axi_wready(s_axi_wready),
-        .m_axi_bresp(s_axi_bresp), .m_axi_bvalid(s_axi_bvalid), .m_axi_bready(s_axi_bready)
+        .m_axi_araddr(fab_araddr[HBM_LANES*ADDR_BITS +: HBM_LANES*ADDR_BITS]),
+        .m_axi_arlen(fab_arlen[HBM_LANES*8 +: HBM_LANES*8]),
+        .m_axi_arsize(fab_arsize[HBM_LANES*3 +: HBM_LANES*3]),
+        .m_axi_arburst(fab_arburst[HBM_LANES*2 +: HBM_LANES*2]),
+        .m_axi_arvalid(fab_arvalid[HBM_LANES +: HBM_LANES]),
+        .m_axi_arready(fab_arready[HBM_LANES +: HBM_LANES]),
+        .m_axi_rdata(fab_rdata[HBM_LANES*8*STREAM_BYTES +: HBM_LANES*8*STREAM_BYTES]),
+        .m_axi_rresp(fab_rresp[HBM_LANES*2 +: HBM_LANES*2]),
+        .m_axi_rlast(fab_rlast[HBM_LANES +: HBM_LANES]),
+        .m_axi_rvalid(fab_rvalid[HBM_LANES +: HBM_LANES]),
+        .m_axi_rready(),
+        .m_axi_awaddr(seq_awaddr), .m_axi_awlen(seq_awlen), .m_axi_awsize(seq_awsize),
+        .m_axi_awburst(seq_awburst), .m_axi_awvalid(seq_awvalid), .m_axi_awready(seq_awready),
+        .m_axi_wdata(seq_wdata), .m_axi_wstrb(seq_wstrb), .m_axi_wlast(seq_wlast),
+        .m_axi_wvalid(seq_wvalid), .m_axi_wready(seq_wready),
+        .m_axi_bresp(seq_bresp), .m_axi_bvalid(seq_bvalid), .m_axi_bready(seq_bready)
     );
 
 
@@ -686,16 +710,49 @@ module v2_axi_top #(
     reg stream_engine_finished, stream_reader_finished, stream_failed;
     wire stream_abort = stream_reader_done && stream_reader_error;
 
-    axi_stream_reader #(.DATA_BYTES(STREAM_BYTES), .MAX_OUTSTANDING(STREAM_OUTSTANDING)) weight_reader (
+    hbm_striped_reader #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
+                         .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
+                         .OUTSTANDING(STREAM_OUTSTANDING),
+                         .LANE_FIFO(LANE_MAX_BURST < 64 ? 128 : 2 * LANE_MAX_BURST),
+                         .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) weight_reader (
         .clk(clk), .reset(reset),
         .request_valid(stream_start), .request_ready(stream_reader_ready),
-        .request_address(stream_address), .request_beats(stream_beats),
+        .request_address({{(ADDR_BITS-32){1'b0}}, stream_address}), .request_beats(stream_beats),
         .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
         .done(stream_reader_done), .error(stream_reader_error),
-        .m_axi_araddr(w_axi_araddr), .m_axi_arlen(w_axi_arlen), .m_axi_arsize(w_axi_arsize),
-        .m_axi_arburst(w_axi_arburst), .m_axi_arvalid(w_axi_arvalid), .m_axi_arready(w_axi_arready),
-        .m_axi_rdata(w_axi_rdata), .m_axi_rresp(w_axi_rresp), .m_axi_rlast(w_axi_rlast),
-        .m_axi_rvalid(w_axi_rvalid), .m_axi_rready(w_axi_rready)
+        .m_axi_araddr(fab_araddr[0 +: HBM_LANES*ADDR_BITS]),
+        .m_axi_arlen(fab_arlen[0 +: HBM_LANES*8]),
+        .m_axi_arsize(fab_arsize[0 +: HBM_LANES*3]),
+        .m_axi_arburst(fab_arburst[0 +: HBM_LANES*2]),
+        .m_axi_arvalid(fab_arvalid[0 +: HBM_LANES]),
+        .m_axi_arready(fab_arready[0 +: HBM_LANES]),
+        .m_axi_rdata(fab_rdata[0 +: HBM_LANES*8*STREAM_BYTES]),
+        .m_axi_rresp(fab_rresp[0 +: HBM_LANES*2]),
+        .m_axi_rlast(fab_rlast[0 +: HBM_LANES]),
+        .m_axi_rvalid(fab_rvalid[0 +: HBM_LANES]),
+        .m_axi_rready()
+    );
+
+    hbm_lane_fabric #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
+                      .STRIPE_BYTES(LANE_STRIPE), .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING),
+                      .GRANTS(4 * STREAM_OUTSTANDING)) lanes (
+        .clk(clk), .reset(reset), .critical({scaled_stalled, stream_engine_stalled}),
+        .s_araddr(fab_araddr), .s_arlen(fab_arlen), .s_arsize(fab_arsize), .s_arburst(fab_arburst),
+        .s_arvalid(fab_arvalid), .s_arready(fab_arready), .s_rdata(fab_rdata), .s_rresp(fab_rresp),
+        .s_rlast(fab_rlast), .s_rvalid(fab_rvalid),
+        .w_awaddr(seq_awaddr), .w_awlen(seq_awlen), .w_awsize(seq_awsize), .w_awburst(seq_awburst),
+        .w_awvalid(seq_awvalid), .w_awready(seq_awready), .w_wdata(seq_wdata), .w_wstrb(seq_wstrb),
+        .w_wlast(seq_wlast), .w_wvalid(seq_wvalid), .w_wready(seq_wready), .w_bresp(seq_bresp),
+        .w_bvalid(seq_bvalid), .w_bready(seq_bready),
+        .m_axi_araddr(hbm_araddr), .m_axi_arlen(hbm_arlen), .m_axi_arsize(hbm_arsize),
+        .m_axi_arburst(hbm_arburst), .m_axi_arvalid(hbm_arvalid), .m_axi_arready(hbm_arready),
+        .m_axi_rdata(hbm_rdata), .m_axi_rresp(hbm_rresp), .m_axi_rlast(hbm_rlast),
+        .m_axi_rvalid(hbm_rvalid), .m_axi_rready(hbm_rready),
+        .m_axi_awaddr(hbm_awaddr), .m_axi_awlen(hbm_awlen), .m_axi_awsize(hbm_awsize),
+        .m_axi_awburst(hbm_awburst), .m_axi_awvalid(hbm_awvalid), .m_axi_awready(hbm_awready),
+        .m_axi_wdata(hbm_wdata), .m_axi_wstrb(hbm_wstrb), .m_axi_wlast(hbm_wlast),
+        .m_axi_wvalid(hbm_wvalid), .m_axi_wready(hbm_wready), .m_axi_bresp(hbm_bresp),
+        .m_axi_bvalid(hbm_bvalid), .m_axi_bready(hbm_bready)
     );
 
     stream_gemv #(.DATA_BYTES(STREAM_BYTES), .MAX_TOKENS(STREAM_TOKENS),
@@ -725,17 +782,28 @@ module v2_axi_top #(
                         state == STREAM_WAIT;
     wire vector_state = state == TRANSFORMER_WAIT || state == VECTOR_ARGMAX ||
                         state == VECTOR_REQUANTIZE || state == SEQ_ATTEND_WAIT;
+    // Beat counters add every lane's beats of the cycle.
+    reg [7:0] weight_beats_now, state_beats_now;
+    integer beat_lane;
+    always @* begin
+        weight_beats_now = 0;
+        state_beats_now = 0;
+        for (beat_lane = 0; beat_lane < HBM_LANES; beat_lane = beat_lane + 1) begin
+            weight_beats_now = weight_beats_now + {7'd0, fab_rvalid[beat_lane]};
+            state_beats_now = state_beats_now + {7'd0, fab_rvalid[HBM_LANES + beat_lane]};
+        end
+    end
     wire [COUNTERS-1:0] counter_event = {
         scaled_stalled,                                           // 14 attention waits on the KV stream
-        s_axi_wvalid && s_axi_wready,                             // 13 sequence-state write beats
-        s_axi_rvalid && s_axi_rready,                             // 12 sequence-state read beats
+        seq_wvalid && seq_wready,                                 // 13 sequence-state write beats
+        state_beats_now != 0,                                     // 12 sequence-state read beats (by lane count)
         dispatch && opcode == CONFIG_UPDATE,                      // 11 configuration commands
         state == IDLE && !command_valid && !halted,               // 10 waiting on host
         state == DMA_WAIT,                                        // 9  foreground DMA wait
         vector_state,                                             // 8  vector/attention
         matrix_state,                                             // 7  matrix (GEMV/GEMM/stream)
         stream_engine_stalled,                                    // 6  stream starved for weights
-        w_axi_rvalid && w_axi_rready,                             // 5  wide weight beats
+        weight_beats_now != 0,                                    // 5  wide weight beats (by lane count)
         m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
         m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
         completion_valid && completion_ready,                     // 2  completed commands
@@ -747,6 +815,10 @@ module v2_axi_top #(
         for (counter_index = 0; counter_index < COUNTERS; counter_index = counter_index + 1)
             if (reset)
                 counter[counter_index] <= 0;
+            else if (counter_index == 5)
+                counter[counter_index] <= counter[counter_index] + {56'd0, weight_beats_now};
+            else if (counter_index == 12)
+                counter[counter_index] <= counter[counter_index] + {56'd0, state_beats_now};
             else if (counter_event[counter_index])
                 counter[counter_index] <= counter[counter_index] + 1'b1;
     end

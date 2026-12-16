@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq test-v2-hbm \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -298,7 +298,7 @@ test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_t
 		grep -E '^PASS' $(BUILD_DIR)/seq_state_$$c_$$m.log || { tail -4 $(BUILD_DIR)/seq_state_$$c_$$m.log; exit 1; }; \
 	done; done
 
-$(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/axi_stream_reader.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
+$(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/hbm_striped_reader.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s seq_state_engine_tb -P seq_state_engine_tb.HEAD_DIM=$(word 1,$(subst _, ,$*)) \
 		-P seq_state_engine_tb.VLANES=$(word 2,$(subst _, ,$*)) -o $@ $^
 
@@ -338,6 +338,51 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/seq_arith4 +stall_mode=3 | grep -E '^PASS'
 	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith_long --head-dim 8 --cases 112 --seed 7 --long-attention --seq-engine
 	$(BUILD_DIR)/seq_long/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/seq_arith_long +stall_mode=3 | grep -E '^PASS'
+
+# HBM lanes (ADR-0014): the striped reader and the 512/256 lane adapter alone,
+# then the whole top level with 2, 8 and 32 lanes (small stripes so the small
+# fixtures spread over every lane, AXI3 16-beat bursts, local and global
+# addressing). Results must be bit-identical to one lane.
+.PHONY: test-v2-hbm
+HBM_TB_RTL = $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0
+test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(BUILD_DIR)/axi_lane_adapter_tb.out \
+		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb test-v2-seq
+	@for c in $(HBM_READER_CONFIGS); do $(VVP) $(BUILD_DIR)/hbm_reader_$$c.out +stall_mode=1 | grep -E '^PASS' || exit 1; done
+	$(VVP) $(BUILD_DIR)/axi_lane_adapter_tb.out | grep -E '^PASS'
+	@for t in v2_hbm2 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
+		$(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/hbm_check.log | tail -1 || { tail -4 $(BUILD_DIR)/hbm_check.log; exit 1; }; done; \
+		for f in seq_h8_kv2 seq_lanes; do $(VVP) $(BUILD_DIR)/$${t}_tb.out +decoder=$(BUILD_DIR)/$$f +stall_mode=3 \
+			| grep -E '^PASS' || exit 1; done; done
+	$(BUILD_DIR)/hbm32/Vv2_axi_top_tb +seq_directed | grep -E '^PASS'
+	$(BUILD_DIR)/hbm32/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/seq_long_kv2 +stall_mode=3 | grep -E '^PASS'
+	$(BUILD_DIR)/hbm32/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/seq_arith_long +stall_mode=3 | grep -E '^PASS'
+
+$(BUILD_DIR)/hbm_reader_%.out: rtl/memory/hbm_striped_reader.sv sim/hbm_striped_reader_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s hbm_striped_reader_tb -P hbm_striped_reader_tb.LANES=$(word 1,$(subst _, ,$*)) \
+		-P hbm_striped_reader_tb.DATA_BYTES=$(word 2,$(subst _, ,$*)) -P hbm_striped_reader_tb.MAX_BURST=$(word 3,$(subst _, ,$*)) \
+		-P hbm_striped_reader_tb.STRIPE_BYTES=$(word 4,$(subst _, ,$*)) \
+		-P hbm_striped_reader_tb.LOCAL_ADDRESSING=$(word 5,$(subst _, ,$*)) -o $@ $^
+
+$(BUILD_DIR)/axi_lane_adapter_tb.out: rtl/memory/axi_lane_adapter.sv sim/axi_lane_adapter_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s axi_lane_adapter_tb -o $@ $^
+
+$(BUILD_DIR)/v2_hbm2_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 \
+		-P v2_axi_top_tb.HBM_LANES=2 -P v2_axi_top_tb.LANE_STRIPE=256 -P v2_axi_top_tb.LANE_MAX_BURST=16 \
+		-P v2_axi_top_tb.LANE_LOCAL_ADDRESSING=1 -o $@ $(HBM_TB_RTL)
+
+$(BUILD_DIR)/v2_hbm8_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 \
+		-P v2_axi_top_tb.HBM_LANES=8 -P v2_axi_top_tb.LANE_STRIPE=64 -P v2_axi_top_tb.LANE_MAX_BURST=16 \
+		-P v2_axi_top_tb.LANE_LOCAL_ADDRESSING=0 -o $@ $(HBM_TB_RTL)
+
+# The F2 shape: 32 lanes, native AXI3 (16-beat bursts), local addressing.
+$(BUILD_DIR)/hbm32/Vv2_axi_top_tb: $(HBM_TB_RTL) Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=1048576 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		-GHBM_LANES=32 -GLANE_STRIPE=256 -GLANE_MAX_BURST=16 -GLANE_LOCAL_ADDRESSING=1 --Mdir $(BUILD_DIR)/hbm32 $(HBM_TB_RTL)
 
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes
