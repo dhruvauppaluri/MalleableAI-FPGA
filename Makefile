@@ -347,9 +347,10 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 HBM_TB_RTL = $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0
 test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(BUILD_DIR)/axi_lane_adapter_tb.out \
-		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb test-v2-seq
+		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm_bench_tb.out test-v2-seq
 	@for c in $(HBM_READER_CONFIGS); do $(VVP) $(BUILD_DIR)/hbm_reader_$$c.out +stall_mode=1 | grep -E '^PASS' || exit 1; done
 	$(VVP) $(BUILD_DIR)/axi_lane_adapter_tb.out | grep -E '^PASS'
+	$(VVP) $(BUILD_DIR)/hbm_bench_tb.out | grep -E '^(PASS|SWEEP)'
 	@for t in v2_hbm2 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
 		$(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1; \
 		grep -E '^PASS' $(BUILD_DIR)/hbm_check.log | tail -1 || { tail -4 $(BUILD_DIR)/hbm_check.log; exit 1; }; done; \
@@ -364,6 +365,9 @@ $(BUILD_DIR)/hbm_reader_%.out: rtl/memory/hbm_striped_reader.sv sim/hbm_striped_
 		-P hbm_striped_reader_tb.DATA_BYTES=$(word 2,$(subst _, ,$*)) -P hbm_striped_reader_tb.MAX_BURST=$(word 3,$(subst _, ,$*)) \
 		-P hbm_striped_reader_tb.STRIPE_BYTES=$(word 4,$(subst _, ,$*)) \
 		-P hbm_striped_reader_tb.LOCAL_ADDRESSING=$(word 5,$(subst _, ,$*)) -o $@ $^
+
+$(BUILD_DIR)/hbm_bench_tb.out: rtl/memory/hbm_bench.sv sim/hbm_bench_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s hbm_bench_tb -o $@ $^
 
 $(BUILD_DIR)/axi_lane_adapter_tb.out: rtl/memory/axi_lane_adapter.sv sim/axi_lane_adapter_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s axi_lane_adapter_tb -o $@ $^
