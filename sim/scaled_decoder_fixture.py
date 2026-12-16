@@ -89,6 +89,7 @@ def main():
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
     parser.add_argument('--telemetry', action='store_true')
+    parser.add_argument('--qk-norm', action='store_true', help='Qwen3-style per-head Q/K RMSNorm')
     parser.add_argument('--kv-heads', type=int, default=1,
                         help='KV heads of the synthetic model (must divide its query heads)')
     parser.add_argument('--window', type=int, default=None,
@@ -113,6 +114,8 @@ def main():
         spec = _spec(n_layers=2, d_model=d_model, n_heads=d_model // args.head_dim, n_kv_heads=args.kv_heads,
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
+        if args.qk_norm:
+            spec = dict(spec, qk_norm=True)
         weights = synthetic_weights(spec)
     if args.layer_types:
         spec = dict(spec, sliding_window=args.window,

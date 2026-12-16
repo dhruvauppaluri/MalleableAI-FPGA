@@ -156,6 +156,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          for name, shape in shapes.items()})
         norms.append([constant(prefix + name + '.weight')
                       for name in ('input_layernorm', 'post_attention_layernorm')])
+        if spec.get('qk_norm'):
+            norms[-1].append(external([*packed.constants[prefix + 'self_attn.q_norm.weight'].flat,
+                                       *packed.constants[prefix + 'self_attn.k_norm.weight'].flat]))
         cache.append([external([0] * (slots[layer] * kv_width)) for _ in range(2)])
     gain_final = constant('model.norm.weight')
     vocabulary = matrix('lm_head.weight', vocab, d)
@@ -188,6 +191,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     norm = per_token(d)
     q, k, v = scratch(batch * d), scratch(batch * kv_width), scratch(batch * kv_width)
     qr, kr = per_token(d), per_token(kv_width)
+    qk_norm = bool(spec.get('qk_norm'))
+    if qk_norm:
+        qn, kn = per_token(d), per_token(kv_width)
+        head_gains = scratch(2 * hd)
     if not seq_engine:
         history_keys, history_values = scratch(steps * hd), scratch(steps * hd)
     context, residual = per_token(d), per_token(d)
@@ -290,10 +297,24 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             for axis, output in [('q', q), ('k', k), ('v', v)]:
                 kind = f'self_attn.{axis}_proj'
                 projection([n + kind + '.weight' for n in names], descriptors[kind], output, count)
+            q_in, k_in = [q + b * d for b in range(count)], [k + b * kv_width for b in range(count)]
+            if qk_norm:
+                # One scaled RMSNorm per head, with the layer's shared q / k gain.
+                load(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
+                for b in range(count):
+                    for h in range(heads):
+                        vector(names[b] + f'query_norm.{h}', 'scaled_rmsnorm', q_in[b] + h * hd,
+                               qn[b] + h * hd, hd, auxiliary=head_gains, extra=epsilon)
+                    for h in range(kv_heads):
+                        vector(names[b] + f'key_norm.{h}', 'scaled_rmsnorm', k_in[b] + h * hd,
+                               kn[b] + h * hd, hd, auxiliary=head_gains + hd, extra=epsilon)
+                    observe(names[b] + 'query_norm', qn[b], d)
+                    observe(names[b] + 'key_norm', kn[b], kv_width)
+                q_in, k_in = qn, kn
             for b in range(count):
-                vector(names[b] + 'query_rotary', 'scaled_rope', q + b * d, qr[b], d,
+                vector(names[b] + 'query_rotary', 'scaled_rope', q_in[b], qr[b], d,
                        auxiliary=coefficients[b])
-                vector(names[b] + 'key_rotary', 'scaled_rope', k + b * kv_width, kr[b], kv_width,
+                vector(names[b] + 'key_rotary', 'scaled_rope', k_in[b], kr[b], kv_width,
                        auxiliary=coefficients[b])
                 observe(names[b] + 'query_rotary', qr[b], d)
                 observe(names[b] + 'key_rotary', kr[b], kv_width)

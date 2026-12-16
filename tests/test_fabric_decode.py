@@ -45,6 +45,9 @@ def synthetic_weights(spec, seed=3):
         w[p + '.mlp.gate_proj.weight'] = _rand_mat(rng, ff, d)
         w[p + '.mlp.up_proj.weight'] = _rand_mat(rng, ff, d)
         w[p + '.mlp.down_proj.weight'] = _rand_mat(rng, d, ff)
+        if spec.get('qk_norm'):
+            w[p + '.self_attn.q_norm.weight'] = _rand_vec(rng, spec['head_dim'])
+            w[p + '.self_attn.k_norm.weight'] = _rand_vec(rng, spec['head_dim'])
     return w
 
 

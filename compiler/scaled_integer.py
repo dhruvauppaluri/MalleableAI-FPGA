@@ -50,8 +50,8 @@ def validate_model(spec, weights):
             spec['n_heads'] % spec['n_kv_heads'] or spec['seq'] > 4096 or
             spec.get('partial_rotary_factor', 1) != 1):
         raise ValueError('unsupported scaled decoder shape')
-    if any('.q_norm.' in name or '.k_norm.' in name for name in weights):
-        raise ValueError('Q/K normalization requires a separate contract')
+    if not spec.get('qk_norm') and any('.q_norm.' in name or '.k_norm.' in name for name in weights):
+        raise ValueError('Q/K normalization weights need spec qk_norm')
     theta = spec.get('rope_theta', 10000.0)
     epsilon = spec.get('rms_norm_eps', 1e-6)
     if not np.isfinite(theta) or theta <= 0 or not np.isfinite(epsilon) or not 0 <= epsilon * Q * Q < 2**32:
@@ -68,6 +68,10 @@ def validate_model(spec, weights):
                             'mlp.gate_proj': (ff, dim), 'mlp.up_proj': (ff, dim),
                             'mlp.down_proj': (dim, ff)}.items():
             shapes[prefix + name + '.weight'] = shape
+        if spec.get('qk_norm'):
+            # Qwen3: RMSNorm over each head of q and k, before RoPE.
+            shapes[prefix + 'self_attn.q_norm.weight'] = (spec['head_dim'],)
+            shapes[prefix + 'self_attn.k_norm.weight'] = (spec['head_dim'],)
     converted = {}
     for name, shape in shapes.items():
         if name not in weights:
@@ -156,6 +160,19 @@ class ScaledIntegerDecoder:
             raise OverflowError('requantization product exceeds signed 96 bits')
         return self.record(name, divide_round(np.asarray(products, dtype=object), 1 << 30))
 
+    def head_norm(self, value, name):
+        """RMSNorm of every head of a projection with one shared gain (QK-norm),
+        the same integer arithmetic as norm(), per head."""
+        hd = self.spec['head_dim']
+        gains = q16_array(self.constants[name])
+        heads = q16_array(value).reshape(-1, hd)
+        out = []
+        for head in heads:
+            mean_square = sum(int(x) * int(x) for x in head) // hd
+            denominator = max(1, isqrt(mean_square + self.epsilon))
+            out.append(divide_round(head.astype(object) * gains, denominator))
+        return q16_array(np.concatenate(out))
+
     def norm(self, value, name):
         value = q16_array(value)
         gains = q16_array(self.constants[name])
@@ -226,8 +243,12 @@ class ScaledIntegerDecoder:
             def project(kind, x):
                 return self.project(prefix + kind + '.weight', x)
             x = self.norm(hidden, prefix + 'input_layernorm.weight')
-            query = self.record(prefix + 'query_rotary', self.rope(project('self_attn.q_proj', x))).reshape(-1, hd)
-            keys.append(self.record(prefix + 'key_rotary', self.rope(project('self_attn.k_proj', x))).reshape(-1, hd))
+            q_proj, k_proj = project('self_attn.q_proj', x), project('self_attn.k_proj', x)
+            if self.spec.get('qk_norm'):
+                q_proj = self.record(prefix + 'query_norm', self.head_norm(q_proj, prefix + 'self_attn.q_norm.weight'))
+                k_proj = self.record(prefix + 'key_norm', self.head_norm(k_proj, prefix + 'self_attn.k_norm.weight'))
+            query = self.record(prefix + 'query_rotary', self.rope(q_proj)).reshape(-1, hd)
+            keys.append(self.record(prefix + 'key_rotary', self.rope(k_proj)).reshape(-1, hd))
             values.append(project('self_attn.v_proj', x).reshape(-1, hd))
             context = []
             # A sliding-window layer attends over its last `window` positions.

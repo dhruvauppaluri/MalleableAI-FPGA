@@ -398,16 +398,17 @@ $(BUILD_DIR)/hbm32/Vv2_axi_top_tb: $(HBM_TB_RTL) Makefile | $(BUILD_DIR)
 		-GHBM_LANES=32 -GLANE_STRIPE=256 -GLANE_MAX_BURST=16 -GLANE_LOCAL_ADDRESSING=1 --Mdir $(BUILD_DIR)/hbm32 $(HBM_TB_RTL)
 
 # Head dimensions beyond 4 and 8 (Qwen3-0.6B uses 128): decoders through the
-# staged path and the sequence state engine, and extreme-value operator sweeps
+# staged path and the sequence state engine, with and without Qwen3-style
+# per-head Q/K RMSNorm, and extreme-value operator sweeps
 # including long and sliding-window attention, at head 16 and 128.
 .PHONY: test-v2-wide-heads
 WIDE_HEADS := 16 128
 test-v2-wide-heads: $(foreach h,$(WIDE_HEADS),$(BUILD_DIR)/wide_hd$(h)/Vv2_axi_top_tb)
 	@for hd in $(WIDE_HEADS); do T=$(BUILD_DIR)/wide_hd$$hd/Vv2_axi_top_tb; \
-		for seq in "" "--seq-engine"; do \
-			PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq} --head-dim $$hd \
-				--kv-heads 1 --stream-bytes 32 --telemetry $$seq --prompt 1,7,11,3,9 --decode-steps 3 > /dev/null || exit 1; \
-			$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq} +stall_mode=3 | grep -E '^PASS' || exit 1; done; \
+		for seq in "" "--seq-engine"; do for qk in "" "--qk-norm"; do \
+			PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq}$${qk:+_qk} --head-dim $$hd \
+				--kv-heads 1 --stream-bytes 32 --telemetry $$seq $$qk --prompt 1,7,11,3,9 --decode-steps 3 > /dev/null || exit 1; \
+			$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq}$${qk:+_qk} +stall_mode=3 | grep -E '^PASS' || exit 1; done; done; \
 		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/wide_hd$${hd}_arith --head-dim $$hd --cases 140 --seed 1 \
 			--seq-engine > /dev/null || exit 1; \
 		$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_arith +stall_mode=3 | grep -E '^PASS' || exit 1; \
