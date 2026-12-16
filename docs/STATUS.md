@@ -38,9 +38,11 @@ proposed.
 - 4,096 positions is the first gate, with parameters sized for 32K and above.
 - Prefill and decode stay unified in V2.
 
-**Next:** Vivado re-run of the new top on an F2 or Linux build host;
-then half-split RoPE and vocabulary tiling, then the Qwen3-0.6B Q16 baseline
-on a fresh split.
+**Next:** the complete remaining-work plan is
+`docs/v2/REMAINING_WORK_PLAN.md` (2026-12-16). First: Vivado re-run of the
+new top, then the Qwen3-0.6B pieces (attention width, RoPE permutation,
+vocabulary tiling, one KV read per GQA group), then its Q16 baseline on a
+fresh split.
 
 ## Current — V2 streaming decoder (2026-11-30)
 

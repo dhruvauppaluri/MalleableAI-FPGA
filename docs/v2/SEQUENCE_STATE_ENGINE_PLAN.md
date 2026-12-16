@@ -25,6 +25,8 @@ Status: plan, 2026-12-15. Written against `main` at 7f53844. Interface changes a
 
 ## Implementation status (2026-12-15)
 
+What is left, task by task: [REMAINING_WORK_PLAN.md](REMAINING_WORK_PLAN.md).
+
 Everything below was verified in RTL simulation, bit-exact against the ADR-0012 reference, on branch `claude/sequence-state-engine-plan`. None of it has run on F2. Cycle figures are simulator cycles, not board rates.
 
 | Phase | State | Evidence |
