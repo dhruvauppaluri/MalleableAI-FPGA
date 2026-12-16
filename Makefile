@@ -294,8 +294,8 @@ SEQ_STATE_CONFIGS := 8_4 4_4 8_8 8_1 4_1
 .PHONY: test-seq-state
 test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_tb_$(c).out)
 	@for c in $(SEQ_STATE_CONFIGS); do for m in 0 1; do \
-		$(VVP) $(BUILD_DIR)/seq_state_engine_tb_$$c.out +stall_mode=$$m > $(BUILD_DIR)/seq_state_$$c_$$m.log 2>&1; \
-		grep -E '^PASS' $(BUILD_DIR)/seq_state_$$c_$$m.log || { tail -4 $(BUILD_DIR)/seq_state_$$c_$$m.log; exit 1; }; \
+		$(VVP) $(BUILD_DIR)/seq_state_engine_tb_$$c.out +stall_mode=$$m > $(BUILD_DIR)/seq_state_$${c}_$$m.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/seq_state_$${c}_$$m.log || { tail -4 $(BUILD_DIR)/seq_state_$${c}_$$m.log; exit 1; }; \
 	done; done
 
 $(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/hbm_striped_reader.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)

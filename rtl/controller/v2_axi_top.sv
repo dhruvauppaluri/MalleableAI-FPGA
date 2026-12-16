@@ -627,6 +627,11 @@ module v2_axi_top #(
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
         .append_start(seq_append_start), .append_key_source(seq_key_source),
         .append_value_source(seq_value_source), .attend_start(seq_attend_start),
+        // STATE slots wait for their compute engines (convolution, recurrence)
+        // and the STATE numeric contract (ADR-0015); tied off here.
+        .state_legal(), .state_read_start(1'b0), .state_write_start(1'b0),
+        .state_commit(1'b0), .state_rollback(1'b0), .state_in_valid(1'b0),
+        .state_in_data({32*VECTOR_LANES{1'b0}}), .state_in_ready(),
         .busy(seq_busy), .done(seq_done), .error(seq_error),
         .scratch_address(seq_scratch_address), .scratch_data(rq_a0),
         .att_valid(seq_att_valid), .att_data(seq_att_data), .att_ready(seq_att_ready),

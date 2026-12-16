@@ -30,6 +30,10 @@ module seq_state_engine_tb #(
     wire [15:0] layer_kv_words;
     wire [7:0] layer_head_dim;
     reg append_start = 0, attend_start = 0;
+    wire state_legal, state_in_ready;
+    reg state_read_start = 0, state_write_start = 0, state_commit = 0, state_rollback = 0;
+    reg state_in_valid = 0;
+    reg [32*VLANES-1:0] state_in_data = 0;
     reg [15:0] append_key_source = 0, append_value_source = 0;
     wire busy, done, error;
     wire [15:0] scratch_address;
@@ -50,7 +54,7 @@ module seq_state_engine_tb #(
     reg [1:0] m_axi_rresp = 0, m_axi_bresp = 0;
 
     seq_state_engine #(.DATA_BYTES(DATA_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(POS_BITS),
-                       .LAYERS(4), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VLANES),
+                       .LAYERS(8), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VLANES),
                        .ATT_LANES(ATT_LANES)) dut (.*);
 
     // ----- Memory and scratch -----
@@ -134,8 +138,8 @@ module seq_state_engine_tb #(
     end
 
     // ----- Reference model -----
-    integer heads [0:3], dims [0:3], modes [0:3], wlog [0:3], caps [0:3];
-    integer kbase [0:3], vbase [0:3], stride [0:3];
+    integer heads [0:7], dims [0:7], modes [0:7], wlog [0:7], caps [0:7];
+    integer kbase [0:7], vbase [0:7], stride [0:7];
     reg [31:0] model [0:MEM_WORDS-1];
 
     task automatic configure(input integer l, input integer field, input [63:0] value, input expect_legal);
@@ -265,6 +269,80 @@ module seq_state_engine_tb #(
         end
     endtask
 
+    // ----- STATE slots -----
+    task automatic state_pulse(input integer l, input integer which);
+        begin
+            @(negedge clk);
+            query_layer = l;
+            #1;
+            if (!state_legal) $fatal(1, "STATE layer %0d not legal", l);
+            case (which)
+                0: state_commit = 1;
+                1: state_rollback = 1;
+            endcase
+            @(negedge clk);
+            state_commit = 0;
+            state_rollback = 0;
+        end
+    endtask
+
+    task automatic state_write(input integer l, input integer seed);
+        integer k, i, guard;
+        begin
+            @(negedge clk);
+            query_layer = l;
+            #1;
+            if (!state_legal) $fatal(1, "STATE layer %0d not legal", l);
+            state_write_start = 1;
+            @(negedge clk);
+            state_write_start = 0;
+            k = 0;
+            guard = 0;
+            while (!done) begin
+                state_in_valid = k < caps[l] && (stall_mode == 0 || lfsr[13]);
+                for (i = 0; i < ATT_LANES; i = i + 1)
+                    state_in_data[32*i +: 32] = 32'h5000_0000 + seed * 4096 + k + i;
+                @(posedge clk);
+                if (state_in_valid && state_in_ready) k = k + ATT_LANES;
+                @(negedge clk);
+                state_in_valid = 0;
+                guard = guard + 1;
+                if (guard > 100000) $fatal(1, "STATE write timeout");
+            end
+            if (error || k != caps[l]) $fatal(1, "STATE write took %0d of %0d words", k, caps[l]);
+            @(negedge clk);
+        end
+    endtask
+
+    task automatic state_read(input integer l, input integer seed);
+        integer k, i, guard;
+        begin
+            @(negedge clk);
+            query_layer = l;
+            state_read_start = 1;
+            @(negedge clk);
+            state_read_start = 0;
+            k = 0;
+            guard = 0;
+            while (!done) begin
+                att_ready = stall_mode == 0 || lfsr[11];
+                @(posedge clk);
+                if (att_valid && att_ready) begin
+                    for (i = 0; i < ATT_LANES; i = i + 1)
+                        if (att_data[32*i +: 32] !== 32'h5000_0000 + seed * 4096 + k + i)
+                            $fatal(1, "STATE read word %0d got %h expected seed %0d", k + i, att_data[32*i +: 32], seed);
+                    k = k + ATT_LANES;
+                end
+                @(negedge clk);
+                att_ready = 0;
+                guard = guard + 1;
+                if (guard > 100000) $fatal(1, "STATE read timeout");
+            end
+            if (error || k != caps[l]) $fatal(1, "STATE read delivered %0d of %0d words", k, caps[l]);
+            @(negedge clk);
+        end
+    endtask
+
     integer t, p, l, h, mode_pass, ops, i;
     initial begin
         for (i = 0; i < MEM_WORDS; i = i + 1) begin
@@ -278,7 +356,7 @@ module seq_state_engine_tb #(
         // Descriptor legality.
         configure(0, 0, 64'h3, 0);                       // unaligned base
         configure(0, 0, 64'h4_0000_0000, 0);              // beyond ADDR_BITS
-        configure(7, 0, 64'h100, 0);                     // layer beyond LAYERS
+        configure(9, 0, 64'h100, 0);                     // layer beyond LAYERS
         configure(0, 3, {35'd0, 5'd0, 4'd0, 2'd0, 2'd0, 8'(HEAD_DIM + 1), 8'd2}, 0);   // head dim too large
         configure(0, 3, {35'd0, 5'd0, 4'd1, 2'd0, 2'd0, 8'(HEAD_DIM), 8'd2}, 0);       // unknown format
         configure(0, 9, 64'h0, 0);                       // unknown field
@@ -325,6 +403,33 @@ module seq_state_engine_tb #(
             if (memory[i] !== model[i])
                 $fatal(1, "memory word %0d got %h expected %h", i, memory[i], model[i]);
 
+        // STATE: two copies, commit and rollback. Layer 4 has 24 words per slot.
+        setup_layer(4, 1, ATT_LANES, 2, 0, 24, 32'h38000, 0, 128);
+        @(negedge clk);
+        query_layer = 4;
+        query_position = 1;
+        #1;
+        if (append_legal || attend_legal) $fatal(1, "STATE layer accepted append/attend");
+        setup_layer(5, 1, ATT_LANES, 2, 0, 24, 32'h38004, 0, 128);      // unaligned slot
+        @(negedge clk);
+        query_layer = 5;
+        #1;
+        if (state_legal) $fatal(1, "unaligned STATE slot accepted");
+        state_write(4, 1);
+        state_pulse(4, 0);                // commit A
+        state_read(4, 1);
+        state_write(4, 2);
+        state_read(4, 1);                 // B is not committed yet
+        state_pulse(4, 1);                // roll B back
+        state_pulse(4, 0);                // nothing to commit
+        state_read(4, 1);
+        state_write(4, 3);
+        state_pulse(4, 0);                // commit C
+        state_read(4, 3);
+        state_write(4, 4);
+        state_pulse(4, 0);                // commit D (the copies alternate)
+        state_read(4, 4);
+
         // Error injection: a write error fails the append; a read error the attend.
         write_fault_at = write_beats;
         do_append(0, 20, 1);
@@ -336,7 +441,7 @@ module seq_state_engine_tb #(
         do_append(2, 20, 0);
         do_attend(2, 0, 21, 0);
 
-        $display("PASS: seq_state_engine %0d commands (FULL, WINDOW wrap, unaligned, errors) head_dim=%0d lanes=%0d stall_mode=%0d",
+        $display("PASS: seq_state_engine %0d commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=%0d lanes=%0d stall_mode=%0d",
                  ops + 4, HEAD_DIM, ATT_LANES, stall_mode);
         $finish;
     end

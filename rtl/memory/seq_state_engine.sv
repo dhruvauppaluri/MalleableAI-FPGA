@@ -19,8 +19,15 @@
 // segments). The window (the capacity field in WINDOW mode) may be smaller
 // than the ring: a batched prefill appends every position of the batch before
 // the first of them attends, so the ring must also hold the batch's newer
-// positions without overwriting the oldest one still in a window. STATE slots are handled by
-// seq_state_slots (fixed-size slots streamed to their own engines).
+// positions without overwriting the oldest one still in a window.
+//
+// STATE (convolution taps, recurrent state): a fixed slot of `capacity` words
+// per layer, kept as two copies at key_base and key_base + head_stride. One
+// copy is committed. state_read streams the committed copy (ATT_LANES words
+// per beat, on the same stream port as attention); state_write takes the
+// updated slot from state_in into the other copy with wide strobed writes;
+// state_commit makes that copy the committed one, state_rollback discards it.
+// The arithmetic on the slot belongs to its compute engine.
 //
 // Q16 is the only storage format today (one 32-bit word per element). Every
 // address is ADDR_BITS wide. Positions are POS_BITS wide.
@@ -64,6 +71,15 @@ module seq_state_engine #(
     input wire [15:0] append_key_source,
     input wire [15:0] append_value_source,
     input wire attend_start,
+    // STATE slots.
+    output wire state_legal,                      // query_layer is a usable STATE layer
+    input wire state_read_start,
+    input wire state_write_start,
+    input wire state_commit,
+    input wire state_rollback,
+    input wire state_in_valid,
+    input wire [32*VLANES-1:0] state_in_data,
+    output wire state_in_ready,
     output reg busy,
     output reg done,
     output reg error,
@@ -107,7 +123,7 @@ module seq_state_engine #(
     localparam integer BW = DATA_BYTES / 4;                 // words per beat
     localparam integer SIZE = $clog2(DATA_BYTES);
     localparam integer WORD_SEL = $clog2(BW);
-    localparam [1:0] FULL = 2'd0, WINDOW = 2'd1;
+    localparam [1:0] FULL = 2'd0, WINDOW = 2'd1, STATE = 2'd2;
     localparam [7:0] F_KEY_BASE = 0, F_VALUE_BASE = 1, F_HEAD_STRIDE = 2, F_GEOMETRY = 3,
                      F_CAPACITY = 4;
 
@@ -128,6 +144,8 @@ module seq_state_engine #(
     reg [4:0] window_log2 [0:LAYERS-1];
     reg [POS_BITS-1:0] capacity [0:LAYERS-1];
     reg [LAYERS-1:0] configured;
+    reg [LAYERS-1:0] state_copy;                  // committed STATE copy (0 or 1)
+    reg [LAYERS-1:0] state_dirty;                 // the other copy holds an uncommitted update
 
     // Geometry word: [7:0] kv heads, [15:8] head dim, [17:16] mode,
     // [23:20] format (0 = Q16), [28:24] log2 ring slots (WINDOW mode).
@@ -138,7 +156,7 @@ module seq_state_engine #(
     wire [4:0] g_window = cfg_value[28:24];
     wire geometry_legal = g_heads != 0 && g_dim != 0 && g_dim <= MAX_HEAD_DIM &&
                           g_dim % ATT_LANES == 0 && g_format == 0 &&
-                          (g_mode == FULL || (g_mode == WINDOW && g_window < POS_BITS)) &&
+                          (g_mode == FULL || g_mode == STATE || (g_mode == WINDOW && g_window < POS_BITS)) &&
                           cfg_value[63:29] == 0 && cfg_value[19:18] == 0 &&
                           {8'd0, g_heads} * {8'd0, g_dim} <= 16'hffff;
     wire layer_ok = cfg_layer < LAYERS;
@@ -152,12 +170,16 @@ module seq_state_engine #(
     wire q_layer_ok = query_layer < LAYERS && configured[query_layer[$clog2(LAYERS)-1:0]];
     wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
     wire q_window = mode[ql] == WINDOW;
+    wire q_state = mode[ql] == STATE;
+    assign state_legal = q_layer_ok && q_state && capacity[ql] % ATT_LANES == 0 &&
+        key_base[ql][SIZE-1:0] == 0 && head_stride[ql][SIZE-1:0] == 0 &&
+        {{(ADDR_BITS-POS_BITS){1'b0}}, capacity[ql]} * 4 <= head_stride[ql];
     // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
     wire [POS_BITS:0] ring_size = {{POS_BITS{1'b0}}, 1'b1} << window_log2[ql];
     assign attend_positions = q_window && query_position > capacity[ql] ? capacity[ql] : query_position;
-    assign append_legal = q_layer_ok && (q_window ? {1'b0, capacity[ql]} <= ring_size :
+    assign append_legal = q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
                                                     query_position < capacity[ql]);
-    assign attend_legal = q_layer_ok && query_head < kv_heads[ql] && query_position != 0 &&
+    assign attend_legal = q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
                           (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
     assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {8'd0, head_dim[ql]} : 16'd0;
     assign layer_head_dim = q_layer_ok ? head_dim[ql] : 8'd0;
@@ -174,8 +196,8 @@ module seq_state_engine #(
     endfunction
 
     // ----- Command state -----
-    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_AW = 3, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8;
+    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_W = 4, A_B = 5,
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12;
     reg [3:0] state;
     reg [$clog2(LAYERS)-1:0] layer;
     reg [7:0] head;
@@ -202,7 +224,7 @@ module seq_state_engine #(
     assign m_axi_awsize = SIZE[2:0];
     assign m_axi_awburst = 2'b01;
     assign m_axi_wlast = 1'b1;
-    assign m_axi_bready = state == A_B;
+    assign m_axi_bready = state == A_B || state == W_B;
 
     // Beat data and strobes for the beat at beat_address.
     reg [8*DATA_BYTES-1:0] beat_data;
@@ -301,9 +323,37 @@ module seq_state_engine #(
                     gear_next[base_count + gi] = reader_data[32 * (gi + gear_skip) +: 32];
     end
 
+    // ----- STATE write: ATT_LANES-word chunks into aligned beats -----
+    reg [ADDR_BITS-1:0] state_address;            // byte address of the next word
+    reg [31:0] state_left;                        // words still to take
+    reg state_started;
+    reg [8*DATA_BYTES-1:0] state_beat;
+    reg [DATA_BYTES-1:0] state_strobe;
+    wire [WORD_SEL-1:0] state_offset = state_address[SIZE-1:2];
+    assign state_in_ready = state == W_COLLECT && state_started && state_left != 0;
+    wire state_take = state_in_valid && state_in_ready;
+    wire state_beat_full = {1'b0, state_offset} + ATT_LANES == BW || state_left == ATT_LANES;
+    reg [8*DATA_BYTES-1:0] state_beat_next;
+    reg [DATA_BYTES-1:0] state_strobe_next;
+    integer si;
+    always @* begin
+        state_beat_next = state_beat;
+        state_strobe_next = state_strobe;
+        for (si = 0; si < ATT_LANES; si = si + 1) begin
+            state_beat_next[32 * (state_offset + si) +: 32] = state_in_data[32*si +: 32];
+            state_strobe_next[4 * (state_offset + si) +: 4] = 4'hf;
+        end
+    end
+    // The uncommitted copy of the current layer.
+    wire [ADDR_BITS-1:0] state_shadow_base = key_base[layer] +
+        (state_copy[layer] ? {ADDR_BITS{1'b0}} : head_stride[layer]);
+
     always @(posedge clk) begin
         if (reset) begin
             configured <= 0;
+            state_copy <= 0;
+            state_dirty <= 0;
+            state_started <= 0;
             state <= IDLE;
             busy <= 0;
             done <= 0;
@@ -340,6 +390,8 @@ module seq_state_engine #(
                         mode[cfg_layer[$clog2(LAYERS)-1:0]] <= g_mode;
                         window_log2[cfg_layer[$clog2(LAYERS)-1:0]] <= g_window;
                         configured[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b1;
+                        state_copy[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b0;
+                        state_dirty[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b0;
                     end
                     default: capacity[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[POS_BITS-1:0];
                 endcase
@@ -370,6 +422,38 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         state <= A_READ;
+                    end else if (state_read_start) begin
+                        // One segment: the committed copy. The other three are empty.
+                        layer <= ql;
+                        seg_address[0] <= key_base[ql] + (state_copy[ql] ? head_stride[ql] : {ADDR_BITS{1'b0}});
+                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, capacity[ql]};
+                        seg_words[1] <= 0;
+                        seg_words[2] <= 0;
+                        seg_words[3] <= 0;
+                        segment <= 0;
+                        filled <= 1;
+                        busy <= 1;
+                        error <= 0;
+                        gear_count <= 0;
+                        gear_skip <= 0;
+                        gear_take <= 0;
+                        state <= S_ISSUE;
+                    end else if (state_write_start) begin
+                        layer <= ql;
+                        state_left <= {{(32-POS_BITS){1'b0}}, capacity[ql]};
+                        state_started <= 0;
+                        state_beat <= 0;
+                        state_strobe <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        state <= W_COLLECT;
+                    end else if (state_commit) begin
+                        if (state_dirty[ql]) begin
+                            state_copy[ql] <= !state_copy[ql];
+                            state_dirty[ql] <= 0;
+                        end
+                    end else if (state_rollback) begin
+                        state_dirty[ql] <= 0;
                     end else if (attend_start) begin
                         layer <= ql;
                         head <= query_head;
@@ -497,6 +581,53 @@ module seq_state_engine #(
                     done <= 1;
                     busy <= 0;
                     state <= IDLE;
+                end
+                // STATE write into the uncommitted copy (the layer register is
+                // valid from W_COLLECT's first cycle, which sets the address).
+                W_COLLECT: begin
+                    if (!state_started) begin
+                        state_address <= state_shadow_base;
+                        state_started <= 1;
+                    end else if (state_take) begin
+                        state_beat <= state_beat_next;
+                        state_strobe <= state_strobe_next;
+                        state_left <= state_left - ATT_LANES;
+                        state_address <= state_address + ATT_LANES * 4;
+                        if (state_beat_full)
+                            state <= W_BEAT;
+                    end
+                end
+                W_BEAT: begin
+                    m_axi_awaddr <= (state_address - 1'b1) & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                    m_axi_awvalid <= 1;
+                    m_axi_wdata <= state_beat;
+                    m_axi_wstrb <= state_strobe;
+                    m_axi_wvalid <= 1;
+                    state <= W_W;
+                end
+                W_W: begin
+                    if (m_axi_awvalid && m_axi_awready)
+                        m_axi_awvalid <= 0;
+                    if (m_axi_wvalid && m_axi_wready)
+                        m_axi_wvalid <= 0;
+                    if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
+                        state <= W_B;
+                end
+                W_B: if (m_axi_bvalid) begin
+                    state_beat <= 0;
+                    state_strobe <= 0;
+                    if (m_axi_bresp != 2'b00) begin
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else if (state_left == 0) begin
+                        state_dirty[layer] <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else
+                        state <= W_COLLECT;
                 end
                 default: state <= IDLE;
             endcase
