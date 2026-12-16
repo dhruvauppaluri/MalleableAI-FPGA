@@ -14,6 +14,13 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 
 
 def reference(spec, weights, prompt, decode_steps):
+    """Expected observations only: every key names a captured region."""
+    return reference_with_state(spec, weights, prompt, decode_steps)[0]
+
+
+def reference_with_state(spec, weights, prompt, decode_steps):
+    """Expected observations plus the per-layer windows and caches that
+    apply_rings needs to lay out sliding-window rings."""
     model = ScaledIntegerDecoder(spec, weights)
     expected = {}
     tokens = list(prompt)
@@ -33,15 +40,13 @@ def reference(spec, weights, prompt, decode_steps):
         # AXI cache layout is head, slot, component (rings are applied later).
         expected[f'cache{layer}.keys'] = np.asarray(keys).transpose(1, 0, 2).reshape(-1).tolist()
         expected[f'cache{layer}.values'] = np.asarray(values).transpose(1, 0, 2).reshape(-1).tolist()
-    expected['_windows'] = model.windows
-    expected['_cache'] = model.cache
-    return expected
+    return expected, model.windows, model.cache
 
 
-def apply_rings(expected, observations, spec):
+def apply_rings(state, observations, spec):
     """A sliding-window layer's cache is a ring sized by the compiler: position
     p in slot p % slots, the latest write wins, untouched slots stay zero."""
-    windows, cache = expected.pop('_windows'), expected.pop('_cache')
+    expected, windows, cache = state
     kv_width = spec['n_kv_heads'] * spec['head_dim']
     for layer, window in enumerate(windows):
         if window is None:
@@ -66,7 +71,8 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
                                      step_configs=step_configs, stream_bytes=stream_bytes,
                                      telemetry=telemetry, fuse_scales=fuse_scales,
                                      seq_engine=seq_engine)
-    expected = apply_rings(reference(spec, weights, prompt, decode_steps), program.observations, spec)
+    expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
+                           program.observations, spec)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}

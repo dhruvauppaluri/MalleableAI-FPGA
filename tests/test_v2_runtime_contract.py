@@ -23,10 +23,17 @@ class ScaledRuntimeContractTests(unittest.TestCase):
                      head_dim=8, d_ff=32, vocab=32)
         with self.assertRaisesRegex(ValueError, 'scaled INT8 contract'):
             scaled_engine(spec, _arrays(synthetic_weights(spec)), 'int8')
+        too_wide = _spec(n_layers=1, d_model=512, n_heads=2, n_kv_heads=1, head_dim=256,
+                         d_ff=32, vocab=32)
+        with self.assertRaisesRegex(ValueError, 'scaled INT8 contract'):
+            scaled_engine(too_wide, _arrays(synthetic_weights(too_wide)), 'int8')
+
+    def test_head_dim_128_runs_scaled_decoder(self):
+        # Head dimensions 4-128 are in the contract (wide-head RTL fixtures are bit-exact).
         wide = _spec(n_layers=1, d_model=256, n_heads=2, n_kv_heads=1, head_dim=128,
                      d_ff=32, vocab=32)
-        with self.assertRaisesRegex(ValueError, 'scaled INT8 contract'):
-            scaled_engine(wide, _arrays(synthetic_weights(wide)), 'int8')
+        logits, _ = scaled_engine(wide, _arrays(synthetic_weights(wide)), 'int8').step(3)
+        self.assertEqual(len(logits), 32)
 
     def test_int4_has_no_accepted_contract(self):
         spec = _spec(n_layers=1, d_model=16, n_heads=2, n_kv_heads=1, head_dim=8, d_ff=32, vocab=32)
