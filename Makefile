@@ -334,6 +334,15 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 	@for seed in 1 2; do \
 		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith8_$$seed --head-dim 8 --cases 420 --seed $$seed --seq-engine || exit 1; \
 		$(SEQ_PRODUCT) +decoder=$(BUILD_DIR)/seq_arith8_$$seed +stall_mode=3 | grep -E '^PASS' || exit 1; done
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_window --head-dim 8 --kv-heads 2 --stream-bytes 32 \
+		--telemetry --seq-engine --layer-types sliding,full --window 8 --decode-steps 8 --no-intermediates --prompt $(SEQ_LONG_PROMPT)
+	$(SEQ_PRODUCT) +decoder=$(BUILD_DIR)/seq_window +stall_mode=3 | grep -E '^PASS'
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_window4 --head-dim 8 --kv-heads 2 --stream-bytes 32 \
+		--telemetry --seq-engine --layer-types full,sliding --window 4 --decode-steps 8 --prompt $(SEQ_LONG_PROMPT)
+	$(SEQ_PRODUCT) +decoder=$(BUILD_DIR)/seq_window4 +stall_mode=0 | grep -E '^PASS'
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_window_unbatched --head-dim 8 --kv-heads 1 --stream-bytes 32 \
+		--unfused --seq-engine --layer-types sliding,sliding --window 2 --prompt 1,7,11 --decode-steps 2 --no-intermediates
+	$(VVP) $(BUILD_DIR)/v2_scaled_head8_tb.out +decoder=$(BUILD_DIR)/seq_window_unbatched +stall_mode=3 | grep -E '^PASS'
 	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith4 --head-dim 4 --cases 98 --seed 9 --seq-engine
 	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/seq_arith4 +stall_mode=3 | grep -E '^PASS'
 	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith_long --head-dim 8 --cases 112 --seed 7 --long-attention --seq-engine

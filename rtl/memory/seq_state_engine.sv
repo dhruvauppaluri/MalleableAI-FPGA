@@ -13,9 +13,13 @@
 //   attend   SEQ_ATTEND: streams one KV head's keys for `positions` entries,
 //            then its values, to the attention unit, ATT_LANES words per beat.
 //
-// Modes: FULL (entry p at slot p) and WINDOW (ring of 2^window_log2 slots;
-// attention streams the last min(count, window) positions, oldest first, as
-// at most two contiguous segments). STATE slots are handled by
+// Modes: FULL (entry p at slot p) and WINDOW (a ring of 2^ring_log2 slots,
+// position p in slot p mod ring; attention streams the last
+// min(count, window) positions, oldest first, as at most two contiguous
+// segments). The window (the capacity field in WINDOW mode) may be smaller
+// than the ring: a batched prefill appends every position of the batch before
+// the first of them attends, so the ring must also hold the batch's newer
+// positions without overwriting the oldest one still in a window. STATE slots are handled by
 // seq_state_slots (fixed-size slots streamed to their own engines).
 //
 // Q16 is the only storage format today (one 32-bit word per element). Every
@@ -126,7 +130,7 @@ module seq_state_engine #(
     reg [LAYERS-1:0] configured;
 
     // Geometry word: [7:0] kv heads, [15:8] head dim, [17:16] mode,
-    // [23:20] format (0 = Q16), [28:24] log2 window.
+    // [23:20] format (0 = Q16), [28:24] log2 ring slots (WINDOW mode).
     wire [7:0] g_heads = cfg_value[7:0];
     wire [7:0] g_dim = cfg_value[15:8];
     wire [1:0] g_mode = cfg_value[17:16];
@@ -148,11 +152,13 @@ module seq_state_engine #(
     wire q_layer_ok = query_layer < LAYERS && configured[query_layer[$clog2(LAYERS)-1:0]];
     wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
     wire q_window = mode[ql] == WINDOW;
-    wire [POS_BITS-1:0] window_size = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[ql];
-    assign attend_positions = q_window && query_position > window_size ? window_size : query_position;
-    assign append_legal = q_layer_ok && (q_window || query_position < capacity[ql]);
+    // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
+    wire [POS_BITS:0] ring_size = {{POS_BITS{1'b0}}, 1'b1} << window_log2[ql];
+    assign attend_positions = q_window && query_position > capacity[ql] ? capacity[ql] : query_position;
+    assign append_legal = q_layer_ok && (q_window ? {1'b0, capacity[ql]} <= ring_size :
+                                                    query_position < capacity[ql]);
     assign attend_legal = q_layer_ok && query_head < kv_heads[ql] && query_position != 0 &&
-                          (q_window || query_position <= capacity[ql]);
+                          (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
     assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {8'd0, head_dim[ql]} : 16'd0;
     assign layer_head_dim = q_layer_ok ? head_dim[ql] : 8'd0;
 
@@ -222,9 +228,8 @@ module seq_state_engine #(
     reg [ADDR_BITS-1:0] seg_address [0:3];
     reg [31:0] seg_words [0:3];
     wire [ADDR_BITS-1:0] att_head_offset = head * head_stride[layer];
-    wire [POS_BITS-1:0] att_count = mode[layer] == WINDOW &&
-        position > ({{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer]) ?
-        ({{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer]) : position;
+    wire [POS_BITS-1:0] att_count = mode[layer] == WINDOW && position > capacity[layer] ?
+        capacity[layer] : position;
     wire [POS_BITS-1:0] att_first = position - att_count;
     wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, mode[layer], window_log2[layer]);
     wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer];

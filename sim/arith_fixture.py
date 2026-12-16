@@ -223,7 +223,7 @@ class Builder:
         fields = {'key_base': key_base, 'value_base': value_base, 'head_stride': 4 * slots * hd,
                   'geometry': 1 | (hd << 8) | ((1 if window else 0) << 16)
                               | ((log2_window or 0) << 24),
-                  'capacity': slots}
+                  'capacity': slots}          # WINDOW: the window, here the whole ring
         for name, value in fields.items():
             self.schedule.append(Instr('SEQ_CFG', f'a{self.cases}.{name}', dict(
                 layer=0, field=SEQ_FIELDS[name], value=value)))

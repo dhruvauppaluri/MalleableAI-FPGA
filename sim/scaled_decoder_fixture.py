@@ -30,9 +30,29 @@ def reference(spec, weights, prompt, decode_steps):
         if position + 1 >= len(prompt):
             tokens.append(generated)
     for layer, (keys, values) in enumerate(model.cache):
-        # AXI cache layout is head, position, component.
+        # AXI cache layout is head, slot, component (rings are applied later).
         expected[f'cache{layer}.keys'] = np.asarray(keys).transpose(1, 0, 2).reshape(-1).tolist()
         expected[f'cache{layer}.values'] = np.asarray(values).transpose(1, 0, 2).reshape(-1).tolist()
+    expected['_windows'] = model.windows
+    expected['_cache'] = model.cache
+    return expected
+
+
+def apply_rings(expected, observations, spec):
+    """A sliding-window layer's cache is a ring sized by the compiler: position
+    p in slot p % slots, the latest write wins, untouched slots stay zero."""
+    windows, cache = expected.pop('_windows'), expected.pop('_cache')
+    kv_width = spec['n_kv_heads'] * spec['head_dim']
+    for layer, window in enumerate(windows):
+        if window is None:
+            continue
+        slots = observations[f'cache{layer}.keys'][1] // kv_width
+        for name, entries in zip(('keys', 'values'), cache[layer]):
+            entries = np.asarray(entries)
+            ring = np.zeros((slots, *entries.shape[1:]), dtype=entries.dtype)
+            for position, entry in enumerate(entries):
+                ring[position % slots] = entry
+            expected[f'cache{layer}.{name}'] = ring.transpose(1, 0, 2).reshape(-1).tolist()
     return expected
 
 
@@ -46,7 +66,7 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
                                      step_configs=step_configs, stream_bytes=stream_bytes,
                                      telemetry=telemetry, fuse_scales=fuse_scales,
                                      seq_engine=seq_engine)
-    expected = reference(spec, weights, prompt, decode_steps)
+    expected = apply_rings(reference(spec, weights, prompt, decode_steps), program.observations, spec)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}
@@ -71,6 +91,10 @@ def main():
     parser.add_argument('--telemetry', action='store_true')
     parser.add_argument('--kv-heads', type=int, default=1,
                         help='KV heads of the synthetic model (must divide its query heads)')
+    parser.add_argument('--window', type=int, default=None,
+                        help='sliding window (power of two) for the layers marked sliding')
+    parser.add_argument('--layer-types', default=None,
+                        help='comma-separated full/sliding per layer (needs --seq-engine)')
     parser.add_argument('--seq-engine', action='store_true',
                         help='KV through the sequence state engine (SEQ_APPEND / SEQ_ATTEND)')
     parser.add_argument('--unfused', action='store_true',
@@ -89,6 +113,10 @@ def main():
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
         weights = synthetic_weights(spec)
+    if args.layer_types:
+        spec = dict(spec, sliding_window=args.window,
+                    layer_types=[{'full': 'full_attention', 'sliding': 'sliding_attention'}[t]
+                                 for t in args.layer_types.split(',')])
     step_configs = None
     if args.reconfigure:
         cycle = [FabricConfig(active_columns=columns, active_lanes=lanes, exec_mode='gemv')

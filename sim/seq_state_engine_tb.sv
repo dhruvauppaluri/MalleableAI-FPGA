@@ -219,7 +219,7 @@ module seq_state_engine_tb #(
         integer n, first, j, i, got, expected_words, k, consumed;
         reg [31:0] expected [0:16383];
         begin
-            n = modes[l] == 1 && count > (1 << wlog[l]) ? (1 << wlog[l]) : count;
+            n = modes[l] == 1 && count > caps[l] ? caps[l] : count;
             first = count - n;
             expected_words = 0;
             for (k = 0; k < 2; k = k + 1)
@@ -294,6 +294,8 @@ module seq_state_engine_tb #(
         setup_layer(0, 3, HEAD_DIM, 0, 0, 40, 32'h1004, 32'h6008, 40 * HEAD_DIM * 4 + 4);
         setup_layer(1, 2, HEAD_DIM, 1, 3, 8, 32'h10000, 32'h12014, 8 * HEAD_DIM * 4 + 12);
         setup_layer(2, 1, ATT_LANES, 0, 0, 64, 32'h20020, 32'h24004, 64 * ATT_LANES * 4);
+        // Layer 3: WINDOW of 5 positions in a ring of 16 slots (window < ring).
+        setup_layer(3, 2, HEAD_DIM, 1, 4, 5, 32'h30000, 32'h34000, 16 * HEAD_DIM * 4);
         @(negedge clk);
         query_layer = 0;
         query_position = 40;
@@ -313,7 +315,7 @@ module seq_state_engine_tb #(
 
         ops = 0;
         for (p = 0; p < 20; p = p + 1)
-            for (l = 0; l < 3; l = l + 1) begin
+            for (l = 0; l < 4; l = l + 1) begin
                 do_append(l, p, 0);
                 for (h = 0; h < heads[l]; h = h + 1)
                     do_attend(l, h, p + 1, 0);

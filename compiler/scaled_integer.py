@@ -82,6 +82,26 @@ def validate_model(spec, weights):
     return converted
 
 
+def layer_windows(spec):
+    """Per-layer attention window: None (full) or a power-of-two position count.
+
+    Follows the Hugging Face convention: ``layer_types`` lists
+    'full_attention' / 'sliding_attention' per layer and ``sliding_window``
+    gives the window. Without ``layer_types`` every layer is full.
+    """
+    types = spec.get('layer_types')
+    if types is None:
+        return [None] * spec['n_layers']
+    window = spec.get('sliding_window')
+    if (len(types) != spec['n_layers']
+            or any(t not in ('full_attention', 'sliding_attention') for t in types)):
+        raise ValueError('layer_types must name full_attention or sliding_attention per layer')
+    if 'sliding_attention' in types and (type(window) is not int or window < 1
+                                         or window & (window - 1) or window > 1 << 23):
+        raise ValueError('sliding_window must be a power of two up to 2^23')
+    return [window if t == 'sliding_attention' else None for t in types]
+
+
 class ScaledIntegerDecoder:
     def __init__(self, spec, weights):
         spec = dict(spec)
@@ -90,6 +110,7 @@ class ScaledIntegerDecoder:
         self.spec = spec
         self.position = 0
         self.cache = [([], []) for _ in range(spec['n_layers'])]
+        self.windows = layer_windows(spec)
         self.constants = {name: np.rint(value * Q).astype(np.int64)
                           for name, value in weights.items()}
         self.matrices = {}
@@ -209,9 +230,11 @@ class ScaledIntegerDecoder:
             keys.append(self.record(prefix + 'key_rotary', self.rope(project('self_attn.k_proj', x))).reshape(-1, hd))
             values.append(project('self_attn.v_proj', x).reshape(-1, hd))
             context = []
+            # A sliding-window layer attends over its last `window` positions.
+            first = 0 if self.windows[i] is None else max(0, len(keys) - self.windows[i])
             for j, q in enumerate(query):
                 kv = j * self.spec['n_kv_heads'] // self.spec['n_heads']
-                context.extend(self.attention(q, np.asarray(keys)[:, kv], np.asarray(values)[:, kv]))
+                context.extend(self.attention(q, np.asarray(keys)[first:, kv], np.asarray(values)[first:, kv]))
             context = self.record(prefix + 'attention_context', context)
             hidden = self.record(prefix + 'attention_residual', hidden + project('self_attn.o_proj', context))
             x = self.norm(hidden, prefix + 'post_attention_layernorm.weight')

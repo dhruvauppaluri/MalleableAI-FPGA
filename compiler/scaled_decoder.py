@@ -5,7 +5,7 @@ import numpy as np
 from .codegen import COUNTER_NAMES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1
 from .decoder import DecoderProgram
 from .isa import Instr
-from .scaled_integer import ScaledIntegerDecoder
+from .scaled_integer import ScaledIntegerDecoder, layer_windows
 
 
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
@@ -66,6 +66,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         raise ValueError('step configurations must cover the entire sequence')
 
     kv_width = hd * kv_heads
+    windows = layer_windows(spec)
+    if any(w is not None for w in windows) and not seq_engine:
+        raise ValueError('sliding-window layers need the sequence state engine')
+    # A sliding layer keeps a power-of-two ring; a full layer one slot per step.
+    # A batched prefill appends the whole batch before the first of its
+    # positions attends, so the ring also holds the batch's newer positions.
+    ring_batch = prefill_batch if streaming and fuse_scales and step_configs is None else 1
+    slots = [steps if w is None else 1 << (w + ring_batch - 2).bit_length() for w in windows]
     shapes = {
         'self_attn.q_proj': (d, d), 'self_attn.k_proj': (kv_width, d),
         'self_attn.v_proj': (kv_width, d), 'self_attn.o_proj': (d, d),
@@ -148,7 +156,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          for name, shape in shapes.items()})
         norms.append([constant(prefix + name + '.weight')
                       for name in ('input_layernorm', 'post_attention_layernorm')])
-        cache.append([external([0] * (steps * kv_width)) for _ in range(2)])
+        cache.append([external([0] * (slots[layer] * kv_width)) for _ in range(2)])
     gain_final = constant('model.norm.weight')
     vocabulary = matrix('lm_head.weight', vocab, d)
 
@@ -241,10 +249,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         if layers > 256 or kv_heads > 255 or hd > 255:
             raise ValueError('model exceeds sequence descriptor fields')
         for layer, (key_address, value_address) in enumerate(cache):
+            window = windows[layer]
+            mode = SEQ_MODES['full'] if window is None else SEQ_MODES['window']
+            log2_ring = 0 if window is None else slots[layer].bit_length() - 1
             for field, value in (('key_base', key_address), ('value_base', value_address),
-                                 ('head_stride', 4 * steps * hd),
-                                 ('geometry', kv_heads | (hd << 8) | (SEQ_MODES['full'] << 16)),
-                                 ('capacity', steps)):
+                                 ('head_stride', 4 * slots[layer] * hd),
+                                 ('geometry', kv_heads | (hd << 8) | (mode << 16) | (log2_ring << 24)),
+                                 ('capacity', slots[layer] if window is None else window)):
                 emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer,
                      field=SEQ_FIELDS[field], value=value)
 
@@ -362,8 +373,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         emit('SYNC', prefixes[-1])
 
     for layer, (keys, values) in enumerate(cache):
-        observations[f'cache{layer}.keys'] = (keys // 4, steps * kv_width)
-        observations[f'cache{layer}.values'] = (values // 4, steps * kv_width)
+        observations[f'cache{layer}.keys'] = (keys // 4, slots[layer] * kv_width)
+        observations[f'cache{layer}.values'] = (values // 4, slots[layer] * kv_width)
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,
                                 stream_bytes=stream_bytes or 32)
