@@ -120,6 +120,10 @@ module v2_axi_top_tb #(
     localparam integer W_QUEUE = 8;
     localparam integer STRIPE_BITS = $clog2(LANE_STRIPE);
     integer w_latency = 12;
+    // +lane_rate=N: each lane returns at most one read beat every N cycles
+    // (a pseudo-channel slower than the compute-side stream).
+    integer lane_rate = 1;
+    initial void'($value$plusargs("lane_rate=%d", lane_rate));
     integer w_beats = 0, w_bursts = 0, w_max_outstanding = 0, w_fault_beat = -1;
     integer s_write_beats = 0, s_fault_beat = -1;
     wire [31:0] s_beats = w_beats;
@@ -149,7 +153,7 @@ module v2_axi_top_tb #(
     always_comb begin
         for (ml = 0; ml < L; ml = ml + 1) begin
             hbm_arready[ml] = q_count[ml] < W_QUEUE && (stall_mode == 0 || lane_entropy[ml][0]);
-            hbm_rvalid[ml] = r_left[ml] != 0 &&
+            hbm_rvalid[ml] = r_left[ml] != 0 && cycle % lane_rate == 0 &&
                              !(stall_mode != 0 && !lane_entropy[ml][3] && (stall_mode != 3 || congested));
             hbm_rlast[ml] = r_left[ml] == 1;
             hbm_rresp[2*ml +: 2] = lane_fault ? 2'b10 : 2'b00;
