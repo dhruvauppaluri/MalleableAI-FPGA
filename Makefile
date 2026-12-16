@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq test-v2-hbm \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq test-v2-hbm test-v2-wide-heads \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -396,6 +396,29 @@ $(BUILD_DIR)/hbm32/Vv2_axi_top_tb: $(HBM_TB_RTL) Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 \
 		-GAXI_WORDS=1048576 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
 		-GHBM_LANES=32 -GLANE_STRIPE=256 -GLANE_MAX_BURST=16 -GLANE_LOCAL_ADDRESSING=1 --Mdir $(BUILD_DIR)/hbm32 $(HBM_TB_RTL)
+
+# Head dimensions beyond 4 and 8 (Qwen3-0.6B uses 128): decoders through the
+# staged path and the sequence state engine, and extreme-value operator sweeps
+# including long and sliding-window attention, at head 16 and 128.
+.PHONY: test-v2-wide-heads
+WIDE_HEADS := 16 128
+test-v2-wide-heads: $(foreach h,$(WIDE_HEADS),$(BUILD_DIR)/wide_hd$(h)/Vv2_axi_top_tb)
+	@for hd in $(WIDE_HEADS); do T=$(BUILD_DIR)/wide_hd$$hd/Vv2_axi_top_tb; \
+		for seq in "" "--seq-engine"; do \
+			PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq} --head-dim $$hd \
+				--kv-heads 1 --stream-bytes 32 --telemetry $$seq --prompt 1,7,11,3,9 --decode-steps 3 > /dev/null || exit 1; \
+			$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_fx$${seq:+_seq} +stall_mode=3 | grep -E '^PASS' || exit 1; done; \
+		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/wide_hd$${hd}_arith --head-dim $$hd --cases 140 --seed 1 \
+			--seq-engine > /dev/null || exit 1; \
+		$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_arith +stall_mode=3 | grep -E '^PASS' || exit 1; \
+		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/wide_hd$${hd}_arith_staged --head-dim $$hd --cases 70 \
+			--seed 3 > /dev/null || exit 1; \
+		$$T +decoder=$(BUILD_DIR)/wide_hd$${hd}_arith_staged +stall_mode=3 | grep -E '^PASS' || exit 1; done
+
+$(BUILD_DIR)/wide_hd%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=$* -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=1048576 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=262144 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/wide_hd$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes

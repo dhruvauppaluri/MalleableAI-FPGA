@@ -74,7 +74,15 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ATT_PROB = 19;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
-    localparam signed [95:0] ATT_SCALE = HEAD_DIM == 4 ? 96'sd536870912 : 96'sd379625062;
+    // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
+    localparam signed [95:0] ATT_SCALE = HEAD_DIM == 4 ? 96'sd536870912 :
+                                         HEAD_DIM == 8 ? 96'sd379625062 :
+                                         HEAD_DIM == 16 ? 96'sd268435456 :
+                                         HEAD_DIM == 32 ? 96'sd189812531 :
+                                         HEAD_DIM == 64 ? 96'sd134217728 : 96'sd94906266;
+    initial if (HEAD_DIM != 4 && HEAD_DIM != 8 && HEAD_DIM != 16 && HEAD_DIM != 32 &&
+                HEAD_DIM != 64 && HEAD_DIM != 128)
+        $fatal(1, "HEAD_DIM must be 4, 8, 16, 32, 64 or 128");
     // ceil(2^39 / 127): floor(x / 127) == (x * RECIP127) >> 39 for every 32-bit x.
     localparam [32:0] RECIP127 = 33'd4328785937;
     localparam integer LANE_BITS = $clog2(HEAD_DIM);

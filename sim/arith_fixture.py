@@ -186,7 +186,7 @@ class Builder:
         base = self.work
         if self.seq_engine:
             return self.seq_attention(query, keys, values, expected, total, log2_window)
-        keys_at, values_at = base + 16, base + 16 + n * hd
+        keys_at, values_at = base + hd + 16, base + hd + 16 + n * hd
         out_at = values_at + n * hd
         self.high = max(self.high, out_at + hd + 64)
         self.load(f'a{self.cases}.q', [v & 0xffffffff for v in query], base)
@@ -228,7 +228,7 @@ class Builder:
             self.schedule.append(Instr('SEQ_CFG', f'a{self.cases}.{name}', dict(
                 layer=0, field=SEQ_FIELDS[name], value=value)))
         base = self.work
-        out_at = base + 16
+        out_at = base + hd + 16
         self.high = max(self.high, out_at + hd + 64)
         self.load(f'a{self.cases}.q', [v & 0xffffffff for v in query], base)
         self.schedule.append(Instr('SEQ_ATTEND', f'a{self.cases}', dict(
@@ -250,11 +250,13 @@ class Builder:
             return False
         coefficients = [*self.model.cosine[position], *self.model.sine[position]]
         base = self.work
+        span = max(70, n + 8)                 # wide heads: keep input, tables and output apart
+        self.high = max(self.high, base + 3 * span + 64)
         self.load(f'r{self.cases}.in', [v & 0xffffffff for v in values], base)
-        self.load(f'r{self.cases}.cs', [int(c) & 0xffffffff for c in coefficients], base + 70)
-        self.op('scaled_rope', f'r{self.cases}', source=base, output=base + 140, count=n,
-                auxiliary=base + 70)
-        self.observe(f'r{self.cases}.out', base + 140, [int(v) for v in expected])
+        self.load(f'r{self.cases}.cs', [int(c) & 0xffffffff for c in coefficients], base + span)
+        self.op('scaled_rope', f'r{self.cases}', source=base, output=base + 2 * span, count=n,
+                auxiliary=base + span)
+        self.observe(f'r{self.cases}.out', base + 2 * span, [int(v) for v in expected])
         self.end_case()
         return True
 
@@ -300,7 +302,7 @@ def build(prefix, head_dim, cases, seed, long_attention=False, seq_engine=False)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('prefix', type=Path)
-    parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128), default=8)
     parser.add_argument('--cases', type=int, default=240)
     parser.add_argument('--seed', type=int, default=20261203)
     parser.add_argument('--long-attention', action='store_true',

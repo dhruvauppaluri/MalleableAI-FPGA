@@ -40,7 +40,7 @@ STREAM_MAX_COLUMNS = 4096
 def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4,
                      stream_bytes=32, stream_tokens=4):
     """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
-    if type(head_dim) is not int or head_dim not in (4, 8):
+    if type(head_dim) is not int or head_dim not in (4, 8, 16, 32, 64, 128):
         raise ValueError('unsupported hardware attention head dimension')
     if type(lanes) is not int or not 1 <= lanes <= 16:
         raise ValueError('invalid hardware lane capacity')

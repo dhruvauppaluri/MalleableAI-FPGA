@@ -45,7 +45,7 @@ def validate_model(spec, weights):
     for name in ('d_model', 'd_ff', 'vocab', 'n_layers', 'n_heads', 'n_kv_heads', 'head_dim', 'seq'):
         if type(spec.get(name)) is not int or not 0 < spec[name] <= 65535:
             raise ValueError('invalid model dimension: ' + name)
-    if (spec.get('batch', 1) != 1 or spec['head_dim'] not in (4, 8) or
+    if (spec.get('batch', 1) != 1 or spec['head_dim'] not in (4, 8, 16, 32, 64, 128) or
             spec['n_heads'] * spec['head_dim'] != spec['d_model'] or
             spec['n_heads'] % spec['n_kv_heads'] or spec['seq'] > 4096 or
             spec.get('partial_rotary_factor', 1) != 1):

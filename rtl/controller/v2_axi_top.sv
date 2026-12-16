@@ -467,7 +467,7 @@ module v2_axi_top #(
                 end
                 SCALED_ROPE: begin
                     auxiliary_words = HEAD_DIM;
-                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && extra == 0 && vector_count % HEAD_DIM == 0;
+                    transform_shape = extra == 0 && vector_count % HEAD_DIM == 0;
                 end
                 SCALED_RESIDUAL, SCALED_SWIGLU: begin
                     auxiliary_words = vector_count;
@@ -506,7 +506,7 @@ module v2_axi_top #(
                     destination_words = HEAD_DIM;
                     auxiliary_words = HEAD_DIM * vector_count;
                     extra_words = HEAD_DIM * vector_count;
-                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && vector_count <= 4096;
+                    transform_shape = vector_count <= SCORE_WORDS;
                 end
             end
             default: transform_shape = 0;

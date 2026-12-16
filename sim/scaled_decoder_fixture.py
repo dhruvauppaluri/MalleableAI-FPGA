@@ -83,7 +83,7 @@ def main():
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--prompt', default='1,7,11', help='comma-separated token IDs')
     parser.add_argument('--decode-steps', type=int, default=1)
-    parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128), default=8)
     parser.add_argument('--no-intermediates', action='store_true')
     parser.add_argument('--reconfigure', action='store_true')
     parser.add_argument('--stream-bytes', type=int, default=None,
@@ -109,7 +109,8 @@ def main():
 
         spec, weights = load_checkpoint(args.checkpoint)
     else:
-        spec = _spec(n_layers=2, d_model=16, n_heads=16 // args.head_dim, n_kv_heads=args.kv_heads,
+        d_model = max(16, 2 * args.head_dim)
+        spec = _spec(n_layers=2, d_model=d_model, n_heads=d_model // args.head_dim, n_kv_heads=args.kv_heads,
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
         weights = synthetic_weights(spec)
