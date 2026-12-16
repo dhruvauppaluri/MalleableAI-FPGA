@@ -12,14 +12,15 @@
 module axi_stream_reader #(
     parameter integer DATA_BYTES = 32,
     parameter integer MAX_OUTSTANDING = 4,
-    parameter integer FIFO_DEPTH = 128
+    parameter integer FIFO_DEPTH = 128,
+    parameter integer ADDR_BITS = 32
 ) (
     input wire clk,
     input wire reset,
 
     input wire request_valid,
     output wire request_ready,
-    input wire [31:0] request_address,
+    input wire [ADDR_BITS-1:0] request_address,
     input wire [31:0] request_beats,
 
     output wire out_valid,
@@ -28,7 +29,7 @@ module axi_stream_reader #(
     output reg done,
     output reg error,
 
-    output wire [31:0] m_axi_araddr,
+    output wire [ADDR_BITS-1:0] m_axi_araddr,
     output wire [7:0] m_axi_arlen,
     output wire [2:0] m_axi_arsize,
     output wire [1:0] m_axi_arburst,
@@ -56,7 +57,7 @@ module axi_stream_reader #(
 
     reg active;
     reg failed;
-    reg [31:0] next_address;
+    reg [ADDR_BITS-1:0] next_address;
     reg [31:0] issue_left;
     reg [7:0] outstanding;
     reg [31:0] in_flight_beats;
@@ -73,7 +74,7 @@ module axi_stream_reader #(
     // and ARVALID, ARADDR and ARLEN then hold until ARREADY, as AXI requires,
     // even if an error arrives meanwhile.
     reg ar_pending;
-    reg [31:0] ar_address;
+    reg [ADDR_BITS-1:0] ar_address;
     reg [7:0] ar_length;
     wire reserve = active && !failed && !ar_pending && issue_left != 0 &&
                    outstanding < MAX_OUTSTANDING && free_beats >= burst;

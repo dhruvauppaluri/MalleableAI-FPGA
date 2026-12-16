@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .codegen import COUNTER_NAMES, emit_hardware_v1
+from .codegen import COUNTER_NAMES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1
 from .decoder import DecoderProgram
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder
@@ -11,7 +11,7 @@ from .scaled_integer import ScaledIntegerDecoder
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
-                           fuse_scales=True, prefill_batch=4):
+                           fuse_scales=True, prefill_batch=4, seq_engine=False):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -39,6 +39,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     each token attends over its own causal prefix. Every prompt position
     still produces its logits and token, so observations are unchanged.
     One SYNC ends each batch; ``DecoderProgram.prefill_syncs`` counts them.
+
+    With ``seq_engine`` the sequence state engine (ADR-0014) owns the KV cache:
+    each layer gets SEQ_CFG descriptors for the same external layout, every
+    token's keys and values are written by one SEQ_APPEND per layer, and each
+    query head attends with SEQ_ATTEND, which streams the KV head's history
+    from external memory into the attention unit. No history is staged in
+    scratch. Arithmetic and every observation are unchanged.
     """
     streaming = stream_bytes is not None
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
@@ -173,7 +180,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     norm = per_token(d)
     q, k, v = scratch(batch * d), scratch(batch * kv_width), scratch(batch * kv_width)
     qr, kr = per_token(d), per_token(kv_width)
-    history_keys, history_values = scratch(steps * hd), scratch(steps * hd)
+    if not seq_engine:
+        history_keys, history_values = scratch(steps * hd), scratch(steps * hd)
     context, residual = per_token(d), per_token(d)
     projected = scratch(batch * d)
     gate, up = scratch(batch * ff), scratch(batch * ff)
@@ -229,6 +237,16 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     load('tokens', external(prompt), tokens, len(prompt))
     load('exponential', external(packed.exponential), table, 4097)
     load('epsilon', external([packed.epsilon]), epsilon, 1)
+    if seq_engine:
+        if layers > 256 or kv_heads > 255 or hd > 255:
+            raise ValueError('model exceeds sequence descriptor fields')
+        for layer, (key_address, value_address) in enumerate(cache):
+            for field, value in (('key_base', key_address), ('value_base', value_address),
+                                 ('head_stride', 4 * steps * hd),
+                                 ('geometry', kv_heads | (hd << 8) | (SEQ_MODES['full'] << 16)),
+                                 ('capacity', steps)):
+                emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer,
+                     field=SEQ_FIELDS[field], value=value)
 
     groups = [list(range(first, min(first + batch, len(prompt))))
               for first in range(0, len(prompt), batch)]
@@ -271,7 +289,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
 
             key_address, value_address = cache[layer]
             group = heads // kv_heads
-            for kv_head in range(kv_heads):
+            if seq_engine:
+                for b, position in enumerate(positions):
+                    emit('SEQ_APPEND', names[b] + 'kv', layer=layer, position=position,
+                         key=kr[b], value=v + b * kv_width, words=kv_width)
+                for b, position in enumerate(positions):
+                    for kv_head in range(kv_heads):
+                        for head in range(kv_head * group, (kv_head + 1) * group):
+                            emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer,
+                                 head=kv_head, query=qr[b] + head * hd,
+                                 output=context[b] + head * hd, table=table,
+                                 positions=position + 1)
+            for kv_head in range(kv_heads if not seq_engine else 0):
                 key_head = key_address + 4 * kv_head * steps * hd
                 value_head = value_address + 4 * kv_head * steps * hd
                 for b, position in enumerate(positions):

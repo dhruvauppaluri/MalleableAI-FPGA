@@ -21,12 +21,18 @@ _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
     'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
+    'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18,
 }
+# SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, [15:8] head dim,
+# [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
+SEQ_FIELDS = {'key_base': 0, 'value_base': 1, 'head_stride': 2, 'geometry': 3, 'capacity': 4}
+SEQ_MODES = {'full': 0, 'window': 1}
 # Telemetry words written by COUNTER_SNAPSHOT: low/high pairs, see docs/v2/TELEMETRY.md.
 COUNTER_NAMES = (
     'cycles', 'busy_cycles', 'completed_commands', 'narrow_read_beats', 'narrow_write_beats',
     'stream_read_beats', 'stream_starved_cycles', 'matrix_cycles', 'vector_cycles',
     'dma_wait_cycles', 'host_wait_cycles', 'config_commands',
+    'seq_read_beats', 'seq_write_beats', 'seq_starved_cycles',
 )
 STREAM_MAX_COLUMNS = 4096
 
@@ -145,6 +151,30 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             word |= (rows << 64) | (columns << 80)
             if batches:
                 word |= batch << 96
+        elif op == 'SEQ_CFG':
+            layer, field, value = _hardware_fields(meta, ('layer', 'field', 'value'), (8, 8, 64))
+            word |= (layer << 16) | (field << 24) | (value << 32)
+        elif op == 'SEQ_APPEND':
+            layer, position, key, value, words = _hardware_fields(
+                meta, ('layer', 'position', 'key', 'value', 'words'), (8, 24, 16, 16, 16))
+            regions = [_hardware_region(key, words, local_words),
+                       _hardware_region(value, words, local_words)]
+            if not words or any(not initialized.issuperset(region) for region in regions):
+                raise ValueError('invalid sequence append scratchpad dependencies')
+            word |= (layer << 16) | (position << 24) | (key << 48) | (value << 64)
+        elif op == 'SEQ_ATTEND':
+            layer, head, query, output, table, positions = _hardware_fields(
+                meta, ('layer', 'head', 'query', 'output', 'table', 'positions'),
+                (8, 8, 16, 16, 16, 24))
+            inputs = [_hardware_region(query, head_dim, local_words),
+                      _hardware_region(table, 4097, local_words)]
+            result = _hardware_region(output, head_dim, local_words)
+            if (not positions or any(not initialized.issuperset(region) for region in inputs)
+                    or any(_overlaps(region, result) for region in inputs)):
+                raise ValueError('invalid sequence attention scratchpad dependencies')
+            initialized.update(result)
+            word |= ((layer << 16) | (head << 24) | (query << 32) | (output << 48)
+                     | (table << 64) | (positions << 80))
         elif op in ('ATTENTION', 'CACHE_READ', 'CACHE_WRITE') or (
                 op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
             payload, inputs, outputs = _transform_payload(op, meta, local_words, head_dim)

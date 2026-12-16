@@ -12,7 +12,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -26,7 +26,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -288,6 +288,57 @@ test-f2-tools:
 	tools/f2/test_synth_tcl.sh
 	tools/f2/test_run_synth.sh
 
+# Sequence state engine unit test: FULL and WINDOW modes, unaligned bases,
+# error injection; head sizes 4/8, attention lanes 1/4/8, with and without stalls.
+SEQ_STATE_CONFIGS := 8_4 4_4 8_8 8_1 4_1
+.PHONY: test-seq-state
+test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_tb_$(c).out)
+	@for c in $(SEQ_STATE_CONFIGS); do for m in 0 1; do \
+		$(VVP) $(BUILD_DIR)/seq_state_engine_tb_$$c.out +stall_mode=$$m > $(BUILD_DIR)/seq_state_$$c_$$m.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/seq_state_$$c_$$m.log || { tail -4 $(BUILD_DIR)/seq_state_$$c_$$m.log; exit 1; }; \
+	done; done
+
+$(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/axi_stream_reader.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s seq_state_engine_tb -P seq_state_engine_tb.HEAD_DIM=$(word 1,$(subst _, ,$*)) \
+		-P seq_state_engine_tb.VLANES=$(word 2,$(subst _, ,$*)) -o $@ $^
+
+# The KV cache through the sequence state engine (SEQ_CFG / SEQ_APPEND /
+# SEQ_ATTEND): directed fail-closed checks, whole decoders (head 4/8, one and
+# two KV heads, stall modes 0 and 3, vector lanes 1/4/8, staged and streamed
+# weights), extreme-value attention including sliding-window rings, and
+# attention up to the 4,096-position gate. Every observation, logit, token and
+# KV word must match the ADR-0012 reference bit for bit.
+.PHONY: test-v2-seq
+SEQ_PRODUCT = $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+SEQ_LONG_PROMPT = 3,10,17,24,31,6,13,20,27,2,9,16,23,30,5,12,19,26,1,8,15,22,29,4,11,18,25,0,7,14,21,28,3,10,17,24,31,6,13,20
+test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out $(BUILD_DIR)/v2_lanes1_tb.out \
+		$(BUILD_DIR)/v2_lanes8_tb.out $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/seq_long/Vv2_axi_top_tb
+	@for t in v2_scaled_head4 v2_scaled_head8 v2_lanes1 v2_lanes8; do \
+		$(VVP) $(BUILD_DIR)/$${t}_tb.out +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1; \
+		grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; echo "FAIL: $$t +seq_directed"; exit 1; }; done
+	@$(SEQ_PRODUCT) +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }
+	@for hd in 4 8; do for kv in 1 2; do \
+		PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_h$${hd}_kv$${kv} --head-dim $$hd --kv-heads $$kv \
+			--stream-bytes 32 --telemetry --seq-engine || exit 1; \
+		for m in 0 3; do $(VVP) $(BUILD_DIR)/v2_scaled_head$${hd}_tb.out +decoder=$(BUILD_DIR)/seq_h$${hd}_kv$${kv} +stall_mode=$$m \
+			> $(BUILD_DIR)/seq_check.log 2>&1; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }; done; \
+	done; done
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_lanes --head-dim 8 --kv-heads 2 --stream-bytes 32 --seq-engine
+	$(VVP) $(BUILD_DIR)/v2_lanes1_tb.out +decoder=$(BUILD_DIR)/seq_lanes +stall_mode=3 | grep -E '^PASS'
+	$(VVP) $(BUILD_DIR)/v2_lanes8_tb.out +decoder=$(BUILD_DIR)/seq_lanes +stall_mode=3 | grep -E '^PASS'
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_staged --head-dim 4 --kv-heads 2 --seq-engine
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/seq_staged +stall_mode=3 | grep -E '^PASS'
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_long_kv2 --head-dim 8 --kv-heads 2 --stream-bytes 32 \
+		--telemetry --seq-engine --decode-steps 8 --no-intermediates --prompt $(SEQ_LONG_PROMPT)
+	$(SEQ_PRODUCT) +decoder=$(BUILD_DIR)/seq_long_kv2 +stall_mode=3 | grep -E '^PASS'
+	@for seed in 1 2; do \
+		PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith8_$$seed --head-dim 8 --cases 420 --seed $$seed --seq-engine || exit 1; \
+		$(SEQ_PRODUCT) +decoder=$(BUILD_DIR)/seq_arith8_$$seed +stall_mode=3 | grep -E '^PASS' || exit 1; done
+	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith4 --head-dim 4 --cases 98 --seed 9 --seq-engine
+	$(VVP) $(BUILD_DIR)/v2_scaled_head4_tb.out +decoder=$(BUILD_DIR)/seq_arith4 +stall_mode=3 | grep -E '^PASS'
+	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/seq_arith_long --head-dim 8 --cases 112 --seed 7 --long-attention --seq-engine
+	$(BUILD_DIR)/seq_long/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/seq_arith_long +stall_mode=3 | grep -E '^PASS'
+
 # Results must not depend on the vector lane count.
 .PHONY: test-v2-lanes
 test-v2-lanes: $(BUILD_DIR)/v2_lanes1_tb.out $(BUILD_DIR)/v2_lanes8_tb.out
@@ -325,6 +376,11 @@ test-v2-scaled-checkpoint: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 # Vector-lane sweep binaries for sim/benchmark_stream.py --lanes.
 $(BUILD_DIR)/scaled_vl%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 -GVECTOR_LANES=$* --Mdir $(BUILD_DIR)/scaled_vl$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+# Long-context product build (4 MB of external memory) for attention up to the
+# 4,096-position gate through the sequence state engine.
+$(BUILD_DIR)/seq_long/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=1048576 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/seq_long $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 
 # Same testbench with the legacy operations enabled: the staged-GEMV baseline in the benchmark.
 $(BUILD_DIR)/scaled_legacy/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)

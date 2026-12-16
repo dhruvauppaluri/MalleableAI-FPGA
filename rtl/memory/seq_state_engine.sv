@@ -1,0 +1,492 @@
+`timescale 1ns/1ps
+
+// Sequence state engine (ADR-0014, docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md).
+//
+// Owns per-sequence state in external memory and moves it; it does no
+// arithmetic. Compute engines see streams, never addresses.
+//
+//   cfg      per-layer descriptor registers (SEQ_CFG): key and value base
+//            addresses, head stride, geometry, mode, window, capacity.
+//   append   SEQ_APPEND: reads each KV head's new key and value words from
+//            scratch (one-cycle read latency) and writes them to the head's
+//            entry with single-beat wide AXI writes and byte strobes.
+//   attend   SEQ_ATTEND: streams one KV head's keys for `positions` entries,
+//            then its values, to the attention unit, ATT_LANES words per beat.
+//
+// Modes: FULL (entry p at slot p) and WINDOW (ring of 2^window_log2 slots;
+// attention streams the last min(count, window) positions, oldest first, as
+// at most two contiguous segments). STATE slots are handled by
+// seq_state_slots (fixed-size slots streamed to their own engines).
+//
+// Q16 is the only storage format today (one 32-bit word per element). Every
+// address is ADDR_BITS wide. Positions are POS_BITS wide.
+module seq_state_engine #(
+    parameter integer DATA_BYTES = 32,
+    parameter integer ADDR_BITS = 34,
+    parameter integer POS_BITS = 24,
+    parameter integer LAYERS = 32,
+    parameter integer MAX_HEAD_DIM = 8,
+    parameter integer VLANES = 4,
+    parameter integer ATT_LANES = 4,
+    parameter integer OUTSTANDING = 4
+) (
+    input wire clk,
+    input wire reset,
+
+    // SEQ_CFG: register write in the dispatch cycle; legality is combinational.
+    input wire cfg_write,
+    input wire [7:0] cfg_layer,
+    input wire [7:0] cfg_field,
+    input wire [63:0] cfg_value,
+    output wire cfg_legal,
+
+    // Queries used by the top level to validate SEQ_APPEND / SEQ_ATTEND.
+    input wire [7:0] query_layer,
+    input wire [7:0] query_head,
+    input wire [POS_BITS-1:0] query_position,     // append position / attend count
+    output wire append_legal,
+    output wire attend_legal,
+    output wire [POS_BITS-1:0] attend_positions,  // entries streamed for the count
+    output wire [15:0] layer_kv_words,            // kv_heads * head_dim of the layer
+    output wire [7:0] layer_head_dim,
+
+    input wire append_start,
+    input wire [15:0] append_key_source,
+    input wire [15:0] append_value_source,
+    input wire attend_start,
+    output reg busy,
+    output reg done,
+    output reg error,
+
+    // Scratch read (one cycle of latency) for appends.
+    output wire [15:0] scratch_address,
+    input wire [31:0] scratch_data,
+
+    // Attention stream.
+    output wire att_valid,
+    output wire [32*VLANES-1:0] att_data,
+    input wire att_ready,
+
+    // Wide AXI master.
+    output wire [ADDR_BITS-1:0] m_axi_araddr,
+    output wire [7:0] m_axi_arlen,
+    output wire [2:0] m_axi_arsize,
+    output wire [1:0] m_axi_arburst,
+    output wire m_axi_arvalid,
+    input wire m_axi_arready,
+    input wire [8*DATA_BYTES-1:0] m_axi_rdata,
+    input wire [1:0] m_axi_rresp,
+    input wire m_axi_rlast,
+    input wire m_axi_rvalid,
+    output wire m_axi_rready,
+    output reg [ADDR_BITS-1:0] m_axi_awaddr,
+    output wire [7:0] m_axi_awlen,
+    output wire [2:0] m_axi_awsize,
+    output wire [1:0] m_axi_awburst,
+    output reg m_axi_awvalid,
+    input wire m_axi_awready,
+    output reg [8*DATA_BYTES-1:0] m_axi_wdata,
+    output reg [DATA_BYTES-1:0] m_axi_wstrb,
+    output wire m_axi_wlast,
+    output reg m_axi_wvalid,
+    input wire m_axi_wready,
+    input wire [1:0] m_axi_bresp,
+    input wire m_axi_bvalid,
+    output wire m_axi_bready
+);
+    localparam integer BW = DATA_BYTES / 4;                 // words per beat
+    localparam integer SIZE = $clog2(DATA_BYTES);
+    localparam integer WORD_SEL = $clog2(BW);
+    localparam [1:0] FULL = 2'd0, WINDOW = 2'd1;
+    localparam [7:0] F_KEY_BASE = 0, F_VALUE_BASE = 1, F_HEAD_STRIDE = 2, F_GEOMETRY = 3,
+                     F_CAPACITY = 4;
+
+    initial begin
+        if (BW < 2 || (DATA_BYTES & (DATA_BYTES - 1)) != 0)
+            $fatal(1, "DATA_BYTES must be a power of two of at least 8");
+        if (ATT_LANES > BW || ATT_LANES > VLANES || MAX_HEAD_DIM % ATT_LANES != 0)
+            $fatal(1, "ATT_LANES must divide the head and fit a beat and the vector lanes");
+    end
+
+    // ----- Per-layer descriptors -----
+    reg [ADDR_BITS-1:0] key_base [0:LAYERS-1];
+    reg [ADDR_BITS-1:0] value_base [0:LAYERS-1];
+    reg [ADDR_BITS-1:0] head_stride [0:LAYERS-1];
+    reg [7:0] kv_heads [0:LAYERS-1];
+    reg [7:0] head_dim [0:LAYERS-1];
+    reg [1:0] mode [0:LAYERS-1];
+    reg [4:0] window_log2 [0:LAYERS-1];
+    reg [POS_BITS-1:0] capacity [0:LAYERS-1];
+    reg [LAYERS-1:0] configured;
+
+    // Geometry word: [7:0] kv heads, [15:8] head dim, [17:16] mode,
+    // [23:20] format (0 = Q16), [28:24] log2 window.
+    wire [7:0] g_heads = cfg_value[7:0];
+    wire [7:0] g_dim = cfg_value[15:8];
+    wire [1:0] g_mode = cfg_value[17:16];
+    wire [3:0] g_format = cfg_value[23:20];
+    wire [4:0] g_window = cfg_value[28:24];
+    wire geometry_legal = g_heads != 0 && g_dim != 0 && g_dim <= MAX_HEAD_DIM &&
+                          g_dim % ATT_LANES == 0 && g_format == 0 &&
+                          (g_mode == FULL || (g_mode == WINDOW && g_window < POS_BITS)) &&
+                          cfg_value[63:29] == 0 && cfg_value[19:18] == 0 &&
+                          {8'd0, g_heads} * {8'd0, g_dim} <= 16'hffff;
+    wire layer_ok = cfg_layer < LAYERS;
+    assign cfg_legal = layer_ok && (
+        (cfg_field == F_KEY_BASE || cfg_field == F_VALUE_BASE || cfg_field == F_HEAD_STRIDE) ?
+            (cfg_value >> ADDR_BITS) == 0 && cfg_value[1:0] == 2'b00 :
+        cfg_field == F_GEOMETRY ? geometry_legal :
+        cfg_field == F_CAPACITY ? cfg_value != 0 && (cfg_value >> POS_BITS) == 0 : 1'b0);
+
+    // ----- Legality queries -----
+    wire q_layer_ok = query_layer < LAYERS && configured[query_layer[$clog2(LAYERS)-1:0]];
+    wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
+    wire q_window = mode[ql] == WINDOW;
+    wire [POS_BITS-1:0] window_size = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[ql];
+    assign attend_positions = q_window && query_position > window_size ? window_size : query_position;
+    assign append_legal = q_layer_ok && (q_window || query_position < capacity[ql]);
+    assign attend_legal = q_layer_ok && query_head < kv_heads[ql] && query_position != 0 &&
+                          (q_window || query_position <= capacity[ql]);
+    assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {8'd0, head_dim[ql]} : 16'd0;
+    assign layer_head_dim = q_layer_ok ? head_dim[ql] : 8'd0;
+
+    // Slot of a position under the layer's mode.
+    function automatic [POS_BITS-1:0] slot_of;
+        input [POS_BITS-1:0] position;
+        input [1:0] layer_mode;
+        input [4:0] log2_window;
+        begin
+            slot_of = layer_mode == WINDOW ?
+                position & ((({{(POS_BITS-1){1'b0}}, 1'b1}) << log2_window) - 1'b1) : position;
+        end
+    endfunction
+
+    // ----- Command state -----
+    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_AW = 3, A_W = 4, A_B = 5,
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8;
+    reg [3:0] state;
+    reg [$clog2(LAYERS)-1:0] layer;
+    reg [7:0] head;
+    reg value_pass;                       // append: K then V for each head; attend: K then V
+    reg [POS_BITS-1:0] position;          // append position / attend count
+    reg [15:0] key_source, value_source;
+
+    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-8){1'b0}}, head_dim[layer]} << 2;
+
+    // ----- Append: read one head's words, then write the beats they touch -----
+    reg [31:0] words [0:MAX_HEAD_DIM-1];
+    reg [7:0] read_issue, read_capture;
+    reg capture_pending;
+    reg [ADDR_BITS-1:0] entry_address, beat_address, last_beat_address;
+    wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
+    wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
+        {{(ADDR_BITS-POS_BITS){1'b0}}, slot_of(position, mode[layer], window_log2[layer])} * entry_bytes;
+    wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
+                                     {8'd0, head} * {8'd0, head_dim[layer]};
+    // Combinational: the word read_issue is presented this cycle, captured next.
+    assign scratch_address = append_word_source + {8'd0, read_issue};
+
+    assign m_axi_awlen = 8'd0;
+    assign m_axi_awsize = SIZE[2:0];
+    assign m_axi_awburst = 2'b01;
+    assign m_axi_wlast = 1'b1;
+    assign m_axi_bready = state == A_B;
+
+    // Beat data and strobes for the beat at beat_address.
+    reg [8*DATA_BYTES-1:0] beat_data;
+    reg [DATA_BYTES-1:0] beat_strobe;
+    integer wi;
+    reg [ADDR_BITS-1:0] word_address;
+    always @* begin
+        beat_data = 0;
+        beat_strobe = 0;
+        for (wi = 0; wi < MAX_HEAD_DIM; wi = wi + 1) begin
+            word_address = entry_address + wi * 4;
+            if (wi < head_dim[layer] &&
+                (word_address >> SIZE) == (beat_address >> SIZE)) begin
+                beat_data[32 * word_address[SIZE-1:2] +: 32] = words[wi];
+                beat_strobe[4 * word_address[SIZE-1:2] +: 4] = 4'hf;
+            end
+        end
+    end
+
+    // ----- Attend: up to four contiguous segments (K window parts, V parts) -----
+    reg [1:0] segment;
+    reg filled;
+    reg [ADDR_BITS-1:0] seg_address [0:3];
+    reg [31:0] seg_words [0:3];
+    wire [ADDR_BITS-1:0] att_head_offset = head * head_stride[layer];
+    wire [POS_BITS-1:0] att_count = mode[layer] == WINDOW &&
+        position > ({{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer]) ?
+        ({{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer]) : position;
+    wire [POS_BITS-1:0] att_first = position - att_count;
+    wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, mode[layer], window_log2[layer]);
+    wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer];
+    wire wraps = mode[layer] == WINDOW && att_first_slot + att_count > att_window;
+    wire [POS_BITS-1:0] part_one = wraps ? att_window - att_first_slot : att_count;
+    wire [POS_BITS-1:0] part_two = att_count - part_one;
+    wire [31:0] dim32 = {24'd0, head_dim[layer]};
+
+    wire reader_ready, reader_valid, reader_done, reader_error;
+    wire [8*DATA_BYTES-1:0] reader_data;
+    // ----- Gearbox: beats of BW words -> ATT_LANES-word stream -----
+    // gear_skip leading words of the next beat belong to the previous region,
+    // gear_take words of the request remain to be kept.
+    localparam integer GW = 2 * BW;
+    reg [31:0] gear [0:GW-1];
+    reg [$clog2(GW+1)-1:0] gear_count;
+    reg [WORD_SEL:0] gear_skip;
+    reg [31:0] gear_take;
+    wire gear_pop = att_valid && att_ready;
+    wire gear_accept = reader_valid && gear_count <= BW && gear_take != 0;
+    wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+    wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
+    wire [31:0] request_beats = (request_offset + seg_words[segment] + BW - 1) / BW;
+    wire issue_request = state == S_ISSUE && filled && seg_words[segment] != 0 &&
+                         reader_ready && gear_take == 0;
+
+    axi_stream_reader #(.DATA_BYTES(DATA_BYTES), .MAX_OUTSTANDING(OUTSTANDING),
+                        .ADDR_BITS(ADDR_BITS)) reader (
+        .clk(clk), .reset(reset),
+        .request_valid(issue_request), .request_ready(reader_ready),
+        .request_address(request_address), .request_beats(request_beats),
+        .out_valid(reader_valid), .out_ready(gear_accept), .out_data(reader_data),
+        .done(reader_done), .error(reader_error),
+        .m_axi_araddr(m_axi_araddr), .m_axi_arlen(m_axi_arlen), .m_axi_arsize(m_axi_arsize),
+        .m_axi_arburst(m_axi_arburst), .m_axi_arvalid(m_axi_arvalid), .m_axi_arready(m_axi_arready),
+        .m_axi_rdata(m_axi_rdata), .m_axi_rresp(m_axi_rresp), .m_axi_rlast(m_axi_rlast),
+        .m_axi_rvalid(m_axi_rvalid), .m_axi_rready(m_axi_rready)
+    );
+
+    assign att_valid = gear_count >= ATT_LANES;
+    genvar ga;
+    generate for (ga = 0; ga < VLANES; ga = ga + 1) begin : att_out
+        if (ga < ATT_LANES) begin : used
+            assign att_data[32*ga +: 32] = gear[ga];
+        end else begin : unused
+            assign att_data[32*ga +: 32] = 32'd0;
+        end
+    end endgenerate
+
+    wire [31:0] beat_available = BW - {{(31-WORD_SEL){1'b0}}, gear_skip};
+    wire [31:0] beat_kept = gear_take < beat_available ? gear_take : beat_available;
+    reg [31:0] gear_next [0:GW-1];
+    integer gi;
+    reg [$clog2(GW+1)-1:0] base_count;
+    always @* begin
+        for (gi = 0; gi < GW; gi = gi + 1)
+            gear_next[gi] = gear[gi];
+        base_count = gear_count;
+        if (gear_pop) begin
+            for (gi = 0; gi < GW; gi = gi + 1)
+                gear_next[gi] = gi + ATT_LANES < GW ? gear[gi + ATT_LANES] : 32'd0;
+            base_count = gear_count - ATT_LANES[$clog2(GW+1)-1:0];
+        end
+        if (gear_accept)
+            for (gi = 0; gi < BW; gi = gi + 1)
+                if (gi < beat_kept)
+                    gear_next[base_count + gi] = reader_data[32 * (gi + gear_skip) +: 32];
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            configured <= 0;
+            state <= IDLE;
+            busy <= 0;
+            done <= 0;
+            error <= 0;
+            layer <= 0;
+            head <= 0;
+            value_pass <= 0;
+            position <= 0;
+            key_source <= 0;
+            value_source <= 0;
+            read_issue <= 0;
+            read_capture <= 0;
+            capture_pending <= 0;
+            m_axi_awvalid <= 0;
+            m_axi_wvalid <= 0;
+            m_axi_awaddr <= 0;
+            m_axi_wdata <= 0;
+            m_axi_wstrb <= 0;
+            gear_count <= 0;
+            gear_skip <= 0;
+            gear_take <= 0;
+            segment <= 0;
+            filled <= 0;
+        end else begin
+            done <= 0;
+            if (cfg_write && cfg_legal) begin
+                case (cfg_field)
+                    F_KEY_BASE: key_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_VALUE_BASE: value_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_HEAD_STRIDE: head_stride[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_GEOMETRY: begin
+                        kv_heads[cfg_layer[$clog2(LAYERS)-1:0]] <= g_heads;
+                        head_dim[cfg_layer[$clog2(LAYERS)-1:0]] <= g_dim;
+                        mode[cfg_layer[$clog2(LAYERS)-1:0]] <= g_mode;
+                        window_log2[cfg_layer[$clog2(LAYERS)-1:0]] <= g_window;
+                        configured[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b1;
+                    end
+                    default: capacity[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[POS_BITS-1:0];
+                endcase
+            end
+
+            // Gearbox runs whenever a stream is active.
+            for (gi = 0; gi < GW; gi = gi + 1)
+                gear[gi] <= gear_next[gi];
+            gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
+                          (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0);
+            if (gear_accept) begin
+                gear_skip <= 0;
+                gear_take <= gear_take - beat_kept;
+            end
+
+            case (state)
+                IDLE: begin
+                    if (append_start) begin
+                        layer <= ql;
+                        position <= query_position;
+                        key_source <= append_key_source;
+                        value_source <= append_value_source;
+                        head <= 0;
+                        value_pass <= 0;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        capture_pending <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        state <= A_READ;
+                    end else if (attend_start) begin
+                        layer <= ql;
+                        head <= query_head;
+                        position <= query_position;
+                        segment <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        gear_count <= 0;
+                        gear_skip <= 0;
+                        gear_take <= 0;
+                        state <= S_ISSUE;
+                        // The segment table is filled in S_ISSUE's first cycle
+                        // (the layer registers are valid from the next cycle).
+                        filled <= 0;
+                    end
+                end
+                // Present read addresses source..source+dim-1; capture one cycle later.
+                A_READ: begin
+                    if (capture_pending) begin
+                        words[read_capture] <= scratch_data;
+                        read_capture <= read_capture + 1'b1;
+                    end
+                    if (read_issue < head_dim[layer]) begin
+                        read_issue <= read_issue + 1'b1;
+                        capture_pending <= 1;
+                    end else
+                        capture_pending <= 0;
+                    if (capture_pending && read_capture + 1'b1 == head_dim[layer]) begin
+                        entry_address <= append_address;
+                        beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                        last_beat_address <= (append_address + entry_bytes - 1'b1) &
+                                             ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                        state <= A_BEAT;
+                    end
+                end
+                A_BEAT: begin
+                    m_axi_awaddr <= beat_address;
+                    m_axi_awvalid <= 1;
+                    m_axi_wdata <= beat_data;
+                    m_axi_wstrb <= beat_strobe;
+                    m_axi_wvalid <= 1;
+                    state <= A_W;
+                end
+                // AW and W are offered together and retire independently.
+                A_W: begin
+                    if (m_axi_awvalid && m_axi_awready)
+                        m_axi_awvalid <= 0;
+                    if (m_axi_wvalid && m_axi_wready)
+                        m_axi_wvalid <= 0;
+                    if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
+                        state <= A_B;
+                end
+                A_B: if (m_axi_bvalid) begin
+                    if (m_axi_bresp != 2'b00) begin
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else if (beat_address != last_beat_address) begin
+                        beat_address <= beat_address + DATA_BYTES;
+                        state <= A_BEAT;
+                    end else if (!value_pass) begin
+                        value_pass <= 1;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        state <= A_READ;
+                    end else if (head + 1'b1 < kv_heads[layer]) begin
+                        head <= head + 1'b1;
+                        value_pass <= 0;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        state <= A_READ;
+                    end else begin
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end
+                end
+                S_ISSUE: begin
+                    if (!filled) begin
+                        // Keys: one or two parts; then values likewise.
+                        seg_address[0] <= key_base[layer] + att_head_offset +
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
+                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                        seg_address[1] <= key_base[layer] + att_head_offset;
+                        seg_words[1] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        seg_address[2] <= value_base[layer] + att_head_offset +
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
+                        seg_words[2] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                        seg_address[3] <= value_base[layer] + att_head_offset;
+                        seg_words[3] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        filled <= 1;
+                        segment <= 0;
+                    end else if (seg_words[segment] == 0) begin
+                        // Empty second part (no wrap): skip it.
+                        if (segment == 2'd3)
+                            state <= S_DRAIN;
+                        else
+                            segment <= segment + 1'b1;
+                    end else if (issue_request) begin
+                        gear_skip <= seg_address[segment][SIZE-1:2];
+                        gear_take <= seg_words[segment];
+                        state <= S_RUN;
+                    end
+                end
+                S_RUN: begin
+                    if (reader_done) begin
+                        if (reader_error) begin
+                            error <= 1;
+                            done <= 1;
+                            busy <= 0;
+                            gear_count <= 0;
+                            gear_take <= 0;
+                            state <= IDLE;
+                        end else if (segment == 2'd3) begin
+                            state <= S_DRAIN;
+                        end else begin
+                            segment <= segment + 1'b1;
+                            state <= S_ISSUE;
+                        end
+                    end
+                end
+                // All requests read; finish when the consumer has taken every word.
+                S_DRAIN: if (gear_count == 0 || (gear_count == ATT_LANES && gear_pop)) begin
+                    done <= 1;
+                    busy <= 0;
+                    state <= IDLE;
+                end
+                default: state <= IDLE;
+            endcase
+        end
+    end
+endmodule

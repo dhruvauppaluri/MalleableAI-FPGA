@@ -14,7 +14,7 @@ import random
 
 import numpy as np
 
-from compiler.codegen import emit_hardware_v1
+from compiler.codegen import SEQ_FIELDS, emit_hardware_v1
 from compiler.decoder import DecoderProgram, pack_i8
 from compiler.isa import Instr
 from compiler.scaled_integer import ScaledIntegerDecoder, divide_round
@@ -36,8 +36,9 @@ def magnitude_vector(rng, n, bits=None):
 
 
 class Builder:
-    def __init__(self, head_dim, seed):
+    def __init__(self, head_dim, seed, seq_engine=False):
         self.rng = random.Random(seed)
+        self.seq_engine = seq_engine
         self.head_dim = head_dim
         spec = _spec(n_layers=1, d_model=2 * head_dim, n_heads=2, n_kv_heads=1,
                      head_dim=head_dim, d_ff=32, vocab=32, seq=64)
@@ -153,13 +154,25 @@ class Builder:
 
     def attention_long(self):
         """Hundreds to over a thousand keys: exercises the score buffer."""
-        return self.attention(self.rng.choice([100, 300, 777, 1200, 2049]))
+        choices = [100, 300, 777, 1200, 2049]
+        if self.seq_engine:
+            choices += [4095, 4096]                      # the score buffer's full extent
+        return self.attention(self.rng.choice(choices))
 
-    def attention(self, n=None):
+    def attention_window(self):
+        """Sliding window: a ring of 2^k slots holding the last positions."""
+        log2_window = self.rng.choice([2, 3, 5, 7])
+        total = self.rng.randint(1, 3 * (1 << log2_window) + 5)
+        return self.attention(total, log2_window)
+
+    def attention(self, n=None, log2_window=None):
         rng = self.rng
         hd = self.head_dim
         if n is None:
             n = rng.randint(1, 40)
+        total = n
+        if log2_window is not None:
+            n = min(total, 1 << log2_window)
         bits = rng.choice([4, 10, 14, 16, 20, 26])
         query = magnitude_vector(rng, hd, bits)
         keys = [magnitude_vector(rng, hd, bits) for _ in range(n)]
@@ -171,6 +184,8 @@ class Builder:
         except OverflowError:
             return False
         base = self.work
+        if self.seq_engine:
+            return self.seq_attention(query, keys, values, expected, total, log2_window)
         keys_at, values_at = base + 16, base + 16 + n * hd
         out_at = values_at + n * hd
         self.high = max(self.high, out_at + hd + 64)
@@ -180,6 +195,44 @@ class Builder:
         self.schedule.append(Instr('ATTENTION', f'a{self.cases}', dict(
             op='scaled_attention', source=base, output=out_at, count=n,
             auxiliary=keys_at, extra=values_at, table=self.table)))
+        self.observe(f'a{self.cases}.out', out_at, [int(v) for v in expected])
+        self.end_case()
+        return True
+
+    def seq_attention(self, query, keys, values, expected, total, log2_window):
+        """Keys and values live in external memory; SEQ_ATTEND streams them.
+
+        FULL: entry p at slot p. WINDOW: the last n of `total` positions in a
+        ring of 2^log2_window slots, so the stream wraps when the oldest kept
+        position's slot is past the newest one's. Regions start at random word
+        offsets so beats are unaligned.
+        """
+        hd = self.head_dim
+        n = len(keys)
+        window = 1 << log2_window if log2_window is not None else None
+        slots = window if window else n
+        def region(entries):
+            ring = [[0] * hd for _ in range(slots)]
+            first = total - n
+            for i, entry in enumerate(entries):
+                position = first + i
+                ring[position % slots if window else position] = entry
+            self.memory.extend([0] * self.rng.randint(0, 7))     # unaligned start
+            return self.external([v & 0xffffffff for e in ring for v in e])
+        key_base, value_base = region(keys), region(values)
+        fields = {'key_base': key_base, 'value_base': value_base, 'head_stride': 4 * slots * hd,
+                  'geometry': 1 | (hd << 8) | ((1 if window else 0) << 16)
+                              | ((log2_window or 0) << 24),
+                  'capacity': slots}
+        for name, value in fields.items():
+            self.schedule.append(Instr('SEQ_CFG', f'a{self.cases}.{name}', dict(
+                layer=0, field=SEQ_FIELDS[name], value=value)))
+        base = self.work
+        out_at = base + 16
+        self.high = max(self.high, out_at + hd + 64)
+        self.load(f'a{self.cases}.q', [v & 0xffffffff for v in query], base)
+        self.schedule.append(Instr('SEQ_ATTEND', f'a{self.cases}', dict(
+            layer=0, head=0, query=base, output=out_at, table=self.table, positions=total)))
         self.observe(f'a{self.cases}.out', out_at, [int(v) for v in expected])
         self.end_case()
         return True
@@ -223,10 +276,12 @@ class Builder:
         return True
 
 
-def build(prefix, head_dim, cases, seed, long_attention=False):
-    builder = Builder(head_dim, seed)
+def build(prefix, head_dim, cases, seed, long_attention=False, seq_engine=False):
+    builder = Builder(head_dim, seed, seq_engine)
     makers = [builder.quantize, builder.rmsnorm, builder.swiglu, builder.attention,
               builder.rope, builder.residual]
+    if seq_engine:
+        makers.append(builder.attention_window)
     if long_attention:
         makers.append(builder.attention_long)
     done = {m.__name__: 0 for m in makers}
@@ -250,8 +305,12 @@ def main():
     parser.add_argument('--seed', type=int, default=20261203)
     parser.add_argument('--long-attention', action='store_true',
                         help='add attention cases with hundreds to thousands of keys (large simulators only)')
+    parser.add_argument('--seq-engine', action='store_true',
+                        help='attention cases read keys and values through SEQ_ATTEND, '
+                             'including sliding-window rings')
     args = parser.parse_args()
-    done = build(args.prefix, args.head_dim, args.cases, args.seed, args.long_attention)
+    done = build(args.prefix, args.head_dim, args.cases, args.seed, args.long_attention,
+                 args.seq_engine)
     print('cases:', done)
 
 

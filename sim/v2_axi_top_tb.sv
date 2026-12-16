@@ -55,6 +55,17 @@ module v2_axi_top_tb #(
     wire w_axi_rlast;
     wire w_axi_rvalid;
     wire w_axi_rready;
+    // Sequence-state port (wide, 34-bit addresses).
+    wire [33:0] s_axi_araddr, s_axi_awaddr;
+    wire [7:0] s_axi_arlen, s_axi_awlen;
+    wire [2:0] s_axi_arsize, s_axi_awsize;
+    wire [1:0] s_axi_arburst, s_axi_awburst;
+    wire s_axi_arvalid, s_axi_rready, s_axi_awvalid, s_axi_wlast, s_axi_wvalid, s_axi_bready;
+    wire s_axi_arready, s_axi_rlast, s_axi_rvalid, s_axi_awready, s_axi_wready, s_axi_bvalid;
+    reg [8*STREAM_BYTES-1:0] s_axi_rdata;
+    wire [8*STREAM_BYTES-1:0] s_axi_wdata;
+    wire [STREAM_BYTES-1:0] s_axi_wstrb;
+    wire [1:0] s_axi_rresp, s_axi_bresp;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
                  .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS)) dut (.*);
@@ -71,11 +82,11 @@ module v2_axi_top_tb #(
     reg replay_epochs = 0;
     reg [31:0] epoch_seed;
     reg [7:0] epoch_clock = 0;
+    reg [31:0] entropy = 32'h100c080b;
     wire congested = epoch_clock[5] ^ epoch_seed[9];
     wire pressure_gate = stall_mode == 1 || (stall_mode == 3 && !congested);
     wire read_address_eligible = stall_mode == 0 || (entropy[0] && (pressure_gate || entropy[5]));
     wire read_data_eligible = stall_mode == 0 || (entropy[1] && (pressure_gate || (entropy[6] && (stall_mode != 3 || entropy[7]))));
-    reg [31:0] entropy = 32'h100c080b;
     reg [31:0] read_address, write_address;
     reg [8:0] read_left = 0, write_left = 0;
     reg pending_write_response = 0;
@@ -171,6 +182,99 @@ module v2_axi_top_tb #(
         end
     end
 
+
+    // Sequence-state port: queued reads with fixed latency and LFSR stalls
+    // (like the weight port), and writes with per-word strobes.
+    reg [31:0] s_queue_address [0:W_QUEUE-1];
+    reg [8:0] s_queue_beats [0:W_QUEUE-1];
+    integer s_queue_ready_cycle [0:W_QUEUE-1];
+    integer s_head = 0, s_tail = 0, s_count = 0;
+    reg [31:0] s_address;
+    reg [8:0] s_left = 0;
+    reg [31:0] s_entropy = 32'h2545f491;
+    integer s_beats = 0, s_write_beats = 0, s_fault_beat = -1;
+    wire s_stall = stall_mode != 0 && !s_entropy[5] && (stall_mode != 3 || congested);
+    assign s_axi_arready = s_count < W_QUEUE && (stall_mode == 0 || s_entropy[1]);
+    assign s_axi_rvalid = s_left != 0 && !s_stall;
+    assign s_axi_rlast = s_left == 1;
+    assign s_axi_rresp = s_beats == s_fault_beat ? 2'b10 : 2'b00;
+    integer s_lane;
+    always @* begin
+        for (s_lane = 0; s_lane < STREAM_WORDS; s_lane = s_lane + 1)
+            s_axi_rdata[32*s_lane +: 32] = memory[(s_address >> 2) + s_lane];
+    end
+    wire s_push = s_axi_arvalid && s_axi_arready;
+    wire s_beat = s_axi_rvalid && s_axi_rready;
+    wire s_load = (s_left == 0 || (s_left == 1 && s_beat)) && s_count != 0 &&
+                  cycle >= s_queue_ready_cycle[s_head];
+    reg s_aw_held = 0, s_w_held = 0, s_b_pending = 0;
+    reg [31:0] s_aw_address;
+    reg [8:0] s_aw_left = 0;
+    assign s_axi_awready = !s_aw_held && !s_b_pending && (stall_mode == 0 || s_entropy[2]);
+    assign s_axi_wready = s_aw_held && s_aw_left != 0 && (stall_mode == 0 || s_entropy[3]);
+    assign s_axi_bvalid = s_b_pending && (stall_mode == 0 || s_entropy[4]);
+    assign s_axi_bresp = 2'b00;
+    integer s_word;
+    always @(posedge clk) begin
+        s_entropy <= {s_entropy[30:0], s_entropy[31] ^ s_entropy[21] ^ s_entropy[1] ^ s_entropy[0]};
+        if (s_push) begin
+            if (s_axi_arsize != $clog2(STREAM_BYTES) || s_axi_arburst != 1 ||
+                s_axi_araddr % STREAM_BYTES != 0 || s_axi_araddr >= 4 * AXI_WORDS ||
+                (s_axi_araddr & 4095) + STREAM_BYTES * (int'(s_axi_arlen) + 1) > 4096)
+                $fatal(1, "invalid sequence-state read burst");
+            s_queue_address[s_tail] <= s_axi_araddr[31:0];
+            s_queue_beats[s_tail] <= {1'b0, s_axi_arlen} + 1'b1;
+            s_queue_ready_cycle[s_tail] <= cycle + w_latency;
+            s_tail <= (s_tail + 1) % W_QUEUE;
+        end
+        if (s_beat)
+            s_beats <= s_beats + 1;
+        if (s_load) begin
+            s_address <= s_queue_address[s_head];
+            s_left <= s_queue_beats[s_head];
+            s_head <= (s_head + 1) % W_QUEUE;
+        end else if (s_beat) begin
+            s_left <= s_left - 1'b1;
+            s_address <= s_address + STREAM_BYTES;
+        end
+        s_count <= s_count + (s_push ? 1 : 0) - (s_load ? 1 : 0);
+        if (s_axi_awvalid && s_axi_awready) begin
+            if (s_axi_awsize != $clog2(STREAM_BYTES) || s_axi_awburst != 1 ||
+                s_axi_awaddr % STREAM_BYTES != 0 || s_axi_awaddr >= 4 * AXI_WORDS ||
+                (s_axi_awaddr & 4095) + STREAM_BYTES * (int'(s_axi_awlen) + 1) > 4096)
+                $fatal(1, "invalid sequence-state write burst");
+            s_aw_held <= 1;
+            s_aw_address <= s_axi_awaddr[31:0];
+            s_aw_left <= {1'b0, s_axi_awlen} + 1'b1;
+        end
+        if (s_axi_wvalid && s_axi_wready) begin
+            if (s_axi_wlast != (s_aw_left == 1))
+                $fatal(1, "invalid sequence-state WLAST");
+            for (s_word = 0; s_word < STREAM_WORDS; s_word = s_word + 1)
+                if (s_axi_wstrb[4*s_word +: 4] == 4'hf)
+                    memory[(s_aw_address >> 2) + s_word] <= s_axi_wdata[32*s_word +: 32];
+                else if (s_axi_wstrb[4*s_word +: 4] != 4'h0)
+                    $fatal(1, "partial-word sequence-state strobe");
+            s_write_beats <= s_write_beats + 1;
+            s_aw_address <= s_aw_address + STREAM_BYTES;
+            s_aw_left <= s_aw_left - 1'b1;
+            if (s_axi_wlast) begin
+                s_aw_held <= 0;
+                s_b_pending <= 1;
+            end
+        end
+        if (s_axi_bvalid && s_axi_bready)
+            s_b_pending <= 0;
+        if (reset) begin
+            s_head <= 0;
+            s_tail <= 0;
+            s_count <= 0;
+            s_left <= 0;
+            s_aw_held <= 0;
+            s_aw_left <= 0;
+            s_b_pending <= 0;
+        end
+    end
 
     always @(posedge clk) begin
         cycle <= cycle + 1;
@@ -377,6 +481,117 @@ module v2_axi_top_tb #(
         input [15:0] act, input [15:0] out, input [15:0] rows, input [15:0] cols, input [7:0] tokens);
         stream_word = {8'd0, tokens, cols, rows, out, act, address, tag, 8'd12};
     endfunction
+
+    // ----- Sequence state engine: directed fail-closed and counter checks -----
+    function automatic [127:0] seq_cfg_word(input [7:0] tag, input [7:0] layer,
+                                            input [7:0] field, input [63:0] value);
+        seq_cfg_word = {32'd0, value, field, layer, tag, 8'd16};
+    endfunction
+    function automatic [127:0] seq_append_word(input [7:0] tag, input [7:0] layer,
+        input [23:0] position, input [15:0] key_words, input [15:0] value_words, input [7:0] seq_id);
+        seq_append_word = {40'd0, seq_id, value_words, key_words, position, layer, tag, 8'd18};
+    endfunction
+    function automatic [127:0] seq_attend_word(input [7:0] tag, input [7:0] layer, input [7:0] head,
+        input [15:0] query, input [15:0] out, input [15:0] exp_table, input [23:0] positions,
+        input [7:0] seq_id);
+        seq_attend_word = {16'd0, seq_id, positions, exp_table, out, query, head, layer, tag, 8'd17};
+    endfunction
+
+    task automatic seq_configure(input [7:0] layer, input [31:0] key_base, input [31:0] value_base,
+                                 input [31:0] capacity);
+        begin
+            run_command(seq_cfg_word(8'd1, layer, 8'd0, {32'd0, key_base}), 0);
+            run_command(seq_cfg_word(8'd2, layer, 8'd1, {32'd0, value_base}), 0);
+            run_command(seq_cfg_word(8'd3, layer, 8'd2, 64'(4 * capacity * HEAD_DIM)), 0);
+            run_command(seq_cfg_word(8'd4, layer, 8'd3, {48'd0, 8'(HEAD_DIM), 8'd1}), 0);
+            run_command(seq_cfg_word(8'd5, layer, 8'd4, {32'd0, capacity}), 0);
+        end
+    endtask
+
+    task automatic run_seq_directed;
+        integer k, seq_reads_before, seq_writes_before, snap;
+        begin
+            repeat (3) @(negedge clk);
+            reset = 0;
+            // Exponential table (entry 0 = 2^30, others small) and a query.
+            for (k = 0; k < 4097; k = k + 1)
+                memory[k] = k == 0 ? 32'h4000_0000 : 32'h0000_1000;
+            run_command({48'd0, 16'd4097, 16'd0, 32'd0, 8'd1, 8'd2}, 0);
+            for (k = 0; k < HEAD_DIM; k = k + 1)
+                memory[4200 + k] = 32'h0001_0000;
+            run_command({48'd0, 16'(HEAD_DIM), 16'd4200, 32'd16800, 8'd2, 8'd2}, 0);
+            for (k = 0; k < 2 * HEAD_DIM; k = k + 1)
+                memory[4300 + k] = 32'h0002_0000 + k;
+            run_command({48'd0, 16'(2 * HEAD_DIM), 16'd4300, 32'd17200, 8'd3, 8'd2}, 0);
+
+            // Illegal descriptors fail and halt; each is followed by a reset.
+            run_command(seq_cfg_word(8'd9, 8'd0, 8'd9, 64'd0), 1);                 // unknown field
+            reset_test();
+            run_command(seq_cfg_word(8'd9, 8'd0, 8'd0, 64'd6), 1);                 // unaligned base
+            reset_test();
+            run_command(seq_cfg_word(8'd9, 8'd0, 8'd4, 64'd0), 1);                 // zero capacity
+            reset_test();
+            run_command(seq_cfg_word(8'd9, 8'd0, 8'd4, 64'd8) | (128'h1 << 120), 1);   // reserved bits
+            reset_test();
+            // An unconfigured layer refuses SEQ_APPEND / SEQ_ATTEND.
+            run_command(seq_append_word(8'd9, 8'd0, 24'd0, 16'd4300, 16'd4300 + HEAD_DIM, 8'd0), 1);
+            reset_test();
+
+            // Layer 0: one KV head, capacity 4. Two appends, then attention.
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            seq_reads_before = s_beats;
+            seq_writes_before = s_write_beats;
+            run_command(seq_append_word(8'd10, 8'd0, 24'd0, 16'd4300, 16'd4300 + HEAD_DIM, 8'd0), 0);
+            run_command(seq_append_word(8'd11, 8'd0, 24'd1, 16'd4300 + HEAD_DIM, 16'd4300, 8'd0), 0);
+            for (k = 0; k < HEAD_DIM; k = k + 1)
+                if (memory[(32'h8004 >> 2) + k] !== 32'h0002_0000 + k ||
+                    memory[(32'h9008 >> 2) + HEAD_DIM + k] !== 32'h0002_0000 + k)
+                    $fatal(1, "SEQ_APPEND wrote the wrong entry at word %0d", k);
+            run_command(seq_attend_word(8'd12, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd2, 8'd0), 0);
+            run_command({64'd0, 16'd200, 32'd0, 8'd13, 8'd14}, 0);
+            snap = 200 + 2 * 12;
+            if (dut.scratch_ram.peek(snap) != s_beats - seq_reads_before ||
+                dut.scratch_ram.peek(snap + 2) != s_write_beats - seq_writes_before ||
+                s_beats == seq_reads_before || s_write_beats == seq_writes_before)
+                $fatal(1, "sequence counters read=%0d/%0d write=%0d/%0d",
+                       dut.scratch_ram.peek(snap), s_beats - seq_reads_before,
+                       dut.scratch_ram.peek(snap + 2), s_write_beats - seq_writes_before);
+
+            // Fail-closed bounds.
+            run_command(seq_append_word(8'd14, 8'd0, 24'd4, 16'd4300, 16'd4300, 8'd0), 1);    // beyond capacity
+            reset_test();
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            run_command(seq_attend_word(8'd15, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd5, 8'd0), 1);   // > capacity
+            reset_test();
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            run_command(seq_attend_word(8'd16, 8'd0, 8'd1, 16'd4200, 16'd4400, 16'd0, 24'd2, 8'd0), 1);   // head 1 of 1
+            reset_test();
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            run_command(seq_attend_word(8'd17, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd2, 8'd1), 1);   // sequence 1
+            reset_test();
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            run_command(seq_attend_word(8'd18, 8'd0, 8'd0, 16'd4200, 16'd100, 16'd0, 24'd2, 8'd0), 1);    // output overlaps the table
+            reset_test();
+            // More positions than the score buffer holds.
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd5000);
+            run_command(seq_attend_word(8'd19, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd4097, 8'd0), 1);
+            reset_test();
+            // A head dimension other than the attention unit's.
+            run_command(seq_cfg_word(8'd20, 8'd0, 8'd3, {48'd0, 8'(HEAD_DIM / 2), 8'd1}), HEAD_DIM / 2 % (VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM) != 0);
+            if (HEAD_DIM / 2 % (VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM) == 0) begin
+                run_command(seq_cfg_word(8'd21, 8'd0, 8'd4, 64'd4), 0);
+                run_command(seq_attend_word(8'd22, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd1, 8'd0), 1);
+            end
+            reset_test();
+            // A read error on the state port fails the attention and halts.
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
+            s_fault_beat = s_beats;
+            run_command(seq_attend_word(8'd23, 8'd0, 8'd0, 16'd4200, 16'd4400, 16'd0, 24'd2, 8'd0), 1);
+            s_fault_beat = -1;
+            reset_test();
+            $display("PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile");
+        end
+    endtask
 
     // Directed checks for STREAM_GEMV, DMA_GATHER and COUNTER_SNAPSHOT.
     task automatic run_stream_directed;
@@ -818,6 +1033,10 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("seq_directed")) begin
+            run_seq_directed();
+            $finish;
+        end
         if ($test$plusargs("stream_directed")) begin
             run_stream_directed();
             wait (1'b0);

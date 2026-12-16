@@ -71,7 +71,7 @@ class StreamEncodingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             emit_hardware_v1([Instr('DMA_GATHER', 'e', {'address': 0, 'local': 10, 'words': 6,
                                                          'index': 2, 'limit': 4})])
-        self.assertEqual(len(COUNTER_NAMES), 12)
+        self.assertEqual(len(COUNTER_NAMES), 15)
 
 
 class StreamLoweringTests(unittest.TestCase):

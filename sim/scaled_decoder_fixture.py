@@ -38,13 +38,14 @@ def reference(spec, weights, prompt, decode_steps):
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
                  config=None, step_configs=None, stream_bytes=None, telemetry=False,
-                 fuse_scales=True):
+                 fuse_scales=True, seq_engine=False):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
-                                     telemetry=telemetry, fuse_scales=fuse_scales)
+                                     telemetry=telemetry, fuse_scales=fuse_scales,
+                                     seq_engine=seq_engine)
     expected = reference(spec, weights, prompt, decode_steps)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
@@ -68,6 +69,10 @@ def main():
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
     parser.add_argument('--telemetry', action='store_true')
+    parser.add_argument('--kv-heads', type=int, default=1,
+                        help='KV heads of the synthetic model (must divide its query heads)')
+    parser.add_argument('--seq-engine', action='store_true',
+                        help='KV through the sequence state engine (SEQ_APPEND / SEQ_ATTEND)')
     parser.add_argument('--unfused', action='store_true',
                         help='with --stream-bytes, keep scale DMA and the separate requantise pass')
     args = parser.parse_args()
@@ -80,7 +85,7 @@ def main():
 
         spec, weights = load_checkpoint(args.checkpoint)
     else:
-        spec = _spec(n_layers=2, d_model=16, n_heads=16 // args.head_dim, n_kv_heads=1,
+        spec = _spec(n_layers=2, d_model=16, n_heads=16 // args.head_dim, n_kv_heads=args.kv_heads,
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
         weights = synthetic_weights(spec)
@@ -93,7 +98,7 @@ def main():
     make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
                  stream_bytes=args.stream_bytes, telemetry=args.telemetry,
-                 fuse_scales=not args.unfused)
+                 fuse_scales=not args.unfused, seq_engine=args.seq_engine)
 
 
 if __name__ == '__main__':

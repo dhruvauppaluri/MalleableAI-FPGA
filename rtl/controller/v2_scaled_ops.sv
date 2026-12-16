@@ -29,8 +29,24 @@
 // A failing element (INT32 overflow, bad table value) stops the command: the
 // elements before it have been written, the failing one and the rest have not.
 // Results are identical for every VLANES.
-module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1) (
+//
+// Stream mode (stream_mode high at start, attention only): keys and values
+// arrive on kv_lanes (ATT_LANES words per beat, keys for every position, then
+// values for every position) instead of scratch port B. ATT_DOT and ATT_ACCUM
+// consume one beat per cycle and stall while kv_valid is low: a stalled cycle
+// changes no register and re-presents the current read addresses, so the query
+// lanes stay aligned. Every attention sum is an exact integer sum, so results
+// are bit-identical to the scratch-fed path. abort ends a stalled command with
+// an error (the stream failed).
+module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1,
+                       parameter integer SCORE_WORDS = 4096) (
     input wire clk, reset, start,
+    input wire stream_mode,
+    input wire kv_valid,
+    input wire [32*VLANES-1:0] kv_lanes,
+    output wire kv_ready,
+    input wire abort,
+    output wire stalled,
     input wire [7:0] operation,
     input wire [15:0] source, destination, auxiliary, extra, count, table_base,
     output reg done, error,
@@ -81,8 +97,16 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [74:0] weighted [0:HEAD_DIM-1];
     // Pass 1 stores every normalised score here so pass 2 does not recompute the
     // dot products. |score| < 2^53 for head dimensions up to 128, so 72 bits suffice.
-    reg signed [71:0] score_memory [0:4095];
-    wire signed [71:0] stored_score = score_memory[index[11:0]];
+    localparam integer SCORE_BITS = $clog2(SCORE_WORDS);
+    reg signed [71:0] score_memory [0:SCORE_WORDS-1];
+    wire signed [71:0] stored_score = score_memory[index[SCORE_BITS-1:0]];
+    // Stream mode: keys/values come from kv_lanes in ATT_DOT/ATT_ACCUM.
+    reg streaming;
+    wire stream_state = streaming && (state == ATT_DOT || state == ATT_ACCUM);
+    wire stall = stream_state && !kv_valid;
+    assign stalled = stall;
+    assign kv_ready = stream_state && kv_valid;
+    wire [32*VLANES-1:0] b_lanes = stream_state ? kv_lanes : data_b_lanes;
 
     // Operand bases: the command's inputs in IDLE (the dispatch cycle), the
     // registers afterwards.
@@ -117,7 +141,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         lane_b = 0;
         for (vl = 0; vl < VLANES; vl = vl + 1) begin
             lane_a = data_a_lanes[32*vl +: 32];
-            lane_b = data_b_lanes[32*vl +: 32];
+            lane_b = b_lanes[32*vl +: 32];
             lane_valid[vl] = {16'd0, index} + vl < {16'd0, length};
             lane_sum[vl] = {{64{lane_a[31]}}, lane_a} + {{64{lane_b[31]}}, lane_b};
             if (lane_valid[vl]) begin
@@ -367,6 +391,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             default: n_state = IDLE;
         endcase
+        // A stalled stream cycle repeats the current element.
+        if (stall) begin
+            n_state = state;
+            n_index = index;
+            n_lane = lane;
+        end
     end
 
     // ----- Read addresses: the address consumed in the next cycle -----
@@ -486,6 +516,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             attention_second_pass <= 0;
             total_probability <= 0;
             probability <= 0;
+            streaming <= 0;
             g1_valid <= 0;
             g2_valid <= 0;
             g3_valid <= 0;
@@ -520,7 +551,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             g3_valid <= g2_valid && !flush;
             g3_bad <= g2_bad;
             g3_product <= g2_gated * g2_up;
-            if (invalid) begin
+            if (abort && state != IDLE) begin
+                error <= 1;
+                done <= 1;
+                state <= IDLE;
+                streaming <= 0;
+            end else if (invalid) begin
                 error <= 1;
                 done <= 1;
                 state <= IDLE;
@@ -533,7 +569,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 state <= n_state;
                 index <= n_index;
                 lane <= n_lane;
-                case (state)
+                if (!stall) case (state)
                     IDLE: if (start) begin
                         error <= 0;
                         src <= source;
@@ -544,6 +580,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         length <= count;
                         out_index <= 0;
                         elem_count <= count;
+                        streaming <= stream_mode;
                         sum <= 0;
                         root <= 0;
                         root_bit <= 0;
@@ -601,7 +638,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ATT_SCORE: begin
                         // Pass 1 only: remember the score, track the maximum.
                         sum <= 0;
-                        score_memory[index[11:0]] <= normalized_score[71:0];
+                        score_memory[index[SCORE_BITS-1:0]] <= normalized_score[71:0];
                         if (index == 0 || normalized_score > max_score)
                             max_score <= normalized_score;
                         if (last)
@@ -615,7 +652,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ATT_ACCUM: begin
                         for (vl = 0; vl < ATT_LANES; vl = vl + 1)
                             weighted[lane_offset + vl] <= weighted[lane_offset + vl] +
-                                75'($signed(data_b_lanes[32*vl +: 32]) * $signed({1'b0, probability}));
+                                75'($signed(b_lanes[32*vl +: 32]) * $signed({1'b0, probability}));
                         if (attention_last_lane && last) begin
                             out_index <= 0;
                             elem_count <= HEAD_DIM[15:0];
