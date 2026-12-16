@@ -1,10 +1,31 @@
 # Status
 
-## Planned — sequence state engine and HBM lanes (2026-12-15)
+## Current — sequence state engine and HBM lanes (2026-12-15)
 
-Plan: `docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`. Proposed ADRs: ADR-0013
-(experimental KV precision and softmax ablations) and ADR-0014 (sequence
-state engine and parameterized HBM lanes). Nothing is implemented yet.
+Branch `claude/sequence-state-engine-plan`. Plan and implementation status:
+`docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`. ADR-0014 is accepted for
+implementation, ADR-0013 for experiments; ADR-0015 (STATE numerics) is
+proposed.
+
+**Done (simulated, bit-exact):**
+- KV in external memory, streamed into attention (`SEQ_CFG`, `SEQ_APPEND`,
+  `SEQ_ATTEND`, opcodes 16–18); the history is no longer staged in scratch.
+- Sliding-window layers and local/global decoders.
+- STATE slots with commit/rollback (engine only).
+- 1–32 striped HBM lanes, the lane fabric, the 512/256 adapter, and the
+  standalone HBM benchmark.
+- Counters 12–14.
+- `make test-rtl` adds `test-seq-state`, `test-v2-seq` and `test-v2-hbm`.
+
+**Not done:**
+- Vivado re-run (not available here).
+- Qwen3-0.6B shapes (plan P3).
+- ADR-0013 ablations.
+- Convolution and recurrent engines (ADR-0015).
+- F2 (needs approval for each paid action).
+- MoE.
+
+**Previous plan notes:**
 
 **Owner decisions:**
 - Family order: Qwen3-0.6B, sliding window, LFM2, Qwen3.5, then MoE. MoE
@@ -15,9 +36,8 @@ state engine and parameterized HBM lanes). Nothing is implemented yet.
 - 4,096 positions is the first gate, with parameters sized for 32K and above.
 - Prefill and decode stay unified in V2.
 
-**Next:** P0 in the plan (Vivado re-run after M3b, address and position
-parameters, new counters, an N-port memory model, an HBM benchmark in
-simulation).
+**Next:** Vivado re-run of the new top on an F2 or Linux build host;
+then P3 (Qwen3-0.6B Q16 baseline).
 
 ## Current — V2 streaming decoder (2026-11-30)
 

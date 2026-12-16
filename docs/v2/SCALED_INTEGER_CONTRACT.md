@@ -28,6 +28,18 @@ The 128-bit descriptors use bits 7:0 for the opcode, 15:8 for the completion tag
 
 The compiler requires initialized scratchpad inputs, and all writes must be disjoint from inputs and each other. The scale-restoration operation rejects negative row scales and nonpositive activation steps. Attention rejects an accessed probability outside the positive Q30 range. Failure suppresses the failing write and returns a completion error. Earlier words may have been written, so the caller must stop inference and discard the failed output.
 
+## Sequence state engine commands (ADR-0014)
+
+These move and address per-sequence state. They do no arithmetic: `SEQ_ATTEND` runs the `scaled_attention` arithmetic above on keys and values streamed from external memory, so its results are bit-identical to subtype 16 over the same history. Bits 7:0 are the opcode and 15:8 the completion tag. Every listed field is unsigned, every unlisted bit must be zero, and a violation fails the command and halts the device.
+
+| Opcode | Fields | Effect |
+| --- | --- | --- |
+| SEQ_CFG (16) | [23:16] layer, [31:24] field, [95:32] value | Writes one field of a layer's descriptor: 0 key base and 1 value base (byte addresses, 4-byte aligned, below 2^ADDR_BITS); 2 head stride in bytes; 3 geometry: [7:0] KV heads, [15:8] head dim (at most HEAD_DIM, a multiple of the attention lanes), [17:16] mode (0 FULL, 1 WINDOW, 2 STATE), [23:20] format (0 Q16), [28:24] log2 ring slots for WINDOW; 4 capacity (FULL: slots per head; WINDOW: the window, at most the ring; STATE: words per slot). Writing the geometry marks the layer configured. |
+| SEQ_ATTEND (17) | [23:16] layer, [31:24] KV head, [47:32] Q16 query, [63:48] Q16 output head, [79:64] exponential table, [103:80] positions so far, [111:104] sequence (0) | Streams the head's keys, then its values, for the last min(positions, window) positions (all of them in FULL mode) into the attention unit. Needs a FULL or WINDOW layer whose head dim equals the attention unit's, positions at most capacity (FULL) and at most SCORE_WORDS after windowing, and an output disjoint from the query and table. |
+| SEQ_APPEND (18) | [23:16] layer, [47:24] position, [63:48] keys, [79:64] values, [87:80] sequence (0) | Writes every KV head's key and value at the position (slot position mod ring in WINDOW mode). Keys and values are kv_heads × head_dim consecutive scratch words each. FULL mode needs position < capacity. |
+
+Layout in external memory: entry (head h, slot s) of a layer starts at base + h × head stride + s × head dim × 4, one Q16 word per component, as the staged path's cache. A STATE slot keeps two copies at key base and key base + head stride; one is committed. The top level does not issue STATE operations yet (ADR-0015).
+
 ## Decoder lowering and supported shapes
 
 `compile_scaled_decoder` emits AXI loads and stores, existing full-word embedding and greedy selection, the scaled operators, and the existing signed INT8 GEMV. It streams weights and row scales into a reusable local window, quantizes each distinct projection input once, and restores the scale for every row, including logits. Optional token-boundary fabric updates follow the previous token's synchronization command.

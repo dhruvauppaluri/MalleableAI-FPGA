@@ -1,10 +1,10 @@
 # ADR 0013 — Experimental KV precision and softmax ablations
 
-Proposed for experimental development (2026-12-15). Not accepted for production. ADR-0012 remains the execution contract, and Q16 stays the default and fallback format for every layer.
+Accepted for experimental development (owner direction, 2026-12-15); not for production. Not started: it waits for the Qwen3-0.6B Q16 baseline. ADR-0012 remains the execution contract, and Q16 stays the default and fallback format for every layer.
 
 ## Context
 
-V2 stores keys and values as Q16 words (4 bytes per element) and computes softmax in two passes, so every attention layer reads K twice. For Qwen3-0.6B at 4,096 positions that is about 1.41 GB of KV reads per token against 0.60 GB of INT8 weights (`docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`, section 3). The V1 Qwen3 diagnostic study found key-cache quantization to be the largest single quality loss: bypassing it raised agreement from 83.59% to 91.41%, while bypassing value-cache quantization reached only 84.38% (`docs/qwen3-precision-attribution-results.md`; ADR-0006 lists INT16 block cases for keys and queries).
+V2 stores keys and values as Q16 words (4 bytes per element). Softmax takes two passes; pass-1 scores stay in an on-chip buffer, so K and V are each read once, but the buffer grows with context (`SCORE_WORDS` × 72 bits per attending head). For Qwen3-0.6B at 4,096 positions that is about 0.94 GB of KV reads per token against 0.60 GB of INT8 weights (`docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`, section 3). K16 and V8 reduce bytes; online softmax removes the score buffer, which is what bounds context on chip. The V1 Qwen3 diagnostic study found key-cache quantization to be the largest single quality loss: bypassing it raised agreement from 83.59% to 91.41%, while bypassing value-cache quantization reached only 84.38% (`docs/qwen3-precision-attribution-results.md`; ADR-0006 lists INT16 block cases for keys and queries).
 
 ## Decision
 

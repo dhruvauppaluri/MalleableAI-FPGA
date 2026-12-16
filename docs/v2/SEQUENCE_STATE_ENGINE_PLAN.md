@@ -23,12 +23,28 @@ Status: plan, 2026-12-15. Written against `main` at 7f53844. Interface changes a
 
 <!--FIG:split-->
 
+## Implementation status (2026-12-15)
+
+Everything below was verified in RTL simulation, bit-exact against the ADR-0012 reference, on branch `claude/sequence-state-engine-plan`. None of it has run on F2. Cycle figures are simulator cycles, not board rates.
+
+| Phase | State | Evidence |
+|---|---|---|
+| P0 Prepare | Partly done: address and position parameters (`ADDR_BITS` 34, `POS_BITS` 24, `SCORE_WORDS`), counters 12–14, N-lane AXI3/AXI4 memory model, standalone HBM benchmark in simulation. Not done: Vivado re-run after M3b (Vivado is not available on this machine; it needs an F2 or Linux build host) | `make test-v2-hbm`, `docs/v2/HBM_BENCHMARK.md` |
+| P1 Engine, FULL mode | Done: `seq_state_engine.sv`, `SEQ_CFG`/`SEQ_APPEND`/`SEQ_ATTEND`, stream-fed attention; history no longer staged in scratch | `make test-seq-state test-v2-seq`; decode at 48 positions 7,058 → 4,266 cycles per token nominal, 13,896 → 4,743 congested; narrow reads 12,704 → 416 bytes per token (`docs/v2/evidence/seq-engine-20261215/`) |
+| P2 Memory lanes | Done: `hbm_striped_reader`, `hbm_lane_fabric`, `axi_lane_adapter` (512-bit AXI4 to 256-bit AXI3); 1–32 lanes bit-identical | `make test-v2-hbm`; slower-than-consumer lanes: 2–4 lanes cut decode cycles 14–22% |
+| P3 Qwen3-0.6B baseline | Not started (head_dim 128, QK-norm, half-split RoPE, vocabulary tiling) | — |
+| P4 ADR-0013 ablations | Not started; waits for P3 | — |
+| P5 Sliding window | Done ahead of P3 on the synthetic model: per-layer `layer_types`/`sliding_window`, WINDOW rings sized for batched prefill, local/global decoders | `make test-v2-seq` |
+| P6/P7 LFM2, Qwen3.5 | Engine side done (STATE slots with commit/rollback); compute engines wait for ADR-0015 | `make test-seq-state` |
+| P8 F2 | Not started (needs approval for each paid action) | — |
+| P9 MoE | Not started. The SEQ commands' unused bits fail closed; the MoE fields of section 9 (indirect weight stream, routing registers, expert table) are not assigned in RTL yet | — |
+
 ## 1. Decisions this plan follows
 
 | # | Decision (2026-12-15) | Where it lands |
 |---|---|---|
 | 1 | LFM2 and Qwen3.5 before MoE; MoE interfaces reserved now | Sections 10 and 15 |
-| 2 | 32 native 256-bit AXI3 HBM channels at up to 450 MHz; support 256- and 512-bit compute-side lanes; 370 GB/s is a stretch target; independent bandwidth benchmarks; count two-pass K reads | Sections 3, 7 and 14 |
+| 2 | 32 native 256-bit AXI3 HBM channels at up to 450 MHz; support 256- and 512-bit compute-side lanes; 370 GB/s is a stretch target; independent bandwidth benchmarks; account for two-pass attention (it reads K once: scores stay on chip) | Sections 3, 7 and 14 |
 | 3 | Qwen3-0.6B Q16 baseline first; ablate K16, V8, INT16 queries and online softmax independently; per-layer Q16 fallback; fresh splits | Section 11, ADR-0013 |
 | 4 | 4,096 positions as the first gate; design for 32K or more, path to 128K; parameterize every bound | Section 6.6 |
 | 5 | Sequence state engine with FULL, WINDOW and STATE; compute stays in its engines | Section 6, ADR-0014 |
@@ -49,25 +65,25 @@ Status: plan, 2026-12-15. Written against `main` at 7f53844. Interface changes a
 | Timing | About 64 MHz estimated after M1–M3; target 250 MHz; M3b awaits a Vivado re-run | `NEXT_STEPS.md` |
 | Unused | `rtl/memory/kv_cache.sv` (16 on-chip entries, not instantiated by `v2_axi_top`) | |
 
-## 3. Decode budget, including two-pass K reads
+## 3. Decode budget
 
-At batch 1 each token reads every active weight once and the live sequence state once. Two-pass softmax reads K twice (once for the maximum, once for the probabilities), so it reads 1.5× the KV bytes of a single pass. Qwen3-0.6B: 28 layers, 8 KV heads, head_dim 128, INT8 weights of about 0.60 GB including the tied output head. Ceilings are bandwidth arithmetic at two bandwidth points, not measurements.
+At batch 1 each token reads every active weight once and the live sequence state once. The attention unit computes softmax in two passes, but pass 1 keeps every normalised score in an on-chip buffer (`SCORE_WORDS` entries of 72 bits), so pass 2 reads only V: K and V are each read once. Implementation showed this; the first version of this plan wrongly assumed K was read twice. The two-pass cost is therefore the score buffer, which grows with context (36 KB at 4K, 288 KB at 32K and 1.15 MB at 128K per attending head), not bandwidth. Qwen3-0.6B: 28 layers, 8 KV heads, head_dim 128, INT8 weights of about 0.60 GB including the tied output head. Ceilings are bandwidth arithmetic at two bandwidth points, not measurements.
 
 <!--FIG:roofline-->
 
 | KV variant (Qwen3-0.6B) | KV read per token at 4K | Total at 4K | Ceiling at 256 GB/s | Ceiling at 370 GB/s (stretch) | KV read per token at 32K | Ceiling at 32K, 370 GB/s |
 |---|---|---|---|---|---|---|
-| A. Q16, two-pass (P1 and P3 baseline) | 1.41 GB | 2.01 GB | about 127 | about 184 | 11.3 GB | about 31 |
-| B. Q16, online softmax (single pass) | 0.94 GB | 1.54 GB | about 166 | about 240 | 7.5 GB | about 46 |
-| C. K16, two-pass, V Q16 | 0.94 GB | 1.54 GB | about 166 | about 240 | 7.5 GB | about 46 |
-| D. K16 + V8, single pass | 0.35 GB | 0.95 GB | about 269 | about 389 | 2.8 GB | about 108 |
+| A. Q16, two-pass with on-chip scores (implemented) | 0.94 GB | 1.54 GB | about 166 | about 240 | 7.5 GB | about 46 |
+| B. Q16, online softmax (ablation A4) | 0.94 GB | 1.54 GB | about 166 | about 240 | 7.5 GB | about 46 |
+| C. K16, V Q16 (ablation A1) | 0.70 GB | 1.30 GB | about 196 | about 284 | 5.6 GB | about 59 |
+| D. K16 + V8 (combination, if both pass) | 0.35 GB | 0.95 GB | about 269 | about 389 | 2.8 GB | about 108 |
 
 What this shows:
 
-- **At 4K, KV is already the larger cost for Qwen3-0.6B** (1.41 GB of KV against 0.60 GB of weights in the baseline), and it grows linearly with context.
-- **K16 alone and online softmax alone save the same bytes** (variants B and C). Testing them separately, as ADR-0013 requires, shows which one costs less quality for that saving.
+- **At 4K, KV is already the larger cost for Qwen3-0.6B** (0.94 GB of KV against 0.60 GB of weights in the baseline), and it grows linearly with context.
+- **Online softmax saves no bytes.** It removes the score buffer, which is what limits context length on chip: it is the path past 128K. K16 (A1) is the first bandwidth saving; K16 with V8 (D) is the largest.
 - **Capacity per sequence:** Qwen3-0.6B at 32K needs 7.5 GB of Q16 KV, which fits in HBM. At 128K it needs 30 GB in Q16, which does not fit the 16 GiB of HBM, but 11.3 GB in K16/V8, which does. So the 128K path depends on ADR-0013 (or on DDR4 tiering).
-- **Other families** (from public configs, INT8 weights, K16/V8, 4K, 370 GB/s): Llama 3.2 1B about 276 tokens/s, Gemma 2 2B about 126, Llama 3.1 8B about 44. Their Q16 two-pass ceilings are lower in proportion to their KV share.
+- **Other families** (from public configs, INT8 weights, K16/V8, 4K, 370 GB/s): Llama 3.2 1B about 276 tokens/s, Gemma 2 2B about 126, Llama 3.1 8B about 44. Their Q16 ceilings are lower in proportion to their KV share.
 - **STATE layers do not grow with context.** A recurrent layer reads and writes its whole state once per token, so its traffic is twice the state size per layer, at any context length. The compiler computes it from the model's config.
 
 ## 4. Architecture
@@ -199,17 +215,14 @@ One per lane, with three requesters: weight stream, sequence state engine, gener
 
 ### 7.4 Counters
 
-Added to the 12 existing counters and read by `COUNTER_SNAPSHOT`:
+Implemented as counters 12–14, read by `COUNTER_SNAPSHOT` (`docs/v2/TELEMETRY.md`):
 
 | Counter | Increments when |
 |---|---|
-| `seq_read_beats`, `seq_write_beats` | A sequence-state beat moves on any lane |
-| `seq_k_repeat_beats` | A K beat is read for the second softmax pass |
-| `seq_starved_cycles` | A compute engine waits for a state beat |
-| `lane_busy_cycles[i]` | Lane i has a beat in flight |
-| `lane_critical_wait_cycles` | A critical request waits behind another requester |
+| `seq_read_beats` (12), `seq_write_beats` (13) | A sequence-state beat moves (reads add every lane's beats of the cycle) |
+| `seq_starved_cycles` (14) | The attention unit waits for a key or value beat |
 
-`seq_k_repeat_beats` makes the two-pass cost visible in every run, so the ADR-0013 online-softmax ablation can be compared on measured beats, not estimates.
+Not yet implemented: `lane_busy_cycles[i]` and `lane_critical_wait_cycles`. A repeated-K counter is unnecessary, because K is read once.
 
 ## 8. One decode step
 
@@ -344,7 +357,7 @@ P8's benchmark half can start as soon as P0's benchmark exists, independent of t
 | Timing near 64 MHz until M3b is re-synthesized | Every bandwidth figure assumes 250 MHz | P0 closes it first; Vivado after every RTL phase |
 | AXI3's 16-beat bursts need deep outstanding queues | 256-bit configuration below its ceiling | `LANE_OUTSTANDING` parameter; benchmark sweeps it |
 | Real HBM efficiency below 80% | 370 GB/s unreachable | Treated as stretch; plans use 256 GB/s as the conservative point |
-| Two-pass attention reads K twice | 1.5× KV traffic until ablation A4 passes | Counted by `seq_k_repeat_beats`; accepted for bit-exactness |
+| The two-pass score buffer grows with context | `SCORE_WORDS` × 72 bits per attending head (1.15 MB at 128K) | Parameterised; ablation A4 (online softmax) removes it |
 | Q16 KV does not fit 128K | 128K needs ADR-0013 formats or DDR4 | Parameters already allow it; gate later |
 | STATE arithmetic has no integer contract yet | Blocks LFM2 and Qwen3.5 | Separate numeric ADR before P6 |
 | SLR crossings near HBM | Timing | Lanes, arbiters and the engine in SLR0; register every crossing |

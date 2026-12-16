@@ -29,6 +29,10 @@ has run on an FPGA yet.
 | Real Stories260K fixtures (archived commands and memory images) | **simulated**, replayed bit-exactly |
 | Qwen3 / Qwen3.5 / LFM2 on the V2 path | **not supported** (head_dim 128, q/k-norm and vocabulary tiling are not implemented); `generate()` refuses them explicitly |
 | INT4 on V2 | not implemented in the datapath; no accepted quality contract |
+| Sequence state engine ([ADR-0014](docs/adr/0014-sequence-state-engine-and-memory-lanes.md)): KV in external memory streamed into attention (`SEQ_CFG`/`SEQ_APPEND`/`SEQ_ATTEND`), FULL and sliding-window (WINDOW) layers, local/global decoders | **simulated**, bit-exact at head 4/8, 1–2 KV heads, attention up to 4,096 positions; decode at 48 positions 7,058 → 4,266 cycles per token, narrow reads 12,704 → 416 bytes per token |
+| STATE slots (two copies, commit and rollback) for convolution and recurrent mixers | **simulated** in the engine; compute engines wait for [ADR-0015](docs/adr/0015-state-mode-numerics.md) |
+| HBM lanes: weights and state striped over 1–32 ports, per-lane fabric, 512-bit AXI4 → 256-bit AXI3 adapter | **simulated**, bit-identical for 1–32 lanes |
+| Standalone HBM bandwidth/latency benchmark ([plan](docs/v2/HBM_BENCHMARK.md)) | **simulated**; not run on F2 |
 | Vivado synthesis, timing, resources, F2 shell/HBM integration, board tokens/s | **not done** |
 | Learned (SSM) scheduling | not started; [the audit](docs/v2/AUDIT_20261130.md) explains why it waits for telemetry |
 
@@ -60,7 +64,8 @@ Vector lanes (fused, batched): 1 lane gives 39,264 decode cycles/token,
 ```text
 rtl/controller/   v2_axi_top (command FSM), scaled vector ops, fabric config
 rtl/compute/      stream_gemv weight-streaming matrix engine
-rtl/memory/       scratch_mem (banked), axi_stream_reader (wide), axi_word_dma (32-bit)
+rtl/memory/       scratch_mem (banked), axi_stream_reader (wide), axi_word_dma (32-bit),
+                  seq_state_engine, hbm_striped_reader, hbm_lane_fabric, axi_lane_adapter, hbm_bench
 rtl/arith/        exact pipelined and sequential dividers
 rtl/              verified dense INT8 MAC / dot product / accumulator / postprocess
 compiler/         scaled_integer reference, scaled_decoder lowering, codegen (ISA)
@@ -87,6 +92,7 @@ Requires Icarus Verilog 12, Verilator 5, Yosys and Python 3 with NumPy.
 ## Documents
 
 - [Project state](docs/v2/PROJECT_STATE.md) and [next steps](docs/v2/NEXT_STEPS.md)
+- [Sequence state engine plan](docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md) and [HBM benchmark](docs/v2/HBM_BENCHMARK.md)
 - [Architecture audit](docs/v2/AUDIT_20261130.md) and [design critique](docs/v2/DESIGN_CRITIQUE.md)
 - [Scaled integer contract](docs/v2/SCALED_INTEGER_CONTRACT.md) and [numerical validation](docs/v2/NUMERICAL_VALIDATION.md)
 - [Dense INT8/INT32 numeric contract](docs/numeric-contract.md)

@@ -1,5 +1,24 @@
 # V2 project state
 
+## Current — 2026-12-15, sequence state engine and HBM lanes
+
+- **The KV cache has left scratch.** `seq_state_engine` keeps it in external
+  memory with per-layer descriptors and streams one KV head's history into
+  the attention unit, which now stalls on an empty stream without changing
+  state. Bit-exact everywhere the staged path was, plus attention up to 4,096
+  positions. Decode at 48 positions: 7,058 → 4,266 cycles per token nominal,
+  13,896 → 4,743 congested; narrow-port reads 12,704 → 416 bytes per token,
+  no longer growing with context.
+- **Sliding windows** (`layer_types`, `sliding_window`) through WINDOW rings
+  sized for batched prefill; local/global decoders verified.
+- **STATE slots** (two copies, commit, rollback) in the engine; compute
+  engines wait for ADR-0015.
+- **HBM lanes:** weights and state striped over 1–32 AXI ports
+  (`HBM_LANES`, `LANE_STRIPE`, `LANE_MAX_BURST`, local addressing), the lane
+  fabric, the 512-bit AXI4 → 256-bit AXI3 adapter, and `hbm_bench`.
+  Bit-identical for 1–32 lanes.
+- Evidence: `evidence/seq-engine-20261215/`. No Vivado run, no F2.
+
 ## Current — 2026-12-03, banked scratch and the product build (M3)
 
 - **Scratch is a banked memory** (`rtl/memory/scratch_mem.sv`): 8 banks, one write

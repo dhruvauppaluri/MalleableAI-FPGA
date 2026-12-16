@@ -1,6 +1,6 @@
 # ADR 0014 — Sequence state engine and parameterized HBM lanes
 
-Proposed (2026-12-15). Interface change; RTL must not depend on it until it is accepted.
+Accepted for implementation (owner direction, 2026-12-15). Implemented and verified in simulation on branch `claude/sequence-state-engine-plan`: FULL and WINDOW modes in the top level, STATE slots in the engine (top-level STATE operations wait for ADR-0015), HBM lanes, the lane fabric, the 512/256 adapter and the HBM benchmark. The command layout is in `docs/v2/SCALED_INTEGER_CONTRACT.md`. Nothing has run on F2.
 
 ## Context
 

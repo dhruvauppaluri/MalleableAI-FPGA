@@ -185,9 +185,11 @@ module hbm_lane_fabric #(
                 count <= count + (accept ? 1'b1 : 1'b0) - (retire ? 1'b1 : 1'b0);
             end
         end
+`ifndef SYNTHESIS
         // A beat with no grant outstanding is a protocol violation by the lane.
         always @(posedge clk)
             if (!reset && beat && count == 0)
                 $fatal(1, "lane %0d returned data with no read outstanding", g);
+`endif
     end endgenerate
 endmodule
