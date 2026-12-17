@@ -14,8 +14,8 @@ The plan is a snapshot from before the Qwen3 compiler changes.
    ports. Test competing traffic with the [MLP hints](handoffs/03-prefetch.md). Wire the tested command ring into a shell wrapper.
 4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra
    projection traffic and qualify additional model families independently.
-5. Extend the bounded lane checks to multiple outstanding bursts, local
-   address mapping, error drain and write-side ordering. Continue the
+5. Scale the [bounded lane checks](handoffs/05-lane-ordering.md) beyond two
+   outstanding bursts per lane and ten steps. Continue the
    sequence lifecycle and counter work from ADR-0014.
 6. Use the F2 shell and HBM benchmark only after approval for each paid action.
    Record measured results separately from simulation.

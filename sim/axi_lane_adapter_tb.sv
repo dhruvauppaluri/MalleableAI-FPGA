@@ -158,12 +158,52 @@ module axi_lane_adapter_tb;
         end
     endtask
 
+    // The next wide data can arrive before its address is accepted.
+    // Hold both until the stalled response releases the previous burst.
+    task automatic adjacent_writes;
+        integer j;
+        begin
+            @(negedge clk);
+            s_awlen=0; s_wlast=1; s_wstrb='1;
+            for (j=0; j<2; j=j+1) begin
+                s_awaddr=j*WB; s_wdata={WB{8'(j+1)}};
+                s_awvalid=1; s_wvalid=1;
+                if (j==1) begin
+                    repeat (4) begin
+                        @(negedge clk);
+                        if (m_wvalid || s_wready || s_awready)
+                            $fatal(1,"next write leaked before previous B response");
+                    end
+                    s_bready=1;
+                    do @(posedge clk); while (!s_bvalid);
+                    @(negedge clk);
+                    s_bready=0;
+                end
+                do @(posedge clk); while (!s_awready);
+                @(negedge clk);
+                s_awvalid=0;
+                do @(posedge clk); while (!s_wready);
+                @(negedge clk);
+                s_wvalid=0;
+            end
+            s_bready=1;
+            do @(posedge clk); while (!s_bvalid);
+            @(negedge clk);
+            s_bready=0;
+            for (j=0; j<WB/4; j=j+1)
+                if (memory[j]!==32'h01010101 || memory[WB/4+j]!==32'h02020202)
+                    $fatal(1,"adjacent write payload");
+        end
+    endtask
+
+    initial #10000000 $fatal(1,"adapter timeout");
     integer t, beats;
     reg [AB-1:0] a;
     initial begin
         for (i = 0; i < MEM_WORDS; i = i + 1) memory[i] = $urandom;
         repeat (3) @(negedge clk);
         reset = 0;
+        adjacent_writes();
         for (t = 0; t < 300; t = t + 1) begin
             beats = 1 + $urandom % 64;
             a = ($urandom % (MEM_WORDS * 4 - 8192)) & ~(WB - 1);
@@ -174,7 +214,7 @@ module axi_lane_adapter_tb;
                 wide_write(($urandom % (MEM_WORDS * 4 - 8192)) & ~(WB - 1) & ~4095, beats);
             end
         end
-        $display("PASS: axi_lane_adapter 512-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 strobed writes");
+        $display("PASS: axi_lane_adapter 512-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 random strobed writes and adjacent writes under delayed B");
         $finish;
     end
 endmodule

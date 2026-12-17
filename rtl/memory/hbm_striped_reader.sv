@@ -257,17 +257,28 @@ module hbm_striped_reader #(
         end
     end
 `ifdef FORMAL
-    // Global-address proof with one outstanding burst per lane. Tag each
-    // returned beat by its byte address and check the merged stream.
+    // A per-lane scoreboard models ordered AXI responses. Reinsert the
+    // stripe selector for local addresses before checking merged data.
     reg [ADDR_BITS-1:0] expected_address;
     reg [31:0] remaining;
+    reg saw_bus_error;
     always @(posedge clk) begin
         if (reset) begin
+            saw_bus_error <= 0;
             remaining <= 0;
             expected_address <= 0;
         end else begin
-            if (done && !error)
-                assert (remaining == 0);
+            if (any_error)
+                saw_bus_error <= 1;
+            if (saw_bus_error) begin
+                assert (!out_valid && !reserve);
+                if (done) assert (error);
+            end
+            if (done) begin
+                assert (!active && order_count == 0);
+                if (!error) assert (remaining == 0);
+                saw_bus_error <= 0;
+            end
             if (request_valid && request_ready) begin
                 expected_address <= request_address;
                 remaining <= request_beats;
@@ -281,30 +292,57 @@ module hbm_striped_reader #(
         end
     end
     generate for (g = 0; g < LANES; g = g + 1) begin : proof
-        reg [8:0] owed;
-        reg [ADDR_BITS-1:0] tag;
+        localparam integer PTR = OUTSTANDING > 1 ? $clog2(OUTSTANDING) : 1;
+        reg [PTR-1:0] head, tail;
+        reg [PTR:0] queued;
+        reg [ADDR_BITS-1:0] base [0:OUTSTANDING-1];
+        reg [7:0] length [0:OUTSTANDING-1];
+        reg [7:0] offset;
+        wire accepted = ar_pending[g] && m_axi_arready[g];
+        wire retired = m_axi_rvalid[g] && m_axi_rlast[g];
+        wire [ADDR_BITS-1:0] tag;
+        if (LOCAL_ADDRESSING && LANES > 1) begin
+            assign tag = {ar_address[g][ADDR_BITS-LANE_BITS-1:STRIPE_BITS],
+                          LANE_BITS'(g), ar_address[g][STRIPE_BITS-1:0]};
+        end else begin
+            assign tag = ar_address[g];
+        end
+        wire [ADDR_BITS-1:0] response = base[head] + offset * DATA_BYTES;
         always @(posedge clk) begin
             if (reset) begin
-                owed <= 0;
-                tag <= 0;
+                head <= 0;
+                tail <= 0;
+                queued <= 0;
+                offset <= 0;
             end else begin
                 assert (m_axi_rready[g]);
                 assert (fifo_count[g] + in_flight[g] <= LANE_FIFO);
+                assert (queued + ar_pending[g] == outstanding[g]);
+                assert (queued <= OUTSTANDING);
+                if (done)
+                    assert (queued == 0 && !ar_pending[g] && in_flight[g] == 0 && fifo_count[g] == 0);
                 if (ar_pending[g]) begin
                     assert (ar_address[g][11:0] + (ar_length[g] + 1) * DATA_BYTES <= 4096);
-                    if (m_axi_arready[g]) begin
-                        assert (owed == 0);
-                        owed <= ar_length[g] + 1;
-                        tag <= ar_address[g];
-                    end
+                    if (LOCAL_ADDRESSING && LANES > 1)
+                        assert (ar_address[g] >> (ADDR_BITS-LANE_BITS) == 0);
+                    else if (LANES > 1)
+                        assert (ar_address[g][STRIPE_BITS +: LANE_BITS] == g);
+                end
+                if (accepted) begin
+                    assert (queued < OUTSTANDING);
+                    base[tail] <= tag;
+                    length[tail] <= ar_length[g];
+                    tail <= tail == OUTSTANDING-1 ? 0 : tail + 1'b1;
                 end
                 if (m_axi_rvalid[g]) begin
-                    assume (owed != 0 && m_axi_rlast[g] == (owed == 1));
-                    assume (m_axi_rresp[2*g +: 2] == 0);
-                    assume (m_axi_rdata[8*DATA_BYTES*g +: ADDR_BITS] == tag);
-                    tag <= tag + DATA_BYTES;
-                    owed <= owed - 1;
+                    assume (queued != 0 && m_axi_rlast[g] == (offset == length[head]));
+                    if (!error_now[g])
+                        assume (m_axi_rdata[8*DATA_BYTES*g +: ADDR_BITS] == response);
+                    offset <= retired ? 0 : offset + 1'b1;
+                    if (retired)
+                        head <= head == OUTSTANDING-1 ? 0 : head + 1'b1;
                 end
+                queued <= queued + accepted - retired;
             end
         end
     end endgenerate

@@ -4,6 +4,7 @@ VVP ?= vvp
 VERILATOR ?= verilator
 YOSYS ?= yosys
 PYTHON ?= python3
+CHECK_RTL = $(PYTHON) sim/checked_rtl.py
 
 ACCELERATOR_RTL := \
 	rtl/int8_dot_product.sv \
@@ -259,12 +260,12 @@ $(BUILD_DIR)/div_tb.out: rtl/arith/div_pipe.sv rtl/arith/div_seq.sv sim/div_tb.s
 PRODUCT_TB = $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 test-v2-product: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 	@for plus in +stream_directed +scaled_boundaries +arith_faults; do \
-		$(PRODUCT_TB) $$plus > $(BUILD_DIR)/product_check.log 2>&1; \
+		$(CHECK_RTL) $(PRODUCT_TB) $$plus > $(BUILD_DIR)/product_check.log 2>&1 || { cat $(BUILD_DIR)/product_check.log; exit 1; }; \
 		grep -E '^PASS' $(BUILD_DIR)/product_check.log | tail -1 || { tail -4 $(BUILD_DIR)/product_check.log; echo "FAIL: $$plus"; exit 1; }; \
 	done
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/product_stream8 --head-dim 8 --stream-bytes 32 --telemetry
 	@for mode in 0 3; do \
-		$(PRODUCT_TB) +decoder=$(BUILD_DIR)/product_stream8 +stall_mode=$$mode > $(BUILD_DIR)/product_check.log 2>&1; \
+		$(CHECK_RTL) $(PRODUCT_TB) +decoder=$(BUILD_DIR)/product_stream8 +stall_mode=$$mode > $(BUILD_DIR)/product_check.log 2>&1 || { cat $(BUILD_DIR)/product_check.log; exit 1; }; \
 		grep -E '^PASS' $(BUILD_DIR)/product_check.log || { tail -4 $(BUILD_DIR)/product_check.log; echo "FAIL: streamed decoder stall $$mode"; exit 1; }; \
 	done
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/product_staged --head-dim 8
@@ -314,14 +315,14 @@ SEQ_LONG_PROMPT = 3,10,17,24,31,6,13,20,27,2,9,16,23,30,5,12,19,26,1,8,15,22,29,
 test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb.out $(BUILD_DIR)/v2_lanes1_tb.out \
 		$(BUILD_DIR)/v2_lanes8_tb.out $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/seq_long/Vv2_axi_top_tb
 	@for t in v2_scaled_head4 v2_scaled_head8 v2_lanes1 v2_lanes8; do \
-		$(VVP) $(BUILD_DIR)/$${t}_tb.out +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1; \
+		$(CHECK_RTL) $(VVP) $(BUILD_DIR)/$${t}_tb.out +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1 || { cat $(BUILD_DIR)/seq_check.log; exit 1; }; \
 		grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; echo "FAIL: $$t +seq_directed"; exit 1; }; done
-	@$(SEQ_PRODUCT) +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }
+	@$(CHECK_RTL) $(SEQ_PRODUCT) +seq_directed > $(BUILD_DIR)/seq_check.log 2>&1 || { cat $(BUILD_DIR)/seq_check.log; exit 1; }; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }
 	@for hd in 4 8; do for kv in 1 2; do \
 		PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_h$${hd}_kv$${kv} --head-dim $$hd --kv-heads $$kv \
 			--stream-bytes 32 --telemetry --seq-engine || exit 1; \
 		for m in 0 3; do $(VVP) $(BUILD_DIR)/v2_scaled_head$${hd}_tb.out +decoder=$(BUILD_DIR)/seq_h$${hd}_kv$${kv} +stall_mode=$$m \
-			> $(BUILD_DIR)/seq_check.log 2>&1; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }; done; \
+			> $(BUILD_DIR)/seq_check.log 2>&1 || { cat $(BUILD_DIR)/seq_check.log; exit 1; }; grep -E '^PASS' $(BUILD_DIR)/seq_check.log || { tail -4 $(BUILD_DIR)/seq_check.log; exit 1; }; done; \
 	done; done
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/seq_lanes --head-dim 8 --kv-heads 2 --stream-bytes 32 --seq-engine
 	$(VVP) $(BUILD_DIR)/v2_lanes1_tb.out +decoder=$(BUILD_DIR)/seq_lanes +stall_mode=3 | grep -E '^PASS'
@@ -361,7 +362,7 @@ test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out)
 	$(VVP) $(BUILD_DIR)/axi_lane_adapter_tb.out | grep -E '^PASS'
 	$(VVP) $(BUILD_DIR)/hbm_bench_tb.out | grep -E '^(PASS|SWEEP)'
 	@for t in v2_hbm2 v2_hbm4 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
-		$(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1; \
+		$(CHECK_RTL) $(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1 || { cat $(BUILD_DIR)/hbm_check.log; exit 1; }; \
 		grep -E '^PASS' $(BUILD_DIR)/hbm_check.log | tail -1 || { tail -4 $(BUILD_DIR)/hbm_check.log; exit 1; }; done; \
 		for f in seq_h8_kv2 seq_lanes; do $(VVP) $(BUILD_DIR)/$${t}_tb.out +decoder=$(BUILD_DIR)/$$f +stall_mode=3 \
 			| grep -E '^PASS' || exit 1; done; done
@@ -512,7 +513,23 @@ $(BUILD_DIR)/qwen_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefi
 
 .PHONY: formal-v2-lanes
 formal-v2-dma: formal-v2-lanes
-formal-v2-lanes: | $(BUILD_DIR)
+# A second burst must be reachable, so the bounded proof cannot pass
+# solely because the AXI assumptions excluded multi-burst traffic.
+.PHONY: formal-v2-multi
+formal-v2-multi: | $(BUILD_DIR)
+	@for mode in 0 1; do \
+		log=$(BUILD_DIR)/formal-reader-multi-$$mode.log; \
+		$(YOSYS) -q -l $$log -p "read_verilog -formal -D SYNTHESIS -sv rtl/memory/hbm_striped_reader.sv; \
+			chparam -set ADDR_BITS 16 -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 \
+			-set OUTSTANDING 2 -set LOCAL_ADDRESSING $$mode -set ORDER_DEPTH 4 -set LANE_FIFO 4 hbm_striped_reader; \
+			prep -top hbm_striped_reader; memory_map; opt; async2sync; chformal -lower; \
+			sat -seq 10 -set-at 1 reset 1 -set-assumes -prove-asserts -verify; \
+			sat -seq 10 -set-at 1 reset 1 -set-assumes -set-at 8 proof[0].queued 2 -set-at 10 pop 1 -show proof[0].queued -show pop; \
+			sat -seq 10 -set-at 1 reset 1 -set-assumes -set-at 6 any_error 1 -set-at 7 reset 0 -set-at 8 reset 0 -set-at 9 reset 0 -set-at 10 reset 0 -set-at 10 done 1 -set-at 10 saw_bus_error 1 -show error -show done" || exit 1; \
+		test "$$(grep -Fc 'SAT solving finished - model found' $$log)" = 2 || exit 1; \
+	done
+
+formal-v2-lanes: formal-v2-multi | $(BUILD_DIR)
 	@for config in 'hbm_lane_fabric -set LANES 1 -set GRANTS 4' \
 		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4' \
 		'hbm_striped_reader -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 -set OUTSTANDING 1 -set ORDER_DEPTH 4 -set LANE_FIFO 4'; do \
@@ -592,7 +609,7 @@ test-v2-tied: $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
 .PHONY: test-v2-qwen-wide
 test-v2-qwen-wide: $(BUILD_DIR)/wide_full/Vv2_axi_top_tb
 	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/wide_full/decoder "$(QWEN_CHECKPOINT)" --layers 28 --corrected --compact-tied --four --stream-bytes 128 $(QWEN_FLAGS)
-	$< +decoder=$(BUILD_DIR)/wide_full/decoder +stall_mode=3
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/wide_full/decoder +stall_mode=3
 
 $(BUILD_DIR)/wide_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
@@ -642,7 +659,7 @@ test-rtl: test-v2-components
 .PHONY: test-v2-slots
 test-v2-slots: $(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
 	PYTHONPATH=. $(PYTHON) sim/state_slot_fixture.py $(BUILD_DIR)/slot
-	$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +slot_faults
+	$(CHECK_RTL) $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +slot_faults
 	@set -e; for t in v2_hbm2 v2_hbm4 v2_hbm8; do \
 		$(VVP) $(BUILD_DIR)/$${t}_tb.out +decoder=$(BUILD_DIR)/slot +stall_mode=3; done
 	$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/slot +stall_mode=3
@@ -652,7 +669,7 @@ test-rtl: test-v2-slots
 
 .PHONY: test-v2-prefetch
 test-v2-prefetch: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
-	$< +hint_faults
+	$(CHECK_RTL) $< +hint_faults
 	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $< $(BUILD_DIR)
 	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm32
 test-rtl: test-v2-prefetch

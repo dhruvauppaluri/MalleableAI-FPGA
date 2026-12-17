@@ -165,6 +165,7 @@ module axi_lane_adapter #(
 
     // ----- Write: one AXI3 burst of 2*(len+1) narrow beats -----
     reg aw_busy;                                   // an AW was issued; W beats in progress
+    reg wait_b;                                    // last data accepted, response pending
     reg w_high;                                    // sending the high half of a wide beat
     assign s_awready = !aw_busy && !m_awvalid;
     always @(posedge clk) begin
@@ -183,11 +184,17 @@ module axi_lane_adapter #(
                 aw_busy <= 0;
         end
     end
-    assign m_wvalid = s_wvalid && aw_busy;
+    always @(posedge clk) begin
+        if (reset || (m_bvalid && m_bready))
+            wait_b <= 0;
+        else if (m_wvalid && m_wready && m_wlast)
+            wait_b <= 1;
+    end
+    assign m_wvalid = s_wvalid && aw_busy && !wait_b;
     assign m_wdata = w_high ? s_wdata[8*NARROW_BYTES +: 8*NARROW_BYTES] : s_wdata[0 +: 8*NARROW_BYTES];
     assign m_wstrb = w_high ? s_wstrb[NARROW_BYTES +: NARROW_BYTES] : s_wstrb[0 +: NARROW_BYTES];
     assign m_wlast = w_high && s_wlast;
-    assign s_wready = aw_busy && m_wready && w_high;
+    assign s_wready = aw_busy && !wait_b && m_wready && w_high;
     always @(posedge clk) begin
         if (reset)
             w_high <= 0;
@@ -199,6 +206,60 @@ module axi_lane_adapter #(
     assign m_bready = s_bready;
 
 `ifdef FORMAL
+    // Track accepted wide bursts independently of the output phase.
+    reg [4:0] write_left;
+    reg write_open, address_pending;
+    reg [ADDR_BITS-1:0] write_address;
+    reg [3:0] write_len;
+    reg [8*NARROW_BYTES-1:0] low;
+    reg [NARROW_BYTES-1:0] low_mask;
+    always @(posedge clk) begin
+        if (reset) begin
+            write_left <= 0;
+            write_open <= 0;
+            address_pending <= 0;
+        end else begin
+            if (!$past(reset) && $past(s_wvalid && !s_wready))
+                assume (s_wvalid && $stable({s_wdata,s_wstrb,s_wlast}));
+            if (s_awvalid && s_awready) begin
+                assume (s_awlen <= 7);
+                assume (s_awaddr[11:0] + (s_awlen + 1)*2*NARROW_BYTES <= 4096);
+                assert (!write_open);
+                write_open <= 1;
+                write_left <= (s_awlen + 1)*2;
+                write_address <= s_awaddr;
+                write_len <= 2*s_awlen + 1;
+                address_pending <= 1;
+            end
+            assert (m_awvalid == address_pending);
+            if (m_awvalid) begin
+                assert (m_awaddr == write_address && m_awlen == write_len);
+                if (m_awready) address_pending <= 0;
+            end
+            if (s_wvalid && write_left != 0)
+                assume (s_wlast == (write_left <= 2));
+            if (m_wvalid) begin
+                assert (write_left != 0);
+                assert (m_wlast == (write_left == 1));
+            end
+            assert ((s_wready && s_wvalid) == (m_wvalid && m_wready && write_left[0]));
+            if (m_wvalid && m_wready) begin
+                write_left <= write_left - 1;
+                if (write_left[0]) begin
+                    assert ({m_wdata,low} == s_wdata);
+                    assert ({m_wstrb,low_mask} == s_wstrb);
+                end else begin
+                    low <= m_wdata;
+                    low_mask <= m_wstrb;
+                end
+            end
+            if (m_bvalid) begin
+                assume (write_open && !address_pending && write_left == 0);
+                if (m_bready) write_open <= 0;
+            end
+        end
+    end
+
     // Fabric sinks always accept wide reads. Upstream bursts are AXI legal.
     reg [12:0] credit;
     reg [8*NARROW_BYTES-1:0] previous;
