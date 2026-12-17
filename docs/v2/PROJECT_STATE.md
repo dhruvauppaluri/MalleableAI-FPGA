@@ -1,5 +1,9 @@
 # V2 project state
 
+## 2026-12-16 · Page storage
+
+[Page AXI simulation](handoffs/04-page-axi.md) covers two independent memory ports and fault recovery. Decoder translation remains open.
+
 ## 2026-12-16 · Sequence prefetch
 
 [Opt-in prefetch](handoffs/03-prefetch.md) reduces simulated attention waits at equal traffic in two configurations.

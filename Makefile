@@ -591,7 +591,7 @@ test-v2-tied: $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
 
 .PHONY: test-v2-qwen-wide
 test-v2-qwen-wide: $(BUILD_DIR)/wide_full/Vv2_axi_top_tb
-	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/wide_full/decoder "$(QWEN_CHECKPOINT)" --layers 28 --corrected --compact-tied --four --stream-bytes 128
+	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/wide_full/decoder "$(QWEN_CHECKPOINT)" --layers 28 --corrected --compact-tied --four --stream-bytes 128 $(QWEN_FLAGS)
 	$< +decoder=$(BUILD_DIR)/wide_full/decoder +stall_mode=3
 
 $(BUILD_DIR)/wide_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
@@ -604,6 +604,10 @@ test-v2-pages: | $(BUILD_DIR)
 	PYTHONPATH=. $(PYTHON) sim/page_trace.py > $(BUILD_DIR)/pages.trace
 	$(IVERILOG) -g2012 -s sequence_pages_tb -o $(BUILD_DIR)/pages.out rtl/memory/sequence_pages.sv sim/sequence_pages_tb.sv
 	$(VVP) $(BUILD_DIR)/pages.out +trace=$(BUILD_DIR)/pages.trace
+	$(IVERILOG) -g2012 -DPAGE_AXI -s sequence_pages_tb -o $(BUILD_DIR)/pages_axi.out rtl/memory/sequence_pages.sv rtl/memory/page_axi.sv sim/page_axi_ram.sv sim/sequence_pages_tb.sv
+	$(VVP) $(BUILD_DIR)/pages_axi.out +trace=$(BUILD_DIR)/pages.trace
+	$(IVERILOG) -g2012 -s page_axi_fault_tb -o $(BUILD_DIR)/page_fault.out rtl/memory/page_axi.sv sim/page_axi_fault_tb.sv
+	$(VVP) $(BUILD_DIR)/page_fault.out
 
 .PHONY: test-v2-reciprocal
 test-v2-reciprocal: | $(BUILD_DIR)

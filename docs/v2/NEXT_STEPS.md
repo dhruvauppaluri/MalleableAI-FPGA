@@ -10,8 +10,8 @@ The plan is a snapshot from before the Qwen3 compiler changes.
    A paid host requires explicit approval.
 2. Extend paired KV reuse to groups larger than two and measure on hardware.
 3. Integrate the standalone page manager with sequence addressing and
-   arbitration. Measure prefetch during the MLP and exercise competing
-   memory requests. Wire the tested command ring into a shell wrapper.
+   arbitration. The [page AXI tests](handoffs/04-page-axi.md) use dedicated
+   ports. Test competing traffic with the [MLP hints](handoffs/03-prefetch.md). Wire the tested command ring into a shell wrapper.
 4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra
    projection traffic and qualify additional model families independently.
 5. Extend the bounded lane checks to multiple outstanding bursts, local
