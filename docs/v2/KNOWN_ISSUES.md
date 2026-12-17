@@ -14,7 +14,7 @@
 - SEQ_ATTEND shares each history between two adjacent queries. Groups
   larger than two still need multiple passes. STATE commit and rollback are available through the command port.
   [Paged sequences](handoffs/10-paged-attention.md) reserve their blocks up front.
-  [Drafts](handoffs/11-tail.md) allow one owner per layer. Shared prefixes and DDR migration still need to be
+  [Drafts](handoffs/11-tail.md) allow one owner per layer. DDR migration still needs to be
   connected to decoder attention. Paged hints cover the first committed FULL block only.
 - Product builds use LEGACY_OPS=0. The regression-only per-tensor path
   fails pretrained quality. The old kv_cache aliases slots beyond 16.

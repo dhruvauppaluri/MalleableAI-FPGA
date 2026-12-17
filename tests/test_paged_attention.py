@@ -57,3 +57,12 @@ class PagedAttentionTests(unittest.TestCase):
                         sequence=sequence, speculative=speculative)
             with self.assertRaisesRegex(ValueError, 'speculat' if sequence == 0 else 'range'):
                 emit_hardware_v1([Instr('SEQ_APPEND', 'draft', args)])
+
+    def test_shared_prefix(self):
+        args = dict(layer=5, source=1, sequence=2, positions=44)
+        word = emit_hardware_v1([Instr('SEQ_COPY', 'fork', args)])[0]
+        self.assertEqual(word >> 16, (44 << 24) | (2 << 16) | (1 << 8) | 5)
+        for bad in [dict(source=2), dict(source=0), dict(sequence=0),
+                    dict(positions=0), dict(positions=1 << 24)]:
+            with self.assertRaises(ValueError):
+                emit_hardware_v1([Instr('SEQ_COPY', 'fork', {**args, **bad})])

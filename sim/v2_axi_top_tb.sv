@@ -583,6 +583,46 @@ module v2_axi_top_tb #(
         end
     endtask
 
+    task automatic copy_faults;
+        integer trial;
+        reg [127:0] fork_word;
+        begin
+            fork_word={64'd0,24'd1,8'd2,8'd1,8'd0,8'd11,8'd28};
+            for (trial=0; trial<10; trial=trial+1) begin
+                reset_test();
+                seq_configure(0,32'h8000,32'h9000,64);
+                run_command(seq_cfg_word(6,0,4,64'd32),0);
+                if (trial==9) run_command(seq_cfg_word(7,0,3,64'h05010801),0);
+                run_command({48'd0,16'd16,16'd0,32'd0,8'd10,8'd2},0);
+                run_command(128'h0619,0);
+                run_command(128'h10719,0);
+                run_command(128'h101081a,0);
+                run_command(128'h102091a,0);
+                run_command(seq_append_word(9,0,0,0,8,1),0);
+                case (trial)
+                    0: run_command(fork_word | (128'd1<<64),1);
+                    1: run_command(fork_word ^ (128'd1<<40),1);
+                    2: run_command(fork_word | (128'd2<<40),1);
+                    3: run_command(fork_word | (128'd1<<32),1);
+                    4: run_command(fork_word ^ (128'd3<<32),1);
+                    5,6: begin
+                        if (trial==5) run_command(seq_append_word(9,0,1,0,8,1) | (128'd1<<88),0);
+                        else run_command(seq_append_word(9,0,0,0,8,2) | (128'd1<<88),0);
+                        run_command(fork_word,1);
+                    end
+                    default: begin
+                        run_command(fork_word,0);
+                        if (trial==7) run_command(128'h010a1b,1);
+                        if (trial==8) run_command(fork_word,1);
+                        if (trial==9) run_command(seq_append_word(9,0,1,0,8,1),1);
+                    end
+                endcase
+                if (dut.counter[13]!=2) $fatal(1,"copy modified backing pages");
+            end
+            $display("PASS: shared prefix bounds, ownership, drafts, parent pin and WINDOW protection");
+        end
+    endtask
+
     task automatic tail_faults;
         integer trial, pos;
         reg [127:0] draft;
@@ -1272,6 +1312,7 @@ module v2_axi_top_tb #(
 
     initial begin
         if ($test$plusargs("tail_faults")) begin
+            copy_faults();
             tail_faults();
             $finish;
             @(negedge clk);

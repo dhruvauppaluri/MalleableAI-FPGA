@@ -708,6 +708,7 @@ test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_D
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_tail +stall_mode=3; \
 		$(CHECK_RTL) $$tb +page_faults; \
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged +stall_mode=3; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_fork +stall_mode=3; \
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_hints +stall_mode=3 +require_replay; \
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_decoder +stall_mode=3; \
 	done

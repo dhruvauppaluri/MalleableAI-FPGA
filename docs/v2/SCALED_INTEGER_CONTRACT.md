@@ -290,3 +290,15 @@ operation. A nonzero sequence must own a nonempty tail. Rollback discards
 all drafts without an AXI write. Commit writes them in order and publishes
 length after the final successful response. A failed commit can leave
 partially overwritten pages. Rebuild affected history before resuming.
+
+## Shared committed histories
+
+SEQ_COPY (28) selects layer [23:16], source sequence [31:24], destination
+sequence [39:32] and prefix length [63:40]. Higher bits are zero. Both
+IDs must be open, distinct, nonzero and sized for the layer. The destination
+layer must be empty. The source must own its history directly. Neither
+endpoint can have a pending draft on this layer. FULL accepts a nonempty
+committed prefix. WINDOW copies the current committed length so every
+retained position is available. The child appends into its own reservation.
+Closing a parent is illegal until its children close. A WINDOW parent is
+read-only while shared, protecting physical ring entries from overwrite.

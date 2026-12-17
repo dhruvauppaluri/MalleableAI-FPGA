@@ -224,8 +224,39 @@ module seq_state_engine #(
     wire owns_tail=pending[ql]!=0 && draft_owner[ql]==query_id;
     wire [POS_BITS-1:0] visible=published+(owns_tail ? POS_BITS'(pending[ql]) : 0);
     wire speculative=page_command[88];
+    // A borrowed span is addressed by absolute position. A child writing
+    // the rest of a partial block never touches its parent's reservation.
+    localparam integer HISTORIES=(1<<SID)*LAYERS;
+    reg [POS_BITS-1:0] borrowed [0:HISTORIES-1];
+    reg [SID-1:0] parent_id [0:HISTORIES-1];
+    wire copy_op=page_command[7:0]==28;
+    wire [SID-1:0] destination=SID'(page_command[39:32]-1'b1);
+    wire [POS_BITS-1:0] copy_count=POS_BITS'(page_command[63:40]);
+    wire destination_live;
+    wire [PID:0] destination_length, destination_extent;
+    wire [31:0] src_row=query_id*LAYERS+32'(ql);
+    wire [31:0] dst_row=destination*LAYERS+32'(ql);
+    wire copy_ok=q_layer_ok && !q_state && pool_ok && destination_live &&
+        destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
+        (q_window ? copy_count==published : copy_count<=published) &&
+        q_required<=((POS_BITS+1)'(destination_length)<<OFFSET) &&
+        64'(destination_extent)*BLOCK_TOKENS*head_dim[ql]*4<=64'(head_stride[ql]) &&
+        borrowed[src_row]==0 && lengths[dst_row]==0 && !owns_tail &&
+        !(pending[ql]!=0 && draft_owner[ql]==destination);
+    integer h;
+    reg parent_busy, frozen;
+    always @* begin
+        parent_busy=0;
+        frozen=0;
+        for (h=0;h<HISTORIES;h=h+1) begin
+            if (borrowed[h]!=0 && parent_id[h]==SID'(page_command[23:16]-1'b1))
+                parent_busy=1;
+            if (borrowed[h]!=0 && parent_id[h]==query_id && h%LAYERS==32'(ql))
+                frozen=1;
+        end
+    end
     wire can_append=query_sequence==0 ? !tables_live && !speculative :
-        pool_ok && query_position==visible && !(&visible) &&
+        pool_ok && !(q_window && frozen) && query_position==visible && !(&visible) &&
         (speculative ? (pending[ql]==0 || owns_tail) && pending[ql]<8 &&
                        32'(layer_kv_words)<=TAIL_WORDS : !owns_tail);
     wire tail_op=page_command[7:0]==22 || page_command[7:0]==23;
@@ -238,8 +269,8 @@ module seq_state_engine #(
             if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
                 closing_dirty=1;
     end
-    assign page_legal=tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
-        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && closing_dirty);
+    assign page_legal=copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
+        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (closing_dirty || parent_busy));
     wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
         (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
     assign append_legal = can_append && q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
@@ -283,11 +314,16 @@ module seq_state_engine #(
     wire [POS_BITS-1:0] logical_slot=slot_of(state==S_ISSUE || state==S_RUN ? page_cursor : position,
                                             mode[layer], window_log2[layer]);
     wire [PID-1:0] physical_id;
+    wire [31:0] active_row=owner*LAYERS+32'(layer);
+    wire shared_run=(state==S_ISSUE || state==S_RUN) && page_cursor<borrowed[active_row];
+    wire [SID-1:0] hint_owner=borrowed[src_row]!=0 ? parent_id[src_row] : query_id;
     seq_block_table #(.SID(SID),.PID(PID)) blocks(
-        .clk(clk),.reset(reset),.start(page_start && !tail_op),.command(page_command),
+        .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op),.command(page_command),
         .legal(table_legal),.active(tables_live),.done(table_done),
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
-        .lookup(state==IDLE ? query_id : owner),
+        .destination_live(destination_live),.destination_length(destination_length),
+        .destination_extent(destination_extent),
+        .lookup(state==IDLE ? hint_owner : shared_run ? parent_id[active_row] : owner),
         .logical_block(state==IDLE ? {PID{1'b0}} : logical_slot[OFFSET +: PID]),.physical_block(physical_id));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
@@ -342,7 +378,9 @@ module seq_state_engine #(
     wire [POS_BITS-1:0] run_left=mode[layer]==WINDOW && att_window-logical_slot<page_left ?
                                   att_window-logical_slot : page_left;
     reg [POS_BITS-1:0] committed_end;
-    wire [POS_BITS-1:0] memory_end=position<committed_end ? position : committed_end;
+    wire [POS_BITS-1:0] local_end=position<committed_end ? position : committed_end;
+    wire [POS_BITS-1:0] memory_end=shared_run && borrowed[active_row]<local_end ?
+        borrowed[active_row] : local_end;
     wire [POS_BITS-1:0] run_count=memory_end-page_cursor<run_left ? memory_end-page_cursor : run_left;
     wire [31:0] dim32 = {23'd0, head_dim[layer]};
 
@@ -369,7 +407,8 @@ module seq_state_engine #(
     wire [ADDR_BITS-1:0] hint_base=key_base[ql]+(query_sequence==0 ? 0 :
         ADDR_BITS'(physical_id)*BLOCK_TOKENS*head_dim[ql]*4);
     wire hint_source_ok=query_sequence==0 ? !tables_live :
-        pool_ok && query_head*BW<=64'(published)*head_dim[ql] &&
+        pool_ok && (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
+        query_head*BW<=64'(published)*head_dim[ql] &&
         query_head*BW<=BLOCK_TOKENS*head_dim[ql];
     wire [ADDR_BITS:0] hint_end = {1'b0,hint_base} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
     assign prefetch_legal = hint_source_ok && q_layer_ok && have_base[ql] && have_capacity[ql] &&
@@ -487,6 +526,8 @@ module seq_state_engine #(
         if (reset) begin
             for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
                 pending[clear_layer]<=0;
+            for (clear_layer=0;clear_layer<HISTORIES;clear_layer=clear_layer+1)
+                borrowed[clear_layer]<=0;
             staging<=0;
             publishing<=0;
             tail_valid<=0;
@@ -577,7 +618,13 @@ module seq_state_engine #(
                     paged<=0;
                     staging<=0;
                     publishing<=0;
-                    if (page_start && tail_op) begin
+                    if (page_start && copy_op) begin
+                        lengths[dst_row]<=copy_count;
+                        borrowed[dst_row]<=copy_count;
+                        parent_id[dst_row]<=query_id;
+                        done<=1;
+                        error<=0;
+                    end else if (page_start && tail_op) begin
                         error<=0;
                         if (page_command[7:0]==23) begin
                             pending[ql]<=0;
@@ -598,6 +645,9 @@ module seq_state_engine #(
                             state<=A_READ;
                         end
                     end else if (page_start) begin
+                        if (page_command[7:0]==27)
+                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                                borrowed[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
                         if (page_command[7:0]==26)
                             for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
                                 lengths[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;

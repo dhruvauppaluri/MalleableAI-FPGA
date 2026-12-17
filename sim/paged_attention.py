@@ -13,7 +13,7 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 from sim.v2_decoder_fixture import write_fixture
 
 
-def generate(prefix):
+def generate(prefix, fork=False):
     b = Builder(8, 127, seq_engine=True)
     order = [5, 1, 3, 0, 4, 2]
     pages = {1: order[:3], 2: order[3:]}
@@ -70,15 +70,28 @@ def generate(prefix):
                 b.observe(f'{epoch}.{sid}.{layer}.{pos}.{head}', b.work+51, out)
         b.end_case()
 
-    for pos in range(72):
-        for sid in (1, 2):
-            step(sid, pos, 0)
-    emit('SEQ_CLOSE', sequence=1)
-    emit('SEQ_OPEN', sequence=1, blocks=3)
-    for pos in range(9):
-        step(1, pos, 1)
-    for sid in (2, 1):
-        emit('SEQ_CLOSE', sequence=sid)
+    if fork:
+        for pos in range(44):
+            step(1, pos, 0)
+        for layer in range(3):
+            emit('SEQ_COPY', source=1, sequence=2, layer=layer, positions=44)
+            history[2, layer] = history[1, layer].copy()
+        for pos in range(44, 72):
+            step(2, pos, 0)
+        emit('SEQ_CLOSE', sequence=2)
+        for pos in range(44, 72):
+            step(1, pos, 0)
+        emit('SEQ_CLOSE', sequence=1)
+    else:
+        for pos in range(72):
+            for sid in (1, 2):
+                step(sid, pos, 0)
+        emit('SEQ_CLOSE', sequence=1)
+        emit('SEQ_OPEN', sequence=1, blocks=3)
+        for pos in range(9):
+            step(1, pos, 1)
+        for sid in (2, 1):
+            emit('SEQ_CLOSE', sequence=sid)
     for region, data in images.items():
         name = str(region)
         b.observations[name] = (regions[region] // 4, len(data))
@@ -98,5 +111,6 @@ def decoder(prefix, hints=False):
 if __name__ == '__main__':
     path = Path(sys.argv[1])
     generate(path)
+    generate(path.with_name(path.name + "_fork"), fork=True)
     decoder(path.with_name(path.name + '_decoder'))
     decoder(path.with_name(path.name + '_hints'), hints=True)

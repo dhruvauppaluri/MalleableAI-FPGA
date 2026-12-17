@@ -12,6 +12,8 @@ module seq_block_table #(
     input wire [7:0] query_sequence,
     output wire opened,
     output wire [PID:0] reserved, extent,
+    output wire destination_live,
+    output wire [PID:0] destination_length, destination_extent,
     input wire [SID-1:0] lookup,
     input wire [PID-1:0] logical_block,
     output wire [PID-1:0] physical_block
@@ -39,6 +41,10 @@ module seq_block_table #(
         ((op==OPEN && command[127:40]==0 && !live[index] && count!=0 && count<=16'(available)) ||
          (op==CLOSE && command[127:24]==0 && live[index])));
     assign opened=query_sequence!=0 && 32'(query_sequence)<=S && live[query];
+    wire [SID-1:0] destination=SID'(command[39:32]-1'b1);
+    assign destination_live=command[39:32]!=0 && 32'(command[39:32])<=S && live[destination];
+    assign destination_length=length[destination];
+    assign destination_extent=span[destination];
     assign reserved=length[query];
     assign extent=span[query];
     assign active=|live || left!=0;
