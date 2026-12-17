@@ -4,14 +4,15 @@
 // Seed at the upper endpoint of each bucket. Rounding D*x up and the
 // Newton update down preserves the lower bound. See the arithmetic contract.
 module reciprocal_pipe #(
-    parameter integer NW=64, DW=32, QB=32, SIDE=1
+    parameter integer NW=64, DW=32, QB=32, SIDE=1, LANES=1
 ) (
     input wire clk, reset, flush, in_valid,
-    input wire [NW-1:0] num,
+    input wire [NW*LANES-1:0] num,
     input wire [DW-1:0] den,
     input wire [SIDE-1:0] in_side,
-    output wire out_valid, overflow,
-    output wire [QB-1:0] quotient,
+    output wire out_valid,
+    output wire [LANES-1:0] overflow,
+    output wire [QB*LANES-1:0] quotient,
     output wire [SIDE-1:0] out_side
 );
     localparam integer F=QB+4, W=F+1, B=$clog2(DW+1);
@@ -32,10 +33,9 @@ module reciprocal_pipe #(
     reg [DW-1:0] normalized [0:LAST];
     reg [W-1:0] x [0:LAST];
     reg [B-1:0] shift [0:LAST+1];
-    reg [NW-1:0] n [0:LAST+3];
     reg [DW-1:0] d [0:LAST+3];
     reg [SIDE-1:0] tag [0:END_STAGE];
-    reg [END_STAGE:0] valid, saturated;
+    reg [END_STAGE:0] valid;
     wire [W-1:0] seed [0:255];
     genvar g;
     generate for (g=0;g<256;g=g+1) begin: rom
@@ -47,16 +47,13 @@ module reciprocal_pipe #(
     always @(posedge clk) begin
         if (reset || flush) valid<=0;
         else valid<={valid[END_STAGE-1:0],in_valid};
-        saturated<={saturated[END_STAGE-1:0],(num >> QB) >= NW'(den)};
         tag[0]<=in_side;
-        n[0]<=num;
         d[0]<=den;
         shift[0]<=bits;
         normalized[0]<=den << (B'(DW)-bits);
         x[1]<=seed[normalized[0][DW-2 -: 8]];
         for (k=1;k<=END_STAGE;k=k+1) tag[k]<=tag[k-1];
         for (k=1;k<=LAST+3;k=k+1) begin
-            n[k]<=n[k-1];
             d[k]<=d[k-1];
         end
         for (k=1;k<=LAST+1;k=k+1) shift[k]<=shift[k-1];
@@ -73,18 +70,28 @@ module reciprocal_pipe #(
         end
     end endgenerate
 
-    reg [NW+W-1:0] product;
-    reg [QB-1:0] estimate, delayed, answer;
-    reg [DW+QB-1:0] consumed;
-    always @(posedge clk) begin
-        product<=n[LAST]*x[LAST];
-        estimate<=QB'((product >> F) >> shift[LAST+1]);
-        delayed<=estimate;
-        consumed<=estimate*d[LAST+2];
-        answer<=delayed+QB'(((DW+QB)'(n[LAST+3])-consumed)>=(DW+QB)'(d[LAST+3]));
-    end
+    // One seed and refinement path serves all adjacent numerators.
+    generate for (g=0;g<LANES;g=g+1) begin: correct
+        wire [NW-1:0] numerator=num[g*NW +: NW];
+        reg [NW-1:0] n [0:LAST+3];
+        reg [END_STAGE:0] saturated;
+        reg [NW+W-1:0] product;
+        reg [QB-1:0] estimate, delayed, answer;
+        reg [DW+QB-1:0] consumed;
+        integer j;
+        always @(posedge clk) begin
+            saturated<={saturated[END_STAGE-1:0],(numerator >> QB) >= NW'(den)};
+            n[0]<=numerator;
+            for (j=1;j<=LAST+3;j=j+1) n[j]<=n[j-1];
+            product<=n[LAST]*x[LAST];
+            estimate<=QB'((product >> F) >> shift[LAST+1]);
+            delayed<=estimate;
+            consumed<=estimate*d[LAST+2];
+            answer<=delayed+QB'(((DW+QB)'(n[LAST+3])-consumed)>=(DW+QB)'(d[LAST+3]));
+        end
+        assign overflow[g]=saturated[END_STAGE];
+        assign quotient[g*QB +: QB]=overflow[g] ? {QB{1'b1}} : answer;
+    end endgenerate
     assign out_valid=valid[END_STAGE];
-    assign overflow=saturated[END_STAGE];
-    assign quotient=overflow ? {QB{1'b1}} : answer;
     assign out_side=tag[END_STAGE];
 endmodule

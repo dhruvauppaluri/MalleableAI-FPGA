@@ -140,7 +140,9 @@ module v2_axi_top #(
     // together with another: argmax, the gather index, DMA store, the stream
     // engine's loads and the legacy vector operations. A1.. and B0.. carry the
     // scaled unit's vector lanes, and C its third operand.
-    localparam integer RPORTS = 2 * VECTOR_LANES + 1;
+    // Each lane reads gate, up and an independently indexed exponential.
+    // RoPE reuses the same ports for input, cosine and sine.
+    localparam integer RPORTS = 3 * VECTOR_LANES;
     wire [16*RPORTS-1:0] scratch_raddr;
     wire [32*RPORTS-1:0] scratch_rdata;
     wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
@@ -155,7 +157,6 @@ module v2_axi_top #(
     wire [32*RPORTS-1:0] scratch_rdata_q;
     wire [31:0] rq_a0 = scratch_rdata_q[0 +: 32];
     wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
-    wire [31:0] rq_c = scratch_rdata_q[32*2*VECTOR_LANES +: 32];
     generate if (SCRATCH_SYNC) begin : block_read
         assign scratch_rdata_q = scratch_rdata;
     end else begin : registered_read
@@ -562,7 +563,9 @@ module v2_axi_top #(
 
     reg scaled_active;
     wire [15:0] legacy_read_a, legacy_read_b, legacy_read_c, legacy_write_address;
-    wire [15:0] scaled_read_a, scaled_read_b, scaled_read_c, scaled_write_address;
+    wire [15:0] scaled_read_a, scaled_read_b, scaled_write_address;
+    wire [16*VECTOR_LANES-1:0] scaled_c_addresses;
+    wire [15:0] scaled_read_c=scaled_c_addresses[15:0];
     wire [31:0] legacy_write_data;
     wire legacy_done, legacy_error, legacy_write_enable;
     wire scaled_done, scaled_error, scaled_write_enable;
@@ -740,9 +743,9 @@ module v2_axi_top #(
         .count(is_seq_attend ? seq_positions[15:0] : vector_count),
         .table_base(is_seq_attend ? seq_table : exp_table),
         .done(scaled_done), .error(scaled_error),
-        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
+        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c_lanes(scaled_c_addresses),
         .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
-        .data_c(rq_c), .write_enable(scaled_write_enable),
+        .data_c_lanes(scratch_rdata_q[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(scaled_write_enable),
         .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
         .write_mask(scaled_write_mask)
     );
@@ -918,6 +921,7 @@ module v2_axi_top #(
     reg [15:0] write_word;
     integer wb, wl, wf;
     always @* begin
+        wl = 0;
         cwe = 0;
         for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
             cwa[wb] = 0;
@@ -1016,6 +1020,7 @@ module v2_axi_top #(
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
         assign scratch_raddr[16*gl +: 16] = (state == SLOT_WRITE ? a0_address : scaled_read_a) + gl;
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
+        assign scratch_raddr[16*(2*VECTOR_LANES+gl) +: 16]=scaled_c_addresses[16*gl +: 16];
     end endgenerate
 
     scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),

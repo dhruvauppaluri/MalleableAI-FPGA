@@ -881,30 +881,46 @@ module v2_axi_top_tb #(
     // failing one are written, the failing element and everything after it are
     // not, and the command reports an error and halts.
     task automatic run_arith_faults;
-        integer i;
+        integer i, fault;
         begin
             if (HEAD_DIM != 8 || SCRATCH_WORDS < 4353)
                 $fatal(1, "arith fault runner requires head dimension 8 and 4353 scratch words");
-            // ---- RMS: element 4 overflows INT32 after scaling ----
-            for (i = 0; i < 8; i = i + 1) begin
-                memory[i] = (i == 4) ? 32'd100000 : 32'd1;
-                memory[8 + i] = (i == 4) ? 32'd1073741824 : 32'd1048576;
-                memory[20 + i] = 32'hdeadbeef;
+            // Exercise every position within a beat and across beat boundaries.
+            for (fault=0;fault<8;fault=fault+1) begin
+                for (i = 0; i < 8; i = i + 1) begin
+                    memory[i] = (i == fault) ? 32'd100000 : 32'd1;
+                    memory[8 + i] = (i == fault) ? 32'd1073741824 : 32'd1048576;
+                    memory[20 + i] = 32'hdeadbeef;
+                end
+                memory[16] = 32'd0;
+                reset_test();
+                run_command({48'd0, 16'd16, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);         // values+gains
+                run_command({48'd0, 16'd1, 16'd16, 32'd64, 8'h5a, 8'd2}, 0);         // epsilon
+                run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
+                run_command(scaled_descriptor(7, 12, 0, 24, 8, 8, 16, 0), 1);
+                for (i = 0; i < fault; i = i + 1)
+                    if (dut.scratch_ram.peek(24 + i) !== 32'd30)
+                        $fatal(1, "RMS element %0d before the fault was not written correctly: %0d", i, dut.scratch_ram.peek(24 + i));
+                for (i = fault; i < 8; i = i + 1)
+                    if (dut.scratch_ram.peek(24 + i) !== 32'hdeadbeef)
+                        $fatal(1, "RMS element %0d at or after the fault was written", i);
+                if (command_ready)
+                    $fatal(1, "RMS fault did not halt the device");
+                // Zero sine and 1.5 cosine. One input product
+                // exceeds INT32. No later component may be committed.
+                for (i=0;i<8;i=i+1) begin
+                    memory[i]=(i==fault) ? 32'h7fffffff : 32'd1;
+                    memory[8+i]=(i<4) ? 32'h60000000 : 0;
+                end
+                reset_test();
+                run_command({48'd0,16'd16,16'd0,32'd0,8'h5a,8'd2},0);
+                run_command({48'd0,16'd8,16'd24,32'd80,8'h5a,8'd2},0);
+                run_command(scaled_descriptor(7,13,0,24,8,8,0,0),1);
+                for (i=0;i<8;i=i+1)
+                    if (dut.scratch_ram.peek(24+i)!==(i<fault ? 32'd2 : 32'hdeadbeef))
+                        $fatal(1,"RoPE fault %0d output %0d",fault,i);
+                if (command_ready) $fatal(1,"RoPE fault did not halt");
             end
-            memory[16] = 32'd0;
-            reset_test();
-            run_command({48'd0, 16'd16, 16'd0, 32'd0, 8'h5a, 8'd2}, 0);         // values+gains
-            run_command({48'd0, 16'd1, 16'd16, 32'd64, 8'h5a, 8'd2}, 0);         // epsilon
-            run_command({48'd0, 16'd8, 16'd24, 32'd80, 8'h5a, 8'd2}, 0);         // sentinels
-            run_command(scaled_descriptor(7, 12, 0, 24, 8, 8, 16, 0), 1);
-            for (i = 0; i < 4; i = i + 1)
-                if (dut.scratch_ram.peek(24 + i) !== 32'd30)
-                    $fatal(1, "RMS element %0d before the fault was not written correctly: %0d", i, dut.scratch_ram.peek(24 + i));
-            for (i = 4; i < 8; i = i + 1)
-                if (dut.scratch_ram.peek(24 + i) !== 32'hdeadbeef)
-                    $fatal(1, "RMS element %0d at or after the fault was written", i);
-            if (command_ready)
-                $fatal(1, "RMS fault did not halt the device");
 
             // ---- SwiGLU: element 3 reads an out-of-range table entry ----
             memory[0] = 32'd1000;
@@ -933,7 +949,7 @@ module v2_axi_top_tb #(
                     $fatal(1, "SwiGLU element %0d at or after the fault was written", i);
             if (command_ready)
                 $fatal(1, "SwiGLU fault did not halt the device");
-            $display("PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt");
+            $display("PASS: pipelined RMS, RoPE and SwiGLU faults keep earlier elements, drop later ones, and halt");
         end
     endtask
 

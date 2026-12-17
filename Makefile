@@ -682,3 +682,19 @@ test-v2-reciprocal-pipe: | $(BUILD_DIR)
 		  -o $(BUILD_DIR)/reciprocal_pipe.out rtl/arith/reciprocal_pipe.sv sim/reciprocal_pipe_tb.sv; \
 		$(CHECK_RTL) $(VVP) $(BUILD_DIR)/reciprocal_pipe.out; done
 test-v2-arith: test-v2-reciprocal-pipe
+
+.PHONY: test-v2-vector-outputs
+test-v2-vector-outputs: $(foreach n,1 2 4 8,$(BUILD_DIR)/scaled_vl$(n)/Vv2_axi_top_tb)
+	PYTHONPATH=. $(PYTHON) sim/arith_fixture.py $(BUILD_DIR)/vector_extreme --head-dim 8 --cases 600 --seed 1
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/vector_decoder --head-dim 8 --kv-heads 2 --stream-bytes 32 \
+		--telemetry --seq-engine --decode-steps 8 --no-intermediates --prompt $(SEQ_LONG_PROMPT)
+	@set -e; for n in 1 2 4 8; do \
+		tb=$(BUILD_DIR)/scaled_vl$$n/Vv2_axi_top_tb; \
+		echo "VECTOR_LANES=$$n"; \
+		$(CHECK_RTL) $$tb +arith_faults; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/vector_extreme +stall_mode=3 >$(BUILD_DIR)/vector_extreme_$$n.log || { tail -10 $(BUILD_DIR)/vector_extreme_$$n.log; exit 1; }; \
+		grep '^PASS' $(BUILD_DIR)/vector_extreme_$$n.log; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/vector_decoder +stall_mode=3 >$(BUILD_DIR)/vector_decoder_$$n.log || { tail -10 $(BUILD_DIR)/vector_decoder_$$n.log; exit 1; }; \
+		grep '^PASS' $(BUILD_DIR)/vector_decoder_$$n.log; \
+		awk '/^TOKEN / {split($$3,a,"="); cycles+=a[2]; n++} END {if(n!=18 || cycles<=0)exit 1;print "decoder cycles",cycles}' $(BUILD_DIR)/vector_decoder_$$n.log; \
+	done

@@ -1,0 +1,4 @@
+TOKEN step=0 cycles=31617115 read_bytes=288808 write_bytes=16004192 overlap=0 axi_stalls=4177670 conflict=0
+TOKEN step=1 cycles=19570023 read_bytes=264708 write_bytes=4001048 overlap=0 axi_stalls=1149915 conflict=0
+SEQ read_beats=26880 write_beats=8960 starved_cycles=22274
+PASS: RTL decoder verified 2 tokens and 5288030 reference words

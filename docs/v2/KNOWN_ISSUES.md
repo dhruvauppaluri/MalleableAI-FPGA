@@ -17,8 +17,9 @@
 - Product builds use LEGACY_OPS=0. The regression-only per-tensor path
   fails pretrained quality. The old kv_cache aliases slots beyond 16.
 - The default path still submits each command. The tested ring needs a dedicated HBM port and host control wiring. CONFIG_UPDATE retains the accepted
-  word for lane snapshot readback. Some vector stages retire one element
-  per cycle. Lane count alone does not measure sustained throughput.
+  word for lane snapshot readback. The [vector output sweep](handoffs/08-vector.md)
+  uses three scratch readers per lane. Additional memory replicas and
+  multipliers need an updated hardware resource and timing check.
 
 ## Hardware evidence
 

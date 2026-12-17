@@ -220,3 +220,20 @@ or one low. Increment it exactly when n minus the estimated quotient
 times d is at least d. The independent comparison (n >> QB) >= d detects
 overflow before quotient truncation. Signed rounding bias and signs remain
 in the caller. A zero denominator is outside the divider contract.
+
+## Vector retirement
+
+RMS scaling, quantization, residual quantization and attention output share
+a divisor within each group of VECTOR_LANES components. Quantization packs
+four signed bytes per scratch word, retaining partial words for one or two
+lanes and zeroing bytes outside the final group. In wider configurations
+packed groups use the largest whole multiple of four lanes available.
+SwiGLU and GeGLU use one independent coefficient lookup and sigmoid
+division per lane. RoPE rotates adjacent pairs within the current head
+and retains a scalar path for configurations without a full pair.
+
+The scratchpad provides three registered read ports per lane for these
+operations. Each operation commits consecutive destination words in order.
+In the event of a failing element in RMS, RoPE or SwiGLU, the valid earlier
+lanes are written, the failing and later lanes are masked and in-flight
+valid bits are flushed. An inactive tail lane cannot trigger a fault.

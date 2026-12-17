@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-17 · Vector arithmetic
+
+[Vector outputs](handoffs/08-vector.md) extend the [reciprocal pipeline](handoffs/07-reciprocal.md)
+to adjacent elements. The older restoring divider and single-element
+retirement descriptions below are historical.
+
 ## 2026-12-17 · Qwen3 prefetch
 
 [Full comparison](handoffs/06-qwen-prefetch.md) shows 517 fewer wait cycles and unchanged decode cycles. Hints remain opt-in.
