@@ -564,6 +564,34 @@ module v2_axi_top_tb #(
         end
     endtask
 
+    task automatic slot_faults;
+        integer n;
+        reg [127:0] bad;
+        begin
+            repeat (3) @(negedge clk);
+            reset = 0;
+            for (n = 0; n < 8; n = n+1) begin
+                reset_test();
+                if (n != 0)
+                    run_command(seq_cfg_word(1, 0, 0, n == 1 ? 64'h3_ffff_ff80 : 64'h8000), 0);
+                run_command(seq_cfg_word(2, 0, 2, 64'd128), 0);
+                run_command(seq_cfg_word(3, 0, 3, n == 2 ? 64'h801 : 64'h20801), 0);
+                run_command(seq_cfg_word(4, 0, 4, 64'd24), 0);
+                bad = {72'd0,16'd24,16'd8,8'd0,8'd5,8'd20};
+                case(n)
+                    3: bad[55:40] = 16'd16;
+                    4: bad[39:24] = 16'hfff8;
+                    5: bad[127] = 1;
+                    6: bad[7:0] = 22;
+                    7: begin bad[7:0] = 21; bad[56] = 1; end
+                endcase
+                run_command(bad, 1);
+                if (command_ready || dut.seq_busy) $fatal(1,"STATE fault dispatched %0d",n);
+            end
+            $display("PASS: STATE descriptor, wrap, mode, length, scratch and reserved fields fail closed");
+        end
+    endtask
+
     task automatic run_seq_directed;
         integer k, seq_reads_before, seq_writes_before, snap;
         begin
@@ -1101,6 +1129,10 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("slot_faults")) begin
+            slot_faults();
+            $finish;
+        end
         if ($test$plusargs("seq_directed")) begin
             run_seq_directed();
             $finish;

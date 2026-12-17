@@ -12,7 +12,7 @@
   per token. The encoder rejects unrepresentable differences. External
   DMA addresses are still limited to 32 bits.
 - SEQ_ATTEND shares each history between two adjacent queries. Groups
-  larger than two still need multiple passes. STATE commit and rollback exist at the engine ports.
+  larger than two still need multiple passes. STATE commit and rollback are available through the command port.
   The instruction stream lacks full sequence lifecycle management.
 - Product builds use LEGACY_OPS=0. The regression-only per-tensor path
   fails pretrained quality. The old kv_cache aliases slots beyond 16.

@@ -168,3 +168,17 @@ Increment exactly when n − a × d ≥ d. Check overflow after correction.
 All products are full width. The standalone experiment shares a reciprocal
 across lanes and keeps signed restoration outside the unit. Use a distinct
 reciprocal for every changing divisor, including every sigmoid table bin.
+
+### STATE slot transport
+
+SEQ_READ (20) and SEQ_WRITE (21) encode layer in [23:16], scratch word
+address in [39:24] and exact slot length in words in [55:40]. SEQ_COMMIT
+(22) and SEQ_ROLLBACK (23) take only a layer. All unused bits must be
+zero. These commands apply only to the current single-sequence STATE
+descriptor. Configure key base, byte stride, geometry and capacity before
+use. Both copies must fit in the external address space. Each whole slot
+must fit scratch and be divisible by the attention lane count. Reads see
+the committed copy until COMMIT publishes a successful write. ROLLBACK
+discards a shadow. Either operation without a pending write is a no-op.
+The caller initializes the committed copy before first read. Transport
+is word-exact and makes no choice of mixer arithmetic.

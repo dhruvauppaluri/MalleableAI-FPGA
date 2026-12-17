@@ -72,6 +72,7 @@ module seq_state_engine #(
     input wire [15:0] append_value_source,
     input wire attend_start,
     // STATE slots.
+    output wire [POS_BITS-1:0] state_words,
     output wire state_legal,                      // query_layer is a usable STATE layer
     input wire state_read_start,
     input wire state_write_start,
@@ -143,7 +144,7 @@ module seq_state_engine #(
     reg [1:0] mode [0:LAYERS-1];
     reg [4:0] window_log2 [0:LAYERS-1];
     reg [POS_BITS-1:0] capacity [0:LAYERS-1];
-    reg [LAYERS-1:0] configured;
+    reg [LAYERS-1:0] configured, have_base, have_stride, have_capacity;
     reg [LAYERS-1:0] state_copy;                  // committed STATE copy (0 or 1)
     reg [LAYERS-1:0] state_dirty;                 // the other copy holds an uncommitted update
 
@@ -160,6 +161,7 @@ module seq_state_engine #(
                           cfg_value[63:29] == 0 && cfg_value[19] == 0 &&
                           g_dim <= 256;
     wire layer_ok = cfg_layer < LAYERS;
+    wire [$clog2(LAYERS)-1:0] cfg_index = cfg_layer[$clog2(LAYERS)-1:0];
     assign cfg_legal = layer_ok && (
         (cfg_field == F_KEY_BASE || cfg_field == F_VALUE_BASE || cfg_field == F_HEAD_STRIDE) ?
             (cfg_value >> ADDR_BITS) == 0 && cfg_value[1:0] == 2'b00 :
@@ -171,7 +173,12 @@ module seq_state_engine #(
     wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
     wire q_window = mode[ql] == WINDOW;
     wire q_state = mode[ql] == STATE;
-    assign state_legal = q_layer_ok && q_state && capacity[ql] % ATT_LANES == 0 &&
+    assign state_words = capacity[ql];
+    wire [ADDR_BITS+1:0] slot_end = {2'b0,key_base[ql]} + {2'b0,head_stride[ql]} +
+                                    ({{(ADDR_BITS+2-POS_BITS){1'b0}},capacity[ql]} << 2);
+    assign state_legal = q_layer_ok && q_state && have_base[ql] && have_stride[ql] &&
+        have_capacity[ql] && slot_end <= {2'b01,{ADDR_BITS{1'b0}}} &&
+        capacity[ql] % ATT_LANES == 0 &&
         key_base[ql][SIZE-1:0] == 0 && head_stride[ql][SIZE-1:0] == 0 &&
         {{(ADDR_BITS-POS_BITS){1'b0}}, capacity[ql]} * 4 <= head_stride[ql];
     // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
@@ -351,6 +358,9 @@ module seq_state_engine #(
     always @(posedge clk) begin
         if (reset) begin
             configured <= 0;
+            have_base <= 0;
+            have_stride <= 0;
+            have_capacity <= 0;
             state_copy <= 0;
             state_dirty <= 0;
             state_started <= 0;
@@ -380,6 +390,10 @@ module seq_state_engine #(
         end else begin
             done <= 0;
             if (cfg_write && cfg_legal) begin
+                if (cfg_field == F_KEY_BASE) have_base[cfg_index] <= 1;
+                if (cfg_field == F_HEAD_STRIDE) have_stride[cfg_index] <= 1;
+                if (cfg_field == F_CAPACITY) have_capacity[cfg_index] <= 1;
+                state_dirty[cfg_index] <= 0;
                 case (cfg_field)
                     F_KEY_BASE: key_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
                     F_VALUE_BASE: value_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
@@ -439,6 +453,7 @@ module seq_state_engine #(
                         gear_take <= 0;
                         state <= S_ISSUE;
                     end else if (state_write_start) begin
+                        state_dirty[ql] <= 0;
                         layer <= ql;
                         state_left <= {{(32-POS_BITS){1'b0}}, capacity[ql]};
                         state_started <= 0;

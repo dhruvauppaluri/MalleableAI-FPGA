@@ -115,10 +115,11 @@ module v2_axi_top #(
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
                      SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18;
+    localparam [7:0] SEQ_READ = 20, SEQ_WRITE = 21, SEQ_COMMIT = 22, SEQ_ROLLBACK = 23;
     localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
                      STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10,
-                     SEQ_WAIT = 11, SEQ_ATTEND_WAIT = 12;
+                     SEQ_WAIT = 11, SEQ_ATTEND_WAIT = 12, SLOT_READ = 13, SLOT_WRITE = 14;
 
     reg [3:0] state;
     reg halted;
@@ -618,7 +619,17 @@ module v2_axi_top #(
     wire [15:0] seq_kv_words;
     wire [8:0] seq_head_dim;
     wire [15:0] seq_scratch_address;
-    wire seq_att_valid, seq_att_ready;
+    wire seq_att_valid, seq_att_ready, attention_ready;
+    wire slot_ok, slot_ready;
+    wire [SEQ_POS_BITS-1:0] slot_words;
+    wire [15:0] slot_base = command[39:24];
+    wire [15:0] slot_count = command[55:40];
+    wire slot_transfer_ok = slot_ok && command[127:56] == 0 && 32'(slot_words) == {16'd0,slot_count} &&
+                            {1'b0,slot_base} + {1'b0,slot_count} <= LOCAL_WORDS;
+    wire slot_control_ok = slot_ok && command[127:24] == 0;
+    reg [15:0] slot_cursor;
+    wire [15:0] slot_next = slot_cursor + 16'(ATT_LANES);
+    assign seq_att_ready = state == SLOT_READ || attention_ready;
     wire [32*VECTOR_LANES-1:0] seq_att_data;
     // Bit 112 shares one KV stream between two contiguous query heads.
     wire [31:0] seq_width = command[112] ? 2 * HEAD_DIM : HEAD_DIM;
@@ -650,11 +661,13 @@ module v2_axi_top #(
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
         .append_start(seq_append_start), .append_key_source(seq_key_source),
         .append_value_source(seq_value_source), .attend_start(seq_attend_start),
-        // STATE slots wait for their compute engines (convolution, recurrence)
-        // and the STATE numeric contract (ADR-0015); tied off here.
-        .state_legal(), .state_read_start(1'b0), .state_write_start(1'b0),
-        .state_commit(1'b0), .state_rollback(1'b0), .state_in_valid(1'b0),
-        .state_in_data({32*VECTOR_LANES{1'b0}}), .state_in_ready(),
+        .state_legal(slot_ok), .state_words(slot_words),
+        .state_read_start(dispatch && opcode == SEQ_READ && slot_transfer_ok),
+        .state_write_start(dispatch && opcode == SEQ_WRITE && slot_transfer_ok),
+        .state_commit(dispatch && opcode == SEQ_COMMIT && slot_control_ok),
+        .state_rollback(dispatch && opcode == SEQ_ROLLBACK && slot_control_ok),
+        .state_in_valid(state == SLOT_WRITE), .state_in_data(scaled_data_a_lanes),
+        .state_in_ready(slot_ready),
         .busy(seq_busy), .done(seq_done), .error(seq_error),
         .scratch_address(seq_scratch_address), .scratch_data(rq_a0),
         .att_valid(seq_att_valid), .att_data(seq_att_data), .att_ready(seq_att_ready),
@@ -710,7 +723,7 @@ module v2_axi_top #(
     v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
         .clk(clk), .reset(reset), .start(scaled_start),
         .pair_queries(seq_attend_start && command[112]), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
-        .kv_ready(seq_att_ready), .abort(seq_attending && seq_done && seq_error),
+        .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
         .stalled(scaled_stalled),
         .operation(is_seq_attend ? SCALED_ATTEND : transform_op),
         .source(is_seq_attend ? seq_query : vector_input),
@@ -912,6 +925,13 @@ module v2_axi_top #(
                     cwa[write_word[BANK_BITS-1:0]] = write_word;
                     cwd[write_word[BANK_BITS-1:0]] = scaled_write_lanes[32*wl +: 32];
                 end
+        if (state == SLOT_READ && seq_att_valid)
+            for (wl = 0; wl < ATT_LANES; wl = wl + 1) begin
+                write_word = slot_cursor + 16'(wl);
+                cwe[write_word[BANK_BITS-1:0]] = 1'b1;
+                cwa[write_word[BANK_BITS-1:0]] = write_word;
+                cwd[write_word[BANK_BITS-1:0]] = seq_att_data[32*wl +: 32];
+            end
         if (!scaled_active && legacy_write_enable) begin
             cwe[legacy_write_address[BANK_BITS-1:0]] = 1'b1;
             cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
@@ -977,6 +997,7 @@ module v2_axi_top #(
             DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
             SEQ_ATTEND_WAIT: a0_address = scaled_read_a;
+            SLOT_WRITE: a0_address = slot_ready ? slot_next : slot_cursor;
             SEQ_WAIT: a0_address = seq_scratch_address;
             default: begin end
         endcase
@@ -986,7 +1007,7 @@ module v2_axi_top #(
     assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_select ? scaled_read_c : legacy_read_c;
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
-        assign scratch_raddr[16*gl +: 16] = scaled_read_a + gl;
+        assign scratch_raddr[16*gl +: 16] = (state == SLOT_WRITE ? a0_address : scaled_read_a) + gl;
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
     end endgenerate
 
@@ -1019,6 +1040,7 @@ module v2_axi_top #(
         if (reset) begin
             state <= IDLE;
             halted <= 0;
+            slot_cursor <= 0;
             active_lanes <= LANES;
             active_columns <= 8'd1;
             foreground_valid <= 0;
@@ -1195,6 +1217,13 @@ module v2_axi_top #(
                             else
                                 finish_command(1'b1);
                         end
+                        SEQ_READ, SEQ_WRITE: begin
+                            if (slot_transfer_ok) begin
+                                slot_cursor <= slot_base;
+                                state <= opcode == SEQ_READ ? SLOT_READ : SLOT_WRITE;
+                            end else finish_command(1'b1);
+                        end
+                        SEQ_COMMIT, SEQ_ROLLBACK: finish_command(!slot_control_ok);
                         SEQ_CFG: finish_command(!(seq_cfg_legal && command[127:96] == 0));
                         SEQ_APPEND: begin
                             if (seq_append_legal)
@@ -1291,6 +1320,11 @@ module v2_axi_top #(
                         row <= row + 1'b1;
                 end
                 TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
+                SLOT_READ, SLOT_WRITE: begin
+                    if ((state == SLOT_READ && seq_att_valid) ||
+                        (state == SLOT_WRITE && slot_ready)) slot_cursor <= slot_next;
+                    if (seq_done) finish_command(seq_error);
+                end
                 SEQ_WAIT: if (seq_done) finish_command(seq_error);
                 // The attention unit and the engine finish independently. A
                 // failure in either ends the command (an engine failure aborts

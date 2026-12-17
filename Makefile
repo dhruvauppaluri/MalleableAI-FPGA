@@ -634,3 +634,14 @@ test-v2-state-candidates: | $(BUILD_DIR)
 test-v2-components: test-v2-pages test-v2-ring-faults test-v2-expert test-v2-reciprocal test-v2-state-candidates
 test-v2-local: test-v2-components test-v2-tied test-v2-gqa test-v2-consumers test-v2-context test-v2-ring test-v2-local-global
 test-rtl: test-v2-components
+
+.PHONY: test-v2-slots
+test-v2-slots: $(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/state_slot_fixture.py $(BUILD_DIR)/slot
+	$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +slot_faults
+	@set -e; for t in v2_hbm2 v2_hbm4 v2_hbm8; do \
+		$(VVP) $(BUILD_DIR)/$${t}_tb.out +decoder=$(BUILD_DIR)/slot +stall_mode=3; done
+	$(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/slot +stall_mode=3
+	$(BUILD_DIR)/hbm32/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/slot +stall_mode=3
+
+test-rtl: test-v2-slots

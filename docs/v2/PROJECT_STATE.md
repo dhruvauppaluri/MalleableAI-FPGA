@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-16 · STATE transport
+
+[Whole-slot transfers and snapshots](handoffs/02-state.md) now run through
+the command port. The top validates slot capacity and both external copies.
+The compiler can preserve a committed snapshot in an independent descriptor.
+
 ## 2026-12-16 · Four-token corrected prefill
 
 [Local expansion evidence](evidence/local-expansion/README.md) covers
