@@ -1,0 +1,11 @@
+config.json 660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd
+model.safetensors f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+TOKEN step=0 cycles=31722553 read_bytes=288808 write_bytes=16004192 overlap=0 axi_stalls=4177117 conflict=0
+TOKEN step=1 cycles=19593461 read_bytes=264708 write_bytes=4001048 overlap=0 axi_stalls=1149632 conflict=0
+SEQ read_beats=26880 write_beats=8960 starved_cycles=22345
+PASS: RTL decoder verified 2 tokens and 5288030 reference words
+TOKEN step=0 cycles=31722553 read_bytes=288808 write_bytes=16004192 overlap=0 axi_stalls=4177117 conflict=0
+TOKEN step=1 cycles=19593461 read_bytes=264708 write_bytes=4001048 overlap=0 axi_stalls=1149666 conflict=0
+HINT requests=27 simultaneous_stream_cycles=845
+SEQ read_beats=26880 write_beats=8960 starved_cycles=21828
+PASS: RTL decoder verified 2 tokens and 5288030 reference words

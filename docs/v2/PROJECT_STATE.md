@@ -1,5 +1,9 @@
 # V2 project state
 
+## 2026-12-17 · Qwen3 prefetch
+
+[Full comparison](handoffs/06-qwen-prefetch.md) shows 517 fewer wait cycles and unchanged decode cycles. Hints remain opt-in.
+
 ## 2026-12-16 · Lane ordering
 
 [Bounded proofs and delayed write responses](handoffs/05-lane-ordering.md) cover the standalone width adapter and multi-burst reader.
