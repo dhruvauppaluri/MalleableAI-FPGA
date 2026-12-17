@@ -30,6 +30,7 @@ module v2_axi_top #(
     // descriptor, position width of SEQ commands, attention score buffer.
     parameter integer ADDR_BITS = 34,
     parameter integer SEQ_LAYERS = 32,
+    parameter integer SEQ_BLOCK_TOKENS = 32, SEQ_PID_BITS = 7, SEQ_SID_BITS = 2,
     parameter integer SEQ_POS_BITS = 24,
     parameter integer SCORE_WORDS = 4096,
     // HBM lanes (ADR-0014): weights and sequence state are striped over
@@ -109,6 +110,7 @@ module v2_axi_top #(
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
+    localparam [7:0] SEQ_SEED=25, SEQ_OPEN=26, SEQ_CLOSE=27;
     localparam [7:0] SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18, HEAD_GATHER = 19;
     localparam integer COUNTERS = 15;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
@@ -605,10 +607,12 @@ module v2_axi_top #(
     // SEQ_CFG:    [23:16] layer, [31:24] field, [95:32] value.
     // SEQ_ATTEND: [23:16] layer, [31:24] KV head, [47:32] query, [63:48] output,
     //             [79:64] exponential table, [103:80] positions so far,
-    //             [111:104] sequence (0).
+    //             [111:104] sequence ID.
     // SEQ_APPEND: [23:16] layer, [47:24] position, [63:48] key words,
-    //             [79:64] value words (every KV head of the layer), [87:80] sequence (0).
+    //             [79:64] value words (every KV head of the layer), [87:80] sequence ID.
     localparam integer ATT_LANES = VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM;
+    wire page_op = opcode==SEQ_SEED || opcode==SEQ_OPEN || opcode==SEQ_CLOSE;
+    wire page_legal;
     wire is_seq_cfg = opcode == SEQ_CFG;
     wire is_seq_attend = opcode == SEQ_ATTEND;
     wire is_seq_append = opcode == SEQ_APPEND;
@@ -640,12 +644,12 @@ module v2_axi_top #(
     // Bit 112 shares one KV stream between two contiguous query heads.
     wire [31:0] seq_width = command[112] ? 2 * HEAD_DIM : HEAD_DIM;
     wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
-    wire seq_attend_legal = seq_attend_ok && command[127:113] == 0 && command[111:104] == 0 &&
+    wire seq_attend_legal = seq_attend_ok && command[127:113] == 0 &&
         {7'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
         legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
         legal_source(seq_table, 32'd4097, seq_output, seq_output_end);
-    wire seq_append_legal = seq_append_ok && command[127:80] == 0 &&
+    wire seq_append_legal = seq_append_ok && command[127:88] == 0 &&
         {16'b0, seq_key_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS &&
         {16'b0, seq_value_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS;
     wire seq_attend_start = dispatch && is_seq_attend && seq_attend_legal;
@@ -655,6 +659,7 @@ module v2_axi_top #(
     reg seq_attending, seq_engine_finished, seq_unit_finished, seq_failed;
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
+                       .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
                        .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
                        .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
@@ -662,6 +667,8 @@ module v2_axi_top #(
         .clk(clk), .reset(reset),
         .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
         .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
+        .page_command(command), .page_start(dispatch && page_op && page_legal), .page_legal(page_legal),
+        .query_sequence(is_seq_append ? command[87:80] : command[111:104]),
         .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
@@ -1252,6 +1259,10 @@ module v2_axi_top #(
                             end else finish_command(1'b1);
                         end
                         SEQ_COMMIT, SEQ_ROLLBACK: finish_command(!slot_control_ok);
+                        SEQ_SEED, SEQ_OPEN, SEQ_CLOSE: begin
+                            if (page_legal) state<=SEQ_WAIT;
+                            else finish_command(1'b1);
+                        end
                         SEQ_CFG: finish_command(!(seq_cfg_legal && command[127:96] == 0));
                         SEQ_APPEND: begin
                             if (seq_append_legal)

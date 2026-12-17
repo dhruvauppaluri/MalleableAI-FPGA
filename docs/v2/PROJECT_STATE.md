@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-17 · Paged attention
+
+[The block table](handoffs/10-paged-attention.md) now serves interleaved
+FULL and WINDOW sequences through the decoder command port. The latest
+[28-layer counters](handoffs/09-qwen-vector.md) use contiguous storage.
+
 ## 2026-12-17 · Vector arithmetic
 
 [Vector outputs](handoffs/08-vector.md) extend the [reciprocal pipeline](handoffs/07-reciprocal.md)

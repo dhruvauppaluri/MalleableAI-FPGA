@@ -36,6 +36,7 @@ module seq_state_engine #(
     parameter integer ADDR_BITS = 34,
     parameter integer POS_BITS = 24,
     parameter integer LAYERS = 32,
+    parameter integer BLOCK_TOKENS=32, PID=7, SID=2,
     parameter integer MAX_HEAD_DIM = 8,
     parameter integer VLANES = 4,
     parameter integer ATT_LANES = 4,
@@ -58,6 +59,10 @@ module seq_state_engine #(
     output wire cfg_legal,
 
     // Queries used by the top level to validate SEQ_APPEND / SEQ_ATTEND.
+    input wire [127:0] page_command,
+    input wire page_start,
+    output wire page_legal,
+    input wire [7:0] query_sequence,
     input wire [7:0] query_layer,
     input wire [7:0] query_head,
     input wire [POS_BITS-1:0] query_position,     // append position / attend count
@@ -133,6 +138,9 @@ module seq_state_engine #(
                      F_CAPACITY = 4;
 
     initial begin
+        if (BLOCK_TOKENS<2 || (BLOCK_TOKENS & (BLOCK_TOKENS-1))!=0 ||
+            SID<1 || SID>7 || PID<1 || PID>15 || PID+$clog2(BLOCK_TOKENS)>=POS_BITS)
+            $fatal(1,"invalid sequence block table geometry");
         if (BW < 2 || (DATA_BYTES & (DATA_BYTES - 1)) != 0)
             $fatal(1, "DATA_BYTES must be a power of two of at least 8");
         if (ATT_LANES > BW || ATT_LANES > VLANES || MAX_HEAD_DIM % ATT_LANES != 0)
@@ -148,6 +156,10 @@ module seq_state_engine #(
     reg [1:0] mode [0:LAYERS-1];
     reg [4:0] window_log2 [0:LAYERS-1];
     reg [POS_BITS-1:0] capacity [0:LAYERS-1];
+    localparam integer OFFSET=$clog2(BLOCK_TOKENS);
+    wire tables_live, table_done, opened;
+    wire [PID:0] reserved, extent;
+    reg [LAYERS-1:0] have_value;
     reg [LAYERS-1:0] configured, have_base, have_stride, have_capacity;
     reg [LAYERS-1:0] state_copy;                  // committed STATE copy (0 or 1)
     reg [LAYERS-1:0] state_dirty;                 // the other copy holds an uncommitted update
@@ -166,7 +178,7 @@ module seq_state_engine #(
                           g_dim <= 256;
     wire layer_ok = cfg_layer < LAYERS;
     wire [$clog2(LAYERS)-1:0] cfg_index = cfg_layer[$clog2(LAYERS)-1:0];
-    assign cfg_legal = layer_ok && (
+    assign cfg_legal = !tables_live && layer_ok && (
         (cfg_field == F_KEY_BASE || cfg_field == F_VALUE_BASE || cfg_field == F_HEAD_STRIDE) ?
             (cfg_value >> ADDR_BITS) == 0 && cfg_value[1:0] == 2'b00 :
         cfg_field == F_GEOMETRY ? geometry_legal :
@@ -188,9 +200,29 @@ module seq_state_engine #(
     // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
     wire [POS_BITS:0] ring_size = {{POS_BITS{1'b0}}, 1'b1} << window_log2[ql];
     assign attend_positions = q_window && query_position > capacity[ql] ? capacity[ql] : query_position;
-    assign append_legal = q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
+    // Only published appends can be read. Length is per sequence and layer,
+    // so the next layer may trail a batched prefill. Sequence zero is
+    // unavailable while the pool is live to prevent contiguous aliases.
+    wire [SID-1:0] query_id=SID'(query_sequence-1'b1);
+    reg [POS_BITS-1:0] lengths [0:(1<<SID)*LAYERS-1];
+    wire [POS_BITS-1:0] published=lengths[query_id*LAYERS+32'(ql)];
+    wire [POS_BITS:0] mapped_slots=(POS_BITS+1)'(reserved)<<OFFSET;
+    wire [POS_BITS:0] q_required=q_window ? ring_size : {1'b0,capacity[ql]};
+    wire [63:0] physical_bytes=64'(extent)*BLOCK_TOKENS*head_dim[ql]*4;
+    wire [63:0] region_bytes=64'(head_stride[ql])*kv_heads[ql];
+    wire [63:0] key_end=64'(key_base[ql])+region_bytes;
+    wire [63:0] value_end=64'(value_base[ql])+region_bytes;
+    wire pool_ok=opened && have_base[ql] && have_value[ql] && have_stride[ql] &&
+        have_capacity[ql] && q_required<=mapped_slots && physical_bytes<=64'(head_stride[ql]) &&
+        key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
+        (key_end<=64'(value_base[ql]) || value_end<=64'(key_base[ql]));
+    wire can_append=query_sequence==0 ? !tables_live :
+        pool_ok && query_position==published && !(&published);
+    wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=published &&
+        (!q_window || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
+    assign append_legal = can_append && q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
                                                     query_position < capacity[ql]);
-    assign attend_legal = q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
+    assign attend_legal = can_read && q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
                           (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
     assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {7'd0, head_dim[ql]} : 16'd0;
     assign layer_head_dim = q_layer_ok ? head_dim[ql] : 9'd0;
@@ -208,7 +240,7 @@ module seq_state_engine #(
 
     // ----- Command state -----
     localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14;
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15;
     reg [3:0] state;
     reg [$clog2(LAYERS)-1:0] layer;
     reg [7:0] head;
@@ -223,9 +255,21 @@ module seq_state_engine #(
     reg [8:0] read_issue, read_capture;
     reg capture_pending;
     reg [ADDR_BITS-1:0] entry_address, beat_address, last_beat_address;
+    reg paged;
+    reg [SID-1:0] owner;
+    reg [POS_BITS-1:0] page_cursor;
+    wire [POS_BITS-1:0] logical_slot=slot_of(state==S_ISSUE || state==S_RUN ? page_cursor : position,
+                                            mode[layer], window_log2[layer]);
+    wire [PID-1:0] physical_id;
+    seq_block_table #(.SID(SID),.PID(PID)) blocks(
+        .clk(clk),.reset(reset),.start(page_start),.command(page_command),
+        .legal(page_legal),.active(tables_live),.done(table_done),
+        .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
+        .lookup(owner),.logical_block(logical_slot[OFFSET +: PID]),.physical_block(physical_id));
+    wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
     wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
-        {{(ADDR_BITS-POS_BITS){1'b0}}, slot_of(position, mode[layer], window_log2[layer])} * entry_bytes;
+        ADDR_BITS'(paged ? physical_slot : logical_slot) * entry_bytes;
     wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
                                      {8'd0, head} * {7'd0, head_dim[layer]};
     // Combinational: the word read_issue is presented this cycle, captured next.
@@ -269,6 +313,12 @@ module seq_state_engine #(
     wire wraps = mode[layer] == WINDOW && att_first_slot + att_count > att_window;
     wire [POS_BITS-1:0] part_one = wraps ? att_window - att_first_slot : att_count;
     wire [POS_BITS-1:0] part_two = att_count - part_one;
+    // Split a request at every page boundary and ring wrap. The gearbox
+    // preserves partial beats across segments. All keys precede all values.
+    wire [POS_BITS-1:0] page_left=POS_BITS'(BLOCK_TOKENS)-POS_BITS'(logical_slot[OFFSET-1:0]);
+    wire [POS_BITS-1:0] run_left=mode[layer]==WINDOW && att_window-logical_slot<page_left ?
+                                  att_window-logical_slot : page_left;
+    wire [POS_BITS-1:0] run_count=position-page_cursor<run_left ? position-page_cursor : run_left;
     wire [31:0] dim32 = {23'd0, head_dim[layer]};
 
     wire reader_ready, reader_valid, reader_done, reader_error;
@@ -291,7 +341,7 @@ module seq_state_engine #(
     wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
     wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
     wire [ADDR_BITS:0] hint_end = {1'b0,key_base[ql]} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
-    assign prefetch_legal = q_layer_ok && have_base[ql] && have_capacity[ql] &&
+    assign prefetch_legal = !tables_live && q_layer_ok && have_base[ql] && have_capacity[ql] &&
         mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
         key_base[ql][SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
         query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
@@ -378,8 +428,13 @@ module seq_state_engine #(
     wire [ADDR_BITS-1:0] state_shadow_base = key_base[layer] +
         (state_copy[layer] ? {ADDR_BITS{1'b0}} : head_stride[layer]);
 
+    integer clear_layer;
     always @(posedge clk) begin
         if (reset) begin
+            paged<=0;
+            owner<=0;
+            have_value<=0;
+            page_cursor<=0;
             prefix_valid <= 0;
             replay <= 0;
             captured <= 0;
@@ -417,11 +472,12 @@ module seq_state_engine #(
             filled <= 0;
         end else begin
             done <= 0;
-            if (cfg_write || state_write_start ||
+            if (page_start || cfg_write || state_write_start ||
                 (invalidate_start && invalidate_address < prefix_end && store_end > prefix_base) ||
                 (state == A_BEAT && beat_address >= prefix_base && beat_address < prefix_end))
                 prefix_valid <= 0;
             if (cfg_write && cfg_legal) begin
+                if (cfg_field == F_VALUE_BASE) have_value[cfg_index] <= 1;
                 if (cfg_field == F_KEY_BASE) have_base[cfg_index] <= 1;
                 if (cfg_field == F_HEAD_STRIDE) have_stride[cfg_index] <= 1;
                 if (cfg_field == F_CAPACITY) have_capacity[cfg_index] <= 1;
@@ -456,7 +512,15 @@ module seq_state_engine #(
 
             case (state)
                 IDLE: begin
-                    if (prefetch_start) begin
+                    paged<=0;
+                    if (page_start) begin
+                        if (page_command[7:0]==26)
+                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                                lengths[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
+                        state<=TABLE_WAIT;
+                        error<=0;
+                        busy<=1;
+                    end else if (prefetch_start) begin
                         prefix_base <= key_base[ql];
                         prefix_size <= query_head[3:0];
                         prefix_valid <= 0;
@@ -465,6 +529,8 @@ module seq_state_engine #(
                         busy <= 1;
                         state <= P_ISSUE;
                     end else if (append_start) begin
+                        paged<=query_sequence!=0;
+                        owner<=query_id;
                         layer <= ql;
                         position <= query_position;
                         key_source <= append_key_source;
@@ -511,6 +577,10 @@ module seq_state_engine #(
                     end else if (state_rollback) begin
                         state_dirty[ql] <= 0;
                     end else if (attend_start) begin
+                        paged<=query_sequence!=0;
+                        owner<=query_id;
+                        page_cursor<=query_position-attend_positions;
+                        value_pass<=0;
                         layer <= ql;
                         head <= query_head;
                         position <= query_position;
@@ -583,10 +653,16 @@ module seq_state_engine #(
                         read_capture <= 0;
                         state <= A_READ;
                     end else begin
+                        if (paged) lengths[owner*LAYERS+32'(layer)]<=position+1'b1;
                         done <= 1;
                         busy <= 0;
                         state <= IDLE;
                     end
+                end
+                TABLE_WAIT: if (table_done) begin
+                    state<=IDLE;
+                    done<=1;
+                    busy<=0;
                 end
                 P_ISSUE: if (reader_ready) state <= P_READ;
                 P_READ: begin
@@ -603,7 +679,12 @@ module seq_state_engine #(
                     end
                 end
                 S_ISSUE: begin
-                    if (!filled) begin
+                    if (!filled && paged) begin
+                        seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(physical_slot)*entry_bytes;
+                        seg_words[0]<=32'(run_count)*dim32;
+                        segment<=0;
+                        filled<=1;
+                    end else if (!filled) begin
                         // Keys: one or two parts; then values likewise.
                         seg_address[0] <= key_base[layer] + att_head_offset +
                             {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
@@ -640,6 +721,16 @@ module seq_state_engine #(
                             gear_count <= 0;
                             gear_take <= 0;
                             state <= IDLE;
+                        end else if (paged) begin
+                            filled<=0;
+                            if (page_cursor+run_count<position) begin
+                                page_cursor<=page_cursor+run_count;
+                                state<=S_ISSUE;
+                            end else if (!value_pass) begin
+                                page_cursor<=att_first;
+                                value_pass<=1;
+                                state<=S_ISSUE;
+                            end else state<=S_DRAIN;
                         end else if (segment == 2'd3) begin
                             state <= S_DRAIN;
                         end else begin

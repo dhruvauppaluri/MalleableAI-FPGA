@@ -1,0 +1,44 @@
+import unittest
+
+from compiler.codegen import emit_hardware_v1
+from compiler.fabric import FabricConfig
+from compiler.isa import Instr
+from compiler.scaled_decoder import compile_scaled_decoder
+from tests.test_fabric_decode import _spec, synthetic_weights
+
+
+class PagedAttentionTests(unittest.TestCase):
+    def compile(self, pages, **kwargs):
+        spec = _spec(seq_block_order=pages, seq=70, **kwargs)
+        config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
+        return compile_scaled_decoder(spec, synthetic_weights(spec), [1] * 32, 2, config,
+                                      stream_bytes=32, seq_engine=True)
+
+    def test_physical_stride_and_lifetime(self):
+        program = self.compile([4, 1])
+        words = program.commands
+        controls = [(w & 255, w >> 16) for w in words if 25 <= w & 255 <= 27]
+        self.assertEqual(controls, [(25, 4), (25, 1), (26, 513), (27, 1)])
+        appends = [w for w in words if w & 255 == 18]
+        attends = [w for w in words if w & 255 == 17]
+        self.assertEqual((len(appends), len(attends)), (34, 34))
+        self.assertTrue(all(w >> 80 == 1 for w in appends))
+        self.assertTrue(all((w >> 104) & 255 == 1 for w in attends))
+        self.assertEqual(program.observations['cache0.keys'][1], 5 * 32 * 4)
+        self.assertEqual(words[-2] & 255, 27)
+        self.assertEqual(words[-1] & 255, 5)
+
+    def test_reject_invalid_pools(self):
+        for pages in ([], [0], [1, 1], [0, 128], [-1, 1], [1, False], [1, 1.0], 2):
+            with self.subTest(pages=pages), self.assertRaises(ValueError):
+                self.compile(pages)
+        with self.assertRaises(ValueError):
+            self.compile([1, 0], seq_prefetch=True)
+
+    def test_control_fields(self):
+        for op, args in [('SEQ_SEED', dict(block=65536)), ('SEQ_CLOSE', dict(sequence=0)),
+                         ('SEQ_OPEN', dict(sequence=1, blocks=0)),
+                         ('SEQ_OPEN', dict(sequence=0, blocks=1)),
+                         ('SEQ_CLOSE', dict(sequence=1, blocks=1))]:
+            with self.subTest(op=op, args=args), self.assertRaises(ValueError):
+                emit_hardware_v1([Instr(op, 'invalid', args)])

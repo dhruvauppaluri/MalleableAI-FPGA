@@ -576,6 +576,52 @@ module v2_axi_top_tb #(
         end
     endtask
 
+    task automatic page_faults;
+        integer trial;
+        reg [127:0] seed, allocate, release_id;
+        begin
+            seed={96'd0,16'd0,8'd6,8'd25};
+            allocate={88'd0,16'd1,8'd1,8'd7,8'd26};
+            release_id={104'd0,8'd1,8'd8,8'd27};
+            for (trial=0; trial<18; trial=trial+1) begin
+                reset_test();
+                seq_configure(0,32'h8000,trial==13 ? 32'h8100 : 32'h9000,32);
+                if (trial==14) run_command(seq_cfg_word(6,0,0,64'h3_ffff_ff00),0);
+                if (trial==15) run_command(seq_cfg_word(6,0,4,64'd33),0);
+                if (trial==16) run_command(seq_cfg_word(6,0,2,64'd128),0);
+                run_command(seed,0);
+                case (trial)
+                    0: run_command(seed,1);
+                    1: run_command(seed | (128'd128<<16),1);
+                    2: run_command(allocate & ~(128'd1<<16),1);
+                    3: run_command(allocate & ~(128'd1<<24),1);
+                    4: run_command(allocate | (128'd2<<24),1);
+                    5: run_command(release_id,1);
+                    6: run_command(allocate | (128'd1<<100),1);
+                    default: begin
+                        run_command(allocate,0);
+                        case (trial)
+                            7: run_command(allocate,1);
+                            8: run_command(seq_cfg_word(9,0,4,64'd1),1);
+                            9: run_command(seq_append_word(9,0,0,0,8,0),1);
+                            10: run_command(seq_append_word(9,0,1,0,8,1),1);
+                            11: run_command(seq_attend_word(9,0,0,0,8,32,1,1),1);
+                            12: run_command(seq_append_word(9,0,0,0,8,2),1);
+                            17: begin
+                                run_command(release_id,0);
+                                run_command(seq_append_word(9,0,0,0,8,1),1);
+                            end
+                            default: run_command(seq_append_word(9,0,0,0,8,1),1);
+                        endcase
+                    end
+                endcase
+                if (command_ready || dut.counter[12]!=0 || dut.counter[13]!=0)
+                    $fatal(1,"invalid paged command reached memory, trial %d",trial);
+            end
+            $display("PASS: 18 page faults including lifetime, capacity, order, region overlap and address wrap");
+        end
+    endtask
+
     task automatic hint_faults;
         integer trial;
         begin
@@ -1179,6 +1225,11 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("page_faults")) begin
+            page_faults();
+            $finish;
+            @(negedge clk);
+        end
         if ($test$plusargs("hint_faults")) begin
             hint_faults();
             $finish;

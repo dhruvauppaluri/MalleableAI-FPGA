@@ -94,6 +94,20 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # positions attends, so the ring also holds the batch's newer positions.
     ring_batch = prefill_batch if streaming and fuse_scales and step_configs is None else 1
     slots = [steps if w is None else 1 << (w + ring_batch - 2).bit_length() for w in windows]
+    # Explicit physical IDs use the product table geometry, 32 positions
+    # per block and 128 distinct IDs. The pool is shared across layers.
+    pages = spec.get('seq_block_order')
+    sequence = 0
+    storage_slots = slots
+    if pages is not None:
+        if not seq_engine or spec.get('seq_prefetch'):
+            raise ValueError('paged schedules need the sequence engine with hints disabled')
+        if (not isinstance(pages, (list, tuple)) or not pages
+                or any(type(i) is not int or not 0 <= i < 128 for i in pages)
+                or len(set(pages)) != len(pages) or 32 * len(pages) < max(slots)):
+            raise ValueError('invalid or undersized sequence block order')
+        sequence = 1
+        storage_slots = [32 * (max(pages) + 1)] * layers
     shapes = {
         'self_attn.q_proj': (attention_width, d), 'self_attn.k_proj': (kv_width, d),
         'self_attn.v_proj': (kv_width, d), 'self_attn.o_proj': (d, attention_width),
@@ -193,7 +207,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         if spec.get('qk_norm'):
             norms[-1].append(external([*packed.constants[prefix + 'self_attn.q_norm.weight'].flat,
                                        *packed.constants[prefix + 'self_attn.k_norm.weight'].flat]))
-        cache.append([external([0] * (slots[layer] * kv_width)) for _ in range(2)])
+        cache.append([external([0] * (storage_slots[layer] * kv_width)) for _ in range(2)])
     gain_final = constant('model.norm.weight')
     vocabulary = matrix('lm_head.weight', vocab, d)
 
@@ -358,11 +372,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             mode = SEQ_MODES['full'] if window is None else SEQ_MODES['window']
             log2_ring = 0 if window is None else slots[layer].bit_length() - 1
             for field, value in (('key_base', key_address), ('value_base', value_address),
-                                 ('head_stride', 4 * slots[layer] * hd),
+                                 ('head_stride', 4 * storage_slots[layer] * hd),
                                  ('geometry', seq_geometry(kv_heads, hd, mode, log2_ring)),
                                  ('capacity', slots[layer] if window is None else window)):
                 emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer,
                      field=SEQ_FIELDS[field], value=value)
+        if pages is not None:
+            for block in pages:
+                emit('SEQ_SEED', 'page pool', block=block)
+            emit('SEQ_OPEN', 'prompt', sequence=sequence, blocks=len(pages))
 
     groups = [list(range(first, min(first + batch, len(prompt))))
               for first in range(0, len(prompt), batch)]
@@ -434,14 +452,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             group = heads // kv_heads
             if seq_engine:
                 for b, position in enumerate(positions):
-                    emit('SEQ_APPEND', names[b] + 'kv', layer=layer, position=position,
+                    emit('SEQ_APPEND', names[b] + 'kv', layer=layer, sequence=sequence, position=position,
                          key=kr[b], value=v + b * kv_width, words=kv_width)
                 for b, position in enumerate(positions):
                     for kv_head in range(kv_heads):
                         stride = 2 if spec.get('pair_queries', True) else 1
                         stop = (kv_head + 1) * group
                         for head in range(kv_head * group, stop, stride):
-                            emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer,
+                            emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer, sequence=sequence,
                                  head=kv_head, query=qr[b] + head * hd, pair=int(stride == 2 and head + 1 < stop),
                                  output=context[b] + head * hd, table=table,
                                  positions=position + 1)
@@ -528,11 +546,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             telemetry_addresses.append(address // 4)
         if positions[-1] < len(prompt):
             prefill_syncs += 1
+        if pages is not None and positions[-1] == steps - 1:
+            emit('SEQ_CLOSE', 'prompt', sequence=sequence)
         emit('SYNC', prefixes[-1])
 
     for layer, (keys, values) in enumerate(cache):
-        observations[f'cache{layer}.keys'] = (keys // 4, slots[layer] * kv_width)
-        observations[f'cache{layer}.values'] = (values // 4, slots[layer] * kv_width)
+        observations[f'cache{layer}.keys'] = (keys // 4, storage_slots[layer] * kv_width)
+        observations[f'cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,
                                 stream_bytes=stream_bytes or 32)

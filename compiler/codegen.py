@@ -23,6 +23,7 @@ _HARDWARE_OPCODES = {
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
     'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18, 'HEAD_GATHER': 19,
     'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23, 'SEQ_PREFETCH': 24,
+    'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27,
 }
 # SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
@@ -182,6 +183,19 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
         elif op == 'SEQ_CFG':
             layer, field, value = _hardware_fields(meta, ('layer', 'field', 'value'), (8, 8, 64))
             word |= (layer << 16) | (field << 24) | (value << 32)
+        elif op == 'SEQ_SEED':
+            block, = _hardware_fields(meta, ('block',), (16,))
+            word |= block << 16
+        elif op == 'SEQ_OPEN':
+            sequence, blocks = _hardware_fields(meta, ('sequence', 'blocks'), (8, 16))
+            if not sequence or not blocks:
+                raise ValueError('sequence and reservation must be nonzero')
+            word |= (sequence << 16) | (blocks << 24)
+        elif op == 'SEQ_CLOSE':
+            sequence, = _hardware_fields(meta, ('sequence',), (8,))
+            if not sequence:
+                raise ValueError('cannot release the contiguous sequence')
+            word |= sequence << 16
         elif op == 'SEQ_PREFETCH':
             layer, beats = _hardware_fields(meta, ('layer', 'beats'), (8, 8))
             if not 1 <= beats <= 8:
@@ -199,17 +213,21 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             layer, = _hardware_fields(meta, ('layer',), (8,))
             word |= layer << 16
         elif op == 'SEQ_APPEND':
-            layer, position, key, value, words = _hardware_fields(
-                meta, ('layer', 'position', 'key', 'value', 'words'), (8, 24, 16, 16, 16))
+            layer, position, key, value, words, sequence = _hardware_fields(
+                {'sequence': 0, **meta}, ('layer', 'position', 'key', 'value', 'words', 'sequence'),
+                (8, 24, 16, 16, 16, 8))
+            word |= sequence << 80
             regions = [_hardware_region(key, words, local_words),
                        _hardware_region(value, words, local_words)]
             if not words or any(not initialized.issuperset(region) for region in regions):
                 raise ValueError('invalid sequence append scratchpad dependencies')
             word |= (layer << 16) | (position << 24) | (key << 48) | (value << 64)
         elif op == 'SEQ_ATTEND':
-            layer, head, query, output, table, positions, pair = _hardware_fields(
-                {'pair': 0, **meta}, ('layer', 'head', 'query', 'output', 'table', 'positions', 'pair'),
-                (8, 8, 16, 16, 16, 24, 1))
+            layer, head, query, output, table, positions, pair, sequence = _hardware_fields(
+                {'pair': 0, 'sequence': 0, **meta},
+                ('layer', 'head', 'query', 'output', 'table', 'positions', 'pair', 'sequence'),
+                (8, 8, 16, 16, 16, 24, 1, 8))
+            word |= sequence << 104
             word |= pair << 112
             inputs = [_hardware_region(query, head_dim * (1 + pair), local_words),
                       _hardware_region(table, 4097, local_words)]

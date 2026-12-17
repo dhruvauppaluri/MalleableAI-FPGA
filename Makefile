@@ -13,7 +13,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -299,7 +299,7 @@ test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_t
 		grep -E '^PASS' $(BUILD_DIR)/seq_state_$${c}_$$m.log || { tail -4 $(BUILD_DIR)/seq_state_$${c}_$$m.log; exit 1; }; \
 	done; done
 
-$(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/hbm_striped_reader.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
+$(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/hbm_striped_reader.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s seq_state_engine_tb -P seq_state_engine_tb.HEAD_DIM=$(word 1,$(subst _, ,$*)) \
 		-P seq_state_engine_tb.VLANES=$(word 2,$(subst _, ,$*)) -o $@ $^
 
@@ -698,3 +698,13 @@ test-v2-vector-outputs: $(foreach n,1 2 4 8,$(BUILD_DIR)/scaled_vl$(n)/Vv2_axi_t
 		grep '^PASS' $(BUILD_DIR)/vector_decoder_$$n.log; \
 		awk '/^TOKEN / {split($$3,a,"="); cycles+=a[2]; n++} END {if(n!=18 || cycles<=0)exit 1;print "decoder cycles",cycles}' $(BUILD_DIR)/vector_decoder_$$n.log; \
 	done
+
+.PHONY: test-v2-paged-attention
+test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
+	$(PYTHON) -m sim.paged_attention $(BUILD_DIR)/paged
+	@set -e; for tb in $^; do \
+		$(CHECK_RTL) $$tb +page_faults; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged +stall_mode=3; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_decoder +stall_mode=3; \
+	done
+test-rtl: test-v2-paged-attention

@@ -43,20 +43,26 @@ def reference_with_state(spec, weights, prompt, decode_steps):
     return expected, model.windows, model.cache
 
 
-def apply_rings(state, observations, spec):
+def apply_rings(state, observations, spec, *, batch=4):
     """A sliding-window layer's cache is a ring sized by the compiler: position
     p in slot p % slots, the latest write wins, untouched slots stay zero."""
     expected, windows, cache = state
     kv_width = spec['n_kv_heads'] * spec['head_dim']
     for layer, window in enumerate(windows):
-        if window is None:
+        pages = spec.get('seq_block_order')
+        if window is None and pages is None:
             continue
         slots = observations[f'cache{layer}.keys'][1] // kv_width
+        ring_size = slots
+        if pages is not None and window is not None:
+            ring_size = 1 << (window + batch - 2).bit_length()
         for name, entries in zip(('keys', 'values'), cache[layer]):
             entries = np.asarray(entries)
             ring = np.zeros((slots, *entries.shape[1:]), dtype=entries.dtype)
             for position, entry in enumerate(entries):
-                ring[position % slots] = entry
+                logical = position % ring_size
+                slot = logical if pages is None else 32 * pages[logical // 32] + logical % 32
+                ring[slot] = entry
             expected[f'cache{layer}.{name}'] = ring.transpose(1, 0, 2).reshape(-1).tolist()
     return expected
 
@@ -72,7 +78,7 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
                                      telemetry=telemetry, fuse_scales=fuse_scales,
                                      seq_engine=seq_engine)
     expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
-                           program.observations, spec)
+                           program.observations, spec, batch=4 if stream_bytes and fuse_scales and step_configs is None else 1)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}

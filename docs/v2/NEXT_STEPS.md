@@ -1,4 +1,4 @@
-# V2 next steps · 2026-12-16
+# V2 next steps · 2026-12-17
 
 Use [the remaining work plan](REMAINING_WORK_PLAN.md) for the milestone IDs
 and [the Qwen3 evidence](evidence/local-expansion/README.md) for actual coverage.
@@ -9,9 +9,9 @@ The plan is a snapshot from before the Qwen3 compiler changes.
    utilization, worst paths and setup slack before picking pipeline cuts.
    A paid host requires explicit approval.
 2. Extend paired KV reuse to groups larger than two and measure on hardware.
-3. Integrate the standalone page manager with sequence addressing and
-   arbitration. The [page AXI tests](handoffs/04-page-axi.md) use dedicated
-   ports. Test competing traffic with the [MLP hints](handoffs/03-prefetch.md). Wire the tested command ring into a shell wrapper.
+3. Extend [paged attention](handoffs/10-paged-attention.md) with speculative
+   tails, shared prefixes, and spill through the [AXI bridges](handoffs/04-page-axi.md).
+   Translate prefetch through the page table. Connect the command ring to the shell.
 4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra
    projection traffic and qualify additional model families independently.
 5. Scale the [bounded lane checks](handoffs/05-lane-ordering.md) beyond two

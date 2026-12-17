@@ -25,6 +25,10 @@ module seq_state_engine_tb #(
     wire cfg_legal;
     reg [7:0] query_layer = 0, query_head = 0;
     reg [POS_BITS-1:0] query_position = 0;
+    wire [127:0] page_command=0;
+    wire [7:0] query_sequence=0;
+    wire page_start=0;
+    wire page_legal;
     wire append_legal, attend_legal;
     wire [POS_BITS-1:0] attend_positions;
     wire [15:0] layer_kv_words;

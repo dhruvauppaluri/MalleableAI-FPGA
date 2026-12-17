@@ -1,4 +1,4 @@
-# V2 known issues · 2026-12-16
+# V2 known issues · 2026-12-17
 
 ## Scaled decoder
 
@@ -13,7 +13,9 @@
   DMA addresses are still limited to 32 bits.
 - SEQ_ATTEND shares each history between two adjacent queries. Groups
   larger than two still need multiple passes. STATE commit and rollback are available through the command port.
-  The instruction stream lacks full sequence lifecycle management.
+  [Paged sequences](handoffs/10-paged-attention.md) reserve their blocks up front.
+  Speculative tails, shared prefixes and DDR migration still need to be
+  connected to decoder attention. Contiguous hints cannot run in paged mode.
 - Product builds use LEGACY_OPS=0. The regression-only per-tensor path
   fails pretrained quality. The old kv_cache aliases slots beyond 16.
 - The default path still submits each command. The tested ring needs a dedicated HBM port and host control wiring. CONFIG_UPDATE retains the accepted
