@@ -1,6 +1,6 @@
 # ADR 0015 — Integer contract for STATE-mode mixers (convolution, gated DeltaNet)
 
-Proposed (2026-12-15). Not accepted. No arithmetic in this ADR is implemented. ADR-0012 stays the contract for every implemented operation.
+Proposed (2026-12-15). Not accepted. A standalone host pilot is available. No mixer is enabled in product RTL. ADR-0012 stays the contract for every implemented operation.
 
 ## Context
 
@@ -33,3 +33,16 @@ V1 ran both in FP32: "Convolution taps/ring and DeltaNet state already use FP32 
 ## Consequences
 
 LFM2 and Qwen3.5 (plan steps P6 and P7) wait on this ADR being accepted with its evidence. The engine side is ready: SEQ_CFG mode 2 (STATE), a slot of `capacity` words at `key_base` and `key_base + head_stride`, and the `state_*` ports. The top level ties those ports off until the compute engines exist.
+
+## Standalone emulation convention
+
+For the synthetic pilot only, inputs q and k arrive already normalized,
+with the head scaling folded into q. Use signed Q16 q, k and v and
+nonnegative Q30 decay and beta no larger than one. For fraction width F
+(16 or 30) round decay × state back to F, then kᵀ × state back to F.
+Subtract this prediction from v shifted to F, multiply by beta, and
+round to F. Add the outer product of k and this correction rounded to F.
+Round qᵀ × updated state directly to Q16. All divisions round nearest
+with ties away from zero. Check signed 32-bit or 64-bit slot range at
+each state write. Keep intermediate reductions wide. No selectable
+personality changes until model-level gates pass.

@@ -89,13 +89,15 @@ def main():
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--prompt', default='1,7,11', help='comma-separated token IDs')
     parser.add_argument('--decode-steps', type=int, default=1)
-    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128), default=8)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128, 256), default=8)
     parser.add_argument('--no-intermediates', action='store_true')
     parser.add_argument('--reconfigure', action='store_true')
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
     parser.add_argument('--telemetry', action='store_true')
     parser.add_argument('--qk-norm', action='store_true', help='Qwen3-style per-head Q/K RMSNorm')
+    parser.add_argument('--model-width', type=int)
+    parser.add_argument('--half-split', action='store_true')
     parser.add_argument('--kv-heads', type=int, default=1,
                         help='KV heads of the synthetic model (must divide its query heads)')
     parser.add_argument('--window', type=int, default=None,
@@ -117,7 +119,8 @@ def main():
         spec, weights = load_checkpoint(args.checkpoint)
     else:
         d_model = max(16, 2 * args.head_dim)
-        spec = _spec(n_layers=2, d_model=d_model, n_heads=d_model // args.head_dim, n_kv_heads=args.kv_heads,
+        spec = _spec(n_layers=2, d_model=args.model_width or d_model, rope_layout='half_split' if args.half_split else 'adjacent',
+                     n_heads=d_model // args.head_dim, n_kv_heads=args.kv_heads,
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
         if args.qk_norm:

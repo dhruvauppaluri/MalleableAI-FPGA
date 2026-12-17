@@ -21,9 +21,9 @@ _HARDWARE_OPCODES = {
     'CONFIG_UPDATE': 1, 'DMA_LOAD': 2, 'GEMV': 3, 'DMA_STORE': 4, 'SYNC': 5,
     'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
-    'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18,
+    'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18, 'HEAD_GATHER': 19,
 }
-# SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, [15:8] head dim,
+# SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
 SEQ_FIELDS = {'key_base': 0, 'value_base': 1, 'head_stride': 2, 'geometry': 3, 'capacity': 4}
 SEQ_MODES = {'full': 0, 'window': 1}
@@ -37,10 +37,26 @@ COUNTER_NAMES = (
 STREAM_MAX_COLUMNS = 4096
 
 
+def lane_counter_names(lanes):
+    if type(lanes) is not int or lanes not in (1, 2, 4, 8, 16, 32):
+        raise ValueError('invalid HBM lane count')
+    return tuple(f'lane_busy_cycles[{i}]' for i in range(lanes)) + (
+        'lane_critical_wait_cycles', 'last_config_word')
+
+
+def seq_geometry(kv_heads, head_dim, mode, ring_log2):
+    """Keep bits 17:16 for the mode and put the high dimension bit at 18."""
+    if not (1 <= kv_heads <= 255 and 1 <= head_dim <= 256
+            and mode in SEQ_MODES.values() and 0 <= ring_log2 <= 31):
+        raise ValueError('invalid sequence geometry')
+    return (kv_heads | ((head_dim & 255) << 8) | (mode << 16)
+            | ((head_dim >> 8) << 18) | (ring_log2 << 24))
+
+
 def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, head_dim=4,
                      stream_bytes=32, stream_tokens=4):
     """Encode an explicit, in-order AXI/GEMV schedule into 128-bit words."""
-    if type(head_dim) is not int or head_dim not in (4, 8, 16, 32, 64, 128):
+    if type(head_dim) is not int or head_dim not in (4, 8, 16, 32, 64, 128, 256):
         raise ValueError('unsupported hardware attention head dimension')
     if type(lanes) is not int or not 1 <= lanes <= 16:
         raise ValueError('invalid hardware lane capacity')
@@ -115,10 +131,15 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             initialized.update(outputs)
             word |= ((address | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
             word |= (rows << 80) | (columns << 96) | (step << 112)
-        elif op == 'DMA_GATHER':
+        elif op in ('DMA_GATHER', 'HEAD_GATHER'):
             address, base, count, index, limit = _hardware_fields(
-                meta, ('address', 'local', 'words', 'index', 'limit'), (32, 16, 16, 16, 16))
-            if address % 4 or not count or not limit or address + 4 * count * limit > 2**32:
+                meta, ('address', 'local', 'words', 'index', 'limit'), (32, 16, 16, 16, 32))
+            end = address + 4 * count * limit
+            if op == 'HEAD_GATHER':
+                if stream_bytes < 8 or address % stream_bytes or 4 * count % stream_bytes:
+                    raise ValueError('unaligned tied head')
+                end += -(-limit // (stream_bytes // 4)) * stream_bytes
+            if address % 4 or not count or not limit or end > 2**32:
                 raise ValueError('invalid gather table')
             if index not in initialized:
                 raise ValueError('gather index is uninitialized')
@@ -128,8 +149,14 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             initialized.update(region)
             word |= (address << 16) | (base << 48) | (count << 64) | (index << 80) | (limit << 96)
         elif op == 'COUNTER_SNAPSHOT':
-            (base,) = _hardware_fields(meta, ('local',), (16,))
-            initialized.update(_hardware_region(base, 2 * len(COUNTER_NAMES), local_words))
+            if 'hbm_lanes' in meta:
+                base, width = _hardware_fields(meta, ('local', 'hbm_lanes'), (16, 6))
+                names = lane_counter_names(width)
+                word |= width << 16
+            else:
+                (base,) = _hardware_fields(meta, ('local',), (16,))
+                names = COUNTER_NAMES
+            initialized.update(_hardware_region(base, 2 * len(names), local_words))
             word |= base << 48
         elif op in ('GEMM', 'GEMV'):
             fields = ('activation', 'weight', 'output', 'rows', 'columns')
@@ -163,12 +190,13 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 raise ValueError('invalid sequence append scratchpad dependencies')
             word |= (layer << 16) | (position << 24) | (key << 48) | (value << 64)
         elif op == 'SEQ_ATTEND':
-            layer, head, query, output, table, positions = _hardware_fields(
-                meta, ('layer', 'head', 'query', 'output', 'table', 'positions'),
-                (8, 8, 16, 16, 16, 24))
-            inputs = [_hardware_region(query, head_dim, local_words),
+            layer, head, query, output, table, positions, pair = _hardware_fields(
+                {'pair': 0, **meta}, ('layer', 'head', 'query', 'output', 'table', 'positions', 'pair'),
+                (8, 8, 16, 16, 16, 24, 1))
+            word |= pair << 112
+            inputs = [_hardware_region(query, head_dim * (1 + pair), local_words),
                       _hardware_region(table, 4097, local_words)]
-            result = _hardware_region(output, head_dim, local_words)
+            result = _hardware_region(output, head_dim * (1 + pair), local_words)
             if (not positions or any(not initialized.issuperset(region) for region in inputs)
                     or any(_overlaps(region, result) for region in inputs)):
                 raise ValueError('invalid sequence attention scratchpad dependencies')
@@ -179,7 +207,9 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 op == 'VECTOR_OP' and meta.get('op') in _TRANSFORMERS):
             payload, inputs, outputs = _transform_payload(op, meta, local_words, head_dim)
             if (any(not initialized.issuperset(region) for region in inputs)
-                    or any(_overlaps(region, output) for region in inputs for output in outputs)
+                    or any(_overlaps(region, output) and not (
+                        meta.get('op') == 'scaled_residual' and i == 0 and region == output)
+                           for i, region in enumerate(inputs) for output in outputs)
                     or len(outputs) == 2 and _overlaps(*outputs)):
                 raise ValueError('invalid transformer scratchpad dependencies')
             initialized.update(*outputs)
@@ -188,8 +218,13 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             vector_op = meta.get('op')
             fields = {key: value for key, value in meta.items() if key != 'op'}
             if vector_op == 'argmax':
-                source, output, count = _hardware_fields(
-                    fields, ('source', 'output', 'count'), (16,) * 3)
+                fields.setdefault('offset', 0)
+                fields.setdefault('slot', 0)
+                source, output, count, offset, slot = _hardware_fields(
+                    fields, ('source', 'output', 'count', 'offset', 'slot'), (16, 16, 16, 32, 2))
+                if offset + count >= 2**32:
+                    raise ValueError('argmax vocabulary overflow')
+                word |= (offset << 72) | (slot << 104)
                 output_count = 1
                 word |= 1 << 16
             elif vector_op == 'requantize':
@@ -217,7 +252,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
 _TRANSFORMERS = {
     'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7,
     'scaled_requantize': 10, 'scaled_quantize': 11, 'scaled_rmsnorm': 12,
-    'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15,
+    'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15, 'scaled_remainder': 17, 'restore_embedding': 18,
 }
 
 
@@ -234,10 +269,10 @@ def _transform_payload(op, meta, capacity, head_dim):
     names = ('source', 'output', 'count', 'auxiliary', 'extra', 'table')
     if subtype == 16:
         expected = names
-    elif subtype in (3, 9, 10, 12, 15):
+    elif subtype in (3, 9, 10, 12, 15, 18):
         expected = names[:5]
     else:
-        expected = names[:4] if vector else names[:3]
+        expected = names[:4] if vector and subtype != 17 else names[:3]
     values = _hardware_fields(fields if vector or scaled_attention else meta, expected, (16,) * len(expected))
     source, output, count, auxiliary, extra, table = (*values, *([0] * (6 - len(values))))
     head_words = head_dim // 4
@@ -261,6 +296,10 @@ def _transform_payload(op, meta, capacity, head_dim):
         inputs = [(source, count), (auxiliary, count), (extra, 1)]
     elif subtype == 13:
         inputs = [(source, count), (auxiliary, head_dim)]
+    elif subtype == 18:
+        if count % 4:
+            raise ValueError('incomplete packed embedding')
+        inputs = [(source, count // 4), (auxiliary, count // 4), (extra, 1)]
     elif subtype == 14:
         inputs = [(source, count), (auxiliary, count)]
     elif subtype == 15:

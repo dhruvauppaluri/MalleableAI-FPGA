@@ -198,6 +198,36 @@ module axi_lane_adapter #(
     assign s_bresp = m_bresp;
     assign m_bready = s_bready;
 
+`ifdef FORMAL
+    // Fabric sinks always accept wide reads. Upstream bursts are AXI legal.
+    reg [12:0] credit;
+    reg [8*NARROW_BYTES-1:0] previous;
+    reg odd;
+    always @(posedge clk) begin
+        if (reset) begin
+            credit <= 0;
+            odd <= 0;
+        end else begin
+            assume (s_rready);
+            assert (m_rready);
+            if (s_arvalid)
+                assume (s_araddr[11:0] + (s_arlen + 1) * 2 * NARROW_BYTES <= 4096);
+            if (m_arvalid)
+                assert (m_araddr[11:0] + (m_arlen + 1) * NARROW_BYTES <= 4096);
+            credit <= credit + ((m_arvalid && m_arready) ? m_arlen + 1 : 0) - narrow_beat;
+            if (narrow_beat) begin
+                assume (credit != 0);
+                previous <= m_rdata;
+                odd <= !odd;
+            end
+            if (!$past(reset)) begin
+                assert (s_rvalid == $past(odd && narrow_beat));
+                if (s_rvalid)
+                    assert (s_rdata == {$past(m_rdata), $past(previous)});
+            end
+        end
+    end
+`endif
 `ifndef SYNTHESIS
     always @(posedge clk)
         if (!reset && s_awvalid && s_awready && s_awlen > 7)

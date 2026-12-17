@@ -13,10 +13,10 @@ V2 stores keys and values as Q16 words (4 bytes per element). Softmax takes two 
    - A1: K as INT16, symmetric, one scale per block of 64 or 128 elements.
    - A2: V as INT8, one scale per token per KV head.
    - A3: queries quantized to INT16 with one step per head for the Q·K product.
-   - A4: single-pass online softmax. The exact integer rescaling rule for the running sum, and its rounding, are specified before the run.
+   - A4: single-pass online softmax. Process scores in causal order. Initialize the maximum to the first Q16 score and both sums to zero. For each score s, let m be the old maximum and n = max(m, s). Define E(d) as the existing Q30 exponential table at min(4096, round(d / 256)). For the denominator D and each signed numerator N, first round D × E(n − m) / 2^30 and N × E(n − m) / 2^30 independently. Then add E(n − s) and E(n − s) × V respectively, and set m = n. Use exact intermediates (at least 106 signed bits for the numerator product), round nearest with ties away from zero, and divide N by D with the same rounding only at the end. Reject an empty window.
 3. **Combination.** Only factors that pass alone are combined (C1). Layers that fail in C1 fall back to Q16 per layer (C2). Fallback choices are made on a calibration split and confirmed on a separate validation split.
 4. **Gates.** The repository's existing thresholds apply; for Qwen-class models, at least 90% next-token agreement and at most 5% NLL degradation. Only fresh, never-used splits are used. Consumed held-out data is not rerun.
-5. **Records.** Every run is recorded, pass or fail, with checkpoint, split, source and fixture hashes, and the counters `seq_read_beats` and `seq_k_repeat_beats`.
+5. **Records.** Every run is recorded, pass or fail, with checkpoint, split, source and fixture hashes, and the measured `seq_read_beats` counter when running RTL (mark unavailable on host).
 
 ## Hardware consequences
 

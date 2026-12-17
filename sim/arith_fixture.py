@@ -14,7 +14,7 @@ import random
 
 import numpy as np
 
-from compiler.codegen import SEQ_FIELDS, emit_hardware_v1
+from compiler.codegen import SEQ_FIELDS, emit_hardware_v1, seq_geometry
 from compiler.decoder import DecoderProgram, pack_i8
 from compiler.isa import Instr
 from compiler.scaled_integer import ScaledIntegerDecoder, divide_round
@@ -221,8 +221,7 @@ class Builder:
             return self.external([v & 0xffffffff for e in ring for v in e])
         key_base, value_base = region(keys), region(values)
         fields = {'key_base': key_base, 'value_base': value_base, 'head_stride': 4 * slots * hd,
-                  'geometry': 1 | (hd << 8) | ((1 if window else 0) << 16)
-                              | ((log2_window or 0) << 24),
+                  'geometry': seq_geometry(1, hd, int(bool(window)), log2_window or 0),
                   'capacity': slots}          # WINDOW: the window, here the whole ring
         for name, value in fields.items():
             self.schedule.append(Instr('SEQ_CFG', f'a{self.cases}.{name}', dict(
@@ -302,7 +301,7 @@ def build(prefix, head_dim, cases, seed, long_attention=False, seq_engine=False)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('prefix', type=Path)
-    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128), default=8)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128, 256), default=8)
     parser.add_argument('--cases', type=int, default=240)
     parser.add_argument('--seed', type=int, default=20261203)
     parser.add_argument('--long-attention', action='store_true',

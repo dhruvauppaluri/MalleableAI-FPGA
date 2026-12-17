@@ -65,7 +65,7 @@ module seq_state_engine #(
     output wire attend_legal,
     output wire [POS_BITS-1:0] attend_positions,  // entries streamed for the count
     output wire [15:0] layer_kv_words,            // kv_heads * head_dim of the layer
-    output wire [7:0] layer_head_dim,
+    output wire [8:0] layer_head_dim,
 
     input wire append_start,
     input wire [15:0] append_key_source,
@@ -139,7 +139,7 @@ module seq_state_engine #(
     reg [ADDR_BITS-1:0] value_base [0:LAYERS-1];
     reg [ADDR_BITS-1:0] head_stride [0:LAYERS-1];
     reg [7:0] kv_heads [0:LAYERS-1];
-    reg [7:0] head_dim [0:LAYERS-1];
+    reg [8:0] head_dim [0:LAYERS-1];
     reg [1:0] mode [0:LAYERS-1];
     reg [4:0] window_log2 [0:LAYERS-1];
     reg [POS_BITS-1:0] capacity [0:LAYERS-1];
@@ -147,18 +147,18 @@ module seq_state_engine #(
     reg [LAYERS-1:0] state_copy;                  // committed STATE copy (0 or 1)
     reg [LAYERS-1:0] state_dirty;                 // the other copy holds an uncommitted update
 
-    // Geometry word: [7:0] kv heads, [15:8] head dim, [17:16] mode,
+    // Geometry word: [7:0] kv heads, {[18], [15:8]} head dim, [17:16] mode,
     // [23:20] format (0 = Q16), [28:24] log2 ring slots (WINDOW mode).
     wire [7:0] g_heads = cfg_value[7:0];
-    wire [7:0] g_dim = cfg_value[15:8];
+    wire [8:0] g_dim = {cfg_value[18], cfg_value[15:8]};
     wire [1:0] g_mode = cfg_value[17:16];
     wire [3:0] g_format = cfg_value[23:20];
     wire [4:0] g_window = cfg_value[28:24];
     wire geometry_legal = g_heads != 0 && g_dim != 0 && g_dim <= MAX_HEAD_DIM &&
                           g_dim % ATT_LANES == 0 && g_format == 0 &&
                           (g_mode == FULL || g_mode == STATE || (g_mode == WINDOW && g_window < POS_BITS)) &&
-                          cfg_value[63:29] == 0 && cfg_value[19:18] == 0 &&
-                          {8'd0, g_heads} * {8'd0, g_dim} <= 16'hffff;
+                          cfg_value[63:29] == 0 && cfg_value[19] == 0 &&
+                          g_dim <= 256;
     wire layer_ok = cfg_layer < LAYERS;
     assign cfg_legal = layer_ok && (
         (cfg_field == F_KEY_BASE || cfg_field == F_VALUE_BASE || cfg_field == F_HEAD_STRIDE) ?
@@ -181,8 +181,8 @@ module seq_state_engine #(
                                                     query_position < capacity[ql]);
     assign attend_legal = q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
                           (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
-    assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {8'd0, head_dim[ql]} : 16'd0;
-    assign layer_head_dim = q_layer_ok ? head_dim[ql] : 8'd0;
+    assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {7'd0, head_dim[ql]} : 16'd0;
+    assign layer_head_dim = q_layer_ok ? head_dim[ql] : 9'd0;
 
     // Slot of a position under the layer's mode.
     function automatic [POS_BITS-1:0] slot_of;
@@ -205,20 +205,20 @@ module seq_state_engine #(
     reg [POS_BITS-1:0] position;          // append position / attend count
     reg [15:0] key_source, value_source;
 
-    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-8){1'b0}}, head_dim[layer]} << 2;
+    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-9){1'b0}}, head_dim[layer]} << 2;
 
     // ----- Append: read one head's words, then write the beats they touch -----
     reg [31:0] words [0:MAX_HEAD_DIM-1];
-    reg [7:0] read_issue, read_capture;
+    reg [8:0] read_issue, read_capture;
     reg capture_pending;
     reg [ADDR_BITS-1:0] entry_address, beat_address, last_beat_address;
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
     wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
         {{(ADDR_BITS-POS_BITS){1'b0}}, slot_of(position, mode[layer], window_log2[layer])} * entry_bytes;
     wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
-                                     {8'd0, head} * {8'd0, head_dim[layer]};
+                                     {8'd0, head} * {7'd0, head_dim[layer]};
     // Combinational: the word read_issue is presented this cycle, captured next.
-    assign scratch_address = append_word_source + {8'd0, read_issue};
+    assign scratch_address = append_word_source + {7'd0, read_issue};
 
     assign m_axi_awlen = 8'd0;
     assign m_axi_awsize = SIZE[2:0];
@@ -258,7 +258,7 @@ module seq_state_engine #(
     wire wraps = mode[layer] == WINDOW && att_first_slot + att_count > att_window;
     wire [POS_BITS-1:0] part_one = wraps ? att_window - att_first_slot : att_count;
     wire [POS_BITS-1:0] part_two = att_count - part_one;
-    wire [31:0] dim32 = {24'd0, head_dim[layer]};
+    wire [31:0] dim32 = {23'd0, head_dim[layer]};
 
     wire reader_ready, reader_valid, reader_done, reader_error;
     wire [8*DATA_BYTES-1:0] reader_data;

@@ -256,4 +256,57 @@ module hbm_striped_reader #(
             end
         end
     end
+`ifdef FORMAL
+    // Global-address proof with one outstanding burst per lane. Tag each
+    // returned beat by its byte address and check the merged stream.
+    reg [ADDR_BITS-1:0] expected_address;
+    reg [31:0] remaining;
+    always @(posedge clk) begin
+        if (reset) begin
+            remaining <= 0;
+            expected_address <= 0;
+        end else begin
+            if (done && !error)
+                assert (remaining == 0);
+            if (request_valid && request_ready) begin
+                expected_address <= request_address;
+                remaining <= request_beats;
+            end
+            if (pop) begin
+                assert (remaining != 0);
+                assert (out_data[ADDR_BITS-1:0] == expected_address);
+                expected_address <= expected_address + DATA_BYTES;
+                remaining <= remaining - 1;
+            end
+        end
+    end
+    generate for (g = 0; g < LANES; g = g + 1) begin : proof
+        reg [8:0] owed;
+        reg [ADDR_BITS-1:0] tag;
+        always @(posedge clk) begin
+            if (reset) begin
+                owed <= 0;
+                tag <= 0;
+            end else begin
+                assert (m_axi_rready[g]);
+                assert (fifo_count[g] + in_flight[g] <= LANE_FIFO);
+                if (ar_pending[g]) begin
+                    assert (ar_address[g][11:0] + (ar_length[g] + 1) * DATA_BYTES <= 4096);
+                    if (m_axi_arready[g]) begin
+                        assert (owed == 0);
+                        owed <= ar_length[g] + 1;
+                        tag <= ar_address[g];
+                    end
+                end
+                if (m_axi_rvalid[g]) begin
+                    assume (owed != 0 && m_axi_rlast[g] == (owed == 1));
+                    assume (m_axi_rresp[2*g +: 2] == 0);
+                    assume (m_axi_rdata[8*DATA_BYTES*g +: ADDR_BITS] == tag);
+                    tag <= tag + DATA_BYTES;
+                    owed <= owed - 1;
+                end
+            end
+        end
+    end endgenerate
+`endif
 endmodule

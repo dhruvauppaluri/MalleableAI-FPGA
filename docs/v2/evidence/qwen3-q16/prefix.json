@@ -1,0 +1,255 @@
+{
+  "token": 6025,
+  "probes": [
+    {
+      "through": "float",
+      "winner": 15846,
+      "margin": 1.967524528503418
+    },
+    {
+      "through": "embedding",
+      "winner": 15846,
+      "margin": 1.967529296875
+    },
+    {
+      "through": "layer_0",
+      "winner": 15846,
+      "margin": 1.9808292388916016
+    },
+    {
+      "through": "layer_1",
+      "winner": 15846,
+      "margin": 1.9729671478271484
+    },
+    {
+      "through": "layer_2",
+      "winner": 38297,
+      "margin": 2.7835378646850586
+    },
+    {
+      "through": "layer_3",
+      "winner": 38297,
+      "margin": 2.7857236862182617
+    },
+    {
+      "through": "layer_4",
+      "winner": 38297,
+      "margin": 2.7874107360839844
+    },
+    {
+      "through": "layer_5",
+      "winner": 38297,
+      "margin": 2.7873029708862305
+    },
+    {
+      "through": "layer_6",
+      "winner": 38297,
+      "margin": 2.7892675399780273
+    },
+    {
+      "through": "layer_7",
+      "winner": 38297,
+      "margin": 2.7893295288085938
+    },
+    {
+      "through": "layer_8",
+      "winner": 38297,
+      "margin": 2.7931947708129883
+    },
+    {
+      "through": "layer_9",
+      "winner": 38297,
+      "margin": 2.7895431518554688
+    },
+    {
+      "through": "layer_10",
+      "winner": 38297,
+      "margin": 2.78830623626709
+    },
+    {
+      "through": "layer_11",
+      "winner": 38297,
+      "margin": 2.7860708236694336
+    },
+    {
+      "through": "layer_12",
+      "winner": 38297,
+      "margin": 2.7861928939819336
+    },
+    {
+      "through": "layer_13",
+      "winner": 38297,
+      "margin": 2.785895347595215
+    },
+    {
+      "through": "layer_14",
+      "winner": 15846,
+      "margin": 2.78879451751709
+    },
+    {
+      "through": "layer_15",
+      "winner": 38297,
+      "margin": 2.7838993072509766
+    },
+    {
+      "through": "layer_16",
+      "winner": 38297,
+      "margin": 2.7855939865112305
+    },
+    {
+      "through": "layer_17",
+      "winner": 38297,
+      "margin": 2.78147029876709
+    },
+    {
+      "through": "layer_18",
+      "winner": 38297,
+      "margin": 2.743575096130371
+    },
+    {
+      "through": "layer_19",
+      "winner": 38297,
+      "margin": 2.72735595703125
+    },
+    {
+      "through": "layer_20",
+      "winner": 38297,
+      "margin": 2.743960380554199
+    },
+    {
+      "through": "layer_21",
+      "winner": 38297,
+      "margin": 2.7712173461914062
+    },
+    {
+      "through": "layer_22",
+      "winner": 38297,
+      "margin": 2.764331817626953
+    },
+    {
+      "through": "layer_23",
+      "winner": 15846,
+      "margin": 2.7964906692504883
+    },
+    {
+      "through": "layer_24",
+      "winner": 15846,
+      "margin": 2.853546142578125
+    },
+    {
+      "through": "layer_25",
+      "winner": 15846,
+      "margin": 2.851381301879883
+    },
+    {
+      "through": "layer_26",
+      "winner": 3405,
+      "margin": 2.6175575256347656
+    },
+    {
+      "through": "layer_27",
+      "winner": 1479,
+      "margin": -3.3356785774230957
+    },
+    {
+      "through": "norm",
+      "winner": 1479,
+      "margin": -3.3356966972351074
+    },
+    {
+      "through": "model.layers.2.input_layernorm",
+      "winner": 15846,
+      "margin": 1.9728918075561523
+    },
+    {
+      "through": "model.layers.2.self_attn.v_proj",
+      "winner": 15846,
+      "margin": 1.972050666809082
+    },
+    {
+      "through": "model.layers.2.self_attn.o_proj",
+      "winner": 15846,
+      "margin": 1.9771957397460938
+    },
+    {
+      "through": "model.layers.2.attention_residual",
+      "winner": 15846,
+      "margin": 1.9771957397460938
+    },
+    {
+      "through": "model.layers.2.post_attention_layernorm",
+      "winner": 15846,
+      "margin": 1.9681730270385742
+    },
+    {
+      "through": "model.layers.2.mlp.gate_proj",
+      "winner": 15846,
+      "margin": 1.974970817565918
+    },
+    {
+      "through": "model.layers.2.mlp.up_proj",
+      "winner": 15846,
+      "margin": 1.9603700637817383
+    },
+    {
+      "through": "model.layers.2.swiglu",
+      "winner": 15846,
+      "margin": 1.9622077941894531
+    },
+    {
+      "through": "model.layers.2.mlp.down_proj",
+      "winner": 38297,
+      "margin": 2.7740583419799805
+    },
+    {
+      "through": "model.layers.27.input_layernorm",
+      "winner": 3405,
+      "margin": 2.6175594329833984
+    },
+    {
+      "through": "model.layers.27.self_attn.v_proj",
+      "winner": 38297,
+      "margin": 2.582622528076172
+    },
+    {
+      "through": "model.layers.27.self_attn.o_proj",
+      "winner": 38297,
+      "margin": 2.5851974487304688
+    },
+    {
+      "through": "model.layers.27.attention_residual",
+      "winner": 38297,
+      "margin": 2.5851974487304688
+    },
+    {
+      "through": "model.layers.27.post_attention_layernorm",
+      "winner": 38297,
+      "margin": 2.6203126907348633
+    },
+    {
+      "through": "model.layers.27.mlp.gate_proj",
+      "winner": 15846,
+      "margin": 0.25061607360839844
+    },
+    {
+      "through": "model.layers.27.mlp.up_proj",
+      "winner": 106208,
+      "margin": -0.9545092582702637
+    },
+    {
+      "through": "model.layers.27.swiglu",
+      "winner": 1479,
+      "margin": -3.1350626945495605
+    },
+    {
+      "through": "model.layers.27.mlp.down_proj",
+      "winner": 1479,
+      "margin": -3.30300235748291
+    },
+    {
+      "through": "lm_head",
+      "winner": 1479,
+      "margin": -3.34149169921875
+    }
+  ]
+}

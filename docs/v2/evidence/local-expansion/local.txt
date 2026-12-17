@@ -1,0 +1,24 @@
+PASS: ring address, producer overrun, malformed beat, AXI errors, tag, completion and stalls
+PASS: 512 router cases, 2048 IDs, table indices and indirect addresses
+Warmed page reads=2441
+PASS: 28659 page transactions, FULL/WINDOW, rollback, copy, DDR spill/restore, stalls and failed write retry
+PASS: 8192 reciprocal quotients NW=32 DW=32 QB=7
+PASS: 8192 reciprocal quotients NW=64 DW=32 QB=32
+PASS: 8192 reciprocal quotients NW=48 DW=32 QB=17
+PASS: 8192 reciprocal quotients NW=76 DW=43 QB=33
+PASS: 8192 reciprocal quotients NW=79 DW=46 QB=33
+PASS: 512 steps of Q16 convolution, Q16/Q30 DeltaNet column and discarded updates
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 2 tokens and 16 reference words
+PASS: RTL decoder verified 2 tokens and 16 reference words
+PASS: RTL decoder verified 2 tokens and 16 reference words
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+RING commands=561 syncs=2 host_wait_cycles=567
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+PASS: RTL decoder verified 5 tokens and 83872 reference words
+PASS: RTL decoder verified 5 tokens and 83872 reference words
+PASS: RTL decoder verified 256 tokens and 7659 reference words

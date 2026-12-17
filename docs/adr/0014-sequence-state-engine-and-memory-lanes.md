@@ -22,3 +22,26 @@ With unchanged arithmetic, `make test-rtl` must pass unchanged, including every 
 ## Consequences
 
 Scratch no longer holds KV history, so its size depends on activations only. `rtl/memory/kv_cache.sv` is retired. Prefill and decode share this design in V2; separate prefill hardware is a V3 decision. STATE-mode arithmetic for convolution and recurrence needs its own numeric ADR before LFM2 and Qwen3.5 depend on it.
+
+## Accumulator bounds for longer contexts
+
+Let P = POS_BITS, with indices 0 through 2^P − 1. A count that includes
+the full capacity needs P+1 bits. For H = 128 or 256 and signed Q16 words,
+each product has magnitude at most 2^62. The raw dot can reach positive
+2^69 or 2^70 respectively (both operands at the negative endpoint), so use
+at least 71 or 72 signed bits. Rounding after division by 2^16 bounds
+the magnitude by 2^53 or 2^54. Multiplication by 94906266 or 67108864
+then fits within magnitude 2^80. A signed 96-bit intermediate suffices.
+After division by 2^30 the magnitude is at most 2^50, so subtracting
+scores for table lookup requires covering both signs through 2^51.
+
+With max subtraction each probability is at most 2^30 and one equals
+2^30. The denominator lies in [2^30, 2^(P+30)] and needs P+31 unsigned
+bits. Each component of the numerator has absolute value at most
+2^(P+30) × 2^31, so P+63 signed bits suffice, including a positive
+magnitude for division. Carry a guard bit when adding half the divisor
+for rounding. At 4096 and 131072 positions respectively these bounds
+give 43/75 and 48/80 denominator/numerator bits. The normalized result
+lies between the minimum and maximum input values. These bounds apply
+to two-pass softmax independently per query. They do not qualify larger
+buffers, address ranges or the online approximation.

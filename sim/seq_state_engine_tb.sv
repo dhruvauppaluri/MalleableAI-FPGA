@@ -28,7 +28,7 @@ module seq_state_engine_tb #(
     wire append_legal, attend_legal;
     wire [POS_BITS-1:0] attend_positions;
     wire [15:0] layer_kv_words;
-    wire [7:0] layer_head_dim;
+    wire [8:0] layer_head_dim;
     reg append_start = 0, attend_start = 0;
     wire state_legal, state_in_ready;
     reg state_read_start = 0, state_write_start = 0, state_commit = 0, state_rollback = 0;

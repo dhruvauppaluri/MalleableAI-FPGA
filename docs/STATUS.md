@@ -1,6 +1,12 @@
 # Status
 
-## Current — sequence state engine and HBM lanes (2026-12-15)
+## Current — V2 local integration
+
+See the [installment handoffs](v2/handoffs/) and [project state](v2/PROJECT_STATE.md).
+Start with the highest numbered handoff. The active branch is
+`claude/sequence-state-engine-plan`.
+
+## Earlier — sequence state engine and HBM lanes (2026-12-15)
 
 Branch `claude/sequence-state-engine-plan`. Plan and implementation status:
 `docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`. ADR-0014 is accepted for

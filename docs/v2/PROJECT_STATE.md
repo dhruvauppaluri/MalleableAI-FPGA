@@ -1,6 +1,24 @@
 # V2 project state
 
-## Current — 2026-12-15, sequence state engine and HBM lanes
+## 2026-12-16 · Four-token corrected prefill
+
+[Local expansion evidence](evidence/local-expansion/README.md) covers
+the full 28-layer checkpoint with lossless compact tied lookup and
+128-byte streams. All 5,288,030 expected words matched. Separate
+attention fixtures reached 32K. The command ring drives the same decoder
+in simulation. Paging, reciprocal arithmetic, routing and STATE candidates
+have standalone tests and await product integration.
+
+## 2026-12-16 · Qwen3 scaled decoder
+
+The scaled path supports independent attention width, per-head half-split
+RoPE conversion, tied checkpoint import, and tiled vocabulary projection
+with 32-bit feedback. The [corrected projection](evidence/qwen3-correction/README.md) passed the
+fresh host gate with 1,203 of 1,245 predictions matching. It trades extra
+weight storage and projection passes for quality. See [baseline evidence](evidence/qwen3-q16/README.md)
+and [current limitations](KNOWN_ISSUES.md).
+
+## 2026-12-15, sequence state engine and HBM lanes
 
 - **The KV cache has left scratch.** `seq_state_engine` keeps it in external
   memory with per-layer descriptors and streams one KV head's history into

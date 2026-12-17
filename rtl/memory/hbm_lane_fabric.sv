@@ -185,6 +185,48 @@ module hbm_lane_fabric #(
                 count <= count + (accept ? 1'b1 : 1'b0) - (retire ? 1'b1 : 1'b0);
             end
         end
+`ifdef FORMAL
+        // Independent shift queue, oldest accepted master at bit zero.
+        reg [GRANTS-1:0] expected;
+        reg [GPTR:0] depth;
+        always @(posedge clk) begin
+            if (reset) begin
+                expected <= 0;
+                depth <= 0;
+            end else begin
+                assume (!beat || depth != 0);
+                assert (m_axi_rready[g]);
+                assert (count == depth && depth <= GRANTS);
+                assert (!(s_arready[g] && s_arready[LANES+g]));
+                assert ((s_arready[g] || s_arready[LANES+g]) == accept);
+                if (accept) begin
+                    assert (s_arready[g] ? want0 : want1);
+                    assert (m_axi_araddr[g*ADDR_BITS +: ADDR_BITS] ==
+                            (s_arready[g] ? s_araddr[g*ADDR_BITS +: ADDR_BITS] :
+                             s_araddr[(LANES+g)*ADDR_BITS +: ADDR_BITS]));
+                end
+                if (beat) begin
+                    assert (s_rvalid[g] == !expected[0]);
+                    assert (s_rvalid[LANES+g] == expected[0]);
+                end
+                if (retire)
+                    expected <= expected >> 1;
+                if (accept)
+                    expected[depth - retire] <= s_arready[LANES+g];
+                depth <= depth + accept - retire;
+            end
+        end
+        // AXI requesters hold valid and address during backpressure.
+        always @(posedge clk)
+            if (!reset && !$past(reset)) begin
+                if ($past(want0 && !s_arready[g]))
+                    assume (want0 && $stable(s_araddr[g*ADDR_BITS +: ADDR_BITS]));
+                if ($past(want1 && !s_arready[LANES+g]))
+                    assume (want1 && $stable(s_araddr[(LANES+g)*ADDR_BITS +: ADDR_BITS]));
+                if ($past(offer && !accept))
+                    assert (offer && $stable(m_axi_araddr[g*ADDR_BITS +: ADDR_BITS]));
+            end
+`endif
 `ifndef SYNTHESIS
         // A beat with no grant outstanding is a protocol violation by the lane.
         always @(posedge clk)

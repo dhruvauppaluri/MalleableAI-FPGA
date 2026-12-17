@@ -42,6 +42,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                        parameter integer SCORE_WORDS = 4096) (
     input wire clk, reset, start,
     input wire stream_mode,
+    input wire pair_queries,
     input wire kv_valid,
     input wire [32*VLANES-1:0] kv_lanes,
     output wire kv_ready,
@@ -62,7 +63,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [31:0] data_a = data_a_lanes[31:0];
     wire [31:0] data_b = data_b_lanes[31:0];
     reg [31:0] write_data;
-    localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15;
+    localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15, REMAINDER = 17, RESTORE = 18;
     // QPACK, RMS_WRITE, GLU_WRITE and ATT_WRITE are pipelined "run" states:
     // elements are issued one per clock and written as the divider returns them.
     // ATT_EXP presents the attention table address and ATT_PROB consumes it.
@@ -71,7 +72,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
-                     ATT_PROB = 19;
+                     ATT_PROB = 19, UNPACK = 20;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
@@ -79,10 +80,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                                          HEAD_DIM == 8 ? 96'sd379625062 :
                                          HEAD_DIM == 16 ? 96'sd268435456 :
                                          HEAD_DIM == 32 ? 96'sd189812531 :
-                                         HEAD_DIM == 64 ? 96'sd134217728 : 96'sd94906266;
+                                         HEAD_DIM == 64 ? 96'sd134217728 :
+                                         HEAD_DIM == 128 ? 96'sd94906266 : 96'sd67108864;
     initial if (HEAD_DIM != 4 && HEAD_DIM != 8 && HEAD_DIM != 16 && HEAD_DIM != 32 &&
-                HEAD_DIM != 64 && HEAD_DIM != 128)
-        $fatal(1, "HEAD_DIM must be 4, 8, 16, 32, 64 or 128");
+                HEAD_DIM != 64 && HEAD_DIM != 128 && HEAD_DIM != 256)
+        $fatal(1, "HEAD_DIM must be 4, 8, 16, 32, 64, 128 or 256");
     // ceil(2^39 / 127): floor(x / 127) == (x * RECIP127) >> 39 for every 32-bit x.
     localparam [32:0] RECIP127 = 33'd4328785937;
     localparam integer LANE_BITS = $clog2(HEAD_DIM);
@@ -100,14 +102,26 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [31:0] root, root_bit;
     reg signed [95:0] sum, max_score, score_hold;
     reg attention_second_pass;
-    reg [42:0] total_probability;
+    // At most SCORE_WORDS terms of 2^30, each times a signed Q16 word.
+    localparam integer MASS_BITS = 31 + $clog2(SCORE_WORDS);
+    localparam integer VALUE_BITS = MASS_BITS + 32;
+    reg [MASS_BITS-1:0] total_probability;
     reg [31:0] probability;
-    reg signed [74:0] weighted [0:HEAD_DIM-1];
+    reg signed [VALUE_BITS-1:0] weighted [0:HEAD_DIM-1];
+    // Run both dot products and value accumulations on each accepted beat.
+    // Serialize the two exp lookups and drain the divider before switching.
+    reg paired, second;
+    reg signed [95:0] sum2, max_score2;
+    reg signed [VALUE_BITS-1:0] weighted2 [0:HEAD_DIM-1];
+    reg [MASS_BITS-1:0] total2;
+    reg [31:0] probability2;
     // Pass 1 stores every normalised score here so pass 2 does not recompute the
-    // dot products. |score| < 2^53 for head dimensions up to 128, so 72 bits suffice.
+    // dot products. |score| < 2^53 for head dimensions up to 256, so 72 bits suffice.
     localparam integer SCORE_BITS = $clog2(SCORE_WORDS);
     reg signed [71:0] score_memory [0:SCORE_WORDS-1];
-    wire signed [71:0] stored_score = score_memory[index[SCORE_BITS-1:0]];
+    reg signed [71:0] score_memory2 [0:SCORE_WORDS-1];
+    wire signed [71:0] stored_score = second ? score_memory2[index[SCORE_BITS-1:0]] :
+                                              score_memory[index[SCORE_BITS-1:0]];
     // Stream mode: keys/values come from kv_lanes in ATT_DOT/ATT_ACCUM.
     reg streaming;
     wire stream_state = streaming && (state == ATT_DOT || state == ATT_ACCUM);
@@ -134,7 +148,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     integer vl;
     reg [VLANES-1:0] lane_valid;
     reg [31:0] lane_abs_max;
-    reg signed [95:0] lane_square_sum, lane_dot;
+    reg signed [95:0] lane_square_sum, lane_dot, lane_dot2;
     reg signed [95:0] lane_sum [0:VLANES-1];
     reg signed [63:0] lane_product;
     reg signed [31:0] lane_a, lane_b;
@@ -143,6 +157,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         lane_abs_max = 0;
         lane_square_sum = 0;
         lane_dot = 0;
+        lane_dot2 = 0;
         lane_overflow = 0;
         lane_product = 0;
         lane_a = 0;
@@ -163,6 +178,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             if (vl < ATT_LANES) begin
                 lane_product = lane_a * lane_b;
                 lane_dot = lane_dot + {{32{lane_product[63]}}, lane_product};
+                lane_product = $signed(data_b_lanes[32*vl +: 32]) * lane_b;
+                lane_dot2 = lane_dot2 + {{32{lane_product[63]}}, lane_product};
             end
         end
     end
@@ -213,10 +230,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         end
     endfunction
 
-    // Attention score: round(round(dot / 2^16) * scale / 2^30). |dot| < 2^70
-    // for head dimensions up to 128, so the first shift fits 72 bits.
+    // Attention score: round(round(dot / 2^16) * scale / 2^30). |dot| <= 2^70
+    // for head dimensions up to 256, so the first shift fits 72 bits.
     wire signed [71:0] score_q16 = rshift_round72(sum[71:0], 16);
     wire signed [95:0] normalized_score = rshift_round(score_q16 * ATT_SCALE, 30);
+    wire signed [71:0] score_q16_2 = rshift_round72(sum2[71:0], 16);
+    wire signed [95:0] normalized_score2 = rshift_round(score_q16_2 * ATT_SCALE, 30);
     wire signed [63:0] rope_product = sb * sc;
     wire signed [71:0] rope_term = {{8{rope_product[63]}}, rope_product};
     wire signed [71:0] rope_value = index[0] ? sum[71:0] + rope_term : sum[71:0] - rope_term;
@@ -227,12 +246,15 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // Quantise: round(|a| / step), quotient 0..127.
     wire qd_valid = state == QPACK && !issue_done;
     wire [31:0] qd_num = abs_a + (step_size >> 1);
-    wire qd_out_valid, qd_ovf, qd_side;
+    reg emit_remainder;
+    wire [31:0] qd_source;
+    wire qd_out_valid, qd_ovf;
+    wire qd_side = qd_source[31];
     wire [6:0] qd_q;
-    div_pipe #(.NW(32), .DW(32), .QB(7), .SIDE(1), .CONST_DEN(1)) quantise_div (
+    div_pipe #(.NW(32), .DW(32), .QB(7), .SIDE(32), .CONST_DEN(1)) quantise_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(qd_valid), .num(qd_num),
-        .den(step_size), .in_side(data_a[31]), .out_valid(qd_out_valid), .quotient(qd_q),
-        .overflow(qd_ovf), .out_side(qd_side));
+        .den(step_size), .in_side(data_a), .out_valid(qd_out_valid), .quotient(qd_q),
+        .overflow(qd_ovf), .out_side(qd_source));
 
     // RMS scaling: round(a * gain / root).
     wire signed [63:0] rd_product = sa * sb;
@@ -282,14 +304,15 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire signed [17:0] gd_sigmoid = gd_side[32+31] ? 18'sd65536 - $signed({1'b0, gd_q}) : $signed({1'b0, gd_q});
 
     // Attention output: round(sum(p*v) / sum(p)), one head element per issue.
-    wire signed [74:0] ad_weight = weighted[index[LANE_BITS-1:0]];
-    wire ad_negative = ad_weight[74];
-    wire [74:0] ad_magnitude = ad_negative ? -ad_weight : ad_weight;
-    wire [42:0] ad_divisor = total_probability == 0 ? 43'd1 : total_probability;
+    wire signed [VALUE_BITS-1:0] ad_weight = second ? weighted2[index[LANE_BITS-1:0]] : weighted[index[LANE_BITS-1:0]];
+    wire ad_negative = ad_weight[VALUE_BITS-1];
+    wire [VALUE_BITS-1:0] ad_magnitude = ad_negative ? -ad_weight : ad_weight;
+    wire [MASS_BITS-1:0] selected_total = second ? total2 : total_probability;
+    wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
     wire ad_valid = state == ATT_WRITE && !issue_done;
     wire ad_out_valid, ad_ovf, ad_side;
     wire [32:0] ad_q;
-    div_pipe #(.NW(76), .DW(43), .QB(33), .SIDE(1), .CONST_DEN(1)) attention_div (
+    div_pipe #(.NW(VALUE_BITS+1), .DW(MASS_BITS), .QB(33), .SIDE(1), .CONST_DEN(1)) attention_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(ad_valid),
         .num({1'b0, ad_magnitude} + {33'd0, ad_divisor >> 1}), .den(ad_divisor),
         .in_side(ad_negative), .out_valid(ad_out_valid), .quotient(ad_q),
@@ -325,9 +348,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_index = 0;
                 n_lane = 0;
                 case (operation)
-                    QUANTIZE: n_state = QMAX;
+                    QUANTIZE, REMAINDER: n_state = QMAX;
                     RMS: n_state = RMS_SUM;
                     ROPE: n_state = ROPE_FIRST;
+                    RESTORE: n_state = UNPACK;
                     RESIDUAL: n_state = ADD_WRITE;
                     SWIGLU: n_state = GLU_WRITE;
                     default: n_state = ATT_DOT;
@@ -357,6 +381,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     n_index = index + 1'b1;
                     n_state = ROPE_FIRST;
                 end
+            UNPACK: if (last) n_state = IDLE;
+                    else n_index = index + 1'b1;
             ADD_WRITE: if (vector_last) n_state = IDLE;
                 else n_index = index + VLANES[15:0];
             RMS_WRITE, GLU_WRITE: begin
@@ -380,7 +406,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ATT_EXP: n_state = ATT_PROB;
             ATT_PROB: begin
                 n_lane = 0;
-                n_state = ATT_ACCUM;
+                n_state = paired && !second ? ATT_LOAD : ATT_ACCUM;
             end
             ATT_ACCUM: if (attention_last_lane) begin
                 n_lane = 0;
@@ -395,7 +421,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_lane = lane + LANE_BITS'(ATT_LANES);
             ATT_WRITE: begin
                 if (!issue_done) n_index = index + 1'b1;
-                if (output_fire && out_last) n_state = IDLE;
+                if (output_fire && out_last) begin
+                    n_index = 0;
+                    if (!paired || second) n_state = IDLE;
+                end
             end
             default: n_state = IDLE;
         endcase
@@ -415,6 +444,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         read_b = base_aux + n_index;
         base_read_c = base_spare;
         case (n_state)
+            UNPACK: begin
+                read_a = base_src + (n_index >> 2);
+                read_b = base_aux + (n_index >> 2);
+            end
             ROPE_FIRST, ROPE_WRITE: begin
                 read_a = base_src + (n_index & 16'hfffe);
                 read_b = read_a + 1'b1;
@@ -423,10 +456,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             ATT_DOT: begin
                 read_a = base_src + n_lane_offset;
-                read_b = base_aux + n_index * HEAD_SIZE + n_lane_offset;
+                read_b = (state == IDLE ? pair_queries : paired) ?
+                         base_src + HEAD_SIZE + n_lane_offset :
+                         base_aux + n_index * HEAD_SIZE + n_lane_offset;
             end
             // Presented in ATT_EXP for ATT_PROB; score_hold is loaded in ATT_LOAD.
-            ATT_PROB: base_read_c = base_table + exponential_index(max_score - score_hold);
+            ATT_PROB: base_read_c = base_table + exponential_index((second ? max_score2 : max_score) - score_hold);
             ATT_ACCUM: read_b = base_spare + n_index * HEAD_SIZE + n_lane_offset;
             default: begin end
         endcase
@@ -445,12 +480,18 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             QSTEP: begin
                 write_address = aux;
                 result = $signed({64'd0, next_step == 0 ? 32'd1 : next_step});
-                write_enable = 1;
+                write_enable = !emit_remainder;
             end
             QPACK: begin
                 write_address = dst + (out_index >> 2);
                 result = $signed({{64{packed_next[31]}}, packed_next});
                 write_enable = qd_out_valid && (out_index[1:0] == 2'd3 || out_last);
+                if (emit_remainder) begin
+                    write_address = dst + out_index;
+                    result = $signed({{64{qd_source[31]}}, qd_source}) -
+                             $signed(q_value) * $signed({1'b0, step_size});
+                    write_enable = qd_out_valid;
+                end
                 invalid = qd_out_valid && qd_ovf;
             end
             RMS_WRITE: begin
@@ -461,6 +502,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ROPE_WRITE: begin
                 result = rshift_round72(rope_value, 30);
                 write_address = dst + index;
+                write_enable = 1;
+            end
+            UNPACK: begin
+                write_address = dst + index;
+                result = $signed(data_a[8*index[1:0] +: 8]) * $signed(data_c) +
+                         $signed(data_b[8*index[1:0] +: 8]);
+                invalid = data_c[31];
                 write_enable = 1;
             end
             ADD_WRITE: begin
@@ -476,6 +524,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             ATT_PROB: invalid = data_c == 0 || data_c > Q30_U;
             ATT_WRITE: begin
+                if (second) write_address = dst + HEAD_SIZE + out_index;
                 result = ad_side ? -$signed({63'd0, ad_q}) : $signed({63'd0, ad_q});
                 write_enable = ad_out_valid;
                 invalid = ad_out_valid && ad_ovf;
@@ -514,6 +563,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             lane <= 0;
             maximum <= 0;
             step_size <= 0;
+            paired <= 0;
+            second <= 0;
+            emit_remainder <= 0;
             packed_word <= 0;
             mean_square <= 0;
             root <= 0;
@@ -580,6 +632,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 if (!stall) case (state)
                     IDLE: if (start) begin
                         error <= 0;
+                        emit_remainder <= operation == REMAINDER;
                         src <= source;
                         dst <= destination;
                         aux <= auxiliary;
@@ -588,21 +641,27 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         length <= count;
                         out_index <= 0;
                         elem_count <= count;
+                        paired <= pair_queries;
+                        second <= 0;
+                        sum2 <= 0;
+                        total2 <= 0;
                         streaming <= stream_mode;
                         sum <= 0;
                         root <= 0;
                         root_bit <= 0;
                         case (operation)
-                            QUANTIZE: begin
+                            QUANTIZE, REMAINDER: begin
                                 maximum <= 0;
                                 packed_word <= 0;
                             end
-                            RMS, ROPE, RESIDUAL, SWIGLU: begin end
+                            RMS, ROPE, RESIDUAL, SWIGLU, RESTORE: begin end
                             default: begin
                                 attention_second_pass <= 0;
                                 total_probability <= 0;
-                                for (element = 0; element < HEAD_DIM; element = element + 1)
+                                for (element = 0; element < HEAD_DIM; element = element + 1) begin
                                     weighted[element] <= 0;
+                                    weighted2[element] <= 0;
+                                end
                             end
                         endcase
                     end
@@ -633,7 +692,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         // consumes the other coefficient of the interleaved pair.
                         sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
                     end
-                    ROPE_WRITE: if (last) done <= 1;
+                    ROPE_WRITE, UNPACK: if (last) done <= 1;
                     ADD_WRITE: if (vector_last) done <= 1;
                     RMS_WRITE, GLU_WRITE: begin
                         if (output_fire) begin
@@ -642,10 +701,19 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                                 done <= 1;
                         end
                     end
-                    ATT_DOT: sum <= sum + lane_dot;
+                    ATT_DOT: begin
+                        sum <= sum + lane_dot;
+                        if (paired) sum2 <= sum2 + lane_dot2;
+                    end
                     ATT_SCORE: begin
                         // Pass 1 only: remember the score, track the maximum.
                         sum <= 0;
+                        if (paired) begin
+                            sum2 <= 0;
+                            score_memory2[index[SCORE_BITS-1:0]] <= normalized_score2[71:0];
+                            if (index == 0 || normalized_score2 > max_score2)
+                                max_score2 <= normalized_score2;
+                        end
                         score_memory[index[SCORE_BITS-1:0]] <= normalized_score[71:0];
                         if (index == 0 || normalized_score > max_score)
                             max_score <= normalized_score;
@@ -654,13 +722,23 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     end
                     ATT_LOAD: score_hold <= {{24{stored_score[71]}}, stored_score};
                     ATT_PROB: begin
-                        probability <= data_c;
-                        total_probability <= total_probability + {11'd0, data_c};
+                        second <= paired && !second;
+                        if (second) begin
+                            probability2 <= data_c;
+                            total2 <= total2 + MASS_BITS'(data_c);
+                        end else begin
+                            probability <= data_c;
+                            total_probability <= total_probability + MASS_BITS'(data_c);
+                        end
                     end
                     ATT_ACCUM: begin
-                        for (vl = 0; vl < ATT_LANES; vl = vl + 1)
+                        for (vl = 0; vl < ATT_LANES; vl = vl + 1) begin
+                            if (paired)
+                                weighted2[lane_offset + vl] <= weighted2[lane_offset + vl] +
+                                    VALUE_BITS'($signed(b_lanes[32*vl +: 32]) * $signed({1'b0, probability2}));
                             weighted[lane_offset + vl] <= weighted[lane_offset + vl] +
-                                75'($signed(b_lanes[32*vl +: 32]) * $signed({1'b0, probability}));
+                                VALUE_BITS'($signed(b_lanes[32*vl +: 32]) * $signed({1'b0, probability}));
+                        end
                         if (attention_last_lane && last) begin
                             out_index <= 0;
                             elem_count <= HEAD_DIM[15:0];
@@ -669,7 +747,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ATT_WRITE: begin
                         if (output_fire) begin
                             out_index <= out_index + 1'b1;
-                            if (out_last)
+                            if (out_last && paired && !second) begin
+                                out_index <= 0;
+                                second <= 1;
+                            end else if (out_last)
                                 done <= 1;
                         end
                     end

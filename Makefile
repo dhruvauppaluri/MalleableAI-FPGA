@@ -220,7 +220,7 @@ clean:
 test-v2-scaled-requantize: $(BUILD_DIR)/v2_axi_top_tb.out
 	$(IVERILOG) -g2012 -s scaled_requantize_tb -o $(BUILD_DIR)/scaled_requantize.out sim/scaled_requantize_tb.sv $(V2_AXI_RTL)
 	$(VVP) $(BUILD_DIR)/scaled_requantize.out
-	PYTHONPATH=. $(PYTHON) sim/scaled_requantize_fixture.py
+	PYTHONPATH=. $(PYTHON) sim/scaled_requantize_fixture.py $(BUILD_DIR)/scaled_requantize_fixture
 	$(VVP) $< +decoder=$(BUILD_DIR)/scaled_requantize_fixture +stall_mode=3
 
 # Differential checks use both head sizes and deterministic AXI backpressure.
@@ -356,11 +356,11 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 HBM_TB_RTL = $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0
 test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(BUILD_DIR)/axi_lane_adapter_tb.out \
-		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm_bench_tb.out test-v2-seq
+		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm_bench_tb.out test-v2-seq
 	@for c in $(HBM_READER_CONFIGS); do $(VVP) $(BUILD_DIR)/hbm_reader_$$c.out +stall_mode=1 | grep -E '^PASS' || exit 1; done
 	$(VVP) $(BUILD_DIR)/axi_lane_adapter_tb.out | grep -E '^PASS'
 	$(VVP) $(BUILD_DIR)/hbm_bench_tb.out | grep -E '^(PASS|SWEEP)'
-	@for t in v2_hbm2 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
+	@for t in v2_hbm2 v2_hbm4 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
 		$(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1; \
 		grep -E '^PASS' $(BUILD_DIR)/hbm_check.log | tail -1 || { tail -4 $(BUILD_DIR)/hbm_check.log; exit 1; }; done; \
 		for f in seq_h8_kv2 seq_lanes; do $(VVP) $(BUILD_DIR)/$${t}_tb.out +decoder=$(BUILD_DIR)/$$f +stall_mode=3 \
@@ -386,6 +386,11 @@ $(BUILD_DIR)/v2_hbm2_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
 		-P v2_axi_top_tb.HBM_LANES=2 -P v2_axi_top_tb.LANE_STRIPE=256 -P v2_axi_top_tb.LANE_MAX_BURST=16 \
 		-P v2_axi_top_tb.LANE_LOCAL_ADDRESSING=1 -o $@ $(HBM_TB_RTL)
 
+$(BUILD_DIR)/v2_hbm4_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 \
+		-P v2_axi_top_tb.HBM_LANES=4 -P v2_axi_top_tb.LANE_STRIPE=256 -P v2_axi_top_tb.LANE_MAX_BURST=16 \
+		-P v2_axi_top_tb.LANE_LOCAL_ADDRESSING=1 -o $@ $(HBM_TB_RTL)
+
 $(BUILD_DIR)/v2_hbm8_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 \
 		-P v2_axi_top_tb.HBM_LANES=8 -P v2_axi_top_tb.LANE_STRIPE=64 -P v2_axi_top_tb.LANE_MAX_BURST=16 \
@@ -402,7 +407,7 @@ $(BUILD_DIR)/hbm32/Vv2_axi_top_tb: $(HBM_TB_RTL) Makefile | $(BUILD_DIR)
 # per-head Q/K RMSNorm, and extreme-value operator sweeps
 # including long and sliding-window attention, at head 16 and 128.
 .PHONY: test-v2-wide-heads
-WIDE_HEADS := 16 128
+WIDE_HEADS := 16 128 256
 test-v2-wide-heads: $(foreach h,$(WIDE_HEADS),$(BUILD_DIR)/wide_hd$(h)/Vv2_axi_top_tb)
 	@for hd in $(WIDE_HEADS); do T=$(BUILD_DIR)/wide_hd$$hd/Vv2_axi_top_tb; \
 		for seq in "" "--seq-engine"; do for qk in "" "--qk-norm"; do \
@@ -470,3 +475,162 @@ $(BUILD_DIR)/scaled_legacy/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Ma
 
 $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/scaled_checkpoint $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-qwen-shapes
+test-v2-qwen-shapes: $(BUILD_DIR)/qwen8/Vv2_axi_top_tb $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/qvocab --large-vocab
+	$(BUILD_DIR)/qwen8/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/qvocab +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/qvocab262 --large-vocab 262144
+	$(BUILD_DIR)/qwen8/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/qvocab262 +stall_mode=3
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/qwidth
+	$(BUILD_DIR)/qwen128/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/qwidth +stall_mode=3
+
+$(BUILD_DIR)/qwen%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=$* -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=8388608 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=2097152 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/qwen$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-qwen-checkpoint
+test-v2-qwen-checkpoint: $(BUILD_DIR)/qwen_real/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/qwen_real/decoder "$(QWEN_CHECKPOINT)" $(QWEN_FLAGS)
+	$< +decoder=$(BUILD_DIR)/qwen_real/decoder +stall_mode=3
+
+$(BUILD_DIR)/qwen_real/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=268435456 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=2097152 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/qwen_real $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-qwen-full
+test-v2-qwen-full: $(BUILD_DIR)/qwen_full/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/qwen_full/decoder "$(QWEN_CHECKPOINT)" --layers 28
+	$< +decoder=$(BUILD_DIR)/qwen_full/decoder +stall_mode=3
+
+$(BUILD_DIR)/qwen_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=335544320 -GPROGRAM_WORDS=16384 -GCHECK_WORDS=4194304 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/qwen_full $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: formal-v2-lanes
+formal-v2-dma: formal-v2-lanes
+formal-v2-lanes: | $(BUILD_DIR)
+	@for config in 'hbm_lane_fabric -set LANES 1 -set GRANTS 4' \
+		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4' \
+		'hbm_striped_reader -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 -set OUTSTANDING 1 -set ORDER_DEPTH 4 -set LANE_FIFO 4'; do \
+		set -- $$config; top=$$1; shift; \
+		$(YOSYS) -q -l $(BUILD_DIR)/formal-$$top.log -p "read_verilog -formal -D SYNTHESIS -sv rtl/memory/$$top.sv; chparam -set ADDR_BITS 16 $$* $$top; prep -top $$top; memory_map; opt; async2sync; chformal -lower; sat -seq 10 -set-at 1 reset 1 -set-assumes -prove-asserts -verify" || exit 1; \
+	done
+
+.PHONY: test-v2-corrected test-v2-corrected-full
+test-v2-corrected: $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/corrected --corrected
+	$< +decoder=$(BUILD_DIR)/corrected +stall_mode=3
+
+test-v2-corrected-full: $(BUILD_DIR)/corrected_full/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/corrected_full/decoder "$(QWEN_CHECKPOINT)" --layers 28 --corrected $(QWEN_FLAGS)
+	$< +decoder=$(BUILD_DIR)/corrected_full/decoder +stall_mode=3
+
+$(BUILD_DIR)/corrected_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=469762048 -GPROGRAM_WORDS=32768 -GCHECK_WORDS=8388608 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/corrected_full $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+$(BUILD_DIR)/qwen_dot.so: sim/qwen_dot.cpp | $(BUILD_DIR)
+	$(CXX) -std=c++17 -O3 -fPIC -shared $(QWEN_CPU_FLAGS) $< -o $@
+
+.PHONY: test-v2-gqa
+test-v2-gqa: $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/one_head --corrected --single-query
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/two_heads --corrected
+	$(PYTHON) sim/check_pair_traffic.py $< $(BUILD_DIR)/one_head $(BUILD_DIR)/two_heads
+
+.PHONY: test-v2-local-global
+test-v2-local-global: $(BUILD_DIR)/wide_hd256/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/local_global_fixture.py $(BUILD_DIR)
+	$< +decoder=$(BUILD_DIR)/local_global +stall_mode=3
+	$< +decoder=$(BUILD_DIR)/partial +stall_mode=3
+	$< +decoder=$(BUILD_DIR)/geglu +stall_mode=3
+
+.PHONY: test-v2-context
+test-v2-context: $(foreach n,8192 16384 32768,$(BUILD_DIR)/context$(n)/Vv2_axi_top_tb)
+	@set -e; for n in 8192 16384 32768; do \
+		dir=$(BUILD_DIR)/context$$n; echo "SCORE_WORDS=$$n"; \
+		PYTHONPATH=. $(PYTHON) sim/context_boundary.py $$dir/decoder $$n; \
+		$$dir/Vv2_axi_top_tb +decoder=$$dir/decoder +stall_mode=3; done
+
+$(BUILD_DIR)/context%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=8192 \
+		-GSCORE_WORDS=$* -GAXI_WORDS=2097152 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/context$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-consumers
+test-v2-consumers: $(foreach n,32 64 128,$(BUILD_DIR)/consumer$(n)/Vv2_axi_top_tb)
+	@set -e; for n in 32 64 128; do \
+		dir=$(BUILD_DIR)/consumer$$n; echo "STREAM_BYTES=$$n"; \
+		PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $$dir/decoder --corrected --stream-bytes $$n; \
+		$$dir/Vv2_axi_top_tb +decoder=$$dir/decoder +stall_mode=3; done
+
+$(BUILD_DIR)/consumer%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GSTREAM_BYTES=$* -GAXI_WORDS=8388608 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=2097152 -GWATCHDOG_NS=2000000000 \
+		-GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/consumer$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-ring
+test-v2-ring: $(BUILD_DIR)/ring/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/ring/decoder --corrected
+	$< +decoder=$(BUILD_DIR)/ring/decoder +stall_mode=3
+
+$(BUILD_DIR)/ring/Vv2_axi_top_tb: $(V2_AXI_RTL) rtl/controller/command_ring.sv sim/v2_axi_top_tb.sv sim/ring_driver.svh | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -DRING_TEST -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=8388608 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=2097152 -GWATCHDOG_NS=2000000000 \
+		-GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/ring $(filter %.sv,$^)
+
+.PHONY: test-v2-tied
+test-v2-tied: $(BUILD_DIR)/qwen128/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/tied --corrected --compact-tied
+	$< +decoder=$(BUILD_DIR)/tied +stall_mode=3
+
+.PHONY: test-v2-qwen-wide
+test-v2-qwen-wide: $(BUILD_DIR)/wide_full/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_checkpoint.py $(BUILD_DIR)/wide_full/decoder "$(QWEN_CHECKPOINT)" --layers 28 --corrected --compact-tied --four --stream-bytes 128
+	$< +decoder=$(BUILD_DIR)/wide_full/decoder +stall_mode=3
+
+$(BUILD_DIR)/wide_full/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=128 -GSCRATCH_WORDS=65536 \
+		-GSTREAM_BYTES=128 -GAXI_WORDS=402653184 -GPROGRAM_WORDS=32768 -GCHECK_WORDS=8388608 -GWATCHDOG_NS=2000000000 \
+		-GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/wide_full $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+.PHONY: test-v2-pages
+test-v2-pages: | $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) sim/page_trace.py > $(BUILD_DIR)/pages.trace
+	$(IVERILOG) -g2012 -s sequence_pages_tb -o $(BUILD_DIR)/pages.out rtl/memory/sequence_pages.sv sim/sequence_pages_tb.sv
+	$(VVP) $(BUILD_DIR)/pages.out +trace=$(BUILD_DIR)/pages.trace
+
+.PHONY: test-v2-reciprocal
+test-v2-reciprocal: | $(BUILD_DIR)
+	@set -e; for shape in '32 32 7' '64 32 32' '48 32 17' '76 43 33' '79 46 33'; do \
+		set -- $$shape; $(IVERILOG) -g2012 -s reciprocal_vector_tb -P reciprocal_vector_tb.NW=$$1 \
+		-P reciprocal_vector_tb.DW=$$2 -P reciprocal_vector_tb.QB=$$3 -o $(BUILD_DIR)/reciprocal.out \
+		rtl/arith/div_seq.sv rtl/arith/reciprocal_vector.sv sim/reciprocal_vector_tb.sv; \
+		$(VVP) $(BUILD_DIR)/reciprocal.out; done
+
+.PHONY: test-v2-ring-faults
+test-v2-ring-faults: | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s command_ring_tb -o $(BUILD_DIR)/ring_faults.out rtl/controller/command_ring.sv sim/command_ring_tb.sv
+	$(VVP) $(BUILD_DIR)/ring_faults.out
+
+.PHONY: test-v2-expert
+test-v2-expert: | $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) sim/expert_trace.py > $(BUILD_DIR)/expert.trace
+	$(IVERILOG) -g2012 -s expert_rank_tb -o $(BUILD_DIR)/expert.out rtl/compute/expert_rank.sv sim/expert_rank_tb.sv
+	$(VVP) $(BUILD_DIR)/expert.out +trace=$(BUILD_DIR)/expert.trace
+
+.PHONY: test-v2-state-candidates
+test-v2-state-candidates: | $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) sim/state_trace.py > $(BUILD_DIR)/state.trace
+	$(IVERILOG) -g2012 -s state_candidates_tb -o $(BUILD_DIR)/state.out rtl/compute/state_candidates.sv sim/state_candidates_tb.sv
+	$(VVP) $(BUILD_DIR)/state.out +trace=$(BUILD_DIR)/state.trace
+
+.PHONY: test-v2-components test-v2-local
+test-v2-components: test-v2-pages test-v2-ring-faults test-v2-expert test-v2-reciprocal test-v2-state-candidates
+test-v2-local: test-v2-components test-v2-tied test-v2-gqa test-v2-consumers test-v2-context test-v2-ring test-v2-local-global
+test-rtl: test-v2-components

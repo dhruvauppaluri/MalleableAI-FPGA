@@ -1,5 +1,7 @@
 `timescale 1ns/1ps
 module v2_axi_top_tb #(
+    parameter integer STREAM_BYTES = 32,
+    parameter integer SCORE_WORDS = 4096,
     parameter integer SCRATCH_WORDS = 256,
     parameter integer HEAD_DIM = 4,
     parameter integer AXI_WORDS = 8192,
@@ -46,7 +48,6 @@ module v2_axi_top_tb #(
     wire [1:0] m_axi_bresp;
     wire m_axi_bvalid;
     wire m_axi_bready;
-    localparam integer STREAM_BYTES = 32;
     localparam integer STREAM_WORDS = STREAM_BYTES / 4;
     localparam integer L = HBM_LANES;
     localparam integer LA = 34;
@@ -60,14 +61,29 @@ module v2_axi_top_tb #(
     wire [L*8*STREAM_BYTES-1:0] hbm_wdata;
     wire [L*STREAM_BYTES-1:0] hbm_wstrb;
     reg [L*2-1:0] hbm_rresp, hbm_bresp;
-    v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
+`ifdef RING_TEST
+    `include "sim/ring_driver.svh"
+`endif
+    v2_axi_top #(.SCORE_WORDS(SCORE_WORDS), .LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
                  .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(LANE_STRIPE), .LANE_MAX_BURST(LANE_MAX_BURST),
-                 .LANE_LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) dut (.*);
+                 .LANE_LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) dut (
+`ifdef RING_TEST
+                 .command(ring_word), .command_valid(ring_valid), .completion_ready(ring_ack),
+`endif
+                 .*);
 
     reg [127:0] program_words [0:40];
-    reg [31:0] memory [0:AXI_WORDS-1];
+    // The simulator limits a single unpacked array to 2^28 words. Split
+    // larger decoder fixtures without changing the DUT address space.
+    localparam integer BANK_WORDS = AXI_WORDS > 268435456 ? 268435456 : AXI_WORDS;
+    localparam integer HIGH_WORDS = AXI_WORDS > BANK_WORDS ? AXI_WORDS - BANK_WORDS : 1;
+    reg [31:0] memory [0:BANK_WORDS-1];
+    reg [31:0] high_memory [0:HIGH_WORDS-1];
+    function automatic [31:0] read_word(input integer index);
+        read_word = index >= BANK_WORDS ? high_memory[index - BANK_WORDS] : memory[index];
+    endfunction
     reg [127:0] decoder_program [0:PROGRAM_WORDS-1];
     reg [63:0] decoder_checks [0:CHECK_WORDS-1];
     reg [31:0] decoder_sizes [0:3];
@@ -101,7 +117,7 @@ module v2_axi_top_tb #(
 
     assign m_axi_arready = read_left == 0 && read_address_eligible;
     assign m_axi_rvalid = read_left != 0 && read_data_eligible;
-    assign m_axi_rdata = memory[read_address >> 2];
+    assign m_axi_rdata = read_word(read_address >> 2);
     assign m_axi_rlast = read_left == 1;
     assign m_axi_rresp = read_fault ? 2'b10 : 2'b00;
     // Accept AW only with WVALID to exercise independent channel generation.
@@ -158,7 +174,7 @@ module v2_axi_top_tb #(
             hbm_rlast[ml] = r_left[ml] == 1;
             hbm_rresp[2*ml +: 2] = lane_fault ? 2'b10 : 2'b00;
             for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
-                hbm_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = memory[(r_address[ml] >> 2) + mw];
+                hbm_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = read_word((r_address[ml] >> 2) + mw);
             hbm_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
             hbm_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
             hbm_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
@@ -221,7 +237,10 @@ module v2_axi_top_tb #(
                         $fatal(1, "invalid lane %0d WLAST", ml);
                     for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
                         if (hbm_wstrb[ml*STREAM_BYTES + 4*mw +: 4] == 4'hf)
-                            memory[(aw_address[ml] >> 2) + mw] <= hbm_wdata[ml*8*STREAM_BYTES + 32*mw +: 32];
+                            if ((aw_address[ml] >> 2) + mw >= BANK_WORDS)
+                                high_memory[(aw_address[ml] >> 2) + mw - BANK_WORDS] <= hbm_wdata[ml*8*STREAM_BYTES + 32*mw +: 32];
+                            else
+                                memory[(aw_address[ml] >> 2) + mw] <= hbm_wdata[ml*8*STREAM_BYTES + 32*mw +: 32];
                         else if (hbm_wstrb[ml*STREAM_BYTES + 4*mw +: 4] != 4'h0)
                             $fatal(1, "partial-word lane write strobe");
                     s_write_beats = s_write_beats + 1;
@@ -285,7 +304,10 @@ module v2_axi_top_tb #(
             if (m_axi_wstrb != 4'hf || m_axi_wlast != (write_left == 1))
                 $fatal(1, "invalid write beat");
             write_beats <= write_beats + 1;
-            memory[write_address >> 2] <= m_axi_wdata;
+            if ((write_address >> 2) >= BANK_WORDS)
+                high_memory[(write_address >> 2) - BANK_WORDS] <= m_axi_wdata;
+            else
+                memory[write_address >> 2] <= m_axi_wdata;
             write_left <= write_left - 1'b1;
             write_address <= write_address + 4;
             if (m_axi_wlast)
@@ -329,6 +351,18 @@ module v2_axi_top_tb #(
         end
     endtask
 
+    // Icarus can return success after a failed readmemh. Reject missing
+    // inputs before an unknown program length bypasses every comparison.
+    task automatic require_fixture(input string suffix);
+        integer handle;
+        begin
+            handle = $fopen({decoder_path, suffix}, "r");
+            if (!handle)
+                $fatal(1, "missing decoder fixture %s%s", decoder_path, suffix);
+            $fclose(handle);
+        end
+    endtask
+
     task automatic run_decoder;
         integer num_steps, step_cycle, step_reads, step_writes, word_address, j;
         integer issued, completed, tag, step_overlap, stall_cycles, conflict_cycles;
@@ -336,12 +370,25 @@ module v2_axi_top_tb #(
         reg [255:0] pending;
         reg [7:0] pending_opcode [0:255];
         begin
+            require_fixture(".sizes");
+            require_fixture(".commands");
+            require_fixture(".memory");
+            require_fixture(".checks");
             $readmemh({decoder_path, ".sizes"}, decoder_sizes);
+            if ((^decoder_sizes[0] === 1'bx) || (^decoder_sizes[1] === 1'bx) ||
+                (^decoder_sizes[2] === 1'bx) || (^decoder_sizes[3] === 1'bx) ||
+                decoder_sizes[0] == 0 || decoder_sizes[1] == 0)
+                $fatal(1, "invalid decoder fixture sizes");
             if (decoder_sizes[0] > PROGRAM_WORDS || decoder_sizes[1] > AXI_WORDS ||
                 decoder_sizes[2] > CHECK_WORDS || decoder_sizes[3] > SCRATCH_WORDS)
                 $fatal(1, "decoder fixture exceeds testbench capacity");
             $readmemh({decoder_path, ".commands"}, decoder_program, 0, decoder_sizes[0] - 1);
-            $readmemh({decoder_path, ".memory"}, memory, 0, decoder_sizes[1] - 1);
+            if (decoder_sizes[1] > BANK_WORDS) begin
+                require_fixture(".high");
+                $readmemh({decoder_path, ".memory"}, memory, 0, BANK_WORDS - 1);
+                $readmemh({decoder_path, ".high"}, high_memory, 0, decoder_sizes[1] - BANK_WORDS - 1);
+            end else
+                $readmemh({decoder_path, ".memory"}, memory, 0, decoder_sizes[1] - 1);
             $readmemh({decoder_path, ".checks"}, decoder_checks, 0, decoder_sizes[2] - 1);
             if ($value$plusargs("decoder_seed=%h", decoder_seed) && decoder_seed == 0)
                 $fatal(1, "decoder seed must be nonzero");
@@ -366,9 +413,15 @@ module v2_axi_top_tb #(
             completion_ready = 1;
             epoch_pending = 0;
             while (completed < decoder_sizes[0]) begin
+`ifdef RING_TEST
+                command_valid = ring_valid;
+                command = ring_word;
+                if (ring_valid && ring_word !== decoder_program[issued]) $fatal(1, "ring ordering");
+`else
                 command_valid = issued < decoder_sizes[0];
                 if (command_valid)
                     command = decoder_program[issued];
+`endif
                 @(posedge clk);
                 if (m_axi_rvalid && m_axi_rready && dut.state == 3 && dut.tile_accept)
                     step_overlap = step_overlap + 1;
@@ -419,14 +472,25 @@ module v2_axi_top_tb #(
                 end
             end
             command_valid = 0;
+`ifdef RING_TEST
+            if (ring_syncs + ring_pulse != num_steps || ring_fault || ring_sent != issued)
+                $fatal(1, "ring completion mismatch");
+            $display("RING commands=%0d syncs=%0d host_wait_cycles=%0d", issued, num_steps, dut.counter[10]);
+`endif
             for (j = 0; j < decoder_sizes[2]; j = j + 1) begin
                 word_address = decoder_checks[j][63:32];
-                if (memory[word_address] !== decoder_checks[j][31:0])
+                if (read_word(word_address) !== decoder_checks[j][31:0])
                     $fatal(1, "decoder word %0d at AXI byte address %0d got %h expected %h",
-                           j, 4*word_address, memory[word_address], decoder_checks[j][31:0]);
+                           j, 4*word_address, read_word(word_address), decoder_checks[j][31:0]);
             end
             if ($value$plusargs("result=%s", result_path))
-                $writememh(result_path, memory, 0, decoder_sizes[1] - 1);
+                if (decoder_sizes[1] > BANK_WORDS) begin
+                    $writememh(result_path, memory, 0, BANK_WORDS - 1);
+                    $writememh({result_path, ".high"}, high_memory, 0, decoder_sizes[1] - BANK_WORDS - 1);
+                end else
+                    $writememh(result_path, memory, 0, decoder_sizes[1] - 1);
+            $display("SEQ read_beats=%0d write_beats=%0d starved_cycles=%0d",
+                     dut.counter[12], dut.counter[13], dut.counter[14]);
             $display("PASS: RTL decoder verified %0d tokens and %0d reference words",
                      num_steps, decoder_sizes[2]);
             $finish;
@@ -454,6 +518,25 @@ module v2_axi_top_tb #(
         input [15:0] act, input [15:0] out, input [15:0] rows, input [15:0] cols, input [7:0] tokens);
         stream_word = {8'd0, tokens, cols, rows, out, act, address, tag, 8'd12};
     endfunction
+
+    integer lane_cycles [0:L-1];
+    integer wait_cycles, monitor;
+    reg waiting;
+    always @(posedge clk) begin
+        waiting = 0;
+        for (monitor = 0; monitor < L; monitor = monitor + 1) begin
+            if (reset) lane_cycles[monitor] <= 0;
+            else if ((hbm_rvalid[monitor] && hbm_rready[monitor]) ||
+                     (hbm_wvalid[monitor] && hbm_wready[monitor]))
+                lane_cycles[monitor] <= lane_cycles[monitor] + 1;
+            if (dut.scaled_stalled && dut.fab_arvalid[L+monitor] && !dut.fab_arready[L+monitor])
+                waiting = 1;
+            if (dut.stream_engine_stalled && dut.fab_arvalid[monitor] && !dut.fab_arready[monitor])
+                waiting = 1;
+        end
+        if (reset) wait_cycles <= 0;
+        else if (waiting) wait_cycles <= wait_cycles + 1;
+    end
 
     // ----- Sequence state engine: directed fail-closed and counter checks -----
     function automatic [127:0] seq_cfg_word(input [7:0] tag, input [7:0] layer,
@@ -530,6 +613,18 @@ module v2_axi_top_tb #(
                        dut.scratch_ram.peek(snap), s_beats - seq_reads_before,
                        dut.scratch_ram.peek(snap + 2), s_write_beats - seq_writes_before);
 
+            run_command({80'd0, 32'h0001_1001, 8'd40, 8'd1}, 0);
+            run_command({64'd0, 16'd300, 32'(L), 8'd41, 8'd14}, 0);
+            for (k = 0; k < L; k = k + 1)
+                if (dut.scratch_ram.peek(300 + 2*k) !== lane_cycles[k] ||
+                    dut.scratch_ram.peek(301 + 2*k) !== 0)
+                    $fatal(1, "lane %0d counter mismatch", k);
+            if (dut.scratch_ram.peek(300 + 2*L) !== wait_cycles ||
+                dut.scratch_ram.peek(302 + 2*L) !== 32'h0001_1001)
+                $fatal(1, "critical wait or config readback mismatch");
+            run_command({64'd0, 16'd300, 32'(L+1), 8'd42, 8'd14}, 1);
+            reset_test();
+            seq_configure(8'd0, 32'h8004, 32'h9008, 32'd4);
             // Fail-closed bounds.
             run_command(seq_append_word(8'd14, 8'd0, 24'd4, 16'd4300, 16'd4300, 8'd0), 1);    // beyond capacity
             reset_test();

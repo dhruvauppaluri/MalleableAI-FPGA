@@ -109,12 +109,12 @@ module v2_axi_top #(
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
-    localparam [7:0] SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18;
+    localparam [7:0] SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18, HEAD_GATHER = 19;
     localparam integer COUNTERS = 15;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
-                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
+                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18;
     localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
                      STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10,
@@ -169,15 +169,22 @@ module v2_axi_top #(
     reg [15:0] activation_base, weight_base, output_base;
     reg [15:0] rows, columns, row, column;
     reg [15:0] weight_stride, matrix_weight_base, activations_remaining;
-    reg signed [31:0] best_value;
-    reg [15:0] best_index;
+    // One running maximum per prefill token. A zero offset starts a
+    // fresh reduction. Continuations must cover consecutive vocabulary rows.
+    reg signed [31:0] best_value [0:3];
+    reg [31:0] next_offset [0:3];
+    reg [31:0] tile_offset;
+    reg [1:0] tile_slot;
+    wire [1:0] arg_slot = command[105:104];
+    wire [31:0] arg_offset = command[103:72];
+    reg [31:0] best_index [0:3];
     reg [30:0] requant_multiplier;
     reg [5:0] requant_shift;
     reg [31:0] packed_word;
     wire signed [31:0] vector_value = rd_a0;          // legacy requantize (combinational read)
     wire signed [31:0] argmax_value = rq_a0;          // argmax (one-cycle read latency)
-    wire argmax_update = row == 0 || argmax_value > best_value;
-    wire [15:0] winning_index = argmax_update ? row : best_index;
+    wire argmax_update = (tile_offset == 0 && row == 0) || argmax_value > best_value[tile_slot];
+    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, row} : best_index[tile_slot];
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
     generate if (LEGACY_OPS != 0) begin : legacy_requantize
@@ -216,7 +223,7 @@ module v2_axi_top #(
     );
 
     wire is_prefetch = opcode == PREFETCH;
-    wire is_gather = opcode == DMA_GATHER;
+    wire is_gather = opcode == DMA_GATHER || opcode == HEAD_GATHER;
     wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch || is_gather;
     wire [16:0] dma_end = {1'b0, local_base} + {1'b0, word_count};
     wire dma_bounds = dma_end <= LOCAL_WORDS
@@ -226,18 +233,20 @@ module v2_axi_top #(
     // is read during dispatch (one-cycle read latency); GATHER_INDEX then
     // bounds-checks it against `limit` and issues the DMA request.
     wire [15:0] gather_index_address = command[95:80];
-    wire [15:0] gather_limit = command[111:96];
+    wire [31:0] gather_limit = command[127:96];
     wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
-    wire gather_shape = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
+    wire gather_shape = gather_limit != 0 && word_count != 0 &&
                         gather_index_in_range && dma_end <= LOCAL_WORDS;
     reg [31:0] gather_table;
-    reg [15:0] gather_local, gather_words, gather_bound;
-    reg gather_shape_ok;
+    reg [15:0] gather_local, gather_words;
+    reg [31:0] gather_bound;
+    reg gather_shape_ok, gather_head;
     wire [31:0] gather_index = rq_a0;
-    wire [63:0] gather_address = {32'b0, gather_table} +
+    wire [63:0] header_bytes = ({32'b0, gather_index} / (STREAM_BYTES/4) + 1) * STREAM_BYTES;
+    wire [63:0] gather_address = {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0) +
                                  {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
     wire [63:0] gather_end = gather_address + {46'b0, gather_words, 2'b00};
-    wire gather_legal = gather_shape_ok && gather_index < {16'b0, gather_bound} &&
+    wire gather_legal = gather_shape_ok && gather_index < gather_bound &&
                         gather_end <= 64'h1_0000_0000;
     wire gather_issue = state == GATHER_INDEX && gather_legal;
     wire dma_legal = dma_bounds;
@@ -429,7 +438,9 @@ module v2_axi_top #(
                         command[102:72] != 0 && vector_count != 0 &&
                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
                         (packed_end <= vector_input || vector_output >= vector_end);
-    wire argmax_legal = command[127:72] == 0 && command[23:16] == ARGMAX &&
+    wire argmax_legal = command[127:106] == 0 && command[23:16] == ARGMAX &&
+                        (arg_offset == 0 || arg_offset == next_offset[arg_slot]) &&
+                        arg_offset <= 32'hffffffff - {16'b0, vector_count} &&
                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
                         vector_output < LOCAL_WORDS &&
                         (vector_output < vector_input || vector_output >= vector_end);
@@ -439,7 +450,7 @@ module v2_axi_top #(
     wire [15:0] extra = command[103:88];
     wire [15:0] exp_table = command[119:104];
     wire is_scaled_attention = opcode == ATTENTION && transform_op == SCALED_ATTEND;
-    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= SCALED_ATTEND;
+    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= RESTORE_EMBED;
     wire is_scaled_quantize = opcode == VECTOR_OP && transform_op == SCALED_QUANTIZE;
     reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
     reg transform_shape;
@@ -456,6 +467,13 @@ module v2_axi_top #(
                     extra_words = 1;
                     transform_shape = 1;
                 end
+                RESTORE_EMBED: begin
+                    source_words = {16'd0, vector_count} >> 2;
+                    auxiliary_words = source_words;
+                    extra_words = 1;
+                    transform_shape = vector_count[1:0] == 0;
+                end
+                SCALED_REMAINDER: transform_shape = auxiliary == 0 && extra == 0;
                 SCALED_QUANTIZE: begin
                     destination_words = ({16'b0, vector_count} + 32'd3) >> 2;
                     transform_shape = extra == 0;
@@ -532,7 +550,10 @@ module v2_axi_top #(
                        (auxiliary < vector_input || auxiliary >= vector_end));
     wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
                            transform_shape && vector_count != 0 && step_legal &&
-                           transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
+                           transform_end <= LOCAL_WORDS &&
+                           // A residual consumes each lane before replacing that exact lane.
+                           ((opcode == VECTOR_OP && transform_op == SCALED_RESIDUAL && vector_input == vector_output) ||
+                            legal_source(vector_input, source_words, vector_output, transform_end)) &&
                            legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
                            legal_source(extra, extra_words, vector_output, transform_end) &&
                            legal_source(exp_table, is_scaled_attention ? 32'd4097 : 32'd0, vector_output, transform_end);
@@ -595,15 +616,17 @@ module v2_axi_top #(
     wire seq_cfg_legal, seq_append_ok, seq_attend_ok, seq_busy, seq_done, seq_error;
     wire [SEQ_POS_BITS-1:0] seq_positions;
     wire [15:0] seq_kv_words;
-    wire [7:0] seq_head_dim;
+    wire [8:0] seq_head_dim;
     wire [15:0] seq_scratch_address;
     wire seq_att_valid, seq_att_ready;
     wire [32*VECTOR_LANES-1:0] seq_att_data;
-    wire [31:0] seq_output_end = {16'b0, seq_output} + HEAD_DIM;
-    wire seq_attend_legal = seq_attend_ok && command[127:104] == 0 &&
-        {8'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
+    // Bit 112 shares one KV stream between two contiguous query heads.
+    wire [31:0] seq_width = command[112] ? 2 * HEAD_DIM : HEAD_DIM;
+    wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
+    wire seq_attend_legal = seq_attend_ok && command[127:113] == 0 && command[111:104] == 0 &&
+        {7'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
-        legal_source(seq_query, HEAD_DIM, seq_output, seq_output_end) &&
+        legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
         legal_source(seq_table, 32'd4097, seq_output, seq_output_end);
     wire seq_append_legal = seq_append_ok && command[127:80] == 0 &&
         {16'b0, seq_key_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS &&
@@ -686,7 +709,7 @@ module v2_axi_top #(
 
     v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
         .clk(clk), .reset(reset), .start(scaled_start),
-        .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
+        .pair_queries(seq_attend_start && command[112]), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
         .kv_ready(seq_att_ready), .abort(seq_attending && seq_done && seq_error),
         .stalled(scaled_stalled),
         .operation(is_seq_attend ? SCALED_ATTEND : transform_op),
@@ -777,11 +800,36 @@ module v2_axi_top #(
     // snapshot into scratch as low/high word pairs, from where DMA_STORE
     // exports it. Index map is documented in docs/v2/TELEMETRY.md.
     reg [63:0] counter [0:COUNTERS-1];
-    reg [63:0] snapshot [0:COUNTERS-1];
+    localparam integer LANE_COUNTERS = HBM_LANES + 2;
+    localparam integer SNAP_CAPACITY = LANE_COUNTERS > COUNTERS ? LANE_COUNTERS : COUNTERS;
+    reg [63:0] snapshot [0:SNAP_CAPACITY-1];
+    reg [7:0] snapshot_words;
+    reg [31:0] last_config_word;
+    reg [63:0] lane_busy_cycles [0:HBM_LANES-1];
+    reg [63:0] lane_critical_wait_cycles;
+    wire lane_page = command[21:16] != 0;
+    wire [HBM_LANES-1:0] lane_transfer = (hbm_rvalid & hbm_rready) | (hbm_wvalid & hbm_wready);
+    wire weight_wait = stream_engine_stalled && |(fab_arvalid[0 +: HBM_LANES] &
+                                                  ~fab_arready[0 +: HBM_LANES]);
+    wire state_wait = scaled_stalled && |(fab_arvalid[HBM_LANES +: HBM_LANES] &
+                                          ~fab_arready[HBM_LANES +: HBM_LANES]);
+    integer monitor_lane;
+    always @(posedge clk) begin
+        for (monitor_lane = 0; monitor_lane < HBM_LANES; monitor_lane = monitor_lane + 1)
+            if (reset)
+                lane_busy_cycles[monitor_lane] <= 0;
+            else if (lane_transfer[monitor_lane])
+                lane_busy_cycles[monitor_lane] <= lane_busy_cycles[monitor_lane] + 1'b1;
+        if (reset)
+            lane_critical_wait_cycles <= 0;
+        else if (weight_wait || state_wait)
+            lane_critical_wait_cycles <= lane_critical_wait_cycles + 1'b1;
+    end
     reg [15:0] snapshot_base;
     reg [7:0] snapshot_word;
-    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * COUNTERS;
-    wire snapshot_legal = command[127:64] == 0 && command[47:16] == 0 &&
+    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * (lane_page ? LANE_COUNTERS : COUNTERS);
+    wire snapshot_legal = command[127:64] == 0 && command[47:22] == 0 &&
+                          (!lane_page || command[21:16] == HBM_LANES) &&
                           snapshot_end <= LOCAL_WORDS;
     wire matrix_state = state == DOT_START || state == DOT_TILE || state == DOT_WAIT ||
                         state == STREAM_WAIT;
@@ -992,14 +1040,21 @@ module v2_axi_top #(
             weight_stride <= 0;
             matrix_weight_base <= 0;
             activations_remaining <= 0;
-            best_value <= 0;
-            best_index <= 0;
+            tile_offset <= 0;
+            tile_slot <= 0;
+            for (integer slot = 0; slot < 4; slot = slot + 1) begin
+                best_value[slot] <= 0;
+                best_index[slot] <= 0;
+                next_offset[slot] <= 0;
+            end
             requant_multiplier <= 0;
             requant_shift <= 0;
             packed_word <= 0;
             stream_engine_finished <= 0;
             stream_reader_finished <= 0;
             stream_failed <= 0;
+            snapshot_words <= 0;
+            last_config_word <= 0;
             snapshot_base <= 0;
             snapshot_word <= 0;
             fw_valid <= {FW{1'b0}};
@@ -1008,6 +1063,7 @@ module v2_axi_top #(
             gather_words <= 0;
             gather_bound <= 0;
             gather_shape_ok <= 0;
+            gather_head <= 0;
             seq_attending <= 0;
             seq_engine_finished <= 0;
             seq_unit_finished <= 0;
@@ -1034,6 +1090,7 @@ module v2_axi_top #(
                             if (config_legal && requested_columns != 0 &&
                                 requested_mode <= 1 && requested_tile == 0 &&
                                 command[127:48] == 0) begin
+                                last_config_word <= external_address;
                                 active_lanes <= requested_lanes;
                                 active_columns <= requested_columns;
                                 finish_command(1'b0);
@@ -1046,12 +1103,14 @@ module v2_axi_top #(
                             else
                                 finish_command(1'b1);
                         end
-                        DMA_GATHER: begin
+                        DMA_GATHER, HEAD_GATHER: begin
+                            gather_head <= opcode == HEAD_GATHER;
                             gather_table <= external_address;
                             gather_local <= local_base;
                             gather_words <= word_count;
                             gather_bound <= gather_limit;
-                            gather_shape_ok <= gather_shape;
+                            gather_shape_ok <= gather_shape && (opcode != HEAD_GATHER ||
+                                (external_address % STREAM_BYTES == 0 && word_count % (STREAM_BYTES/4) == 0));
                             state <= GATHER_INDEX;
                         end
                         STREAM_GEMV, STREAM_GEMV_Q16: begin
@@ -1065,9 +1124,19 @@ module v2_axi_top #(
                         end
                         COUNTER_SNAPSHOT: begin
                             if (snapshot_legal) begin
-                                for (snapshot_index = 0; snapshot_index < COUNTERS;
-                                     snapshot_index = snapshot_index + 1)
-                                    snapshot[snapshot_index] <= counter[snapshot_index];
+                                if (lane_page) begin
+                                    for (snapshot_index = 0; snapshot_index < HBM_LANES;
+                                         snapshot_index = snapshot_index + 1)
+                                        snapshot[snapshot_index] <= lane_busy_cycles[snapshot_index];
+                                    snapshot[HBM_LANES] <= lane_critical_wait_cycles;
+                                    snapshot[HBM_LANES+1] <= {32'd0, last_config_word};
+                                    snapshot_words <= 2 * LANE_COUNTERS;
+                                end else begin
+                                    for (snapshot_index = 0; snapshot_index < COUNTERS;
+                                         snapshot_index = snapshot_index + 1)
+                                        snapshot[snapshot_index] <= counter[snapshot_index];
+                                    snapshot_words <= 2 * COUNTERS;
+                                end
                                 snapshot_base <= local_base;
                                 snapshot_word <= 0;
                                 state <= COUNTER_WRITE;
@@ -1105,9 +1174,11 @@ module v2_axi_top #(
                                 output_base <= vector_output;
                                 rows <= vector_count;
                                 row <= 0;
-                                if (argmax_legal)
+                                if (argmax_legal) begin
+                                    tile_offset <= arg_offset;
+                                    tile_slot <= arg_slot;
                                     state <= VECTOR_ARGMAX;
-                                else begin
+                                end else begin
                                     requant_multiplier <= command[102:72];
                                     requant_shift <= command[108:103];
                                     packed_word <= 0;
@@ -1192,16 +1263,17 @@ module v2_axi_top #(
                     end
                 end
                 VECTOR_ARGMAX: begin
+                    if (argmax_update) begin
+                        best_value[tile_slot] <= argmax_value;
+                        best_index[tile_slot] <= winning_index;
+                    end
                     if (row + 1'b1 == rows) begin
                         fw_valid[0] <= 1'b1;
                         fw_addr[0] <= output_base;
-                        fw_data[0] <= {16'b0, winning_index};
+                        fw_data[0] <= winning_index;
+                        next_offset[tile_slot] <= tile_offset + {16'b0, rows};
                         finish_command(1'b0);
                     end else begin
-                        if (argmax_update) begin
-                            best_value <= argmax_value;
-                            best_index <= row;
-                        end
                         row <= row + 1'b1;
                     end
                 end
@@ -1258,7 +1330,7 @@ module v2_axi_top #(
                     fw_addr[0] <= snapshot_base + snapshot_word;
                     fw_data[0] <= snapshot_word[0] ?
                         snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
-                    if (snapshot_word + 1'b1 == 2 * COUNTERS)
+                    if (snapshot_word + 1'b1 == snapshot_words)
                         finish_command(1'b0);
                     else
                         snapshot_word <= snapshot_word + 1'b1;

@@ -1,0 +1,528 @@
+[reduced]
+TOKEN step=0 cycles=11930903 read_bytes=48144 write_bytes=1717376 overlap=0 axi_stalls=456608 conflict=0
+TOKEN step=1 cycles=11189836 read_bytes=27136 write_bytes=858688 overlap=0 axi_stalls=229946 conflict=0
+SEQ read_beats=3072 write_beats=1536 starved_cycles=1646
+PASS: RTL decoder verified 2 tokens and 656304 reference words
+[combined]
+TOKEN step=0 cycles=69995525 read_bytes=287760 write_bytes=8002096 overlap=0 axi_stalls=2168762 conflict=0
+TOKEN step=1 cycles=65943124 read_bytes=266752 write_bytes=4001048 overlap=0 axi_stalls=1151049 conflict=0
+SEQ read_beats=43008 write_beats=21504 starved_cycles=22759
+PASS: RTL decoder verified 2 tokens and 3172818 reference words
+[paired-proof]
+TOKEN step=0 cycles=2275519 read_bytes=38936 write_bytes=260424 overlap=0 axi_stalls=86498 conflict=0
+TOKEN step=1 cycles=2266961 read_bytes=22528 write_bytes=260424 overlap=0 axi_stalls=77765 conflict=0
+TOKEN step=2 cycles=2124518 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42403 conflict=0
+SEQ read_beats=7680 write_beats=1280 starved_cycles=2898
+PASS: RTL decoder verified 3 tokens and 173005 reference words
+TOKEN step=0 cycles=2273424 read_bytes=38936 write_bytes=260424 overlap=0 axi_stalls=86764 conflict=0
+TOKEN step=1 cycles=2263150 read_bytes=22528 write_bytes=260424 overlap=0 axi_stalls=78026 conflict=0
+TOKEN step=2 cycles=2121623 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42307 conflict=0
+SEQ read_beats=3840 write_beats=1280 starved_cycles=1316
+PASS: RTL decoder verified 3 tokens and 173005 reference words
+[partial]
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: STREAM_GEMV_Q16 two scale groups, three steps, invalid step and overflow
+PASS: STREAM_GEMV_Q16 shape sweep (single-beat rows, tails, partial groups, 1-4 tokens)
+PASS: STREAM_GEMV_Q16 extreme scales and steps up to 2^31 - 1
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+TOKEN step=0 cycles=174974 read_bytes=47396 write_bytes=133752 overlap=0 axi_stalls=60531 conflict=0
+TOKEN step=1 cycles=81282 read_bytes=9984 write_bytes=66936 overlap=0 axi_stalls=22587 conflict=0
+TOKEN step=2 cycles=48813 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=13004 conflict=0
+TOKEN step=3 cycles=48658 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=12764 conflict=0
+TOKEN step=4 cycles=48492 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=12397 conflict=0
+SEQ read_beats=4800 write_beats=1152 starved_cycles=642
+PASS: RTL decoder verified 5 tokens and 83872 reference words
+TOKEN step=0 cycles=174974 read_bytes=47396 write_bytes=133752 overlap=0 axi_stalls=60531 conflict=0
+TOKEN step=1 cycles=81282 read_bytes=9984 write_bytes=66936 overlap=0 axi_stalls=22587 conflict=0
+TOKEN step=2 cycles=48813 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=13004 conflict=0
+TOKEN step=3 cycles=48658 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=12764 conflict=0
+TOKEN step=4 cycles=48492 read_bytes=7680 write_bytes=33528 overlap=0 axi_stalls=12397 conflict=0
+SEQ read_beats=4800 write_beats=1152 starved_cycles=642
+PASS: RTL decoder verified 5 tokens and 83872 reference words
+TOKEN step=0 cycles=13777 read_bytes=16668 write_bytes=140 overlap=0 axi_stalls=9461 conflict=0
+TOKEN step=1 cycles=83 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=24 conflict=0
+TOKEN step=2 cycles=294 read_bytes=200 write_bytes=100 overlap=0 axi_stalls=151 conflict=0
+TOKEN step=3 cycles=100 read_bytes=40 write_bytes=20 overlap=0 axi_stalls=37 conflict=0
+TOKEN step=4 cycles=257 read_bytes=184 write_bytes=92 overlap=0 axi_stalls=122 conflict=0
+TOKEN step=5 cycles=193 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=94 conflict=0
+TOKEN step=6 cycles=455 read_bytes=360 write_bytes=180 overlap=0 axi_stalls=232 conflict=0
+TOKEN step=7 cycles=464 read_bytes=368 write_bytes=184 overlap=0 axi_stalls=237 conflict=0
+TOKEN step=8 cycles=250 read_bytes=208 write_bytes=104 overlap=0 axi_stalls=103 conflict=0
+TOKEN step=9 cycles=435 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=224 conflict=0
+TOKEN step=10 cycles=372 read_bytes=312 write_bytes=156 overlap=0 axi_stalls=173 conflict=0
+TOKEN step=11 cycles=212 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=89 conflict=0
+TOKEN step=12 cycles=98 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=23 conflict=0
+TOKEN step=13 cycles=306 read_bytes=232 write_bytes=116 overlap=0 axi_stalls=145 conflict=0
+TOKEN step=14 cycles=133 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=58 conflict=0
+TOKEN step=15 cycles=130 read_bytes=88 write_bytes=44 overlap=0 axi_stalls=43 conflict=0
+TOKEN step=16 cycles=73 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=22 conflict=0
+TOKEN step=17 cycles=210 read_bytes=136 write_bytes=68 overlap=0 axi_stalls=99 conflict=0
+TOKEN step=18 cycles=62 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=15 conflict=0
+TOKEN step=19 cycles=203 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=80 conflict=0
+TOKEN step=20 cycles=533 read_bytes=400 write_bytes=200 overlap=0 axi_stalls=290 conflict=0
+TOKEN step=21 cycles=250 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=99 conflict=0
+TOKEN step=22 cycles=355 read_bytes=264 write_bytes=132 overlap=0 axi_stalls=180 conflict=0
+TOKEN step=23 cycles=268 read_bytes=168 write_bytes=84 overlap=0 axi_stalls=141 conflict=0
+TOKEN step=24 cycles=62 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=11 conflict=0
+TOKEN step=25 cycles=543 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=296 conflict=0
+TOKEN step=26 cycles=533 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=286 conflict=0
+TOKEN step=27 cycles=298 read_bytes=224 write_bytes=112 overlap=0 axi_stalls=141 conflict=0
+TOKEN step=28 cycles=61 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=10 conflict=0
+TOKEN step=29 cycles=445 read_bytes=352 write_bytes=176 overlap=0 axi_stalls=226 conflict=0
+TOKEN step=30 cycles=310 read_bytes=232 write_bytes=116 overlap=0 axi_stalls=151 conflict=0
+TOKEN step=31 cycles=675 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=388 conflict=0
+TOKEN step=32 cycles=85 read_bytes=40 write_bytes=20 overlap=0 axi_stalls=22 conflict=0
+TOKEN step=33 cycles=432 read_bytes=344 write_bytes=172 overlap=0 axi_stalls=217 conflict=0
+TOKEN step=34 cycles=162 read_bytes=96 write_bytes=48 overlap=0 axi_stalls=71 conflict=0
+TOKEN step=35 cycles=432 read_bytes=328 write_bytes=164 overlap=0 axi_stalls=225 conflict=0
+TOKEN step=36 cycles=115 read_bytes=48 write_bytes=24 overlap=0 axi_stalls=48 conflict=0
+TOKEN step=37 cycles=156 read_bytes=88 write_bytes=44 overlap=0 axi_stalls=69 conflict=0
+TOKEN step=38 cycles=561 read_bytes=392 write_bytes=196 overlap=0 axi_stalls=322 conflict=0
+TOKEN step=39 cycles=353 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=186 conflict=0
+TOKEN step=40 cycles=122 read_bytes=56 write_bytes=28 overlap=0 axi_stalls=49 conflict=0
+TOKEN step=41 cycles=240 read_bytes=168 write_bytes=84 overlap=0 axi_stalls=113 conflict=0
+TOKEN step=42 cycles=417 read_bytes=344 write_bytes=172 overlap=0 axi_stalls=202 conflict=0
+TOKEN step=43 cycles=214 read_bytes=176 write_bytes=88 overlap=0 axi_stalls=83 conflict=0
+TOKEN step=44 cycles=532 read_bytes=424 write_bytes=212 overlap=0 axi_stalls=277 conflict=0
+TOKEN step=45 cycles=176 read_bytes=88 write_bytes=44 overlap=0 axi_stalls=89 conflict=0
+TOKEN step=46 cycles=480 read_bytes=344 write_bytes=172 overlap=0 axi_stalls=265 conflict=0
+TOKEN step=47 cycles=68 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=17 conflict=0
+TOKEN step=48 cycles=77 read_bytes=24 write_bytes=12 overlap=0 axi_stalls=22 conflict=0
+TOKEN step=49 cycles=83 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=24 conflict=0
+TOKEN step=50 cycles=434 read_bytes=304 write_bytes=152 overlap=0 axi_stalls=239 conflict=0
+TOKEN step=51 cycles=320 read_bytes=240 write_bytes=120 overlap=0 axi_stalls=157 conflict=0
+TOKEN step=52 cycles=316 read_bytes=200 write_bytes=100 overlap=0 axi_stalls=173 conflict=0
+TOKEN step=53 cycles=528 read_bytes=400 write_bytes=200 overlap=0 axi_stalls=283 conflict=0
+TOKEN step=54 cycles=114 read_bytes=48 write_bytes=24 overlap=0 axi_stalls=47 conflict=0
+TOKEN step=55 cycles=637 read_bytes=504 write_bytes=252 overlap=0 axi_stalls=342 conflict=0
+TOKEN step=56 cycles=113 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=38 conflict=0
+TOKEN step=57 cycles=372 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=205 conflict=0
+TOKEN step=58 cycles=582 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=291 conflict=0
+TOKEN step=59 cycles=478 read_bytes=376 write_bytes=188 overlap=0 axi_stalls=247 conflict=0
+TOKEN step=60 cycles=257 read_bytes=192 write_bytes=96 overlap=0 axi_stalls=118 conflict=0
+TOKEN step=61 cycles=471 read_bytes=360 write_bytes=180 overlap=0 axi_stalls=248 conflict=0
+TOKEN step=62 cycles=504 read_bytes=400 write_bytes=200 overlap=0 axi_stalls=261 conflict=0
+TOKEN step=63 cycles=563 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=310 conflict=0
+TOKEN step=64 cycles=535 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=284 conflict=0
+TOKEN step=65 cycles=195 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=80 conflict=0
+TOKEN step=66 cycles=272 read_bytes=208 write_bytes=104 overlap=0 axi_stalls=125 conflict=0
+TOKEN step=67 cycles=249 read_bytes=152 write_bytes=76 overlap=0 axi_stalls=130 conflict=0
+TOKEN step=68 cycles=108 read_bytes=56 write_bytes=28 overlap=0 axi_stalls=37 conflict=0
+TOKEN step=69 cycles=245 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=130 conflict=0
+TOKEN step=70 cycles=140 read_bytes=80 write_bytes=40 overlap=0 axi_stalls=57 conflict=0
+TOKEN step=71 cycles=335 read_bytes=272 write_bytes=136 overlap=0 axi_stalls=156 conflict=0
+TOKEN step=72 cycles=355 read_bytes=208 write_bytes=104 overlap=0 axi_stalls=208 conflict=0
+TOKEN step=73 cycles=168 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=69 conflict=0
+TOKEN step=74 cycles=331 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=180 conflict=0
+TOKEN step=75 cycles=508 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=255 conflict=0
+TOKEN step=76 cycles=467 read_bytes=352 write_bytes=176 overlap=0 axi_stalls=248 conflict=0
+TOKEN step=77 cycles=118 read_bytes=48 write_bytes=24 overlap=0 axi_stalls=51 conflict=0
+TOKEN step=78 cycles=161 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=62 conflict=0
+TOKEN step=79 cycles=409 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=226 conflict=0
+TOKEN step=80 cycles=50 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=3 conflict=0
+TOKEN step=81 cycles=474 read_bytes=368 write_bytes=184 overlap=0 axi_stalls=247 conflict=0
+TOKEN step=82 cycles=519 read_bytes=384 write_bytes=192 overlap=0 axi_stalls=284 conflict=0
+TOKEN step=83 cycles=240 read_bytes=176 write_bytes=88 overlap=0 axi_stalls=109 conflict=0
+TOKEN step=84 cycles=275 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=124 conflict=0
+TOKEN step=85 cycles=235 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=112 conflict=0
+TOKEN step=86 cycles=62 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=15 conflict=0
+TOKEN step=87 cycles=354 read_bytes=272 write_bytes=136 overlap=0 axi_stalls=175 conflict=0
+TOKEN step=88 cycles=258 read_bytes=168 write_bytes=84 overlap=0 axi_stalls=131 conflict=0
+TOKEN step=89 cycles=503 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=250 conflict=0
+TOKEN step=90 cycles=567 read_bytes=400 write_bytes=200 overlap=0 axi_stalls=324 conflict=0
+TOKEN step=91 cycles=130 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=55 conflict=0
+TOKEN step=92 cycles=421 read_bytes=320 write_bytes=160 overlap=0 axi_stalls=218 conflict=0
+TOKEN step=93 cycles=356 read_bytes=256 write_bytes=128 overlap=0 axi_stalls=185 conflict=0
+TOKEN step=94 cycles=326 read_bytes=240 write_bytes=120 overlap=0 axi_stalls=163 conflict=0
+TOKEN step=95 cycles=216 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=101 conflict=0
+TOKEN step=96 cycles=323 read_bytes=240 write_bytes=120 overlap=0 axi_stalls=160 conflict=0
+TOKEN step=97 cycles=545 read_bytes=456 write_bytes=228 overlap=0 axi_stalls=274 conflict=0
+TOKEN step=98 cycles=315 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=148 conflict=0
+TOKEN step=99 cycles=581 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=292 conflict=0
+TOKEN step=100 cycles=422 read_bytes=360 write_bytes=180 overlap=0 axi_stalls=199 conflict=0
+TOKEN step=101 cycles=339 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=172 conflict=0
+TOKEN step=102 cycles=459 read_bytes=360 write_bytes=180 overlap=0 axi_stalls=236 conflict=0
+TOKEN step=103 cycles=130 read_bytes=72 write_bytes=36 overlap=0 axi_stalls=51 conflict=0
+TOKEN step=104 cycles=645 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=346 conflict=0
+TOKEN step=105 cycles=629 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=330 conflict=0
+TOKEN step=106 cycles=422 read_bytes=320 write_bytes=160 overlap=0 axi_stalls=217 conflict=0
+TOKEN step=107 cycles=352 read_bytes=272 write_bytes=136 overlap=0 axi_stalls=173 conflict=0
+TOKEN step=108 cycles=439 read_bytes=328 write_bytes=164 overlap=0 axi_stalls=232 conflict=0
+TOKEN step=109 cycles=395 read_bytes=296 write_bytes=148 overlap=0 axi_stalls=204 conflict=0
+TOKEN step=110 cycles=458 read_bytes=288 write_bytes=144 overlap=0 axi_stalls=271 conflict=0
+TOKEN step=111 cycles=570 read_bytes=456 write_bytes=228 overlap=0 axi_stalls=299 conflict=0
+TOKEN step=112 cycles=641 read_bytes=440 write_bytes=220 overlap=0 axi_stalls=378 conflict=0
+TOKEN step=113 cycles=600 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=313 conflict=0
+TOKEN step=114 cycles=315 read_bytes=232 write_bytes=116 overlap=0 axi_stalls=154 conflict=0
+TOKEN step=115 cycles=487 read_bytes=344 write_bytes=172 overlap=0 axi_stalls=272 conflict=0
+TOKEN step=116 cycles=66 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=15 conflict=0
+TOKEN step=117 cycles=500 read_bytes=368 write_bytes=184 overlap=0 axi_stalls=273 conflict=0
+TOKEN step=118 cycles=100 read_bytes=40 write_bytes=20 overlap=0 axi_stalls=37 conflict=0
+TOKEN step=119 cycles=257 read_bytes=184 write_bytes=92 overlap=0 axi_stalls=122 conflict=0
+TOKEN step=120 cycles=436 read_bytes=344 write_bytes=172 overlap=0 axi_stalls=221 conflict=0
+TOKEN step=121 cycles=125 read_bytes=72 write_bytes=36 overlap=0 axi_stalls=46 conflict=0
+TOKEN step=122 cycles=142 read_bytes=80 write_bytes=40 overlap=0 axi_stalls=59 conflict=0
+TOKEN step=123 cycles=444 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=233 conflict=0
+TOKEN step=124 cycles=213 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=106 conflict=0
+TOKEN step=125 cycles=569 read_bytes=424 write_bytes=212 overlap=0 axi_stalls=314 conflict=0
+TOKEN step=126 cycles=593 read_bytes=448 write_bytes=224 overlap=0 axi_stalls=324 conflict=0
+TOKEN step=127 cycles=641 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=342 conflict=0
+TOKEN step=128 cycles=397 read_bytes=264 write_bytes=132 overlap=0 axi_stalls=222 conflict=0
+TOKEN step=129 cycles=164 read_bytes=96 write_bytes=48 overlap=0 axi_stalls=73 conflict=0
+TOKEN step=130 cycles=369 read_bytes=240 write_bytes=120 overlap=0 axi_stalls=206 conflict=0
+TOKEN step=131 cycles=640 read_bytes=480 write_bytes=240 overlap=0 axi_stalls=357 conflict=0
+TOKEN step=132 cycles=585 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=286 conflict=0
+TOKEN step=133 cycles=167 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=52 conflict=0
+TOKEN step=134 cycles=73 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=26 conflict=0
+TOKEN step=135 cycles=265 read_bytes=184 write_bytes=92 overlap=0 axi_stalls=130 conflict=0
+TOKEN step=136 cycles=190 read_bytes=136 write_bytes=68 overlap=0 axi_stalls=77 conflict=0
+TOKEN step=137 cycles=290 read_bytes=232 write_bytes=116 overlap=0 axi_stalls=131 conflict=0
+TOKEN step=138 cycles=425 read_bytes=312 write_bytes=156 overlap=0 axi_stalls=226 conflict=0
+TOKEN step=139 cycles=659 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=360 conflict=0
+TOKEN step=140 cycles=239 read_bytes=136 write_bytes=68 overlap=0 axi_stalls=128 conflict=0
+TOKEN step=141 cycles=113 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=38 conflict=0
+TOKEN step=142 cycles=221 read_bytes=176 write_bytes=88 overlap=0 axi_stalls=90 conflict=0
+TOKEN step=143 cycles=576 read_bytes=456 write_bytes=228 overlap=0 axi_stalls=305 conflict=0
+TOKEN step=144 cycles=293 read_bytes=240 write_bytes=120 overlap=0 axi_stalls=130 conflict=0
+TOKEN step=145 cycles=583 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=292 conflict=0
+TOKEN step=146 cycles=466 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=253 conflict=0
+TOKEN step=147 cycles=119 read_bytes=80 write_bytes=40 overlap=0 axi_stalls=36 conflict=0
+TOKEN step=148 cycles=366 read_bytes=296 write_bytes=148 overlap=0 axi_stalls=175 conflict=0
+TOKEN step=149 cycles=268 read_bytes=200 write_bytes=100 overlap=0 axi_stalls=125 conflict=0
+TOKEN step=150 cycles=177 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=62 conflict=0
+TOKEN step=151 cycles=250 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=127 conflict=0
+TOKEN step=152 cycles=339 read_bytes=288 write_bytes=144 overlap=0 axi_stalls=152 conflict=0
+TOKEN step=153 cycles=271 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=120 conflict=0
+TOKEN step=154 cycles=58 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=7 conflict=0
+TOKEN step=155 cycles=230 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=107 conflict=0
+TOKEN step=156 cycles=58 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=11 conflict=0
+TOKEN step=157 cycles=267 read_bytes=184 write_bytes=92 overlap=0 axi_stalls=132 conflict=0
+TOKEN step=158 cycles=496 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=285 conflict=0
+TOKEN step=159 cycles=237 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=114 conflict=0
+TOKEN step=160 cycles=494 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=245 conflict=0
+TOKEN step=161 cycles=59 read_bytes=24 write_bytes=12 overlap=0 axi_stalls=4 conflict=0
+TOKEN step=162 cycles=555 read_bytes=472 write_bytes=236 overlap=0 axi_stalls=276 conflict=0
+TOKEN step=163 cycles=541 read_bytes=392 write_bytes=196 overlap=0 axi_stalls=302 conflict=0
+TOKEN step=164 cycles=363 read_bytes=272 write_bytes=136 overlap=0 axi_stalls=184 conflict=0
+TOKEN step=165 cycles=280 read_bytes=232 write_bytes=116 overlap=0 axi_stalls=121 conflict=0
+TOKEN step=166 cycles=394 read_bytes=352 write_bytes=176 overlap=0 axi_stalls=175 conflict=0
+TOKEN step=167 cycles=57 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=6 conflict=0
+TOKEN step=168 cycles=232 read_bytes=152 write_bytes=76 overlap=0 axi_stalls=113 conflict=0
+TOKEN step=169 cycles=57 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=10 conflict=0
+TOKEN step=170 cycles=200 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=93 conflict=0
+TOKEN step=171 cycles=382 read_bytes=304 write_bytes=152 overlap=0 axi_stalls=187 conflict=0
+TOKEN step=172 cycles=374 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=189 conflict=0
+TOKEN step=173 cycles=131 read_bytes=96 write_bytes=48 overlap=0 axi_stalls=40 conflict=0
+TOKEN step=174 cycles=265 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=142 conflict=0
+TOKEN step=175 cycles=520 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=269 conflict=0
+TOKEN step=176 cycles=527 read_bytes=384 write_bytes=192 overlap=0 axi_stalls=292 conflict=0
+TOKEN step=177 cycles=288 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=137 conflict=0
+TOKEN step=178 cycles=102 read_bytes=40 write_bytes=20 overlap=0 axi_stalls=39 conflict=0
+TOKEN step=179 cycles=290 read_bytes=208 write_bytes=104 overlap=0 axi_stalls=143 conflict=0
+TOKEN step=180 cycles=443 read_bytes=352 write_bytes=176 overlap=0 axi_stalls=224 conflict=0
+TOKEN step=181 cycles=240 read_bytes=160 write_bytes=80 overlap=0 axi_stalls=117 conflict=0
+TOKEN step=182 cycles=300 read_bytes=200 write_bytes=100 overlap=0 axi_stalls=157 conflict=0
+TOKEN step=183 cycles=429 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=218 conflict=0
+TOKEN step=184 cycles=537 read_bytes=424 write_bytes=212 overlap=0 axi_stalls=280 conflict=0
+TOKEN step=185 cycles=214 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=107 conflict=0
+TOKEN step=186 cycles=421 read_bytes=304 write_bytes=152 overlap=0 axi_stalls=226 conflict=0
+TOKEN step=187 cycles=49 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=2 conflict=0
+TOKEN step=188 cycles=618 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=327 conflict=0
+TOKEN step=189 cycles=412 read_bytes=296 write_bytes=148 overlap=0 axi_stalls=221 conflict=0
+TOKEN step=190 cycles=588 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=297 conflict=0
+TOKEN step=191 cycles=125 read_bytes=48 write_bytes=24 overlap=0 axi_stalls=58 conflict=0
+TOKEN step=192 cycles=645 read_bytes=512 write_bytes=256 overlap=0 axi_stalls=346 conflict=0
+TOKEN step=193 cycles=528 read_bytes=440 write_bytes=220 overlap=0 axi_stalls=263 conflict=0
+TOKEN step=194 cycles=136 read_bytes=88 write_bytes=44 overlap=0 axi_stalls=49 conflict=0
+TOKEN step=195 cycles=202 read_bytes=136 write_bytes=68 overlap=0 axi_stalls=91 conflict=0
+TOKEN step=196 cycles=474 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=227 conflict=0
+TOKEN step=197 cycles=135 read_bytes=72 write_bytes=36 overlap=0 axi_stalls=56 conflict=0
+TOKEN step=198 cycles=144 read_bytes=96 write_bytes=48 overlap=0 axi_stalls=53 conflict=0
+TOKEN step=199 cycles=627 read_bytes=464 write_bytes=232 overlap=0 axi_stalls=352 conflict=0
+TOKEN step=200 cycles=190 read_bytes=104 write_bytes=52 overlap=0 axi_stalls=95 conflict=0
+TOKEN step=201 cycles=407 read_bytes=312 write_bytes=156 overlap=0 axi_stalls=208 conflict=0
+TOKEN step=202 cycles=53 read_bytes=8 write_bytes=4 overlap=0 axi_stalls=6 conflict=0
+TOKEN step=203 cycles=219 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=104 conflict=0
+TOKEN step=204 cycles=460 read_bytes=352 write_bytes=176 overlap=0 axi_stalls=241 conflict=0
+TOKEN step=205 cycles=197 read_bytes=144 write_bytes=72 overlap=0 axi_stalls=82 conflict=0
+TOKEN step=206 cycles=367 read_bytes=256 write_bytes=128 overlap=0 axi_stalls=194 conflict=0
+TOKEN step=207 cycles=425 read_bytes=328 write_bytes=164 overlap=0 axi_stalls=218 conflict=0
+TOKEN step=208 cycles=278 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=127 conflict=0
+TOKEN step=209 cycles=390 read_bytes=304 write_bytes=152 overlap=0 axi_stalls=195 conflict=0
+TOKEN step=210 cycles=369 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=202 conflict=0
+TOKEN step=211 cycles=352 read_bytes=256 write_bytes=128 overlap=0 axi_stalls=181 conflict=0
+TOKEN step=212 cycles=351 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=168 conflict=0
+TOKEN step=213 cycles=185 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=78 conflict=0
+TOKEN step=214 cycles=461 read_bytes=320 write_bytes=160 overlap=0 axi_stalls=258 conflict=0
+TOKEN step=215 cycles=228 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=121 conflict=0
+TOKEN step=216 cycles=487 read_bytes=368 write_bytes=184 overlap=0 axi_stalls=258 conflict=0
+TOKEN step=217 cycles=161 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=62 conflict=0
+TOKEN step=218 cycles=89 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=30 conflict=0
+TOKEN step=219 cycles=421 read_bytes=296 write_bytes=148 overlap=0 axi_stalls=230 conflict=0
+TOKEN step=220 cycles=425 read_bytes=312 write_bytes=156 overlap=0 axi_stalls=226 conflict=0
+TOKEN step=221 cycles=504 read_bytes=368 write_bytes=184 overlap=0 axi_stalls=277 conflict=0
+TOKEN step=222 cycles=410 read_bytes=328 write_bytes=164 overlap=0 axi_stalls=203 conflict=0
+TOKEN step=223 cycles=558 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=311 conflict=0
+TOKEN step=224 cycles=408 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=225 conflict=0
+TOKEN step=225 cycles=581 read_bytes=448 write_bytes=224 overlap=0 axi_stalls=314 conflict=0
+TOKEN step=226 cycles=292 read_bytes=200 write_bytes=100 overlap=0 axi_stalls=147 conflict=0
+TOKEN step=227 cycles=165 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=66 conflict=0
+TOKEN step=228 cycles=193 read_bytes=120 write_bytes=60 overlap=0 axi_stalls=90 conflict=0
+TOKEN step=229 cycles=80 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=21 conflict=0
+TOKEN step=230 cycles=292 read_bytes=176 write_bytes=88 overlap=0 axi_stalls=161 conflict=0
+TOKEN step=231 cycles=463 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=252 conflict=0
+TOKEN step=232 cycles=227 read_bytes=136 write_bytes=68 overlap=0 axi_stalls=116 conflict=0
+TOKEN step=233 cycles=523 read_bytes=408 write_bytes=204 overlap=0 axi_stalls=276 conflict=0
+TOKEN step=234 cycles=530 read_bytes=432 write_bytes=216 overlap=0 axi_stalls=271 conflict=0
+TOKEN step=235 cycles=516 read_bytes=320 write_bytes=160 overlap=0 axi_stalls=313 conflict=0
+TOKEN step=236 cycles=180 read_bytes=128 write_bytes=64 overlap=0 axi_stalls=73 conflict=0
+TOKEN step=237 cycles=95 read_bytes=40 write_bytes=20 overlap=0 axi_stalls=32 conflict=0
+TOKEN step=238 cycles=258 read_bytes=208 write_bytes=104 overlap=0 axi_stalls=111 conflict=0
+TOKEN step=239 cycles=307 read_bytes=216 write_bytes=108 overlap=0 axi_stalls=154 conflict=0
+TOKEN step=240 cycles=377 read_bytes=272 write_bytes=136 overlap=0 axi_stalls=198 conflict=0
+TOKEN step=241 cycles=510 read_bytes=416 write_bytes=208 overlap=0 axi_stalls=259 conflict=0
+TOKEN step=242 cycles=551 read_bytes=424 write_bytes=212 overlap=0 axi_stalls=296 conflict=0
+TOKEN step=243 cycles=399 read_bytes=304 write_bytes=152 overlap=0 axi_stalls=204 conflict=0
+TOKEN step=244 cycles=548 read_bytes=424 write_bytes=212 overlap=0 axi_stalls=293 conflict=0
+TOKEN step=245 cycles=155 read_bytes=104 write_bytes=52 overlap=0 axi_stalls=60 conflict=0
+TOKEN step=246 cycles=120 read_bytes=96 write_bytes=48 overlap=0 axi_stalls=29 conflict=0
+TOKEN step=247 cycles=480 read_bytes=392 write_bytes=196 overlap=0 axi_stalls=241 conflict=0
+TOKEN step=248 cycles=217 read_bytes=152 write_bytes=76 overlap=0 axi_stalls=98 conflict=0
+TOKEN step=249 cycles=282 read_bytes=192 write_bytes=96 overlap=0 axi_stalls=143 conflict=0
+TOKEN step=250 cycles=193 read_bytes=104 write_bytes=52 overlap=0 axi_stalls=98 conflict=0
+TOKEN step=251 cycles=215 read_bytes=120 write_bytes=60 overlap=0 axi_stalls=112 conflict=0
+TOKEN step=252 cycles=128 read_bytes=64 write_bytes=32 overlap=0 axi_stalls=53 conflict=0
+TOKEN step=253 cycles=593 read_bytes=448 write_bytes=224 overlap=0 axi_stalls=326 conflict=0
+TOKEN step=254 cycles=160 read_bytes=88 write_bytes=44 overlap=0 axi_stalls=73 conflict=0
+TOKEN step=255 cycles=389 read_bytes=248 write_bytes=124 overlap=0 axi_stalls=222 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 256 tokens and 7659 reference words
+[lane-suite]
+PASS: scale restoration ties, signed boundaries, overflow and invalid scale
+PASS: AXI/GEMV round trip cycles=85 read_beats=6 write_beats=2
+PASS: AXI read and write errors stop subsequent bursts
+PASS: GEMV command 1_lane=30 cycles 3_lanes=18 cycles
+PASS: nine-row GEMV with 1 matrix columns took 60 cycles
+PASS: nine-row GEMV with 2 matrix columns took 36 cycles
+PASS: nine-row GEMV with 4 matrix columns took 24 cycles
+PASS: nine-row GEMV with 8 matrix columns took 18 cycles
+PASS: matched load/GEMV sequence serial=269 cycles prefetch=205 cycles coincident_tile_and_read_beats=9 blocked_conflict_cycles=44
+PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV
+PASS: GEMM reuses weights across two packed activation rows
+TOKEN step=0 cycles=54 read_bytes=36 write_bytes=16 overlap=0 axi_stalls=23 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 1 tokens and 4 reference words
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: div_pipe (400/400/400 vectors) and div_seq match integer division
+PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt
+TOKEN step=0 cycles=4403 read_bytes=5816 write_bytes=692 overlap=0 axi_stalls=1731 conflict=0
+TOKEN step=1 cycles=4056 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1519 conflict=0
+TOKEN step=2 cycles=4169 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1624 conflict=0
+TOKEN step=3 cycles=4041 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1486 conflict=0
+TOKEN step=4 cycles=4105 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1544 conflict=0
+TOKEN step=5 cycles=4123 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1554 conflict=0
+TOKEN step=6 cycles=4136 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1559 conflict=0
+TOKEN step=7 cycles=4059 read_bytes=5288 write_bytes=692 overlap=0 axi_stalls=1474 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+TOKEN step=0 cycles=13605 read_bytes=16512 write_bytes=36 overlap=0 axi_stalls=9364 conflict=0
+TOKEN step=1 cycles=515 read_bytes=316 write_bytes=156 overlap=0 axi_stalls=192 conflict=0
+TOKEN step=2 cycles=623 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=336 conflict=0
+TOKEN step=3 cycles=748 read_bytes=656 write_bytes=16 overlap=0 axi_stalls=397 conflict=0
+TOKEN step=4 cycles=73 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=17 conflict=0
+TOKEN step=5 cycles=478 read_bytes=480 write_bytes=240 overlap=0 axi_stalls=263 conflict=0
+TOKEN step=6 cycles=60 read_bytes=16 write_bytes=8 overlap=0 axi_stalls=20 conflict=0
+TOKEN step=7 cycles=301 read_bytes=108 write_bytes=52 overlap=0 axi_stalls=88 conflict=0
+TOKEN step=8 cycles=607 read_bytes=496 write_bytes=248 overlap=0 axi_stalls=316 conflict=0
+TOKEN step=9 cycles=818 read_bytes=784 write_bytes=16 overlap=0 axi_stalls=409 conflict=0
+TOKEN step=10 cycles=118 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=62 conflict=0
+TOKEN step=11 cycles=337 read_bytes=280 write_bytes=140 overlap=0 axi_stalls=203 conflict=0
+TOKEN step=12 cycles=266 read_bytes=176 write_bytes=48 overlap=0 axi_stalls=126 conflict=0
+TOKEN step=13 cycles=377 read_bytes=204 write_bytes=100 overlap=0 axi_stalls=113 conflict=0
+TOKEN step=14 cycles=80 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=21 conflict=0
+TOKEN step=15 cycles=135 read_bytes=48 write_bytes=16 overlap=0 axi_stalls=50 conflict=0
+TOKEN step=16 cycles=53 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=13 conflict=0
+TOKEN step=17 cycles=455 read_bytes=336 write_bytes=168 overlap=0 axi_stalls=298 conflict=0
+TOKEN step=18 cycles=271 read_bytes=200 write_bytes=56 overlap=0 axi_stalls=115 conflict=0
+TOKEN step=19 cycles=549 read_bytes=324 write_bytes=160 overlap=0 axi_stalls=222 conflict=0
+TOKEN step=20 cycles=75 read_bytes=32 write_bytes=16 overlap=0 axi_stalls=16 conflict=0
+TOKEN step=21 cycles=230 read_bytes=176 write_bytes=16 overlap=0 axi_stalls=89 conflict=0
+TOKEN step=22 cycles=118 read_bytes=64 write_bytes=48 overlap=0 axi_stalls=46 conflict=0
+TOKEN step=23 cycles=525 read_bytes=480 write_bytes=240 overlap=0 axi_stalls=310 conflict=0
+TOKEN step=24 cycles=244 read_bytes=148 write_bytes=44 overlap=0 axi_stalls=118 conflict=0
+TOKEN step=25 cycles=800 read_bytes=492 write_bytes=244 overlap=0 axi_stalls=383 conflict=0
+TOKEN step=26 cycles=586 read_bytes=504 write_bytes=252 overlap=0 axi_stalls=291 conflict=0
+TOKEN step=27 cycles=722 read_bytes=624 write_bytes=16 overlap=0 axi_stalls=385 conflict=0
+TOKEN step=28 cycles=105 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=49 conflict=0
+TOKEN step=29 cycles=148 read_bytes=112 write_bytes=56 overlap=0 axi_stalls=82 conflict=0
+TOKEN step=30 cycles=256 read_bytes=160 write_bytes=44 overlap=0 axi_stalls=126 conflict=0
+TOKEN step=31 cycles=208 read_bytes=36 write_bytes=16 overlap=0 axi_stalls=34 conflict=0
+TOKEN step=32 cycles=647 read_bytes=488 write_bytes=244 overlap=0 axi_stalls=360 conflict=0
+TOKEN step=33 cycles=681 read_bytes=720 write_bytes=16 overlap=0 axi_stalls=300 conflict=0
+TOKEN step=34 cycles=101 read_bytes=48 write_bytes=32 overlap=0 axi_stalls=45 conflict=0
+TOKEN step=35 cycles=410 read_bytes=376 write_bytes=188 overlap=0 axi_stalls=237 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 36 tokens and 826 reference words
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 600 tokens and 13404 reference words
+PASS: RTL decoder verified 600 tokens and 13662 reference words
+PASS: RTL decoder verified 84 tokens and 1599 reference words
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: product build rejects legacy opcodes (staged GEMV, requantise)
+PASS: scratch_mem (sync_read=0 write_stage=0) banked writes and 5 replicated read ports match the reference (28929 reads)
+PASS: scratch_mem (sync_read=0 write_stage=1) banked writes and 5 replicated read ports match the reference (28929 reads)
+PASS: scratch_mem (sync_read=1 write_stage=0) banked writes and 5 replicated read ports match the reference (28924 reads)
+PASS: scratch_mem (sync_read=1 write_stage=1) banked writes and 5 replicated read ports match the reference (28924 reads)
+TOKEN step=0 cycles=24958 read_bytes=24804 write_bytes=3760 overlap=0 axi_stalls=14876 conflict=0
+TOKEN step=1 cycles=9979 read_bytes=6416 write_bytes=3760 overlap=0 axi_stalls=4505 conflict=0
+TOKEN step=2 cycles=10360 read_bytes=6480 write_bytes=3760 overlap=0 axi_stalls=4822 conflict=0
+TOKEN step=3 cycles=10383 read_bytes=6544 write_bytes=3760 overlap=0 axi_stalls=4779 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 4 tokens and 3760 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=4 stall_mode=0
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=4 stall_mode=1
+TOKEN step=0 cycles=6146 read_bytes=5816 write_bytes=692 overlap=2 axi_stalls=3533 conflict=0
+TOKEN step=1 cycles=7569 read_bytes=5288 write_bytes=692 overlap=130 axi_stalls=3038 conflict=0
+TOKEN step=2 cycles=5583 read_bytes=5288 write_bytes=692 overlap=5 axi_stalls=3090 conflict=0
+TOKEN step=3 cycles=7747 read_bytes=5288 write_bytes=692 overlap=125 axi_stalls=3251 conflict=0
+TOKEN step=4 cycles=5605 read_bytes=5288 write_bytes=692 overlap=5 axi_stalls=3096 conflict=0
+TOKEN step=5 cycles=7606 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=3050 conflict=0
+TOKEN step=6 cycles=5645 read_bytes=5288 write_bytes=692 overlap=6 axi_stalls=3122 conflict=0
+TOKEN step=7 cycles=7655 read_bytes=5288 write_bytes=692 overlap=116 axi_stalls=3082 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=4 stall_mode=0
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=4 stall_mode=1
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=8 stall_mode=0
+TOKEN step=0 cycles=25380 read_bytes=25204 write_bytes=3984 overlap=0 axi_stalls=15276 conflict=0
+TOKEN step=1 cycles=10511 read_bytes=6880 write_bytes=3984 overlap=0 axi_stalls=5013 conflict=0
+TOKEN step=2 cycles=10569 read_bytes=7008 write_bytes=3984 overlap=0 axi_stalls=5007 conflict=0
+TOKEN step=3 cycles=10844 read_bytes=7136 write_bytes=3984 overlap=0 axi_stalls=5218 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: STREAM_GEMV_Q16 two scale groups, three steps, invalid step and overflow
+PASS: STREAM_GEMV_Q16 shape sweep (single-beat rows, tails, partial groups, 1-4 tokens)
+PASS: STREAM_GEMV_Q16 extreme scales and steps up to 2^31 - 1
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=8 stall_mode=1
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=1 stall_mode=0
+TOKEN step=0 cycles=26220 read_bytes=17156 write_bytes=8136 overlap=0 axi_stalls=11916 conflict=0
+TOKEN step=1 cycles=5126 read_bytes=656 write_bytes=2792 overlap=0 axi_stalls=1114 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=1 stall_mode=1
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=1 stall_mode=0
+TOKEN step=0 cycles=14247 read_bytes=17396 write_bytes=8616 overlap=0 axi_stalls=207 conflict=0
+TOKEN step=1 cycles=3895 read_bytes=928 write_bytes=2952 overlap=0 axi_stalls=69 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=1 stall_mode=1
+TOKEN step=0 cycles=12933 read_bytes=20832 write_bytes=1252 overlap=0 axi_stalls=5681 conflict=0
+TOKEN step=1 cycles=12280 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5277 conflict=0
+TOKEN step=2 cycles=12258 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5229 conflict=0
+TOKEN step=3 cycles=12271 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5220 conflict=0
+TOKEN step=4 cycles=12383 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5308 conflict=0
+TOKEN step=5 cycles=12395 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5296 conflict=0
+TOKEN step=6 cycles=12457 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5332 conflict=0
+TOKEN step=7 cycles=12724 read_bytes=19792 write_bytes=1252 overlap=0 axi_stalls=5577 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 8 tokens and 2632 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 9280 reference words
+PASS: RTL decoder verified 5 tokens and 10048 reference words
+PASS: RTL decoder verified 5 tokens and 9280 reference words
+PASS: RTL decoder verified 5 tokens and 10048 reference words
+PASS: RTL decoder verified 140 tokens and 3431 reference words
+PASS: RTL decoder verified 70 tokens and 2010 reference words
+PASS: RTL decoder verified 5 tokens and 59904 reference words
+PASS: RTL decoder verified 5 tokens and 66048 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 59904 reference words
+PASS: RTL decoder verified 5 tokens and 66048 reference words
+TOKEN step=0 cycles=26138 read_bytes=17396 write_bytes=8616 overlap=0 axi_stalls=12098 conflict=0
+TOKEN step=1 cycles=5323 read_bytes=928 write_bytes=2952 overlap=0 axi_stalls=1335 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 140 tokens and 13750 reference words
+PASS: RTL decoder verified 70 tokens and 6103 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 117760 reference words
+PASS: RTL decoder verified 5 tokens and 130048 reference words
+PASS: RTL decoder verified 5 tokens and 117760 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 130048 reference words
+PASS: RTL decoder verified 140 tokens and 25842 reference words
+PASS: RTL decoder verified 70 tokens and 10607 reference words
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+TOKEN step=0 cycles=20148 read_bytes=18100 write_bytes=3984 overlap=0 axi_stalls=11249 conflict=0
+TOKEN step=1 cycles=7068 read_bytes=1824 write_bytes=3984 overlap=0 axi_stalls=2232 conflict=0
+TOKEN step=2 cycles=7076 read_bytes=1952 write_bytes=3984 overlap=0 axi_stalls=2212 conflict=0
+TOKEN step=3 cycles=7234 read_bytes=2080 write_bytes=3984 overlap=0 axi_stalls=2282 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+TOKEN step=0 cycles=27060 read_bytes=17396 write_bytes=8496 overlap=0 axi_stalls=12079 conflict=0
+TOKEN step=1 cycles=5548 read_bytes=928 write_bytes=2832 overlap=0 axi_stalls=1268 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+TOKEN step=0 cycles=25858 read_bytes=17396 write_bytes=8496 overlap=0 axi_stalls=12053 conflict=0
+TOKEN step=1 cycles=5186 read_bytes=928 write_bytes=2832 overlap=0 axi_stalls=1358 conflict=0
+SEQ read_beats=0 write_beats=0 starved_cycles=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+PASS: RTL decoder verified 420 tokens and 8489 reference words
+PASS: RTL decoder verified 420 tokens and 8709 reference words
+PASS: RTL decoder verified 18 tokens and 3632 reference words
+PASS: RTL decoder verified 18 tokens and 36544 reference words
+PASS: RTL decoder verified 5 tokens and 229 reference words
+PASS: RTL decoder verified 98 tokens and 1595 reference words
+PASS: RTL decoder verified 112 tokens and 2313 reference words
+PASS: hbm_striped_reader 4 lanes, 11713 beats in order (stripe 1024, burst <= 16, local=1, stall=1), lane error, misalignment
+PASS: hbm_striped_reader 2 lanes, 11713 beats in order (stripe 4096, burst <= 16, local=1, stall=1), lane error, misalignment
+PASS: hbm_striped_reader 8 lanes, 11713 beats in order (stripe 2048, burst <= 64, local=0, stall=1), lane error, misalignment
+PASS: axi_lane_adapter 512-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 strobed writes
+PASS: hbm_bench 4 lanes: write/verify, mixed random, corruption and bus-error detection, latency accounting
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+PASS: RTL decoder verified 112 tokens and 2313 reference words
+PASS: signed INT8 MAC verified with 10000 randomized cases
+PASS: 4-lane signed INT8 dot product verified
+PASS: tiled accumulation verified with 1000 randomized reductions
+PASS: bias, requantization, saturation, and ReLU verified
+PASS: autonomous accelerator verified with 1000 dense layers and 100 two-layer networks
+PASS: runtime fabric lane commits preserve state and numeric results
+PASS: ping-pong scratchpad preserves exclusive bank ownership
+PASS: telemetry counters sample and freeze
+PASS: deterministic scheduler LUT stays legal
+PASS: int8 residual saturation
+PASS: int8 RoPE rotate-half
+PASS: integer RMSNorm
+PASS: streaming attention online softmax
+PASS: dma overlap serial=73 pingpong=46 overlap=27
+PASS: per-block scaled accumulation
+PASS: int8 swiglu LUT
+PASS: kv cache persist across config strobe
+PASS: int4 unpack 256 packed bytes

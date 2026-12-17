@@ -38,3 +38,34 @@ source of truth. `host_wait_cycles` measures how long the device waits
 for the host to issue a command. It is zero in the testbench, which issues
 commands back to back. On F2 it is the metric that shows whether
 host-driven dispatch needs to move on-device.
+
+## Lane snapshot
+
+For opcode 14 leave bits 21:16 zero for the original page. Supply the exact
+physical HBM_LANES count to select the lane page. Other nonzero values
+fail. Allocate 2 × (HBM_LANES + 2) scratch words in low/high order.
+Counters capture together at dispatch and continue running during export.
+
+* Entries 0 through HBM_LANES − 1 count cycles with a read or write data
+  handshake per lane. Simultaneous transfers count once.
+* Entry HBM_LANES counts cycles in which a stalled stream or scaled engine
+  has a corresponding fabric read address valid without ready on any lane.
+  Concurrent waits count once. Response latency is outside this metric.
+* The last entry holds the zero-extended last accepted CONFIG_UPDATE word,
+  initially zero. This preserves tile and execution mode for inspection.
+  It does not enable additional execution modes.
+
+## Command ring simulation
+
+The optional command_ring drives the existing 128-bit command port. Its
+dedicated 34-bit AXI read master accepts one 32-byte slot at a time with
+the command in the low half and zeros in the high half. The four-entry
+FIFO fetches ahead of execution. Set a stable aligned base before reset
+release. Use compiler.command_ring.publish with slots = 2^LG. Write the
+returned segments before publishing the producer cursor. The consumer
+cursor releases slots for reuse when fetched. Only SYNC completion pulses
+authorize reading completed results. Reset both sides after a fault.
+
+The existing host_wait_cycles counter includes idle cycles between
+command completion and offering the next word. It does not count actual
+host CPU time. One pulse covers a whole prefill batch or a decode step.
