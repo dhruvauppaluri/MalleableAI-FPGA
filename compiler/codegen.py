@@ -191,6 +191,11 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if not sequence or not blocks:
                 raise ValueError('sequence and reservation must be nonzero')
             word |= (sequence << 16) | (blocks << 24)
+        elif op == 'SEQ_COPY' and 'destination_layer' in meta:
+            layer, destination = _hardware_fields(meta, ('layer', 'destination_layer'), (8, 8))
+            if layer == destination:
+                raise ValueError('STATE snapshot needs distinct layers')
+            word |= (layer << 16) | (destination << 32)
         elif op == 'SEQ_COPY':
             layer, source, sequence, positions = _hardware_fields(
                 meta, ('layer', 'source', 'sequence', 'positions'), (8, 8, 8, 24))

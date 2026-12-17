@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Direct snapshots
+
+[STATE copies](handoffs/14-snapshot.md) can run without scratch space.
+A failed transfer leaves both committed banks unchanged.
+
 ## 2026-12-17 · Shared histories
 
 [SEQ_COPY](handoffs/13-prefix.md) aliases committed KV prefixes and routes

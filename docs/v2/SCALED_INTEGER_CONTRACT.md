@@ -302,3 +302,12 @@ committed prefix. WINDOW copies the current committed length so every
 retained position is available. The child appends into its own reservation.
 Closing a parent is illegal until its children close. A WINDOW parent is
 read-only while shared, protecting physical ring entries from overwrite.
+
+## Direct STATE snapshot
+
+For SEQ_COPY with [31:24] zero, [23:16] is the source STATE layer and
+[39:32] the destination STATE layer. All higher bits are zero. The slots
+must be distinct, disjoint and equally sized. A dirty destination must be
+resolved first. Copy the committed source into the destination shadow.
+Publish by toggling the destination only after the final successful write.
+A bus failure leaves both committed slots unchanged.

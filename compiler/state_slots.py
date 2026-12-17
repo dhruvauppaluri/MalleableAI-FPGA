@@ -1,4 +1,4 @@
-"""Plan independent STATE slots and copy committed snapshots via scratch."""
+"""Plan independent STATE slots and copy committed snapshots directly or via scratch."""
 from dataclasses import dataclass
 
 from .codegen import SEQ_FIELDS, SEQ_MODES, seq_geometry
@@ -39,16 +39,19 @@ class StateSlot:
             raise ValueError('invalid whole-slot transfer')
         return Instr(operation, f'slot{self.layer}', dict(layer=self.layer, local=local, words=self.words))
 
-    def snapshot(self, destination, local, **geometry):
+    def snapshot(self, destination, local=None, **geometry):
         """Copy a committed slot to a configured, disjoint destination.
 
-        The caller owns the destination shadow and scratch interval. The
-        destination is published only after both transfers complete.
+        Omit local for a direct snapshot to a clean destination. Supplying
+        a scratch interval selects the explicit three-command sequence.
         """
         self.configure(**geometry)
         destination.configure(**geometry)
         if (self.words != destination.words or self.layer == destination.layer
                 or self.base < destination.end and destination.base < self.end):
             raise ValueError('incompatible STATE snapshot')
+        if local is None:
+            return (Instr('SEQ_COPY', 'snapshot', dict(layer=self.layer,
+                                                       destination_layer=destination.layer)),)
         return (self.transfer('SEQ_READ', local), destination.transfer('SEQ_WRITE', local),
                 Instr('SEQ_COMMIT', 'publish_snapshot', dict(layer=destination.layer)))

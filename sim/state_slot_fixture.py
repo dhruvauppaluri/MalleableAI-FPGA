@@ -13,7 +13,7 @@ def generate(prefix):
     rng = Random(1298)
     commands, memory, observations, expected = [], [], {}, {}
     current = {}
-    sizes = [24, 40, 8, 24]
+    sizes = [20, 40, 8, 20]
     slots = []
     stride = 64
 
@@ -33,6 +33,12 @@ def generate(prefix):
         commands.extend(slots[-1].configure())
         current[layer] = [rng.getrandbits(32) for _ in range(n)]
         memory.extend(current[layer] + [0]*(2*stride-n))
+    for bank in range(2):
+        start = slots[3].base // 4 + bank * stride + sizes[3]
+        guard = [rng.getrandbits(32) for _ in range(4)]
+        memory[start:start+4] = guard
+        observations[f'guard{bank}'] = (start, 4)
+        expected[f'guard{bank}'] = guard
     for i in range(18):
         layer = i % 3
         n = sizes[layer]
@@ -51,6 +57,9 @@ def generate(prefix):
         read((layer+1) % 3, f'other{i}')
         if i % 6 == 0:
             commands.extend(slots[0].snapshot(slots[3], 43))
+            current[3] = current[0]
+        if i % 6 == 3:
+            commands.extend(slots[0].snapshot(slots[3]))
             current[3] = current[0]
         read(3, f'snapshot{i}')
         emit('SYNC')

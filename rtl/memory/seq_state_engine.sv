@@ -236,6 +236,18 @@ module seq_state_engine #(
     wire [PID:0] destination_length, destination_extent;
     wire [31:0] src_row=query_id*LAYERS+32'(ql);
     wire [31:0] dst_row=destination*LAYERS+32'(ql);
+    wire snapshot=copy_op && page_command[31:24]==0;
+    wire [$clog2(LAYERS)-1:0] target_layer=page_command[32 +: $clog2(LAYERS)];
+    wire [ADDR_BITS+1:0] target_end={2'b0,key_base[target_layer]}+
+        {2'b0,head_stride[target_layer]}+((ADDR_BITS+2)'(capacity[target_layer])<<2);
+    wire snapshot_ok=state_legal && page_command[127:40]==0 &&
+        32'(page_command[39:32])<LAYERS && target_layer!=ql && configured[target_layer] &&
+        mode[target_layer]==STATE && have_base[target_layer] && have_stride[target_layer] &&
+        have_capacity[target_layer] && !state_dirty[target_layer] &&
+        capacity[target_layer]==capacity[ql] && target_end<={2'b01,{ADDR_BITS{1'b0}}} &&
+        key_base[target_layer][SIZE-1:0]==0 && head_stride[target_layer][SIZE-1:0]==0 &&
+        ADDR_BITS'(capacity[ql])*4<=head_stride[target_layer] &&
+        (slot_end<={2'b0,key_base[target_layer]} || target_end<={2'b0,key_base[ql]});
     wire copy_ok=q_layer_ok && !q_state && pool_ok && destination_live &&
         destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
         (q_window ? copy_count==published : copy_count<=published) &&
@@ -269,7 +281,7 @@ module seq_state_engine #(
             if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
                 closing_dirty=1;
     end
-    assign page_legal=copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
+    assign page_legal=snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
         page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (closing_dirty || parent_busy));
     wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
         (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
@@ -292,9 +304,11 @@ module seq_state_engine #(
     endfunction
 
     // ----- Command state -----
-    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15;
-    reg [3:0] state;
+    localparam [4:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17;
+    reg [4:0] state;
+    reg copying;
+    reg [ADDR_BITS-1:0] copy_address;
     reg [$clog2(LAYERS)-1:0] layer;
     reg [7:0] head;
     reg value_pass;                       // append: K then V for each head; attend: K then V
@@ -431,11 +445,11 @@ module seq_state_engine #(
                          .OUTSTANDING(OUTSTANDING), .LANE_FIFO(MAX_BURST < 32 ? 64 : 2 * MAX_BURST),
                          .LOCAL_ADDRESSING(LOCAL_ADDRESSING)) reader (
         .clk(clk), .reset(reset),
-        .request_valid(issue_request || state == P_ISSUE), .request_ready(reader_ready),
-        .request_address(state == P_ISSUE ? prefix_base : hit ? prefix_end[ADDR_BITS-1:0] : request_address),
-        .request_beats(state == P_ISSUE ? {28'd0,prefix_size} :
+        .request_valid(issue_request || state == COPY_ISSUE || state == P_ISSUE), .request_ready(reader_ready),
+        .request_address(state == COPY_ISSUE ? copy_address : state == P_ISSUE ? prefix_base : hit ? prefix_end[ADDR_BITS-1:0] : request_address),
+        .request_beats(state == COPY_ISSUE ? 32'd1 : state == P_ISSUE ? {28'd0,prefix_size} :
                        hit ? request_beats - {28'd0,prefix_size} : request_beats),
-        .out_valid(reader_valid), .out_ready(warming || (gear_accept && replay == 0)), .out_data(reader_data),
+        .out_valid(reader_valid), .out_ready(state == COPY_READ || warming || (gear_accept && replay == 0)), .out_data(reader_data),
         .done(reader_done), .error(reader_error),
         .m_axi_araddr(m_axi_araddr), .m_axi_arlen(m_axi_arlen), .m_axi_arsize(m_axi_arsize),
         .m_axi_arburst(m_axi_arburst), .m_axi_arvalid(m_axi_arvalid), .m_axi_arready(m_axi_arready),
@@ -547,6 +561,7 @@ module seq_state_engine #(
             have_base <= 0;
             have_stride <= 0;
             have_capacity <= 0;
+            copying <= 0;
             state_copy <= 0;
             state_dirty <= 0;
             state_started <= 0;
@@ -618,7 +633,18 @@ module seq_state_engine #(
                     paged<=0;
                     staging<=0;
                     publishing<=0;
-                    if (page_start && copy_op) begin
+                    copying<=0;
+                    if (page_start && snapshot) begin
+                        copying<=1;
+                        copy_address<=key_base[ql]+(state_copy[ql] ? head_stride[ql] : 0);
+                        layer<=target_layer;
+                        state_address<=key_base[target_layer]+
+                            (state_copy[target_layer] ? 0 : head_stride[target_layer]);
+                        state_left<=32'(capacity[ql]);
+                        error<=0;
+                        busy<=1;
+                        state<=COPY_ISSUE;
+                    end else if (page_start && copy_op) begin
                         lengths[dst_row]<=copy_count;
                         borrowed[dst_row]<=copy_count;
                         parent_id[dst_row]<=query_id;
@@ -933,6 +959,25 @@ module seq_state_engine #(
                 end
                 // STATE write into the uncommitted copy (the layer register is
                 // valid from W_COLLECT's first cycle, which sets the address).
+                COPY_ISSUE: if (reader_ready) state<=COPY_READ;
+                COPY_READ: begin
+                    if (reader_valid) state_beat<=reader_data;
+                    if (reader_done) begin
+                        if (reader_error) begin
+                            error<=1;
+                            busy<=0;
+                            done<=1;
+                            state<=IDLE;
+                        end else begin
+                            copy_address<=copy_address+DATA_BYTES;
+                            state_address<=state_address+DATA_BYTES;
+                            state_strobe<={DATA_BYTES{1'b1}} >>
+                                (state_left<BW ? DATA_BYTES-state_left*4 : 0);
+                            state_left<=state_left>BW ? state_left-BW : 0;
+                            state<=W_BEAT;
+                        end
+                    end
+                end
                 W_COLLECT: begin
                     if (!state_started) begin
                         state_address <= state_shadow_base;
@@ -971,12 +1016,13 @@ module seq_state_engine #(
                         busy <= 0;
                         state <= IDLE;
                     end else if (state_left == 0) begin
-                        state_dirty[layer] <= 1;
+                        if (copying) state_copy[layer]<=!state_copy[layer];
+                        else state_dirty[layer] <= 1;
                         done <= 1;
                         busy <= 0;
                         state <= IDLE;
                     end else
-                        state <= W_COLLECT;
+                        state <= copying ? COPY_ISSUE : W_COLLECT;
                 end
                 default: state <= IDLE;
             endcase

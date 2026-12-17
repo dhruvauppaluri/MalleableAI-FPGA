@@ -102,7 +102,7 @@ module v2_axi_top_tb #(
     reg [31:0] read_address, write_address;
     reg [8:0] read_left = 0, write_left = 0;
     reg pending_write_response = 0;
-    reg read_fault = 0, write_fault = 0;
+    reg read_fault = 0, write_fault = 0, snapshot_write_fault = 0;
     integer read_bursts = 0, write_bursts = 0;
     integer read_beats = 0, write_beats = 0, cycle = 0, start_cycle;
     integer i;
@@ -191,7 +191,7 @@ module v2_axi_top_tb #(
             hbm_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
             hbm_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
             hbm_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
-            hbm_bresp[2*ml +: 2] = 2'b00;
+            hbm_bresp[2*ml +: 2] = snapshot_write_fault ? 2'b10 : 2'b00;
         end
     end
 
@@ -754,6 +754,27 @@ module v2_axi_top_tb #(
                 run_command(bad, 1);
                 if (command_ready || dut.seq_busy) $fatal(1,"STATE fault dispatched %0d",n);
             end
+            for (n=0;n<7;n=n+1) begin
+                reset_test();
+                seq_configure(0,32'h8000,32'h9000,24);
+                seq_configure(1,n==0 ? 32'h8040 : 32'ha000,32'hb000,24);
+                run_command(seq_cfg_word(6,0,3,64'h20801),0);
+                if (n!=1) run_command(seq_cfg_word(7,1,3,64'h20801),0);
+                if (n==2) run_command(seq_cfg_word(8,1,4,16),0);
+                if (n==3) s_fault_beat=s_beats+1;
+                if (n==4) snapshot_write_fault=1;
+                if (n==5) begin
+                    run_command({48'd0,16'd24,16'd0,32'd0,8'd10,8'd2},0);
+                    run_command({72'd0,16'd24,16'd0,8'd1,8'd11,8'd21},0);
+                end
+                run_command(128'h100000c1c | (n==6 ? 128'd1<<40 : 0),1);
+                snapshot_write_fault=0;
+                s_fault_beat=-1;
+                if (dut.sequence_state.state_copy!=0) $fatal(1,"failed snapshot published");
+                if (n==3 && dut.counter[13]!=1) $fatal(1,"expected one successful beat");
+                if (n==4 && s_write_beats==0) $fatal(1,"missing failed write");
+            end
+            $display("PASS: direct snapshot overlap, mode, size, read and write faults, dirty target and reserved bits");
             $display("PASS: STATE descriptor, wrap, mode, length, scratch and reserved fields fail closed");
         end
     endtask
