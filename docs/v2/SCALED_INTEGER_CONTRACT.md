@@ -182,3 +182,16 @@ the committed copy until COMMIT publishes a successful write. ROLLBACK
 discards a shadow. Either operation without a pending write is a no-op.
 The caller initializes the committed copy before first read. Transport
 is word-exact and makes no choice of mixer arithmetic.
+
+### Sequence key prefetch
+
+SEQ_PREFETCH (24) takes a FULL layer in [23:16] and a whole beat count
+1–8 in [31:24]. Other payload bits must be zero. The layer must have an
+aligned key base and room for the requested prefix of KV head zero. Only
+prefetch already initialized words. The reader runs as a noncritical
+master while independent streamed projections proceed. Its tagged
+completion reports read faults. On the next matching attention request
+with more than the buffered words, supply the prefix from the buffer and
+fetch the remaining beats from memory. Reconfiguration, an overlapping
+write or a subsequent hint invalidates the entry. Correctness never
+depends on a hit.

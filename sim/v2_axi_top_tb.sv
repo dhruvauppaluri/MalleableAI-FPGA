@@ -143,6 +143,16 @@ module v2_axi_top_tb #(
     integer w_beats = 0, w_bursts = 0, w_max_outstanding = 0, w_fault_beat = -1;
     integer s_write_beats = 0, s_fault_beat = -1;
     wire [31:0] s_beats = w_beats;
+    integer warm_concurrent = 0, warm_issued = 0;
+    always @(posedge clk) begin
+        if (reset) begin
+            warm_concurrent <= 0;
+            warm_issued <= 0;
+        end else begin
+            if (dut.seq_warming && dut.stream_engine_busy) warm_concurrent <= warm_concurrent + 1;
+            if (command_valid && command_ready && command[7:0] == 24) warm_issued <= warm_issued + 1;
+        end
+    end
     reg [31:0] lane_entropy [0:L-1];
     reg [31:0] q_address [0:L-1][0:W_QUEUE-1];
     integer q_beats [0:L-1][0:W_QUEUE-1];
@@ -489,6 +499,8 @@ module v2_axi_top_tb #(
                     $writememh({result_path, ".high"}, high_memory, 0, decoder_sizes[1] - BANK_WORDS - 1);
                 end else
                     $writememh(result_path, memory, 0, decoder_sizes[1] - 1);
+            if (warm_issued != 0)
+                $display("HINT requests=%0d simultaneous_stream_cycles=%0d", warm_issued, warm_concurrent);
             $display("SEQ read_beats=%0d write_beats=%0d starved_cycles=%0d",
                      dut.counter[12], dut.counter[13], dut.counter[14]);
             $display("PASS: RTL decoder verified %0d tokens and %0d reference words",
@@ -561,6 +573,28 @@ module v2_axi_top_tb #(
             run_command(seq_cfg_word(8'd3, layer, 8'd2, 64'(4 * capacity * HEAD_DIM)), 0);
             run_command(seq_cfg_word(8'd4, layer, 8'd3, {48'd0, 8'(HEAD_DIM), 8'd1}), 0);
             run_command(seq_cfg_word(8'd5, layer, 8'd4, {32'd0, capacity}), 0);
+        end
+    endtask
+
+    task automatic hint_faults;
+        integer trial;
+        begin
+            for (trial=0; trial<7; trial=trial+1) begin
+                reset_test();
+                seq_configure(0, trial==0 ? 32'h8004 : 32'h8000, 32'h9000, 4);
+                if (trial == 1) run_command(seq_cfg_word(8,0,3,64'h02010801),0);
+                if (trial == 4) s_fault_beat = s_beats;
+                run_command({96'd0,8'(trial==2 ? 0 : trial==3 ? 5 : 1),8'd0,8'd9,8'd24}, trial<5);
+                s_fault_beat = -1;
+                if (trial>=5) begin
+                    if (!dut.sequence_state.prefix_valid) $fatal(1,"prefetch did not fill");
+                    run_command({48'd0,16'd16,16'd10,32'd0,8'd10,8'd2},0);
+                    if (trial==5) run_command({48'd0,16'd1,16'd10,32'h8004,8'd11,8'd4},0);
+                    else run_command(seq_append_word(11,0,0,10,18,0),0);
+                    if (dut.sequence_state.prefix_valid) $fatal(1,"stale prefetched key");
+                end
+            end
+            $display("PASS: prefetch alignment, mode, length, AXI failure and DMA/append invalidation");
         end
     endtask
 
@@ -1129,13 +1163,20 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("hint_faults")) begin
+            hint_faults();
+            $finish;
+            @(negedge clk);
+        end
         if ($test$plusargs("slot_faults")) begin
             slot_faults();
             $finish;
+            @(negedge clk);
         end
         if ($test$plusargs("seq_directed")) begin
             run_seq_directed();
             $finish;
+            @(negedge clk);
         end
         if ($test$plusargs("stream_directed")) begin
             run_stream_directed();
@@ -1144,6 +1185,7 @@ module v2_axi_top_tb #(
         if ($test$plusargs("arith_faults")) begin
             run_arith_faults();
             $finish;
+            @(negedge clk);
         end
         if ($test$plusargs("scaled_boundaries")) begin
             run_scaled_boundaries();

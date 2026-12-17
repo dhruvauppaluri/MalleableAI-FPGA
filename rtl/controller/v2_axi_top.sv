@@ -115,7 +115,7 @@ module v2_axi_top #(
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
                      SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18;
-    localparam [7:0] SEQ_READ = 20, SEQ_WRITE = 21, SEQ_COMMIT = 22, SEQ_ROLLBACK = 23;
+    localparam [7:0] SEQ_READ = 20, SEQ_WRITE = 21, SEQ_COMMIT = 22, SEQ_ROLLBACK = 23, SEQ_PREFETCH = 24;
     localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
                      STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10,
@@ -125,6 +125,7 @@ module v2_axi_top #(
     reg halted;
     reg foreground_valid, foreground_error;
     reg [7:0] foreground_tag;
+    reg seq_warming;
     reg prefetch_pending, prefetch_valid, prefetch_error;
     reg [7:0] prefetch_tag;
     reg [16:0] prefetch_start, prefetch_end;
@@ -619,6 +620,8 @@ module v2_axi_top #(
     wire [15:0] seq_kv_words;
     wire [8:0] seq_head_dim;
     wire [15:0] seq_scratch_address;
+    wire hint_ok;
+    wire seq_hint_legal = command[127:32] == 0 && hint_ok;
     wire seq_att_valid, seq_att_ready, attention_ready;
     wire slot_ok, slot_ready;
     wire [SEQ_POS_BITS-1:0] slot_words;
@@ -659,6 +662,10 @@ module v2_axi_top #(
         .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
+        .prefetch_start(dispatch && opcode == SEQ_PREFETCH && seq_hint_legal),
+        .prefetch_legal(hint_ok),
+        .invalidate_start(dispatch && opcode == DMA_STORE),
+        .invalidate_address(external_address), .invalidate_words(word_count),
         .append_start(seq_append_start), .append_key_source(seq_key_source),
         .append_value_source(seq_value_source), .attend_start(seq_attend_start),
         .state_legal(slot_ok), .state_words(slot_words),
@@ -1046,6 +1053,7 @@ module v2_axi_top #(
             foreground_valid <= 0;
             foreground_error <= 0;
             foreground_tag <= 0;
+            seq_warming <= 0;
             prefetch_pending <= 0;
             prefetch_valid <= 0;
             prefetch_error <= 0;
@@ -1095,7 +1103,13 @@ module v2_axi_top #(
                 foreground_valid <= 0;
             if (prefetch_visible && completion_ready)
                 prefetch_valid <= 0;
-            if (prefetch_pending && dma_done) begin
+            if (seq_warming && seq_done) begin
+                seq_warming <= 0;
+                prefetch_pending <= 0;
+                prefetch_valid <= 1;
+                prefetch_error <= seq_error;
+                if (seq_error) halted <= 1;
+            end else if (prefetch_pending && dma_done) begin
                 prefetch_pending <= 0;
                 prefetch_valid <= 1;
                 prefetch_error <= dma_error;
@@ -1164,6 +1178,15 @@ module v2_axi_top #(
                                 state <= COUNTER_WRITE;
                             end else
                                 finish_command(1'b1);
+                        end
+                        SEQ_PREFETCH: begin
+                            if (seq_hint_legal) begin
+                                seq_warming <= 1;
+                                prefetch_pending <= 1;
+                                prefetch_tag <= command[15:8];
+                                prefetch_start <= 0;
+                                prefetch_end <= 0;
+                            end else finish_command(1'b1);
                         end
                         PREFETCH: begin
                             if (dma_bounds) begin

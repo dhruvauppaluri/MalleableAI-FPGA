@@ -67,6 +67,10 @@ module seq_state_engine #(
     output wire [15:0] layer_kv_words,            // kv_heads * head_dim of the layer
     output wire [8:0] layer_head_dim,
 
+    input wire prefetch_start, invalidate_start,
+    input wire [31:0] invalidate_address,
+    input wire [15:0] invalidate_words,
+    output wire prefetch_legal,
     input wire append_start,
     input wire [15:0] append_key_source,
     input wire [15:0] append_value_source,
@@ -204,7 +208,7 @@ module seq_state_engine #(
 
     // ----- Command state -----
     localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12;
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14;
     reg [3:0] state;
     reg [$clog2(LAYERS)-1:0] layer;
     reg [7:0] head;
@@ -278,10 +282,27 @@ module seq_state_engine #(
     reg [WORD_SEL:0] gear_skip;
     reg [31:0] gear_take;
     wire gear_pop = att_valid && att_ready;
-    wire gear_accept = reader_valid && gear_count <= BW && gear_take != 0;
+    // Store complete beats. Replay them through the same gearbox while
+    // the striped reader is fetching the rest of the first K segment.
+    reg [8*DATA_BYTES-1:0] prefix [0:7];
+    reg [ADDR_BITS-1:0] prefix_base;
+    reg [3:0] prefix_size, captured, replay;
+    reg prefix_valid;
+    wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
+    wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
+    wire [ADDR_BITS:0] hint_end = {1'b0,key_base[ql]} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
+    assign prefetch_legal = q_layer_ok && have_base[ql] && have_capacity[ql] &&
+        mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
+        key_base[ql][SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
+        query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
+    wire warming = state == P_READ;
+    wire gear_accept = (replay != 0 || reader_valid) && gear_count <= BW && gear_take != 0;
+    wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;
     wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
     wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
     wire [31:0] request_beats = (request_offset + seg_words[segment] + BW - 1) / BW;
+    wire hit = prefix_valid && segment == 0 && prefix_base == seg_address[0] &&
+               seg_words[0] > prefix_size * BW;
     wire issue_request = state == S_ISSUE && filled && seg_words[segment] != 0 &&
                          reader_ready && gear_take == 0;
 
@@ -290,9 +311,11 @@ module seq_state_engine #(
                          .OUTSTANDING(OUTSTANDING), .LANE_FIFO(MAX_BURST < 32 ? 64 : 2 * MAX_BURST),
                          .LOCAL_ADDRESSING(LOCAL_ADDRESSING)) reader (
         .clk(clk), .reset(reset),
-        .request_valid(issue_request), .request_ready(reader_ready),
-        .request_address(request_address), .request_beats(request_beats),
-        .out_valid(reader_valid), .out_ready(gear_accept), .out_data(reader_data),
+        .request_valid(issue_request || state == P_ISSUE), .request_ready(reader_ready),
+        .request_address(state == P_ISSUE ? prefix_base : hit ? prefix_end[ADDR_BITS-1:0] : request_address),
+        .request_beats(state == P_ISSUE ? {28'd0,prefix_size} :
+                       hit ? request_beats - {28'd0,prefix_size} : request_beats),
+        .out_valid(reader_valid), .out_ready(warming || (gear_accept && replay == 0)), .out_data(reader_data),
         .done(reader_done), .error(reader_error),
         .m_axi_araddr(m_axi_araddr), .m_axi_arlen(m_axi_arlen), .m_axi_arsize(m_axi_arsize),
         .m_axi_arburst(m_axi_arburst), .m_axi_arvalid(m_axi_arvalid), .m_axi_arready(m_axi_arready),
@@ -327,7 +350,7 @@ module seq_state_engine #(
         if (gear_accept)
             for (gi = 0; gi < BW; gi = gi + 1)
                 if (gi < beat_kept)
-                    gear_next[base_count + gi] = reader_data[32 * (gi + gear_skip) +: 32];
+                    gear_next[base_count + gi] = incoming[32 * (gi + gear_skip) +: 32];
     end
 
     // ----- STATE write: ATT_LANES-word chunks into aligned beats -----
@@ -357,6 +380,11 @@ module seq_state_engine #(
 
     always @(posedge clk) begin
         if (reset) begin
+            prefix_valid <= 0;
+            replay <= 0;
+            captured <= 0;
+            prefix_size <= 0;
+            prefix_base <= 0;
             configured <= 0;
             have_base <= 0;
             have_stride <= 0;
@@ -389,6 +417,10 @@ module seq_state_engine #(
             filled <= 0;
         end else begin
             done <= 0;
+            if (cfg_write || state_write_start ||
+                (invalidate_start && invalidate_address < prefix_end && store_end > prefix_base) ||
+                (state == A_BEAT && beat_address >= prefix_base && beat_address < prefix_end))
+                prefix_valid <= 0;
             if (cfg_write && cfg_legal) begin
                 if (cfg_field == F_KEY_BASE) have_base[cfg_index] <= 1;
                 if (cfg_field == F_HEAD_STRIDE) have_stride[cfg_index] <= 1;
@@ -416,6 +448,7 @@ module seq_state_engine #(
                 gear[gi] <= gear_next[gi];
             gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
                           (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0);
+            if (gear_accept && replay != 0) replay <= replay - 1'b1;
             if (gear_accept) begin
                 gear_skip <= 0;
                 gear_take <= gear_take - beat_kept;
@@ -423,7 +456,15 @@ module seq_state_engine #(
 
             case (state)
                 IDLE: begin
-                    if (append_start) begin
+                    if (prefetch_start) begin
+                        prefix_base <= key_base[ql];
+                        prefix_size <= query_head[3:0];
+                        prefix_valid <= 0;
+                        captured <= 0;
+                        error <= 0;
+                        busy <= 1;
+                        state <= P_ISSUE;
+                    end else if (append_start) begin
                         layer <= ql;
                         position <= query_position;
                         key_source <= append_key_source;
@@ -547,6 +588,20 @@ module seq_state_engine #(
                         state <= IDLE;
                     end
                 end
+                P_ISSUE: if (reader_ready) state <= P_READ;
+                P_READ: begin
+                    if (reader_valid) begin
+                        prefix[captured[2:0]] <= reader_data;
+                        captured <= captured+1'b1;
+                    end
+                    if (reader_done) begin
+                        prefix_valid <= !reader_error && captured == prefix_size;
+                        error <= reader_error || captured != prefix_size;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end
+                end
                 S_ISSUE: begin
                     if (!filled) begin
                         // Keys: one or two parts; then values likewise.
@@ -569,6 +624,8 @@ module seq_state_engine #(
                         else
                             segment <= segment + 1'b1;
                     end else if (issue_request) begin
+                        replay <= hit ? prefix_size : 0;
+                        if (hit) prefix_valid <= 0;
                         gear_skip <= seg_address[segment][SIZE-1:2];
                         gear_take <= seg_words[segment];
                         state <= S_RUN;

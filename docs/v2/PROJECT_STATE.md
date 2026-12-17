@@ -1,5 +1,9 @@
 # V2 project state
 
+## 2026-12-16 · Sequence prefetch
+
+[Opt-in prefetch](handoffs/03-prefetch.md) reduces simulated attention waits at equal traffic in two configurations.
+
 ## 2026-12-16 · STATE transport
 
 [Whole-slot transfers and snapshots](handoffs/02-state.md) now run through

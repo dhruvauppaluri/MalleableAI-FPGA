@@ -22,7 +22,7 @@ _HARDWARE_OPCODES = {
     'PREFETCH': 6, 'VECTOR_OP': 7, 'ATTENTION': 8, 'CACHE_WRITE': 9, 'CACHE_READ': 10, 'GEMM': 11,
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
     'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18, 'HEAD_GATHER': 19,
-    'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23,
+    'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23, 'SEQ_PREFETCH': 24,
 }
 # SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
@@ -182,6 +182,11 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
         elif op == 'SEQ_CFG':
             layer, field, value = _hardware_fields(meta, ('layer', 'field', 'value'), (8, 8, 64))
             word |= (layer << 16) | (field << 24) | (value << 32)
+        elif op == 'SEQ_PREFETCH':
+            layer, beats = _hardware_fields(meta, ('layer', 'beats'), (8, 8))
+            if not 1 <= beats <= 8:
+                raise ValueError('invalid sequence prefetch length')
+            word |= (layer << 16) | (beats << 24)
         elif op in ('SEQ_READ', 'SEQ_WRITE'):
             layer, local, words = _hardware_fields(meta, ('layer', 'local', 'words'), (8, 16, 16))
             region = _hardware_region(local, words, local_words)

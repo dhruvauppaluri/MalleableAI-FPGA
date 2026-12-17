@@ -293,13 +293,17 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 vector(names[b] + '.low', 'scaled_quantize', temp, low_input + b * stride, width,
                        auxiliary=low_step + b)
 
-    def projection(names, descriptor, output, count):
+    def projection(names, descriptor, output, count, *, warm_layer=None):
         address, scale_address, rows, columns, weight_words = descriptor
         stride = (columns + 3) // 4
         for b in range(count):
             observe(names[b] + '.packed_input', packed_input + b * stride, stride)
             observe(names[b] + '.activation_step', step + b, 1)
         if fused:
+            if warm_layer is not None:
+                beats = min(8, positions[0] * hd * 4 // stream_bytes)
+                if beats and cache[warm_layer][0] % stream_bytes == 0:
+                    emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats)
             emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                  output=output, rows=rows, columns=columns, step=step, tokens=count)
             if address in corrections:
@@ -471,7 +475,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                       norms[layer][1], count)
             quantize([n + 'gate_up_input' for n in names], norm, count, d)
             projection([n + 'mlp.gate_proj.weight' for n in names], descriptors['mlp.gate_proj'],
-                       gate, count)
+                       gate, count, warm_layer=layer + 1 if (
+                           spec.get('seq_prefetch') and seq_engine and layer + 1 < layers
+                           and windows[layer + 1] is None) else None)
             projection([n + 'mlp.up_proj.weight' for n in names], descriptors['mlp.up_proj'],
                        up, count)
             for b in range(count):

@@ -645,3 +645,10 @@ test-v2-slots: $(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_D
 	$(BUILD_DIR)/hbm32/Vv2_axi_top_tb +decoder=$(BUILD_DIR)/slot +stall_mode=3
 
 test-rtl: test-v2-slots
+
+.PHONY: test-v2-prefetch
+test-v2-prefetch: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
+	$< +hint_faults
+	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $< $(BUILD_DIR)
+	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm32
+test-rtl: test-v2-prefetch

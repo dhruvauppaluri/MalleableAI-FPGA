@@ -38,6 +38,7 @@ def main():
     parser.add_argument('--layers', type=int, default=2)
     parser.add_argument('--corrected', action='store_true')
     parser.add_argument('--compact-tied', action='store_true')
+    parser.add_argument('--seq-prefetch', action='store_true')
     parser.add_argument('--four', action='store_true')
     parser.add_argument('--stream-bytes', type=int, default=32, choices=(32, 64, 128))
     args = parser.parse_args()
@@ -49,6 +50,7 @@ def main():
             print(filename, digest.hexdigest(), flush=True)
     prompt = [151643, 9707, 11, 1879] if args.four else [151643, 9707]
     spec, weights = load_qwen(args.checkpoint, args.layers, len(prompt) + 1)
+    spec['seq_prefetch'] = args.seq_prefetch
     spec['compact_tied'] = args.compact_tied
     spec['residual_projection'] = args.corrected
     make_fixture(args.prefix, spec, weights, prompt, 1, stream_bytes=args.stream_bytes, seq_engine=True)
