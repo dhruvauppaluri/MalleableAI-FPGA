@@ -1,0 +1,5 @@
+PASS: reciprocal 32/32 -> 7 checked 18901 cases, latency 6
+PASS: reciprocal 48/32 -> 17 checked 18599 cases, latency 10
+PASS: reciprocal 64/32 -> 32 checked 18449 cases, latency 12
+PASS: reciprocal 76/43 -> 33 checked 18449 cases, latency 12
+PASS: reciprocal 79/46 -> 33 checked 18449 cases, latency 12

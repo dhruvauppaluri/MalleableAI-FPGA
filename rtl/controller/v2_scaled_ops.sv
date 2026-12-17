@@ -24,7 +24,7 @@
 //     (checked against all 2^32 inputs);
 //   * RMS mean (once per vector) uses a sequential restoring divider;
 //   * quantise (/step), RMS scaling (/root), the SwiGLU sigmoid and the
-//     attention output (/sum of weights) use pipelined restoring dividers that
+//     attention output (/sum of weights) use reciprocal pipelines that
 //     retire one element per clock after a short fill.
 // A failing element (INT32 overflow, bad table value) stops the command: the
 // elements before it have been written, the failing one and the rest have not.
@@ -251,7 +251,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire qd_out_valid, qd_ovf;
     wire qd_side = qd_source[31];
     wire [6:0] qd_q;
-    div_pipe #(.NW(32), .DW(32), .QB(7), .SIDE(32), .CONST_DEN(1)) quantise_div (
+    reciprocal_pipe #(.NW(32), .DW(32), .QB(7), .SIDE(32)) quantise_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(qd_valid), .num(qd_num),
         .den(step_size), .in_side(data_a), .out_valid(qd_out_valid), .quotient(qd_q),
         .overflow(qd_ovf), .out_side(qd_source));
@@ -264,7 +264,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire rd_valid = state == RMS_WRITE && !issue_done;
     wire rd_out_valid, rd_ovf, rd_side;
     wire [31:0] rd_q;
-    div_pipe #(.NW(64), .DW(32), .QB(32), .SIDE(1), .CONST_DEN(1)) rms_div (
+    reciprocal_pipe #(.NW(64), .DW(32), .QB(32), .SIDE(1)) rms_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(rd_valid),
         .num(rd_magnitude + {32'd0, rd_divisor >> 1}), .den(rd_divisor),
         .in_side(rd_negative), .out_valid(rd_out_valid), .quotient(rd_q),
@@ -286,7 +286,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire gd_out_valid, gd_ovf;
     wire [16:0] gd_q;
     wire [64:0] gd_side;
-    div_pipe #(.NW(48), .DW(32), .QB(17), .SIDE(65), .CONST_DEN(0)) sigmoid_div (
+    reciprocal_pipe #(.NW(48), .DW(32), .QB(17), .SIDE(65)) sigmoid_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(gd_valid),
         .num(48'd70368744177664 + {16'd0, gd_divisor >> 1}), .den(gd_divisor),
         .in_side({gd_bad, glu_a2, glu_b2}), .out_valid(gd_out_valid), .quotient(gd_q),
@@ -312,7 +312,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire ad_valid = state == ATT_WRITE && !issue_done;
     wire ad_out_valid, ad_ovf, ad_side;
     wire [32:0] ad_q;
-    div_pipe #(.NW(VALUE_BITS+1), .DW(MASS_BITS), .QB(33), .SIDE(1), .CONST_DEN(1)) attention_div (
+    reciprocal_pipe #(.NW(VALUE_BITS+1), .DW(MASS_BITS), .QB(33), .SIDE(1)) attention_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(ad_valid),
         .num({1'b0, ad_magnitude} + {33'd0, ad_divisor >> 1}), .den(ad_divisor),
         .in_side(ad_negative), .out_valid(ad_out_valid), .quotient(ad_q),

@@ -13,7 +13,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/div_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -673,3 +673,12 @@ test-v2-prefetch: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm
 	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $< $(BUILD_DIR)
 	PYTHONPATH=. $(PYTHON) sim/sequence_prefetch.py $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm32
 test-rtl: test-v2-prefetch
+
+.PHONY: test-v2-reciprocal-pipe
+test-v2-reciprocal-pipe: | $(BUILD_DIR)
+	@set -e; for shape in '32 32 7' '48 32 17' '64 32 32' '76 43 33' '79 46 33'; do \
+		set -- $$shape; $(IVERILOG) -g2012 -s reciprocal_pipe_tb \
+		  -P reciprocal_pipe_tb.NW=$$1 -P reciprocal_pipe_tb.DW=$$2 -P reciprocal_pipe_tb.QB=$$3 \
+		  -o $(BUILD_DIR)/reciprocal_pipe.out rtl/arith/reciprocal_pipe.sv sim/reciprocal_pipe_tb.sv; \
+		$(CHECK_RTL) $(VVP) $(BUILD_DIR)/reciprocal_pipe.out; done
+test-v2-arith: test-v2-reciprocal-pipe

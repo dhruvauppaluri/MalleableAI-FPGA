@@ -195,3 +195,28 @@ with more than the buffered words, supply the prefix from the buffer and
 fetch the remaining beats from memory. Reconfiguration, an overlapping
 write or a subsequent hint invalidates the entry. Correctness never
 depends on a hit.
+
+## Exact variable-divisor pipeline
+
+Packing, RMS scaling, SwiGLU and attention output use reciprocal_pipe.
+For positive denominator d with b significant bits, normalize D = d / 2^b.
+The table index k = floor(512 D) selects a seed rounded down from
+512 / (k+1) with F = quotient width + 4 fractional bits. Consequently
+0 < x <= 1/D and x < 2. The seed depends only on the divisor.
+
+Each iteration computes x' = floor_F(x (2 - ceil_F(D x))). Here floor_F
+and ceil_F round to multiples of 2^-F. The upward rounding of D x and
+downward rounding of the final product keep x' below the exact inverse.
+In exact arithmetic the new relative error is (1 - D x)^2. The two
+roundings increase that bound by at most (D x + D) 2^-F, conservatively
+bounded by 3 times 2^-F. The factor 2 - ceil_F(D x) is represented by
+two's complement negation in F+1 bits. This is valid because 0 < D x <= 1.
+
+The rational bound test checks all 256 seed buckets for each quotient
+width from 7 to 33. After zero iterations for 7 bits, two through 17 bits,
+or three above 17 bits, the relative error times 2^QB is below one.
+For any nonoverflowing numerator n, floor(n x / 2^b) is therefore exact
+or one low. Increment it exactly when n minus the estimated quotient
+times d is at least d. The independent comparison (n >> QB) >= d detects
+overflow before quotient truncation. Signed rounding bias and signs remain
+in the caller. A zero denominator is outside the divider contract.
