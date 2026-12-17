@@ -219,7 +219,11 @@ is word-exact and makes no choice of mixer arithmetic.
 ### Sequence key prefetch
 
 SEQ_PREFETCH (24) takes a FULL layer in [23:16] and a whole beat count
-1–8 in [31:24]. Other payload bits must be zero. The layer must have an
+1–8 in [31:24]. Bits [39:32] select a sequence. Zero uses contiguous
+storage. A nonzero ID must be open and the hint must fit both the first
+logical block and the committed length. Drafts do not count. Dispatch
+translates block zero and tags the buffer by physical address. Page
+operations invalidate the buffer. Other payload bits must be zero. The layer must have an
 aligned key base and room for the requested prefix of KV head zero. Only
 prefetch already initialized words. The reader runs as a noncritical
 master while independent streamed projections proceed. Its tagged

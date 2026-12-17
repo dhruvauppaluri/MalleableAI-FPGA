@@ -197,10 +197,11 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 raise ValueError('cannot release the contiguous sequence')
             word |= sequence << 16
         elif op == 'SEQ_PREFETCH':
-            layer, beats = _hardware_fields(meta, ('layer', 'beats'), (8, 8))
+            layer, beats, sequence = _hardware_fields({'sequence': 0, **meta},
+                ('layer', 'beats', 'sequence'), (8, 8, 8))
             if not 1 <= beats <= 8:
                 raise ValueError('invalid sequence prefetch length')
-            word |= (layer << 16) | (beats << 24)
+            word |= (layer << 16) | (beats << 24) | (sequence << 32)
         elif op in ('SEQ_READ', 'SEQ_WRITE'):
             layer, local, words = _hardware_fields(meta, ('layer', 'local', 'words'), (8, 16, 16))
             region = _hardware_region(local, words, local_words)

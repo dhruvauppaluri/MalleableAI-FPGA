@@ -287,7 +287,8 @@ module seq_state_engine #(
         .clk(clk),.reset(reset),.start(page_start && !tail_op),.command(page_command),
         .legal(table_legal),.active(tables_live),.done(table_done),
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
-        .lookup(owner),.logical_block(logical_slot[OFFSET +: PID]),.physical_block(physical_id));
+        .lookup(state==IDLE ? query_id : owner),
+        .logical_block(state==IDLE ? {PID{1'b0}} : logical_slot[OFFSET +: PID]),.physical_block(physical_id));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
     wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
@@ -364,10 +365,16 @@ module seq_state_engine #(
     reg prefix_valid;
     wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
     wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
-    wire [ADDR_BITS:0] hint_end = {1'b0,key_base[ql]} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
-    assign prefetch_legal = !tables_live && q_layer_ok && have_base[ql] && have_capacity[ql] &&
+    // Sample logical block zero at dispatch, before the next FIFO command.
+    wire [ADDR_BITS-1:0] hint_base=key_base[ql]+(query_sequence==0 ? 0 :
+        ADDR_BITS'(physical_id)*BLOCK_TOKENS*head_dim[ql]*4);
+    wire hint_source_ok=query_sequence==0 ? !tables_live :
+        pool_ok && query_head*BW<=64'(published)*head_dim[ql] &&
+        query_head*BW<=BLOCK_TOKENS*head_dim[ql];
+    wire [ADDR_BITS:0] hint_end = {1'b0,hint_base} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
+    assign prefetch_legal = hint_source_ok && q_layer_ok && have_base[ql] && have_capacity[ql] &&
         mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
-        key_base[ql][SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
+        hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
         query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
     wire warming = state == P_READ;
     wire gear_accept = (replay != 0 || reader_valid) && gear_count <= BW && gear_take != 0;
@@ -598,7 +605,7 @@ module seq_state_engine #(
                         error<=0;
                         busy<=1;
                     end else if (prefetch_start) begin
-                        prefix_base <= key_base[ql];
+                        prefix_base <= hint_base;
                         prefix_size <= query_head[3:0];
                         prefix_valid <= 0;
                         captured <= 0;

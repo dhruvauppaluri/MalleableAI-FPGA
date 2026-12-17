@@ -15,7 +15,7 @@
   larger than two still need multiple passes. STATE commit and rollback are available through the command port.
   [Paged sequences](handoffs/10-paged-attention.md) reserve their blocks up front.
   [Drafts](handoffs/11-tail.md) allow one owner per layer. Shared prefixes and DDR migration still need to be
-  connected to decoder attention. Contiguous hints cannot run in paged mode.
+  connected to decoder attention. Paged hints cover the first committed FULL block only.
 - Product builds use LEGACY_OPS=0. The regression-only per-tensor path
   fails pretrained quality. The old kv_cache aliases slots beyond 16.
 - The default path still submits each command. The tested ring needs a dedicated HBM port and host control wiring. CONFIG_UPDATE retains the accepted

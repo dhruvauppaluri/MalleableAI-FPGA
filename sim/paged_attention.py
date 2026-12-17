@@ -87,9 +87,9 @@ def generate(prefix):
     write_fixture(prefix, DecoderProgram(words, tuple(b.memory), b.observations, b.high), b.expected)
 
 
-def decoder(prefix):
+def decoder(prefix, hints=False):
     spec = _spec(n_layers=2, d_model=16, d_ff=32, n_heads=2, n_kv_heads=1,
-                 head_dim=8, vocab=32, seq=80, seq_block_order=[3, 0, 2],
+                 head_dim=8, vocab=32, seq=80, seq_prefetch=hints, seq_block_order=[3, 0, 2],
                  layer_types=['sliding_attention', 'full_attention'], sliding_window=16)
     return make_fixture(prefix, spec, synthetic_weights(spec), [i % 32 for i in range(64)], 5,
                         stream_bytes=32, seq_engine=True, capture_intermediates=False)
@@ -99,3 +99,4 @@ if __name__ == '__main__':
     path = Path(sys.argv[1])
     generate(path)
     decoder(path.with_name(path.name + '_decoder'))
+    decoder(path.with_name(path.name + '_hints'), hints=True)

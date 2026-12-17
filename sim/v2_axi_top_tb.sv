@@ -143,13 +143,16 @@ module v2_axi_top_tb #(
     integer w_beats = 0, w_bursts = 0, w_max_outstanding = 0, w_fault_beat = -1;
     integer s_write_beats = 0, s_fault_beat = -1;
     wire [31:0] s_beats = w_beats;
-    integer warm_concurrent = 0, warm_issued = 0;
+    integer warm_concurrent = 0, warm_issued = 0, replayed_beats = 0;
     always @(posedge clk) begin
         if (reset) begin
             warm_concurrent <= 0;
             warm_issued <= 0;
+            replayed_beats <= 0;
         end else begin
             if (dut.seq_warming && dut.stream_engine_busy) warm_concurrent <= warm_concurrent + 1;
+            if (dut.sequence_state.gear_accept && dut.sequence_state.replay != 0)
+                replayed_beats <= replayed_beats + 1;
             if (command_valid && command_ready && command[7:0] == 24) warm_issued <= warm_issued + 1;
         end
     end
@@ -499,6 +502,10 @@ module v2_axi_top_tb #(
                     $writememh({result_path, ".high"}, high_memory, 0, decoder_sizes[1] - BANK_WORDS - 1);
                 end else
                     $writememh(result_path, memory, 0, decoder_sizes[1] - 1);
+            if ($test$plusargs("require_replay")) begin
+                if (replayed_beats == 0) $fatal(1,"no paged hint replay");
+                $display("REPLAY beats=%0d", replayed_beats);
+            end
             if (warm_issued != 0)
                 $display("HINT requests=%0d simultaneous_stream_cycles=%0d", warm_issued, warm_concurrent);
             $display("SEQ read_beats=%0d write_beats=%0d starved_cycles=%0d",
@@ -580,7 +587,7 @@ module v2_axi_top_tb #(
         integer trial, pos;
         reg [127:0] draft;
         begin
-            for (trial=0; trial<10; trial=trial+1) begin
+            for (trial=0; trial<13; trial=trial+1) begin
                 reset_test();
                 seq_configure(0,32'h8000,32'h9000,64);
                 run_command(seq_cfg_word(6,0,4,64'd32),0);
@@ -602,6 +609,9 @@ module v2_axi_top_tb #(
                         6: run_command(seq_append_word(9,0,0,0,8,2) | (128'd1<<88),1);
                         7: run_command(128'h101000a17,1);
                         8: run_command(seq_append_word(9,0,1,0,8,1) | (128'd3<<88),1);
+                        10: run_command(128'h101000a18,1); // draft only
+                        11: run_command(128'h301000a18,1); // unopened
+                        12: run_command(128'h01000a18,1); // contiguous alias
                         default: for (pos=1; pos<=8; pos=pos+1)
                             run_command(seq_append_word(9,0,24'(pos),0,8,1) | (128'd1<<88),pos==8);
                     endcase

@@ -100,8 +100,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     sequence = 0
     storage_slots = slots
     if pages is not None:
-        if not seq_engine or spec.get('seq_prefetch'):
-            raise ValueError('paged schedules need the sequence engine with hints disabled')
+        if not seq_engine:
+            raise ValueError('paged schedules need the sequence engine')
         if (not isinstance(pages, (list, tuple)) or not pages
                 or any(type(i) is not int or not 0 <= i < 128 for i in pages)
                 or len(set(pages)) != len(pages) or 32 * len(pages) < max(slots)):
@@ -315,9 +315,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             observe(names[b] + '.activation_step', step + b, 1)
         if fused:
             if warm_layer is not None:
-                beats = min(8, positions[0] * hd * 4 // stream_bytes)
+                beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * hd * 4 // stream_bytes)
                 if beats and cache[warm_layer][0] % stream_bytes == 0:
-                    emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats)
+                    emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
             emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                  output=output, rows=rows, columns=columns, step=step, tokens=count)
             if address in corrections:

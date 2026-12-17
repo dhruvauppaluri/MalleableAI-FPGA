@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Paged prefetch
+
+[Mapped key hints](handoffs/12-paged-hints.md) are opt-in for FULL layers.
+The small synthetic schedule saved about 0.24% of simulated cycles.
+
 ## 2026-12-17 · Speculative history
 
 [Eight draft positions](handoffs/11-tail.md) can be read, committed or

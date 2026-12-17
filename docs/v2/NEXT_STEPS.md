@@ -11,7 +11,7 @@ The plan is a snapshot from before the Qwen3 compiler changes.
 2. Extend paired KV reuse to groups larger than two and measure on hardware.
 3. Extend [paged attention](handoffs/10-paged-attention.md) with shared prefixes
    and spill through the [AXI bridges](handoffs/04-page-axi.md).
-   Translate prefetch through the page table. Connect the command ring to the shell.
+   Connect the command ring to the shell.
 4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra
    projection traffic and qualify additional model families independently.
 5. Scale the [bounded lane checks](handoffs/05-lane-ordering.md) beyond two

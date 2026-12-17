@@ -32,8 +32,12 @@ class PagedAttentionTests(unittest.TestCase):
         for pages in ([], [0], [1, 1], [0, 128], [-1, 1], [1, False], [1, 1.0], 2):
             with self.subTest(pages=pages), self.assertRaises(ValueError):
                 self.compile(pages)
-        with self.assertRaises(ValueError):
-            self.compile([1, 0], seq_prefetch=True)
+
+    def test_paged_hints(self):
+        program = self.compile([1, 0], seq_prefetch=True, n_layers=2)
+        hints = [w for w in program.commands if w & 255 == 24]
+        self.assertTrue(hints)
+        self.assertTrue(all(w >> 32 == 1 for w in hints))
 
     def test_control_fields(self):
         for op, args in [('SEQ_SEED', dict(block=65536)), ('SEQ_CLOSE', dict(sequence=0)),

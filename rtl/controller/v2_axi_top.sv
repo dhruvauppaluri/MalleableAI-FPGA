@@ -630,7 +630,7 @@ module v2_axi_top #(
     wire [8:0] seq_head_dim;
     wire [15:0] seq_scratch_address;
     wire hint_ok;
-    wire seq_hint_legal = command[127:32] == 0 && hint_ok;
+    wire seq_hint_legal = command[127:40] == 0 && hint_ok;
     wire seq_att_valid, seq_att_ready, attention_ready;
     wire slot_ok, slot_ready;
     wire [SEQ_POS_BITS-1:0] slot_words;
@@ -670,7 +670,7 @@ module v2_axi_top #(
         .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
         .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
         .page_command(command), .page_start(dispatch && page_op && page_legal), .page_legal(page_legal),
-        .query_sequence(tail_op ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
+        .query_sequence(opcode==SEQ_PREFETCH ? command[39:32] : tail_op ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
         .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
