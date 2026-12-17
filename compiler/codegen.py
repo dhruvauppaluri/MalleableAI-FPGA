@@ -210,13 +210,16 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 initialized.update(region)
             word |= (layer << 16) | (local << 24) | (words << 40)
         elif op in ('SEQ_COMMIT', 'SEQ_ROLLBACK'):
-            layer, = _hardware_fields(meta, ('layer',), (8,))
-            word |= layer << 16
+            layer, sequence = _hardware_fields({'sequence': 0, **meta}, ('layer', 'sequence'), (8, 8))
+            word |= (layer << 16) | (sequence << 24)
         elif op == 'SEQ_APPEND':
-            layer, position, key, value, words, sequence = _hardware_fields(
-                {'sequence': 0, **meta}, ('layer', 'position', 'key', 'value', 'words', 'sequence'),
-                (8, 24, 16, 16, 16, 8))
-            word |= sequence << 80
+            layer, position, key, value, words, sequence, speculative = _hardware_fields(
+                {'sequence': 0, 'speculative': 0, **meta},
+                ('layer', 'position', 'key', 'value', 'words', 'sequence', 'speculative'),
+                (8, 24, 16, 16, 16, 8, 1))
+            if speculative and not sequence:
+                raise ValueError('speculation requires a paged sequence')
+            word |= (sequence << 80) | (speculative << 88)
             regions = [_hardware_region(key, words, local_words),
                        _hardware_region(value, words, local_words)]
             if not words or any(not initialized.issuperset(region) for region in regions):

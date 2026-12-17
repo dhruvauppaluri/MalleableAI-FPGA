@@ -270,3 +270,19 @@ operations. Each operation commits consecutive destination words in order.
 In the event of a failing element in RMS, RoPE or SwiGLU, the valid earlier
 lanes are written, the failing and later lanes are masked and in-flight
 valid bits are flushed. An inactive tail lane cannot trigger a fault.
+
+## Paged speculative history
+
+SEQ_APPEND bit 88 stages a draft for a nonzero sequence. Position must equal
+the committed length plus the owner's pending count. Each layer can hold one
+owner's draft of up to eight positions, each at most 1,024 words per K or V
+across all heads by default. The owner sees the combined history through
+SEQ_ATTEND. Other owners can advance committed histories independently.
+An unresolved owner cannot close or append directly to that layer.
+
+SEQ_COMMIT (22) and SEQ_ROLLBACK (23) select layer [23:16] and sequence
+[31:24]. Higher bits must be zero. Sequence zero selects the existing STATE
+operation. A nonzero sequence must own a nonempty tail. Rollback discards
+all drafts without an AXI write. Commit writes them in order and publishes
+length after the final successful response. A failed commit can leave
+partially overwritten pages. Rebuild affected history before resuming.

@@ -42,3 +42,14 @@ class PagedAttentionTests(unittest.TestCase):
                          ('SEQ_CLOSE', dict(sequence=1, blocks=1))]:
             with self.subTest(op=op, args=args), self.assertRaises(ValueError):
                 emit_hardware_v1([Instr(op, 'invalid', args)])
+
+    def test_speculative_fields(self):
+        for op, code in [('SEQ_COMMIT', 22), ('SEQ_ROLLBACK', 23)]:
+            word = emit_hardware_v1([Instr(op, 'resolve', dict(layer=2, sequence=3))])[0]
+            self.assertEqual(word >> 16, 0x302)
+            self.assertEqual(word & 255, code)
+        for sequence, speculative in [(0, 1), (1, 2)]:
+            args = dict(layer=0, position=0, key=0, value=8, words=8,
+                        sequence=sequence, speculative=speculative)
+            with self.assertRaisesRegex(ValueError, 'speculat' if sequence == 0 else 'range'):
+                emit_hardware_v1([Instr('SEQ_APPEND', 'draft', args)])

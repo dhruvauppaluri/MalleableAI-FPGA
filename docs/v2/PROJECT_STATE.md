@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-17 · Speculative history
+
+[Eight draft positions](handoffs/11-tail.md) can be read, committed or
+discarded independently per layer. The compiler exposes explicit commands.
+Automatic draft generation and acceptance remain outside the decoder.
+
 ## 2026-12-17 · Paged attention
 
 [The block table](handoffs/10-paged-attention.md) now serves interleaved

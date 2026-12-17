@@ -576,6 +576,42 @@ module v2_axi_top_tb #(
         end
     endtask
 
+    task automatic tail_faults;
+        integer trial, pos;
+        reg [127:0] draft;
+        begin
+            for (trial=0; trial<10; trial=trial+1) begin
+                reset_test();
+                seq_configure(0,32'h8000,32'h9000,64);
+                run_command(seq_cfg_word(6,0,4,64'd32),0);
+                run_command({48'd0,16'd16,16'd0,32'd0,8'd10,8'd2},0);
+                draft=seq_append_word(9,0,0,0,8,1) | (128'd1<<88);
+                if (trial==0) run_command(seq_append_word(9,0,0,0,8,0) | (128'd1<<88),1);
+                else begin
+                    run_command(128'h0619,0);
+                    run_command(128'h10719,0);
+                    run_command(128'h101081a,0);
+                    run_command(128'h102091a,0);
+                    if (trial>2) run_command(draft,0);
+                    case (trial)
+                        1: run_command(128'h01000a16,1);
+                        2: run_command(128'h01000a17,1);
+                        3: run_command(128'h02000a16,1);
+                        4: run_command(128'h010a1b,1);
+                        5: run_command(seq_append_word(9,0,1,0,8,1),1);
+                        6: run_command(seq_append_word(9,0,0,0,8,2) | (128'd1<<88),1);
+                        7: run_command(128'h101000a17,1);
+                        8: run_command(seq_append_word(9,0,1,0,8,1) | (128'd3<<88),1);
+                        default: for (pos=1; pos<=8; pos=pos+1)
+                            run_command(seq_append_word(9,0,24'(pos),0,8,1) | (128'd1<<88),pos==8);
+                    endcase
+                end
+                if (dut.counter[13]!=0) $fatal(1,"draft leaked to backing memory");
+            end
+            $display("PASS: speculative ownership, depth, reserved bits and write isolation");
+        end
+    endtask
+
     task automatic page_faults;
         integer trial;
         reg [127:0] seed, allocate, release_id;
@@ -1225,6 +1261,11 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("tail_faults")) begin
+            tail_faults();
+            $finish;
+            @(negedge clk);
+        end
         if ($test$plusargs("page_faults")) begin
             page_faults();
             $finish;

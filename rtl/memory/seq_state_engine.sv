@@ -36,6 +36,7 @@ module seq_state_engine #(
     parameter integer ADDR_BITS = 34,
     parameter integer POS_BITS = 24,
     parameter integer LAYERS = 32,
+    parameter integer TAIL_WORDS=1024,
     parameter integer BLOCK_TOKENS=32, PID=7, SID=2,
     parameter integer MAX_HEAD_DIM = 8,
     parameter integer VLANES = 4,
@@ -138,7 +139,7 @@ module seq_state_engine #(
                      F_CAPACITY = 4;
 
     initial begin
-        if (BLOCK_TOKENS<2 || (BLOCK_TOKENS & (BLOCK_TOKENS-1))!=0 ||
+        if (TAIL_WORDS<1 || BLOCK_TOKENS<2 || (BLOCK_TOKENS & (BLOCK_TOKENS-1))!=0 ||
             SID<1 || SID>7 || PID<1 || PID>15 || PID+$clog2(BLOCK_TOKENS)>=POS_BITS)
             $fatal(1,"invalid sequence block table geometry");
         if (BW < 2 || (DATA_BYTES & (DATA_BYTES - 1)) != 0)
@@ -216,10 +217,31 @@ module seq_state_engine #(
         have_capacity[ql] && q_required<=mapped_slots && physical_bytes<=64'(head_stride[ql]) &&
         key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
         (key_end<=64'(value_base[ql]) || value_end<=64'(key_base[ql]));
-    wire can_append=query_sequence==0 ? !tables_live :
-        pool_ok && query_position==published && !(&published);
-    wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=published &&
-        (!q_window || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
+    // One speculative workspace per layer. Other sequences retain independent
+    // committed histories. No tentative write touches a live ring entry.
+    reg [3:0] pending [0:LAYERS-1];
+    reg [SID-1:0] draft_owner [0:LAYERS-1];
+    wire owns_tail=pending[ql]!=0 && draft_owner[ql]==query_id;
+    wire [POS_BITS-1:0] visible=published+(owns_tail ? POS_BITS'(pending[ql]) : 0);
+    wire speculative=page_command[88];
+    wire can_append=query_sequence==0 ? !tables_live && !speculative :
+        pool_ok && query_position==visible && !(&visible) &&
+        (speculative ? (pending[ql]==0 || owns_tail) && pending[ql]<8 &&
+                       32'(layer_kv_words)<=TAIL_WORDS : !owns_tail);
+    wire tail_op=page_command[7:0]==22 || page_command[7:0]==23;
+    wire table_legal;
+    integer check_layer;
+    reg closing_dirty;
+    always @* begin
+        closing_dirty=0;
+        for (check_layer=0;check_layer<LAYERS;check_layer=check_layer+1)
+            if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
+                closing_dirty=1;
+    end
+    assign page_legal=tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
+        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && closing_dirty);
+    wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
+        (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
     assign append_legal = can_append && q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
                                                     query_position < capacity[ql]);
     assign attend_legal = can_read && q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
@@ -239,7 +261,7 @@ module seq_state_engine #(
     endfunction
 
     // ----- Command state -----
-    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, A_W = 4, A_B = 5,
+    localparam [3:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
                      S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15;
     reg [3:0] state;
     reg [$clog2(LAYERS)-1:0] layer;
@@ -262,8 +284,8 @@ module seq_state_engine #(
                                             mode[layer], window_log2[layer]);
     wire [PID-1:0] physical_id;
     seq_block_table #(.SID(SID),.PID(PID)) blocks(
-        .clk(clk),.reset(reset),.start(page_start),.command(page_command),
-        .legal(page_legal),.active(tables_live),.done(table_done),
+        .clk(clk),.reset(reset),.start(page_start && !tail_op),.command(page_command),
+        .legal(table_legal),.active(tables_live),.done(table_done),
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
         .lookup(owner),.logical_block(logical_slot[OFFSET +: PID]),.physical_block(physical_id));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
@@ -318,7 +340,9 @@ module seq_state_engine #(
     wire [POS_BITS-1:0] page_left=POS_BITS'(BLOCK_TOKENS)-POS_BITS'(logical_slot[OFFSET-1:0]);
     wire [POS_BITS-1:0] run_left=mode[layer]==WINDOW && att_window-logical_slot<page_left ?
                                   att_window-logical_slot : page_left;
-    wire [POS_BITS-1:0] run_count=position-page_cursor<run_left ? position-page_cursor : run_left;
+    reg [POS_BITS-1:0] committed_end;
+    wire [POS_BITS-1:0] memory_end=position<committed_end ? position : committed_end;
+    wire [POS_BITS-1:0] run_count=memory_end-page_cursor<run_left ? memory_end-page_cursor : run_left;
     wire [31:0] dim32 = {23'd0, head_dim[layer]};
 
     wire reader_ready, reader_valid, reader_done, reader_error;
@@ -383,6 +407,27 @@ module seq_state_engine #(
         end
     end endgenerate
 
+    // A single registered read serves commit and attention. Collect writes
+    // use the same synchronous scratch capture as the ordinary append.
+    localparam integer TAIL_DEPTH=LAYERS*16*TAIL_WORDS;
+    localparam integer TAW=$clog2(TAIL_DEPTH);
+    (* ram_style = "block" *) reg [31:0] tail_ram [0:TAIL_DEPTH-1];
+    reg [31:0] tail_word;
+    reg staging, publishing;
+    reg [2:0] tail_index;
+    reg [8:0] component;
+    reg tail_valid;
+    wire [TAW-1:0] tail_base=TAW'(((32'(layer)*8+32'(tail_index))*2+32'(value_pass))*TAIL_WORDS+
+                                     32'(head)*32'(head_dim[layer]));
+    wire tail_push=state==T_READ && tail_valid && gear_count<GW;
+    wire tail_fetch=state==T_READ && (!tail_valid || tail_push) && component<head_dim[layer];
+    always @(posedge clk) begin
+        if (state==A_READ && staging && capture_pending)
+            tail_ram[tail_base+TAW'(read_capture)]<=scratch_data;
+        if (tail_fetch || (publishing && state==A_READ && read_issue<head_dim[layer]))
+            tail_word<=tail_ram[tail_base+TAW'(state==T_READ ? component : read_issue)];
+    end
+
     wire [31:0] beat_available = BW - {{(31-WORD_SEL){1'b0}}, gear_skip};
     wire [31:0] beat_kept = gear_take < beat_available ? gear_take : beat_available;
     reg [31:0] gear_next [0:GW-1];
@@ -397,6 +442,8 @@ module seq_state_engine #(
                 gear_next[gi] = gi + ATT_LANES < GW ? gear[gi + ATT_LANES] : 32'd0;
             base_count = gear_count - ATT_LANES[$clog2(GW+1)-1:0];
         end
+        if (tail_push)
+            gear_next[base_count]=tail_word;
         if (gear_accept)
             for (gi = 0; gi < BW; gi = gi + 1)
                 if (gi < beat_kept)
@@ -431,6 +478,14 @@ module seq_state_engine #(
     integer clear_layer;
     always @(posedge clk) begin
         if (reset) begin
+            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                pending[clear_layer]<=0;
+            staging<=0;
+            publishing<=0;
+            tail_valid<=0;
+            component<=0;
+            tail_index<=0;
+            committed_end<=0;
             paged<=0;
             owner<=0;
             have_value<=0;
@@ -503,7 +558,7 @@ module seq_state_engine #(
             for (gi = 0; gi < GW; gi = gi + 1)
                 gear[gi] <= gear_next[gi];
             gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
-                          (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0);
+                          (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0) + tail_push;
             if (gear_accept && replay != 0) replay <= replay - 1'b1;
             if (gear_accept) begin
                 gear_skip <= 0;
@@ -513,7 +568,29 @@ module seq_state_engine #(
             case (state)
                 IDLE: begin
                     paged<=0;
-                    if (page_start) begin
+                    staging<=0;
+                    publishing<=0;
+                    if (page_start && tail_op) begin
+                        error<=0;
+                        if (page_command[7:0]==23) begin
+                            pending[ql]<=0;
+                            done<=1;
+                        end else begin
+                            publishing<=1;
+                            paged<=1;
+                            layer<=ql;
+                            position<=published;
+                            owner<=query_id;
+                            tail_index<=0;
+                            head<=0;
+                            value_pass<=0;
+                            read_issue<=0;
+                            read_capture<=0;
+                            capture_pending<=0;
+                            busy<=1;
+                            state<=A_READ;
+                        end
+                    end else if (page_start) begin
                         if (page_command[7:0]==26)
                             for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
                                 lengths[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
@@ -529,6 +606,8 @@ module seq_state_engine #(
                         busy <= 1;
                         state <= P_ISSUE;
                     end else if (append_start) begin
+                        staging<=speculative;
+                        tail_index<=pending[ql][2:0];
                         paged<=query_sequence!=0;
                         owner<=query_id;
                         layer <= ql;
@@ -579,6 +658,7 @@ module seq_state_engine #(
                     end else if (attend_start) begin
                         paged<=query_sequence!=0;
                         owner<=query_id;
+                        committed_end<=published;
                         page_cursor<=query_position-attend_positions;
                         value_pass<=0;
                         layer <= ql;
@@ -599,7 +679,7 @@ module seq_state_engine #(
                 // Present read addresses source..source+dim-1; capture one cycle later.
                 A_READ: begin
                     if (capture_pending) begin
-                        words[read_capture] <= scratch_data;
+                        words[read_capture] <= publishing ? tail_word : scratch_data;
                         read_capture <= read_capture + 1'b1;
                     end
                     if (read_issue < head_dim[layer]) begin
@@ -608,11 +688,28 @@ module seq_state_engine #(
                     end else
                         capture_pending <= 0;
                     if (capture_pending && read_capture + 1'b1 == head_dim[layer]) begin
-                        entry_address <= append_address;
-                        beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
-                        last_beat_address <= (append_address + entry_bytes - 1'b1) &
-                                             ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
-                        state <= A_BEAT;
+                        if (staging) begin
+                            read_capture<=0;
+                            read_issue<=0;
+                            capture_pending<=0;
+                            if (!value_pass) value_pass<=1;
+                            else if (head+1'b1<kv_heads[layer]) begin
+                                head<=head+1'b1;
+                                value_pass<=0;
+                            end else begin
+                                draft_owner[layer]<=owner;
+                                pending[layer]<=pending[layer]+1'b1;
+                                done<=1;
+                                busy<=0;
+                                state<=IDLE;
+                            end
+                        end else begin
+                            entry_address <= append_address;
+                            beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                            last_beat_address <= (append_address + entry_bytes - 1'b1) &
+                                                 ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                            state <= A_BEAT;
+                        end
                     end
                 end
                 A_BEAT: begin
@@ -653,10 +750,21 @@ module seq_state_engine #(
                         read_capture <= 0;
                         state <= A_READ;
                     end else begin
-                        if (paged) lengths[owner*LAYERS+32'(layer)]<=position+1'b1;
-                        done <= 1;
-                        busy <= 0;
-                        state <= IDLE;
+                        if (publishing && {1'b0,tail_index}+4'd1<pending[layer]) begin
+                            tail_index<=tail_index+1'b1;
+                            position<=position+1'b1;
+                            value_pass<=0;
+                            head<=0;
+                            read_issue<=0;
+                            read_capture<=0;
+                            state<=A_READ;
+                        end else begin
+                            if (publishing) pending[layer]<=0;
+                            if (paged) lengths[owner*LAYERS+32'(layer)]<=position+1'b1;
+                            done <= 1;
+                            busy <= 0;
+                            state <= IDLE;
+                        end
                     end
                 end
                 TABLE_WAIT: if (table_done) begin
@@ -679,7 +787,12 @@ module seq_state_engine #(
                     end
                 end
                 S_ISSUE: begin
-                    if (!filled && paged) begin
+                    if (!filled && paged && page_cursor>=committed_end) begin
+                        tail_index<=3'(page_cursor-committed_end);
+                        component<=0;
+                        tail_valid<=0;
+                        state<=T_READ;
+                    end else if (!filled && paged) begin
                         seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(physical_slot)*entry_bytes;
                         seg_words[0]<=32'(run_count)*dim32;
                         segment<=0;
@@ -737,6 +850,22 @@ module seq_state_engine #(
                             segment <= segment + 1'b1;
                             state <= S_ISSUE;
                         end
+                    end
+                end
+                T_READ: begin
+                    if (tail_fetch) begin
+                        component<=component+1'b1;
+                        tail_valid<=1;
+                    end else if (tail_push) begin
+                        tail_valid<=0;
+                        if (page_cursor+1'b1<position) begin
+                            page_cursor<=page_cursor+1'b1;
+                            state<=S_ISSUE;
+                        end else if (!value_pass) begin
+                            value_pass<=1;
+                            page_cursor<=att_first;
+                            state<=S_ISSUE;
+                        end else state<=S_DRAIN;
                     end
                 end
                 // All requests read; finish when the consumer has taken every word.

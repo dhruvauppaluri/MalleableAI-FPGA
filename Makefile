@@ -702,7 +702,10 @@ test-v2-vector-outputs: $(foreach n,1 2 4 8,$(BUILD_DIR)/scaled_vl$(n)/Vv2_axi_t
 .PHONY: test-v2-paged-attention
 test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
 	$(PYTHON) -m sim.paged_attention $(BUILD_DIR)/paged
+	$(PYTHON) -m sim.sequence_tail $(BUILD_DIR)/paged_tail
 	@set -e; for tb in $^; do \
+		$(CHECK_RTL) $$tb +tail_faults; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_tail +stall_mode=3; \
 		$(CHECK_RTL) $$tb +page_faults; \
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged +stall_mode=3; \
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_decoder +stall_mode=3; \
