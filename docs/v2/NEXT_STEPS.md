@@ -13,8 +13,7 @@ The plan is a snapshot from before the Qwen3 compiler changes.
 2. Check the eight-query score banks and weighted accumulators in Vivado.
 3. Route [migration](handoffs/15-migration.md) to physical DDR in the shell.
    Connect the command ring to the shell.
-4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra
-   projection traffic and qualify additional model families independently.
+4. Preserve the consumed Qwen3 splits. Use the [measured projection traffic](handoffs/26-traffic.md) and qualify additional model families independently.
 5. Scale the [bounded lane checks](handoffs/05-lane-ordering.md) beyond two
    outstanding bursts per lane and ten steps. Continue the
    sequence lifecycle and counter work from ADR-0014.

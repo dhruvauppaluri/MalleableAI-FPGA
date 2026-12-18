@@ -387,6 +387,7 @@ module v2_axi_top_tb #(
     endtask
 
     task automatic run_decoder;
+        reg [63:0] weight_start;
         integer num_steps, step_cycle, step_reads, step_writes, word_address, j;
         integer issued, completed, tag, step_overlap, stall_cycles, conflict_cycles;
         integer dump_fd, range_index, range_words;
@@ -434,6 +435,7 @@ module v2_axi_top_tb #(
             epoch_clock = 0;
             num_steps = 0;
             step_cycle = cycle;
+            weight_start = dut.counter[5];
             step_reads = read_beats;
             step_writes = write_beats;
             step_overlap = 0;
@@ -485,6 +487,10 @@ module v2_axi_top_tb #(
                         $display("TOKEN step=%0d cycles=%0d read_bytes=%0d write_bytes=%0d overlap=%0d axi_stalls=%0d conflict=%0d",
                                  num_steps, cycle-step_cycle, 4*(read_beats-step_reads),
                                  4*(write_beats-step_writes), step_overlap, stall_cycles, conflict_cycles);
+                        if ($test$plusargs("weight_trace"))
+                            $display("WEIGHTS step=%0d beats=%0d bytes=%0d", num_steps,
+                                     dut.counter[5]-weight_start, (dut.counter[5]-weight_start)*STREAM_BYTES);
+                        weight_start = dut.counter[5];
                         num_steps = num_steps + 1;
                         epoch_pending = replay_epochs;
                         step_cycle = cycle;

@@ -14,7 +14,7 @@ exports them. The compiler names live in `compiler/codegen.py`
 | 2 | `completed_commands` | a completion handshake occurs |
 | 3 | `narrow_read_beats` | a 32-bit `m_axi` R beat is accepted |
 | 4 | `narrow_write_beats` | a 32-bit `m_axi` W beat is accepted |
-| 5 | `stream_read_beats` | a wide `w_axi` R beat is accepted |
+| 5 | `stream_read_beats` | adds the accepted wide weight beats across all HBM lanes |
 | 6 | `stream_starved_cycles` | the stream engine wants a weight beat and none is buffered |
 | 7 | `matrix_cycles` | the FSM is in a GEMV/GEMM or STREAM_GEMV state |
 | 8 | `vector_cycles` | the FSM is in a vector, attention or argmax/requantise state |
@@ -76,3 +76,10 @@ when the next command is legal. A reused tag waits for retirement. SYNC
 waits for both tags to drain and blocks the next issue through completion.
 An unexpected tag, completion error or malformed fetch halts issue and
 suppresses notification. The host must check the fault signal too.
+
+## Decoder weight trace
+
+Pass `+weight_trace` to the decoder testbench to report the counter 5
+delta at each SYNC. WEIGHTS bytes equal accepted beats times STREAM_BYTES.
+TOKEN read_bytes counts narrow reads independently. Sequence reads are
+reported separately by counter 12. See [full Qwen measurements](handoffs/26-traffic.md).
