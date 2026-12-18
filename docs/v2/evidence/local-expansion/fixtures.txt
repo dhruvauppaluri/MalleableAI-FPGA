@@ -1,0 +1,14 @@
+[shared/qwen_real]
+000004eb
+05a93c56
+0010b0d0
+0000fff3
+fd417e8eaee380893b647641c61453e729ce5ea474315b9ff473b500450de33b  build/shared/qwen_real/decoder.commands
+302cabd7902cec1b2505fa5aeb323ac66293e1549b2641b8de30bcff3024ff03  build/shared/qwen_real/decoder.checks
+[shared/wide_full]
+0000374b
+1223e5e4
+0050b05e
+0000ff93
+40990f90929af88010d27f12319e6a48ffa3432a9dd199c7695ce0be9b39e472  build/shared/wide_full/decoder.commands
+ce7c1abc12b21df54f07a8642ba5328e3f04335528af3887d3dcb54b77850709  build/shared/wide_full/decoder.checks

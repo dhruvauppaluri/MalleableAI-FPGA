@@ -1,0 +1,29 @@
+{
+  "residual_projection": true,
+  "split_sha256": "49e6c983f5ee25feb282a2b8170917781b86109c36c749c43b5960f7d0c3870c",
+  "checkpoint": {
+    "config.json": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+    "model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+  },
+  "sources": {
+    "compiler/scaled_integer.py": "85ae13852c4e326721f6742630b8583dd17ebac5004b8c76316917c551f7e963",
+    "sim/qwen_checkpoint.py": "67c77de135a5bca32a79e4bc5bc0366984df5e773de6e71d483a35c80eb962c2",
+    "sim/qwen_quality.py": "89303f04d861e02a4383a4a6c635c8714ae47c204299e6df1c3c6de852322922",
+    "malleable/llm/quality.py": "c8ff4f20ba2140643f52a10290b97b47ad2d1bb6864d2c45445262987f8ebc28",
+    "sim/native_projection.py": "1ccd9a4ddb0428fddcc0699bcb798a52e300d5b824382a1b0972533a2638e1dc",
+    "sim/qwen_dot.cpp": "998b92c8560b741e51dcf3b91de809e562a5ef96066cd49bfee660bf7377d50a",
+    "native_binary": "1e56842f943178bfb1a2430b001c331391e28386fc8d4eb84d7b5d8647efdc4a"
+  },
+  "torch": "2.15.0",
+  "transformers": "5.27.1",
+  "numpy": "2.5.5",
+  "documents": 4,
+  "targets": 115,
+  "matches": 112,
+  "float_nll": 4.164825416612445,
+  "q16_nll": 4.182586377856666,
+  "nll_degradation": 0.004264515187929893,
+  "next_token_agreement": 0.9739130434782609,
+  "passed": true
+}

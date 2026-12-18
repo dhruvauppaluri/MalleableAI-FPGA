@@ -1,0 +1,13 @@
+{
+  "prefix_sha256": "a0eb96a4671664d39fdad8c86a52729764edac5ff1e665abcfc0db34bb65543d",
+  "factors": [
+    "A1",
+    "A2",
+    "A3",
+    "A4"
+  ],
+  "fallback": [
+    3,
+    14
+  ]
+}

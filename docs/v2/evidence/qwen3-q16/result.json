@@ -1,0 +1,25 @@
+{
+  "split_sha256": "f5b869258b1362989dd569560c1ccbfc9203957f3870712d7991e1d8f9897ad8",
+  "checkpoint": {
+    "config.json": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+    "model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+  },
+  "sources": {
+    "compiler/scaled_integer.py": "f7b6ce864e8f541ddfca0f66719fa089caa4d3a8c694245dea0b046722a1cc60",
+    "sim/qwen_checkpoint.py": "67c77de135a5bca32a79e4bc5bc0366984df5e773de6e71d483a35c80eb962c2",
+    "sim/qwen_quality.py": "9df124787a0a29f9d210335e1f56cafa81c148ce583c82e9b8fc4ab3aadbdd0b",
+    "malleable/llm/quality.py": "c8ff4f20ba2140643f52a10290b97b47ad2d1bb6864d2c45445262987f8ebc28"
+  },
+  "torch": "2.15.0",
+  "transformers": "5.27.1",
+  "numpy": "2.5.5",
+  "documents": 4,
+  "targets": 129,
+  "matches": 108,
+  "float_nll": 3.561278623004566,
+  "q16_nll": 3.675987890546735,
+  "nll_degradation": 0.032210135652175335,
+  "next_token_agreement": 0.8372093023255814,
+  "passed": false
+}

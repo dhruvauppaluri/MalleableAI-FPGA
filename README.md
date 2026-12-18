@@ -51,9 +51,7 @@ should allow a much faster clock. That clock gain has not been measured yet.
 
 ## In progress: a real model, Qwen3-0.6B
 
-This work is on the branch
-[`claude/sequence-state-engine-plan`](https://github.com/dhruvauppaluri/MalleableAI-FPGA/tree/claude/sequence-state-engine-plan)
-and is not merged into `main` yet. Everything is still RTL simulation.
+Everything here is still RTL simulation.
 
 - **All 28 layers of Qwen3-0.6B run bit-exact.** With the real weights and the full
   151,936-token vocabulary, Verilator matched all 3,172,818 checked values against the host
@@ -71,9 +69,9 @@ and is not merged into `main` yet. Everything is still RTL simulation.
   draft positions, one KV stream shared by up to eight query heads, and weights striped
   across 1–32 HBM ports.
 
-Sources on the branch: [Qwen3 baseline](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-q16/README.md),
-[corrected path](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-correction/README.md),
-[project state](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/PROJECT_STATE.md).
+Sources: [Qwen3 baseline](docs/v2/evidence/qwen3-q16/README.md),
+[corrected path](docs/v2/evidence/qwen3-correction/README.md),
+[project state](docs/v2/PROJECT_STATE.md).
 
 ## Status
 
@@ -94,7 +92,8 @@ Version 1 is preserved at tag `v1-four-personality-baseline`.
 ```text
 rtl/controller/   command state machine, vector ops, fabric configuration
 rtl/compute/      stream_gemv weight-streaming matrix engine
-rtl/memory/       banked scratch memory, wide AXI stream reader, DMA
+rtl/memory/       banked scratch memory, wide AXI stream reader, DMA, sequence state engine
+                  and block tables, HBM lanes (striped reader, lane fabric, 512/256 adapter, benchmark)
 rtl/arith/        exact pipelined and sequential dividers
 compiler/         integer reference model, decoder lowering, code generation
 sim/              test benches, fixture generators, benchmarks
@@ -124,6 +123,7 @@ PYTHONPATH=. python3 sim/benchmark_stream.py build/scaled_checkpoint/Vv2_axi_top
 ## Further reading
 
 - [Project state](docs/v2/PROJECT_STATE.md) and [next steps](docs/v2/NEXT_STEPS.md)
+- [Sequence state engine plan](docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md), [remaining work](docs/v2/REMAINING_WORK_PLAN.md) and [HBM benchmark](docs/v2/HBM_BENCHMARK.md)
 - [Architecture audit](docs/v2/AUDIT_20261130.md) and [design critique](docs/v2/DESIGN_CRITIQUE.md)
 - [Integer decoder contract](docs/v2/SCALED_INTEGER_CONTRACT.md) and [numerical validation](docs/v2/NUMERICAL_VALIDATION.md)
 - [Hardware counters](docs/v2/TELEMETRY.md)

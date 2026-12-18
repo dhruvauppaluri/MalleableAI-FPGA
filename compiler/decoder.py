@@ -11,7 +11,7 @@ from .isa import Instr
 @dataclass(frozen=True)
 class DecoderProgram:
     commands: tuple
-    memory: tuple
+    memory: tuple | memoryview
     observations: dict
     scratch_words: int
     telemetry: tuple = ()

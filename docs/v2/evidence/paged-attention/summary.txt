@@ -1,0 +1,10 @@
+PASS: 18 page faults including lifetime, capacity, order, region overlap and address wrap
+SEQ read_beats=8492 write_beats=3672 starved_cycles=8564
+PASS: RTL decoder verified 153 tokens and 21024 reference words
+SEQ read_beats=6798 write_beats=276 starved_cycles=5112
+PASS: RTL decoder verified 21 tokens and 6373 reference words
+PASS: 18 page faults including lifetime, capacity, order, region overlap and address wrap
+SEQ read_beats=8492 write_beats=3672 starved_cycles=31885
+PASS: RTL decoder verified 153 tokens and 21024 reference words
+SEQ read_beats=6798 write_beats=276 starved_cycles=21732
+PASS: RTL decoder verified 21 tokens and 6373 reference words

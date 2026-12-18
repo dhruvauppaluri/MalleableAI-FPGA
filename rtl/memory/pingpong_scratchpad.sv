@@ -1,3 +1,4 @@
+// Regression only. The V2 product top does not instantiate this module.
 `timescale 1ns/1ps
 
 // Two-bank scratchpad with exclusive ownership. Compute uses the active bank

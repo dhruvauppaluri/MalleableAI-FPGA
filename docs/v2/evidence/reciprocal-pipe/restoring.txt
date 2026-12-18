@@ -1,0 +1,20 @@
+TOKEN step=0 cycles=24357 read_bytes=17256 write_bytes=648 overlap=0 axi_stalls=9926 conflict=0
+TOKEN step=1 cycles=11341 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=651 conflict=0
+TOKEN step=2 cycles=11821 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=618 conflict=0
+TOKEN step=3 cycles=12273 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=537 conflict=0
+TOKEN step=4 cycles=12801 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=543 conflict=0
+TOKEN step=5 cycles=13270 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=534 conflict=0
+TOKEN step=6 cycles=13829 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=579 conflict=0
+TOKEN step=7 cycles=14408 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=640 conflict=0
+TOKEN step=8 cycles=14814 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=544 conflict=0
+TOKEN step=9 cycles=15390 read_bytes=704 write_bytes=648 overlap=0 axi_stalls=615 conflict=0
+TOKEN step=10 cycles=4596 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=295 conflict=0
+TOKEN step=11 cycles=4721 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=321 conflict=0
+TOKEN step=12 cycles=4701 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=304 conflict=0
+TOKEN step=13 cycles=4681 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=256 conflict=0
+TOKEN step=14 cycles=4796 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=322 conflict=0
+TOKEN step=15 cycles=4800 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=323 conflict=0
+TOKEN step=16 cycles=4791 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=269 conflict=0
+TOKEN step=17 cycles=4860 read_bytes=416 write_bytes=252 overlap=0 axi_stalls=294 conflict=0
+SEQ read_beats=9408 write_beats=384 starved_cycles=6173
+PASS: RTL decoder verified 18 tokens and 4656 reference words

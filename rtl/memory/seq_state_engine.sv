@@ -1,0 +1,1089 @@
+`timescale 1ns/1ps
+
+// Sequence state engine (ADR-0014, docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md).
+//
+// Owns per-sequence state in external memory and moves it; it does no
+// arithmetic. Compute engines see streams, never addresses.
+//
+//   cfg      per-layer descriptor registers (SEQ_CFG): key and value base
+//            addresses, head stride, geometry, mode, window, capacity.
+//   append   SEQ_APPEND: reads each KV head's new key and value words from
+//            scratch (one-cycle read latency) and writes them to the head's
+//            entry with single-beat wide AXI writes and byte strobes.
+//   attend   SEQ_ATTEND: streams one KV head's keys for `positions` entries,
+//            then its values, to the attention unit, ATT_LANES words per beat.
+//
+// Modes: FULL (entry p at slot p) and WINDOW (a ring of 2^ring_log2 slots,
+// position p in slot p mod ring; attention streams the last
+// min(count, window) positions, oldest first, as at most two contiguous
+// segments). The window (the capacity field in WINDOW mode) may be smaller
+// than the ring: a batched prefill appends every position of the batch before
+// the first of them attends, so the ring must also hold the batch's newer
+// positions without overwriting the oldest one still in a window.
+//
+// STATE (convolution taps, recurrent state): a fixed slot of `capacity` words
+// per layer, kept as two copies at key_base and key_base + head_stride. One
+// copy is committed. state_read streams the committed copy (ATT_LANES words
+// per beat, on the same stream port as attention); state_write takes the
+// updated slot from state_in into the other copy with wide strobed writes;
+// state_commit makes that copy the committed one, state_rollback discards it.
+// The arithmetic on the slot belongs to its compute engine.
+//
+// Q16 is the only storage format today (one 32-bit word per element). Every
+// address is ADDR_BITS wide. Positions are POS_BITS wide.
+module seq_state_engine #(
+    parameter integer DATA_BYTES = 32,
+    parameter integer ADDR_BITS = 34,
+    parameter integer POS_BITS = 24,
+    parameter integer LAYERS = 32,
+    parameter integer TAIL_WORDS=1024,
+    parameter integer BLOCK_TOKENS=32, PID=7, SID=2,
+    parameter integer MAX_HEAD_DIM = 8,
+    parameter integer VLANES = 4,
+    parameter integer ATT_LANES = 4,
+    parameter integer OUTSTANDING = 4,
+    // Read lanes (hbm_striped_reader): LANES ports, STRIPE_BYTES interleave,
+    // MAX_BURST beats per burst (16 for AXI3 HBM ports).
+    parameter integer LANES = 1,
+    parameter integer STRIPE_BYTES = 4096,
+    parameter integer MAX_BURST = 128,
+    parameter integer LOCAL_ADDRESSING = 0
+) (
+    input wire clk,
+    input wire reset,
+
+    // SEQ_CFG: register write in the dispatch cycle; legality is combinational.
+    input wire cfg_write,
+    input wire [7:0] cfg_layer,
+    input wire [7:0] cfg_field,
+    input wire [63:0] cfg_value,
+    output wire cfg_legal,
+
+    // Queries used by the top level to validate SEQ_APPEND / SEQ_ATTEND.
+    input wire [127:0] page_command,
+    input wire page_start,
+    output wire page_legal,
+    input wire [7:0] query_sequence,
+    input wire [7:0] query_layer,
+    input wire [7:0] query_head,
+    input wire [POS_BITS-1:0] query_position,     // append position / attend count
+    output wire append_legal,
+    output wire attend_legal,
+    output wire [POS_BITS-1:0] attend_positions,  // entries streamed for the count
+    output wire [15:0] layer_kv_words,            // kv_heads * head_dim of the layer
+    output wire [8:0] layer_head_dim,
+
+    input wire prefetch_start, invalidate_start,
+    input wire [31:0] invalidate_address,
+    input wire [15:0] invalidate_words,
+    output wire prefetch_legal,
+    input wire append_start,
+    input wire [15:0] append_key_source,
+    input wire [15:0] append_value_source,
+    input wire attend_start,
+    // STATE slots.
+    output wire [POS_BITS-1:0] state_words,
+    output wire state_legal,                      // query_layer is a usable STATE layer
+    input wire state_read_start,
+    input wire state_write_start,
+    input wire state_commit,
+    input wire state_rollback,
+    input wire state_in_valid,
+    input wire [32*VLANES-1:0] state_in_data,
+    output wire state_in_ready,
+    output reg busy,
+    output reg done,
+    output reg error,
+
+    // Scratch read (one cycle of latency) for appends.
+    output wire [15:0] scratch_address,
+    input wire [31:0] scratch_data,
+
+    // Attention stream.
+    output wire att_valid,
+    output wire [32*VLANES-1:0] att_data,
+    input wire att_ready,
+
+    // Wide AXI read lanes (lane-major buses) and one write master (global addresses).
+    output wire [LANES*ADDR_BITS-1:0] m_axi_araddr,
+    output wire [LANES*8-1:0] m_axi_arlen,
+    output wire [LANES*3-1:0] m_axi_arsize,
+    output wire [LANES*2-1:0] m_axi_arburst,
+    output wire [LANES-1:0] m_axi_arvalid,
+    input wire [LANES-1:0] m_axi_arready,
+    input wire [LANES*8*DATA_BYTES-1:0] m_axi_rdata,
+    input wire [LANES*2-1:0] m_axi_rresp,
+    input wire [LANES-1:0] m_axi_rlast,
+    input wire [LANES-1:0] m_axi_rvalid,
+    output wire [LANES-1:0] m_axi_rready,
+    output reg [ADDR_BITS-1:0] m_axi_awaddr,
+    output wire [7:0] m_axi_awlen,
+    output wire [2:0] m_axi_awsize,
+    output wire [1:0] m_axi_awburst,
+    output reg m_axi_awvalid,
+    input wire m_axi_awready,
+    output reg [8*DATA_BYTES-1:0] m_axi_wdata,
+    output reg [DATA_BYTES-1:0] m_axi_wstrb,
+    output wire m_axi_wlast,
+    output reg m_axi_wvalid,
+    input wire m_axi_wready,
+    input wire [1:0] m_axi_bresp,
+    input wire m_axi_bvalid,
+    output wire m_axi_bready
+);
+    localparam integer BW = DATA_BYTES / 4;                 // words per beat
+    localparam integer SIZE = $clog2(DATA_BYTES);
+    localparam integer WORD_SEL = $clog2(BW);
+    localparam [1:0] FULL = 2'd0, WINDOW = 2'd1, STATE = 2'd2;
+    localparam [7:0] F_KEY_BASE = 0, F_VALUE_BASE = 1, F_HEAD_STRIDE = 2, F_GEOMETRY = 3,
+                     F_CAPACITY = 4;
+
+    initial begin
+        if (TAIL_WORDS<1 || BLOCK_TOKENS<2 || (BLOCK_TOKENS & (BLOCK_TOKENS-1))!=0 ||
+            SID<1 || SID>7 || PID<1 || PID>15 || PID+$clog2(BLOCK_TOKENS)>=POS_BITS)
+            $fatal(1,"invalid sequence block table geometry");
+        if (BW < 2 || (DATA_BYTES & (DATA_BYTES - 1)) != 0)
+            $fatal(1, "DATA_BYTES must be a power of two of at least 8");
+        if (ATT_LANES > BW || ATT_LANES > VLANES || MAX_HEAD_DIM % ATT_LANES != 0)
+            $fatal(1, "ATT_LANES must divide the head and fit a beat and the vector lanes");
+    end
+
+    // ----- Per-layer descriptors -----
+    reg [ADDR_BITS-1:0] key_base [0:LAYERS-1];
+    reg [ADDR_BITS-1:0] value_base [0:LAYERS-1];
+    reg [ADDR_BITS-1:0] head_stride [0:LAYERS-1];
+    reg [7:0] kv_heads [0:LAYERS-1];
+    reg [8:0] head_dim [0:LAYERS-1];
+    reg [1:0] mode [0:LAYERS-1];
+    reg [4:0] window_log2 [0:LAYERS-1];
+    reg [POS_BITS-1:0] capacity [0:LAYERS-1];
+    localparam integer OFFSET=$clog2(BLOCK_TOKENS);
+    wire tables_live, table_done, opened;
+    wire [PID:0] reserved, extent;
+    reg [LAYERS-1:0] have_value;
+    reg [LAYERS-1:0] configured, have_base, have_stride, have_capacity;
+    reg [LAYERS-1:0] state_copy;                  // committed STATE copy (0 or 1)
+    reg [LAYERS-1:0] state_dirty;                 // the other copy holds an uncommitted update
+
+    // Geometry word: [7:0] kv heads, {[18], [15:8]} head dim, [17:16] mode,
+    // [23:20] format (0 = Q16), [28:24] log2 ring slots (WINDOW mode).
+    wire [7:0] g_heads = cfg_value[7:0];
+    wire [8:0] g_dim = {cfg_value[18], cfg_value[15:8]};
+    wire [1:0] g_mode = cfg_value[17:16];
+    wire [3:0] g_format = cfg_value[23:20];
+    wire [4:0] g_window = cfg_value[28:24];
+    wire geometry_legal = g_heads != 0 && g_dim != 0 && g_dim <= MAX_HEAD_DIM &&
+                          g_dim % ATT_LANES == 0 && g_format == 0 &&
+                          (g_mode == FULL || g_mode == STATE || (g_mode == WINDOW && g_window < POS_BITS)) &&
+                          cfg_value[63:29] == 0 && cfg_value[19] == 0 &&
+                          g_dim <= 256;
+    wire layer_ok = cfg_layer < LAYERS;
+    wire [$clog2(LAYERS)-1:0] cfg_index = cfg_layer[$clog2(LAYERS)-1:0];
+    assign cfg_legal = !tables_live && layer_ok && (
+        (cfg_field == F_KEY_BASE || cfg_field == F_VALUE_BASE || cfg_field == F_HEAD_STRIDE) ?
+            (cfg_value >> ADDR_BITS) == 0 && cfg_value[1:0] == 2'b00 :
+        cfg_field == F_GEOMETRY ? geometry_legal :
+        cfg_field == F_CAPACITY ? cfg_value != 0 && (cfg_value >> POS_BITS) == 0 : 1'b0);
+
+    // ----- Legality queries -----
+    wire q_layer_ok = query_layer < LAYERS && configured[query_layer[$clog2(LAYERS)-1:0]];
+    wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
+    wire q_window = mode[ql] == WINDOW;
+    wire q_state = mode[ql] == STATE;
+    assign state_words = capacity[ql];
+    wire [ADDR_BITS+1:0] slot_end = {2'b0,key_base[ql]} + {2'b0,head_stride[ql]} +
+                                    ({{(ADDR_BITS+2-POS_BITS){1'b0}},capacity[ql]} << 2);
+    assign state_legal = q_layer_ok && q_state && have_base[ql] && have_stride[ql] &&
+        have_capacity[ql] && slot_end <= {2'b01,{ADDR_BITS{1'b0}}} &&
+        capacity[ql] % ATT_LANES == 0 &&
+        key_base[ql][SIZE-1:0] == 0 && head_stride[ql][SIZE-1:0] == 0 &&
+        {{(ADDR_BITS-POS_BITS){1'b0}}, capacity[ql]} * 4 <= head_stride[ql];
+    // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
+    wire [POS_BITS:0] ring_size = {{POS_BITS{1'b0}}, 1'b1} << window_log2[ql];
+    assign attend_positions = q_window && query_position > capacity[ql] ? capacity[ql] : query_position;
+    // Only published appends can be read. Length is per sequence and layer,
+    // so the next layer may trail a batched prefill. Sequence zero is
+    // unavailable while the pool is live to prevent contiguous aliases.
+    wire [SID-1:0] query_id=SID'(query_sequence-1'b1);
+    reg [POS_BITS-1:0] lengths [0:(1<<SID)*LAYERS-1];
+    wire [POS_BITS-1:0] published=lengths[query_id*LAYERS+32'(ql)];
+    wire [POS_BITS:0] mapped_slots=(POS_BITS+1)'(reserved)<<OFFSET;
+    wire [POS_BITS:0] q_required=q_window ? ring_size : {1'b0,capacity[ql]};
+    wire [63:0] physical_bytes=64'(extent)*BLOCK_TOKENS*head_dim[ql]*4;
+    wire [63:0] region_bytes=64'(head_stride[ql])*kv_heads[ql];
+    wire [63:0] key_end=64'(key_base[ql])+region_bytes;
+    wire [63:0] value_end=64'(value_base[ql])+region_bytes;
+    wire pool_ok=opened && have_base[ql] && have_value[ql] && have_stride[ql] &&
+        have_capacity[ql] && q_required<=mapped_slots && physical_bytes<=64'(head_stride[ql]) &&
+        key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
+        (key_end<=64'(value_base[ql]) || value_end<=64'(key_base[ql]));
+    // One speculative workspace per layer. Other sequences retain independent
+    // committed histories. No tentative write touches a live ring entry.
+    reg [3:0] pending [0:LAYERS-1];
+    reg [SID-1:0] draft_owner [0:LAYERS-1];
+    wire owns_tail=pending[ql]!=0 && draft_owner[ql]==query_id;
+    wire [POS_BITS-1:0] visible=published+(owns_tail ? POS_BITS'(pending[ql]) : 0);
+    wire speculative=page_command[88];
+    // A borrowed span is addressed by absolute position. A child writing
+    // the rest of a partial block never touches its parent's reservation.
+    localparam integer HISTORIES=(1<<SID)*LAYERS;
+    reg [POS_BITS-1:0] borrowed [0:HISTORIES-1];
+    reg [SID-1:0] parent_id [0:HISTORIES-1];
+    wire migrating_op=page_command[7:0]==29 || page_command[7:0]==30;
+    wire restore_op=page_command[7:0]==30;
+    wire [POS_BITS-1:0] image_length=POS_BITS'(page_command[55:32]);
+    wire [POS_BITS-1:0] image_start=q_window && {1'b0,image_length}>ring_size ?
+        image_length-ring_size[POS_BITS-1:0] : 0;
+    wire [63:0] image_base=64'(page_command[92:56]);
+    wire [63:0] image_bytes=64'(image_length-image_start)*kv_heads[ql]*head_dim[ql]*8;
+    wire migration_ok=ADDR_BITS>=37 && q_layer_ok && !q_state && pool_ok && !owns_tail &&
+        page_command[127:93]==0 && image_length!=0 && 24'(image_length)==page_command[55:32] &&
+        image_base>=(64'd16<<30) && image_base+image_bytes<=(64'd80<<30) &&
+        key_end<=(64'd16<<30) && value_end<=(64'd16<<30) &&
+        image_base[SIZE-1:0]==0 && head_dim[ql]%BW==0 &&
+        key_base[ql][SIZE-1:0]==0 && value_base[ql][SIZE-1:0]==0 && head_stride[ql][SIZE-1:0]==0 &&
+        (q_window ? {1'b0,capacity[ql]}<=ring_size : image_length<=capacity[ql]) &&
+        (restore_op ? published==0 : published==image_length);
+    wire copy_op=page_command[7:0]==28;
+    wire [SID-1:0] destination=SID'(page_command[39:32]-1'b1);
+    wire [POS_BITS-1:0] copy_count=POS_BITS'(page_command[63:40]);
+    wire destination_live;
+    wire [PID:0] destination_length, destination_extent;
+    wire [31:0] src_row=query_id*LAYERS+32'(ql);
+    wire [31:0] dst_row=destination*LAYERS+32'(ql);
+    wire snapshot=copy_op && page_command[31:24]==0;
+    wire [$clog2(LAYERS)-1:0] target_layer=page_command[32 +: $clog2(LAYERS)];
+    wire [ADDR_BITS+1:0] target_end={2'b0,key_base[target_layer]}+
+        {2'b0,head_stride[target_layer]}+((ADDR_BITS+2)'(capacity[target_layer])<<2);
+    wire snapshot_ok=state_legal && page_command[127:40]==0 &&
+        32'(page_command[39:32])<LAYERS && target_layer!=ql && configured[target_layer] &&
+        mode[target_layer]==STATE && have_base[target_layer] && have_stride[target_layer] &&
+        have_capacity[target_layer] && !state_dirty[target_layer] &&
+        capacity[target_layer]==capacity[ql] && target_end<={2'b01,{ADDR_BITS{1'b0}}} &&
+        key_base[target_layer][SIZE-1:0]==0 && head_stride[target_layer][SIZE-1:0]==0 &&
+        ADDR_BITS'(capacity[ql])*4<=head_stride[target_layer] &&
+        (slot_end<={2'b0,key_base[target_layer]} || target_end<={2'b0,key_base[ql]});
+    wire copy_ok=q_layer_ok && !q_state && pool_ok && destination_live &&
+        destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
+        (q_window ? copy_count==published : copy_count<=published) &&
+        q_required<=((POS_BITS+1)'(destination_length)<<OFFSET) &&
+        64'(destination_extent)*BLOCK_TOKENS*head_dim[ql]*4<=64'(head_stride[ql]) &&
+        borrowed[src_row]==0 && lengths[dst_row]==0 && !owns_tail &&
+        !(pending[ql]!=0 && draft_owner[ql]==destination);
+    integer h;
+    reg parent_busy, frozen;
+    always @* begin
+        parent_busy=0;
+        frozen=0;
+        for (h=0;h<HISTORIES;h=h+1) begin
+            if (borrowed[h]!=0 && parent_id[h]==SID'(page_command[23:16]-1'b1))
+                parent_busy=1;
+            if (borrowed[h]!=0 && parent_id[h]==query_id && h%LAYERS==32'(ql))
+                frozen=1;
+        end
+    end
+    wire can_append=query_sequence==0 ? !tables_live && !speculative :
+        pool_ok && !(q_window && frozen) && query_position==visible && !(&visible) &&
+        (speculative ? (pending[ql]==0 || owns_tail) && pending[ql]<8 &&
+                       32'(layer_kv_words)<=TAIL_WORDS : !owns_tail);
+    wire tail_op=page_command[7:0]==22 || page_command[7:0]==23;
+    wire table_legal;
+    integer check_layer;
+    reg closing_dirty;
+    always @* begin
+        closing_dirty=0;
+        for (check_layer=0;check_layer<LAYERS;check_layer=check_layer+1)
+            if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
+                closing_dirty=1;
+    end
+    assign page_legal=migrating_op ? migration_ok : snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
+        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (closing_dirty || parent_busy));
+    wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
+        (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
+    assign append_legal = can_append && q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
+                                                    query_position < capacity[ql]);
+    assign attend_legal = can_read && q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
+                          (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
+    assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {7'd0, head_dim[ql]} : 16'd0;
+    assign layer_head_dim = q_layer_ok ? head_dim[ql] : 9'd0;
+
+    // Slot of a position under the layer's mode.
+    function automatic [POS_BITS-1:0] slot_of;
+        input [POS_BITS-1:0] position;
+        input [1:0] layer_mode;
+        input [4:0] log2_window;
+        begin
+            slot_of = layer_mode == WINDOW ?
+                position & ((({{(POS_BITS-1){1'b0}}, 1'b1}) << log2_window) - 1'b1) : position;
+        end
+    endfunction
+
+    // ----- Command state -----
+    localparam [4:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18;
+    reg [4:0] state;
+    reg copying, migrating, restoring;
+    reg [ADDR_BITS-1:0] image_cursor;
+    reg [POS_BITS-1:0] image_limit;
+    reg [ADDR_BITS-1:0] copy_address;
+    reg [$clog2(LAYERS)-1:0] layer;
+    reg [7:0] head;
+    reg value_pass;                       // append: K then V for each head; attend: K then V
+    reg [POS_BITS-1:0] position;          // append position / attend count
+    reg [15:0] key_source, value_source;
+
+    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-9){1'b0}}, head_dim[layer]} << 2;
+
+    // ----- Append: read one head's words, then write the beats they touch -----
+    reg [31:0] words [0:MAX_HEAD_DIM-1];
+    reg [8:0] read_issue, read_capture;
+    reg capture_pending;
+    reg [ADDR_BITS-1:0] entry_address, beat_address, last_beat_address;
+    reg paged;
+    reg [SID-1:0] owner;
+    reg [POS_BITS-1:0] page_cursor;
+    wire [POS_BITS-1:0] logical_slot=slot_of(state==S_ISSUE || state==S_RUN ? page_cursor : position,
+                                            mode[layer], window_log2[layer]);
+    wire [PID-1:0] physical_id;
+    wire [31:0] active_row=owner*LAYERS+32'(layer);
+    wire shared_run=(state==MOVE_ENTRY && position<borrowed[active_row]) || (state==S_ISSUE || state==S_RUN) && page_cursor<borrowed[active_row];
+    wire [SID-1:0] hint_owner=borrowed[src_row]!=0 ? parent_id[src_row] : query_id;
+    seq_block_table #(.SID(SID),.PID(PID)) blocks(
+        .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op && !migrating_op),.command(page_command),
+        .legal(table_legal),.active(tables_live),.done(table_done),
+        .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
+        .destination_live(destination_live),.destination_length(destination_length),
+        .destination_extent(destination_extent),
+        .lookup(state==IDLE ? hint_owner : shared_run ? parent_id[active_row] : owner),
+        .logical_block(state==IDLE ? {PID{1'b0}} : logical_slot[OFFSET +: PID]),.physical_block(physical_id));
+    wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
+    wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
+    wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
+        ADDR_BITS'(paged ? physical_slot : logical_slot) * entry_bytes;
+    wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
+                                     {8'd0, head} * {7'd0, head_dim[layer]};
+    // Combinational: the word read_issue is presented this cycle, captured next.
+    assign scratch_address = append_word_source + {7'd0, read_issue};
+
+    assign m_axi_awlen = 8'd0;
+    assign m_axi_awsize = SIZE[2:0];
+    assign m_axi_awburst = 2'b01;
+    assign m_axi_wlast = 1'b1;
+    assign m_axi_bready = state == A_B || state == W_B;
+
+    // Beat data and strobes for the beat at beat_address.
+    reg [8*DATA_BYTES-1:0] beat_data;
+    reg [DATA_BYTES-1:0] beat_strobe;
+    integer wi;
+    reg [ADDR_BITS-1:0] word_address;
+    always @* begin
+        beat_data = 0;
+        beat_strobe = 0;
+        for (wi = 0; wi < MAX_HEAD_DIM; wi = wi + 1) begin
+            word_address = entry_address + wi * 4;
+            if (wi < head_dim[layer] &&
+                (word_address >> SIZE) == (beat_address >> SIZE)) begin
+                beat_data[32 * word_address[SIZE-1:2] +: 32] = words[wi];
+                beat_strobe[4 * word_address[SIZE-1:2] +: 4] = 4'hf;
+            end
+        end
+    end
+
+    // ----- Attend: up to four contiguous segments (K window parts, V parts) -----
+    reg [1:0] segment;
+    reg filled;
+    reg [ADDR_BITS-1:0] seg_address [0:3];
+    reg [31:0] seg_words [0:3];
+    wire [ADDR_BITS-1:0] att_head_offset = head * head_stride[layer];
+    wire [POS_BITS-1:0] att_count = mode[layer] == WINDOW && position > capacity[layer] ?
+        capacity[layer] : position;
+    wire [POS_BITS-1:0] att_first = position - att_count;
+    wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, mode[layer], window_log2[layer]);
+    wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer];
+    wire wraps = mode[layer] == WINDOW && att_first_slot + att_count > att_window;
+    wire [POS_BITS-1:0] part_one = wraps ? att_window - att_first_slot : att_count;
+    wire [POS_BITS-1:0] part_two = att_count - part_one;
+    // Split a request at every page boundary and ring wrap. The gearbox
+    // preserves partial beats across segments. All keys precede all values.
+    wire [POS_BITS-1:0] page_left=POS_BITS'(BLOCK_TOKENS)-POS_BITS'(logical_slot[OFFSET-1:0]);
+    wire [POS_BITS-1:0] run_left=mode[layer]==WINDOW && att_window-logical_slot<page_left ?
+                                  att_window-logical_slot : page_left;
+    reg [POS_BITS-1:0] committed_end;
+    wire [POS_BITS-1:0] local_end=position<committed_end ? position : committed_end;
+    wire [POS_BITS-1:0] memory_end=shared_run && borrowed[active_row]<local_end ?
+        borrowed[active_row] : local_end;
+    wire [POS_BITS-1:0] run_count=memory_end-page_cursor<run_left ? memory_end-page_cursor : run_left;
+    wire [31:0] dim32 = {23'd0, head_dim[layer]};
+
+    wire reader_ready, reader_valid, reader_done, reader_error;
+    wire [8*DATA_BYTES-1:0] reader_data;
+    // ----- Gearbox: beats of BW words -> ATT_LANES-word stream -----
+    // gear_skip leading words of the next beat belong to the previous region,
+    // gear_take words of the request remain to be kept.
+    localparam integer GW = 2 * BW;
+    reg [31:0] gear [0:GW-1];
+    reg [$clog2(GW+1)-1:0] gear_count;
+    reg [WORD_SEL:0] gear_skip;
+    reg [31:0] gear_take;
+    wire gear_pop = att_valid && att_ready;
+    // Store complete beats. Replay them through the same gearbox while
+    // the striped reader is fetching the rest of the first K segment.
+    reg [8*DATA_BYTES-1:0] prefix [0:7];
+    reg [ADDR_BITS-1:0] prefix_base;
+    reg [3:0] prefix_size, captured, replay;
+    reg prefix_valid;
+    wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
+    wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
+    // Sample logical block zero at dispatch, before the next FIFO command.
+    wire [ADDR_BITS-1:0] hint_base=key_base[ql]+(query_sequence==0 ? 0 :
+        ADDR_BITS'(physical_id)*BLOCK_TOKENS*head_dim[ql]*4);
+    wire hint_source_ok=query_sequence==0 ? !tables_live :
+        pool_ok && (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
+        query_head*BW<=64'(published)*head_dim[ql] &&
+        query_head*BW<=BLOCK_TOKENS*head_dim[ql];
+    wire [ADDR_BITS:0] hint_end = {1'b0,hint_base} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
+    assign prefetch_legal = hint_source_ok && q_layer_ok && have_base[ql] && have_capacity[ql] &&
+        mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
+        hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
+        query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
+    wire warming = state == P_READ;
+    wire gear_accept = (replay != 0 || reader_valid) && gear_count <= BW && gear_take != 0;
+    wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;
+    wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+    wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
+    wire [31:0] request_beats = (request_offset + seg_words[segment] + BW - 1) / BW;
+    wire hit = prefix_valid && segment == 0 && prefix_base == seg_address[0] &&
+               seg_words[0] > prefix_size * BW;
+    wire issue_request = state == S_ISSUE && filled && seg_words[segment] != 0 &&
+                         reader_ready && gear_take == 0;
+
+    hbm_striped_reader #(.LANES(LANES), .DATA_BYTES(DATA_BYTES), .ADDR_BITS(ADDR_BITS),
+                         .STRIPE_BYTES(STRIPE_BYTES), .MAX_BURST(MAX_BURST),
+                         .OUTSTANDING(OUTSTANDING), .LANE_FIFO(MAX_BURST < 32 ? 64 : 2 * MAX_BURST),
+                         .LOCAL_ADDRESSING(LOCAL_ADDRESSING)) reader (
+        .clk(clk), .reset(reset),
+        .request_valid(issue_request || state == COPY_ISSUE || state == P_ISSUE), .request_ready(reader_ready),
+        .request_address(state == COPY_ISSUE ? copy_address : state == P_ISSUE ? prefix_base : hit ? prefix_end[ADDR_BITS-1:0] : request_address),
+        .request_beats(state == COPY_ISSUE ? 32'd1 : state == P_ISSUE ? {28'd0,prefix_size} :
+                       hit ? request_beats - {28'd0,prefix_size} : request_beats),
+        .out_valid(reader_valid), .out_ready(state == COPY_READ || warming || (gear_accept && replay == 0)), .out_data(reader_data),
+        .done(reader_done), .error(reader_error),
+        .m_axi_araddr(m_axi_araddr), .m_axi_arlen(m_axi_arlen), .m_axi_arsize(m_axi_arsize),
+        .m_axi_arburst(m_axi_arburst), .m_axi_arvalid(m_axi_arvalid), .m_axi_arready(m_axi_arready),
+        .m_axi_rdata(m_axi_rdata), .m_axi_rresp(m_axi_rresp), .m_axi_rlast(m_axi_rlast),
+        .m_axi_rvalid(m_axi_rvalid), .m_axi_rready(m_axi_rready)
+    );
+
+    assign att_valid = gear_count >= ATT_LANES;
+    genvar ga;
+    generate for (ga = 0; ga < VLANES; ga = ga + 1) begin : att_out
+        if (ga < ATT_LANES) begin : used
+            assign att_data[32*ga +: 32] = gear[ga];
+        end else begin : unused
+            assign att_data[32*ga +: 32] = 32'd0;
+        end
+    end endgenerate
+
+    // A single registered read serves commit and attention. Collect writes
+    // use the same synchronous scratch capture as the ordinary append.
+    localparam integer TAIL_DEPTH=LAYERS*16*TAIL_WORDS;
+    localparam integer TAW=$clog2(TAIL_DEPTH);
+    (* ram_style = "block" *) reg [31:0] tail_ram [0:TAIL_DEPTH-1];
+    reg [31:0] tail_word;
+    reg staging, publishing;
+    reg [2:0] tail_index;
+    reg [8:0] component;
+    reg tail_valid;
+    wire [TAW-1:0] tail_base=TAW'(((32'(layer)*8+32'(tail_index))*2+32'(value_pass))*TAIL_WORDS+
+                                     32'(head)*32'(head_dim[layer]));
+    wire tail_push=state==T_READ && tail_valid && gear_count<GW;
+    wire tail_fetch=state==T_READ && (!tail_valid || tail_push) && component<head_dim[layer];
+    always @(posedge clk) begin
+        if (state==A_READ && staging && capture_pending)
+            tail_ram[tail_base+TAW'(read_capture)]<=scratch_data;
+        if (tail_fetch || (publishing && state==A_READ && read_issue<head_dim[layer]))
+            tail_word<=tail_ram[tail_base+TAW'(state==T_READ ? component : read_issue)];
+    end
+
+    wire [31:0] beat_available = BW - {{(31-WORD_SEL){1'b0}}, gear_skip};
+    wire [31:0] beat_kept = gear_take < beat_available ? gear_take : beat_available;
+    reg [31:0] gear_next [0:GW-1];
+    integer gi;
+    reg [$clog2(GW+1)-1:0] base_count;
+    always @* begin
+        for (gi = 0; gi < GW; gi = gi + 1)
+            gear_next[gi] = gear[gi];
+        base_count = gear_count;
+        if (gear_pop) begin
+            for (gi = 0; gi < GW; gi = gi + 1)
+                gear_next[gi] = gi + ATT_LANES < GW ? gear[gi + ATT_LANES] : 32'd0;
+            base_count = gear_count - ATT_LANES[$clog2(GW+1)-1:0];
+        end
+        if (tail_push)
+            gear_next[base_count]=tail_word;
+        if (gear_accept)
+            for (gi = 0; gi < BW; gi = gi + 1)
+                if (gi < beat_kept)
+                    gear_next[base_count + gi] = incoming[32 * (gi + gear_skip) +: 32];
+    end
+
+    // ----- STATE write: ATT_LANES-word chunks into aligned beats -----
+    reg [ADDR_BITS-1:0] state_address;            // byte address of the next word
+    reg [31:0] state_left;                        // words still to take
+    reg state_started;
+    reg [8*DATA_BYTES-1:0] state_beat;
+    reg [DATA_BYTES-1:0] state_strobe;
+    wire [WORD_SEL-1:0] state_offset = state_address[SIZE-1:2];
+    assign state_in_ready = state == W_COLLECT && state_started && state_left != 0;
+    wire state_take = state_in_valid && state_in_ready;
+    wire state_beat_full = {1'b0, state_offset} + ATT_LANES == BW || state_left == ATT_LANES;
+    reg [8*DATA_BYTES-1:0] state_beat_next;
+    reg [DATA_BYTES-1:0] state_strobe_next;
+    integer si;
+    always @* begin
+        state_beat_next = state_beat;
+        state_strobe_next = state_strobe;
+        for (si = 0; si < ATT_LANES; si = si + 1) begin
+            state_beat_next[32 * (state_offset + si) +: 32] = state_in_data[32*si +: 32];
+            state_strobe_next[4 * (state_offset + si) +: 4] = 4'hf;
+        end
+    end
+    // The uncommitted copy of the current layer.
+    wire [ADDR_BITS-1:0] state_shadow_base = key_base[layer] +
+        (state_copy[layer] ? {ADDR_BITS{1'b0}} : head_stride[layer]);
+
+    integer clear_layer;
+    always @(posedge clk) begin
+        if (reset) begin
+            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                pending[clear_layer]<=0;
+            for (clear_layer=0;clear_layer<HISTORIES;clear_layer=clear_layer+1)
+                borrowed[clear_layer]<=0;
+            staging<=0;
+            publishing<=0;
+            tail_valid<=0;
+            component<=0;
+            tail_index<=0;
+            committed_end<=0;
+            paged<=0;
+            owner<=0;
+            have_value<=0;
+            page_cursor<=0;
+            prefix_valid <= 0;
+            replay <= 0;
+            captured <= 0;
+            prefix_size <= 0;
+            prefix_base <= 0;
+            configured <= 0;
+            have_base <= 0;
+            have_stride <= 0;
+            have_capacity <= 0;
+            migrating <= 0;
+            restoring <= 0;
+            copying <= 0;
+            state_copy <= 0;
+            state_dirty <= 0;
+            state_started <= 0;
+            state <= IDLE;
+            busy <= 0;
+            done <= 0;
+            error <= 0;
+            layer <= 0;
+            head <= 0;
+            value_pass <= 0;
+            position <= 0;
+            key_source <= 0;
+            value_source <= 0;
+            read_issue <= 0;
+            read_capture <= 0;
+            capture_pending <= 0;
+            m_axi_awvalid <= 0;
+            m_axi_wvalid <= 0;
+            m_axi_awaddr <= 0;
+            m_axi_wdata <= 0;
+            m_axi_wstrb <= 0;
+            gear_count <= 0;
+            gear_skip <= 0;
+            gear_take <= 0;
+            segment <= 0;
+            filled <= 0;
+        end else begin
+            done <= 0;
+            if (page_start || cfg_write || state_write_start ||
+                (invalidate_start && invalidate_address < prefix_end && store_end > prefix_base) ||
+                (state == A_BEAT && beat_address >= prefix_base && beat_address < prefix_end))
+                prefix_valid <= 0;
+            if (cfg_write && cfg_legal) begin
+                if (cfg_field == F_VALUE_BASE) have_value[cfg_index] <= 1;
+                if (cfg_field == F_KEY_BASE) have_base[cfg_index] <= 1;
+                if (cfg_field == F_HEAD_STRIDE) have_stride[cfg_index] <= 1;
+                if (cfg_field == F_CAPACITY) have_capacity[cfg_index] <= 1;
+                state_dirty[cfg_index] <= 0;
+                case (cfg_field)
+                    F_KEY_BASE: key_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_VALUE_BASE: value_base[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_HEAD_STRIDE: head_stride[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[ADDR_BITS-1:0];
+                    F_GEOMETRY: begin
+                        kv_heads[cfg_layer[$clog2(LAYERS)-1:0]] <= g_heads;
+                        head_dim[cfg_layer[$clog2(LAYERS)-1:0]] <= g_dim;
+                        mode[cfg_layer[$clog2(LAYERS)-1:0]] <= g_mode;
+                        window_log2[cfg_layer[$clog2(LAYERS)-1:0]] <= g_window;
+                        configured[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b1;
+                        state_copy[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b0;
+                        state_dirty[cfg_layer[$clog2(LAYERS)-1:0]] <= 1'b0;
+                    end
+                    default: capacity[cfg_layer[$clog2(LAYERS)-1:0]] <= cfg_value[POS_BITS-1:0];
+                endcase
+            end
+
+            // Gearbox runs whenever a stream is active.
+            for (gi = 0; gi < GW; gi = gi + 1)
+                gear[gi] <= gear_next[gi];
+            gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
+                          (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0) + tail_push;
+            if (gear_accept && replay != 0) replay <= replay - 1'b1;
+            if (gear_accept) begin
+                gear_skip <= 0;
+                gear_take <= gear_take - beat_kept;
+            end
+
+            case (state)
+                IDLE: begin
+                    paged<=0;
+                    staging<=0;
+                    publishing<=0;
+                    copying<=0;
+                    migrating<=0;
+                    if (page_start && migrating_op) begin
+                        migrating<=1;
+                        copying<=1;
+                        restoring<=restore_op;
+                        layer<=ql;
+                        owner<=query_id;
+                        paged<=1;
+                        head<=0;
+                        value_pass<=0;
+                        image_cursor<=ADDR_BITS'(image_base);
+                        image_limit<=image_length;
+                        position<=image_start;
+                        busy<=1;
+                        error<=0;
+                        state<=MOVE_ENTRY;
+                    end else if (page_start && snapshot) begin
+                        copying<=1;
+                        copy_address<=key_base[ql]+(state_copy[ql] ? head_stride[ql] : 0);
+                        layer<=target_layer;
+                        state_address<=key_base[target_layer]+
+                            (state_copy[target_layer] ? 0 : head_stride[target_layer]);
+                        state_left<=32'(capacity[ql]);
+                        error<=0;
+                        busy<=1;
+                        state<=COPY_ISSUE;
+                    end else if (page_start && copy_op) begin
+                        lengths[dst_row]<=copy_count;
+                        borrowed[dst_row]<=copy_count;
+                        parent_id[dst_row]<=query_id;
+                        done<=1;
+                        error<=0;
+                    end else if (page_start && tail_op) begin
+                        error<=0;
+                        if (page_command[7:0]==23) begin
+                            pending[ql]<=0;
+                            done<=1;
+                        end else begin
+                            publishing<=1;
+                            paged<=1;
+                            layer<=ql;
+                            position<=published;
+                            owner<=query_id;
+                            tail_index<=0;
+                            head<=0;
+                            value_pass<=0;
+                            read_issue<=0;
+                            read_capture<=0;
+                            capture_pending<=0;
+                            busy<=1;
+                            state<=A_READ;
+                        end
+                    end else if (page_start) begin
+                        if (page_command[7:0]==27)
+                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                                borrowed[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
+                        if (page_command[7:0]==26)
+                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                                lengths[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
+                        state<=TABLE_WAIT;
+                        error<=0;
+                        busy<=1;
+                    end else if (prefetch_start) begin
+                        prefix_base <= hint_base;
+                        prefix_size <= query_head[3:0];
+                        prefix_valid <= 0;
+                        captured <= 0;
+                        error <= 0;
+                        busy <= 1;
+                        state <= P_ISSUE;
+                    end else if (append_start) begin
+                        staging<=speculative;
+                        tail_index<=pending[ql][2:0];
+                        paged<=query_sequence!=0;
+                        owner<=query_id;
+                        layer <= ql;
+                        position <= query_position;
+                        key_source <= append_key_source;
+                        value_source <= append_value_source;
+                        head <= 0;
+                        value_pass <= 0;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        capture_pending <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        state <= A_READ;
+                    end else if (state_read_start) begin
+                        // One segment: the committed copy. The other three are empty.
+                        layer <= ql;
+                        seg_address[0] <= key_base[ql] + (state_copy[ql] ? head_stride[ql] : {ADDR_BITS{1'b0}});
+                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, capacity[ql]};
+                        seg_words[1] <= 0;
+                        seg_words[2] <= 0;
+                        seg_words[3] <= 0;
+                        segment <= 0;
+                        filled <= 1;
+                        busy <= 1;
+                        error <= 0;
+                        gear_count <= 0;
+                        gear_skip <= 0;
+                        gear_take <= 0;
+                        state <= S_ISSUE;
+                    end else if (state_write_start) begin
+                        state_dirty[ql] <= 0;
+                        layer <= ql;
+                        state_left <= {{(32-POS_BITS){1'b0}}, capacity[ql]};
+                        state_started <= 0;
+                        state_beat <= 0;
+                        state_strobe <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        state <= W_COLLECT;
+                    end else if (state_commit) begin
+                        if (state_dirty[ql]) begin
+                            state_copy[ql] <= !state_copy[ql];
+                            state_dirty[ql] <= 0;
+                        end
+                    end else if (state_rollback) begin
+                        state_dirty[ql] <= 0;
+                    end else if (attend_start) begin
+                        paged<=query_sequence!=0;
+                        owner<=query_id;
+                        committed_end<=published;
+                        page_cursor<=query_position-attend_positions;
+                        value_pass<=0;
+                        layer <= ql;
+                        head <= query_head;
+                        position <= query_position;
+                        segment <= 0;
+                        busy <= 1;
+                        error <= 0;
+                        gear_count <= 0;
+                        gear_skip <= 0;
+                        gear_take <= 0;
+                        state <= S_ISSUE;
+                        // The segment table is filled in S_ISSUE's first cycle
+                        // (the layer registers are valid from the next cycle).
+                        filled <= 0;
+                    end
+                end
+                // Present read addresses source..source+dim-1; capture one cycle later.
+                A_READ: begin
+                    if (capture_pending) begin
+                        words[read_capture] <= publishing ? tail_word : scratch_data;
+                        read_capture <= read_capture + 1'b1;
+                    end
+                    if (read_issue < head_dim[layer]) begin
+                        read_issue <= read_issue + 1'b1;
+                        capture_pending <= 1;
+                    end else
+                        capture_pending <= 0;
+                    if (capture_pending && read_capture + 1'b1 == head_dim[layer]) begin
+                        if (staging) begin
+                            read_capture<=0;
+                            read_issue<=0;
+                            capture_pending<=0;
+                            if (!value_pass) value_pass<=1;
+                            else if (head+1'b1<kv_heads[layer]) begin
+                                head<=head+1'b1;
+                                value_pass<=0;
+                            end else begin
+                                draft_owner[layer]<=owner;
+                                pending[layer]<=pending[layer]+1'b1;
+                                done<=1;
+                                busy<=0;
+                                state<=IDLE;
+                            end
+                        end else begin
+                            entry_address <= append_address;
+                            beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                            last_beat_address <= (append_address + entry_bytes - 1'b1) &
+                                                 ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                            state <= A_BEAT;
+                        end
+                    end
+                end
+                A_BEAT: begin
+                    m_axi_awaddr <= beat_address;
+                    m_axi_awvalid <= 1;
+                    m_axi_wdata <= beat_data;
+                    m_axi_wstrb <= beat_strobe;
+                    m_axi_wvalid <= 1;
+                    state <= A_W;
+                end
+                // AW and W are offered together and retire independently.
+                A_W: begin
+                    if (m_axi_awvalid && m_axi_awready)
+                        m_axi_awvalid <= 0;
+                    if (m_axi_wvalid && m_axi_wready)
+                        m_axi_wvalid <= 0;
+                    if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
+                        state <= A_B;
+                end
+                A_B: if (m_axi_bvalid) begin
+                    if (m_axi_bresp != 2'b00) begin
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else if (beat_address != last_beat_address) begin
+                        beat_address <= beat_address + DATA_BYTES;
+                        state <= A_BEAT;
+                    end else if (!value_pass) begin
+                        value_pass <= 1;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        state <= A_READ;
+                    end else if (head + 1'b1 < kv_heads[layer]) begin
+                        head <= head + 1'b1;
+                        value_pass <= 0;
+                        read_issue <= 0;
+                        read_capture <= 0;
+                        state <= A_READ;
+                    end else begin
+                        if (publishing && {1'b0,tail_index}+4'd1<pending[layer]) begin
+                            tail_index<=tail_index+1'b1;
+                            position<=position+1'b1;
+                            value_pass<=0;
+                            head<=0;
+                            read_issue<=0;
+                            read_capture<=0;
+                            state<=A_READ;
+                        end else begin
+                            if (publishing) pending[layer]<=0;
+                            if (paged) lengths[owner*LAYERS+32'(layer)]<=position+1'b1;
+                            done <= 1;
+                            busy <= 0;
+                            state <= IDLE;
+                        end
+                    end
+                end
+                TABLE_WAIT: if (table_done) begin
+                    state<=IDLE;
+                    done<=1;
+                    busy<=0;
+                end
+                P_ISSUE: if (reader_ready) state <= P_READ;
+                P_READ: begin
+                    if (reader_valid) begin
+                        prefix[captured[2:0]] <= reader_data;
+                        captured <= captured+1'b1;
+                    end
+                    if (reader_done) begin
+                        prefix_valid <= !reader_error && captured == prefix_size;
+                        error <= reader_error || captured != prefix_size;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end
+                end
+                S_ISSUE: begin
+                    if (!filled && paged && page_cursor>=committed_end) begin
+                        tail_index<=3'(page_cursor-committed_end);
+                        component<=0;
+                        tail_valid<=0;
+                        state<=T_READ;
+                    end else if (!filled && paged) begin
+                        seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(physical_slot)*entry_bytes;
+                        seg_words[0]<=32'(run_count)*dim32;
+                        segment<=0;
+                        filled<=1;
+                    end else if (!filled) begin
+                        // Keys: one or two parts; then values likewise.
+                        seg_address[0] <= key_base[layer] + att_head_offset +
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
+                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                        seg_address[1] <= key_base[layer] + att_head_offset;
+                        seg_words[1] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        seg_address[2] <= value_base[layer] + att_head_offset +
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
+                        seg_words[2] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                        seg_address[3] <= value_base[layer] + att_head_offset;
+                        seg_words[3] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        filled <= 1;
+                        segment <= 0;
+                    end else if (seg_words[segment] == 0) begin
+                        // Empty second part (no wrap): skip it.
+                        if (segment == 2'd3)
+                            state <= S_DRAIN;
+                        else
+                            segment <= segment + 1'b1;
+                    end else if (issue_request) begin
+                        replay <= hit ? prefix_size : 0;
+                        if (hit) prefix_valid <= 0;
+                        gear_skip <= seg_address[segment][SIZE-1:2];
+                        gear_take <= seg_words[segment];
+                        state <= S_RUN;
+                    end
+                end
+                S_RUN: begin
+                    if (reader_done) begin
+                        if (reader_error) begin
+                            error <= 1;
+                            done <= 1;
+                            busy <= 0;
+                            gear_count <= 0;
+                            gear_take <= 0;
+                            state <= IDLE;
+                        end else if (paged) begin
+                            filled<=0;
+                            if (page_cursor+run_count<position) begin
+                                page_cursor<=page_cursor+run_count;
+                                state<=S_ISSUE;
+                            end else if (!value_pass) begin
+                                page_cursor<=att_first;
+                                value_pass<=1;
+                                state<=S_ISSUE;
+                            end else state<=S_DRAIN;
+                        end else if (segment == 2'd3) begin
+                            state <= S_DRAIN;
+                        end else begin
+                            segment <= segment + 1'b1;
+                            state <= S_ISSUE;
+                        end
+                    end
+                end
+                T_READ: begin
+                    if (tail_fetch) begin
+                        component<=component+1'b1;
+                        tail_valid<=1;
+                    end else if (tail_push) begin
+                        tail_valid<=0;
+                        if (page_cursor+1'b1<position) begin
+                            page_cursor<=page_cursor+1'b1;
+                            state<=S_ISSUE;
+                        end else if (!value_pass) begin
+                            value_pass<=1;
+                            page_cursor<=att_first;
+                            state<=S_ISSUE;
+                        end else state<=S_DRAIN;
+                    end
+                end
+                // All requests read; finish when the consumer has taken every word.
+                S_DRAIN: if (gear_count == 0 || (gear_count == ATT_LANES && gear_pop)) begin
+                    done <= 1;
+                    busy <= 0;
+                    state <= IDLE;
+                end
+                // STATE write into the uncommitted copy (the layer register is
+                // valid from W_COLLECT's first cycle, which sets the address).
+                MOVE_ENTRY: begin
+                    copy_address<=restoring ? image_cursor : append_address;
+                    state_address<=restoring ? append_address : image_cursor;
+                    state_left<=32'(head_dim[layer]);
+                    image_cursor<=image_cursor+entry_bytes;
+                    state<=COPY_ISSUE;
+                end
+                COPY_ISSUE: if (reader_ready) state<=COPY_READ;
+                COPY_READ: begin
+                    if (reader_valid) state_beat<=reader_data;
+                    if (reader_done) begin
+                        if (reader_error) begin
+                            error<=1;
+                            busy<=0;
+                            done<=1;
+                            state<=IDLE;
+                        end else begin
+                            copy_address<=copy_address+DATA_BYTES;
+                            state_address<=state_address+DATA_BYTES;
+                            state_strobe<={DATA_BYTES{1'b1}} >>
+                                (state_left<BW ? DATA_BYTES-state_left*4 : 0);
+                            state_left<=state_left>BW ? state_left-BW : 0;
+                            state<=W_BEAT;
+                        end
+                    end
+                end
+                W_COLLECT: begin
+                    if (!state_started) begin
+                        state_address <= state_shadow_base;
+                        state_started <= 1;
+                    end else if (state_take) begin
+                        state_beat <= state_beat_next;
+                        state_strobe <= state_strobe_next;
+                        state_left <= state_left - ATT_LANES;
+                        state_address <= state_address + ATT_LANES * 4;
+                        if (state_beat_full)
+                            state <= W_BEAT;
+                    end
+                end
+                W_BEAT: begin
+                    m_axi_awaddr <= (state_address - 1'b1) & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                    m_axi_awvalid <= 1;
+                    m_axi_wdata <= state_beat;
+                    m_axi_wstrb <= state_strobe;
+                    m_axi_wvalid <= 1;
+                    state <= W_W;
+                end
+                W_W: begin
+                    if (m_axi_awvalid && m_axi_awready)
+                        m_axi_awvalid <= 0;
+                    if (m_axi_wvalid && m_axi_wready)
+                        m_axi_wvalid <= 0;
+                    if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
+                        state <= W_B;
+                end
+                W_B: if (m_axi_bvalid) begin
+                    state_beat <= 0;
+                    state_strobe <= 0;
+                    if (m_axi_bresp != 2'b00) begin
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else if (migrating && state_left==0) begin
+                        state<=MOVE_ENTRY;
+                        if (!value_pass) value_pass<=1;
+                        else if (head+1'b1<kv_heads[layer]) begin
+                            head<=head+1'b1;
+                            value_pass<=0;
+                        end else if (position+1'b1<image_limit) begin
+                            position<=position+1'b1;
+                            head<=0;
+                            value_pass<=0;
+                        end else begin
+                            if (restoring) lengths[active_row]<=image_limit;
+                            done<=1;
+                            busy<=0;
+                            state<=IDLE;
+                        end
+                    end else if (state_left == 0) begin
+                        if (copying) state_copy[layer]<=!state_copy[layer];
+                        else state_dirty[layer] <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else
+                        state <= copying ? COPY_ISSUE : W_COLLECT;
+                end
+                default: state <= IDLE;
+            endcase
+        end
+    end
+endmodule

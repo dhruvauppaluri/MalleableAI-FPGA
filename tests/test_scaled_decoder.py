@@ -55,7 +55,7 @@ class ScaledDecoderTests(unittest.TestCase):
 
     def test_unsupportable_shape_and_capacity_rejected(self):
         with self.assertRaisesRegex(ValueError, 'unsupported scaled decoder shape'):
-            self.compile(spec={**self.spec, 'head_dim': 16})
+            self.compile(spec={**self.spec, 'head_dim': 12})
         with self.assertRaisesRegex(ValueError, 'KV capacity'):
             self.compile(decode_steps=3)
         with self.assertRaisesRegex(ValueError, 'invalid prompt'):

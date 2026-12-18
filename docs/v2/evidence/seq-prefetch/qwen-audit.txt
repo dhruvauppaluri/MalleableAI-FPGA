@@ -1,0 +1,6 @@
+.memory ef330ebf579462a1d881d7ef7eddc19dc43536745f92f3afb17745cf4d9b5730
+.high 9a7b996d1df3b17585d91547d243087ada310866a7232cafdf6ca94302388104
+.checks ce7c1abc12b21df54f07a8642ba5328e3f04335528af3887d3dcb54b77850709
+cold prefill 31722553 decode 19593461 sequence reads, writes, wait 26880 8960 22345
+warm prefill 31722553 decode 19593461 sequence reads, writes, wait 26880 8960 21828
+PASS: matched Qwen fixtures and reduced sequence wait at equal traffic

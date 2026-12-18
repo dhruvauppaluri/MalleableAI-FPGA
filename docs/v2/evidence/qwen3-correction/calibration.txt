@@ -1,0 +1,4 @@
+A gardener discovered that the leaves on the north side of the fence had turned yellow. She moved two pots into the sunlight and left the others in place for comparison.
+When a database transaction fails midway through a write, the server must restore a consistent state before accepting new queries. A recovery log records each change in order.
+How many different routes can a cyclist take through a rectangular grid with three streets running east and four running north if the cyclist never turns back?
+At noon the conductor raised her hand. The hall fell silent, except for the steady tapping of a loose window against its frame.

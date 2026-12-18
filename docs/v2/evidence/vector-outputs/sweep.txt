@@ -1,0 +1,20 @@
+VECTOR_LANES=1
+PASS: pipelined RMS, RoPE and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+decoder cycles 236773
+VECTOR_LANES=2
+PASS: pipelined RMS, RoPE and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+decoder cycles 180098
+VECTOR_LANES=4
+PASS: pipelined RMS, RoPE and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+decoder cycles 153101
+VECTOR_LANES=8
+PASS: pipelined RMS, RoPE and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+decoder cycles 139885
