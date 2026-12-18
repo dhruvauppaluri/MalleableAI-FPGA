@@ -747,3 +747,7 @@ test-v2-transport: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/ri
 	$(PYTHON) -m sim.check_transport $^
 
 test-v2-local: test-v2-transport
+
+.PHONY: formal-v2-reader-witness formal-v2-reader-safety
+formal-v2-reader-witness formal-v2-reader-safety: | $(BUILD_DIR)
+	YOSYS="$(YOSYS)" sh verification/check_reader_depth.sh $(@:formal-v2-reader-%=%) "$(BUILD_DIR)"
