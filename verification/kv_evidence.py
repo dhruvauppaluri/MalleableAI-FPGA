@@ -73,11 +73,17 @@ def check(directory: Path, *, validation=True):
         documents.update(rows)
         splits[path.stem] = expected
     require(set(splits) == set(SPLITS), 'missing split')
-    records = [json.loads(line) for line in (directory/'ablations.jsonl').read_text().splitlines()]
+    lines = (directory/'ablations.jsonl').read_bytes().splitlines(keepends=True)
+    records = [json.loads(line) for line in lines]
     validate_records(records, splits, validation=validation)
     require(records[0]['manifest_sha256'] == hashlib.sha256(manifest).hexdigest(),
             'manifest hash mismatch')
     if validation:
+        selection = json.loads((directory/'selection.json').read_text())
+        require(hashlib.sha256(b''.join(lines[:-1])).hexdigest() == selection['prefix_sha256'],
+                'pre-confirmation records changed')
+        require(all(records[-1][k] == selection[k] for k in ('factors', 'fallback')),
+                'confirmation differs from frozen selection')
         pins = json.loads((directory/'provenance.json').read_text())
         for key in ('sources', 'native_sha256', 'checkpoint', 'manifest_sha256',
                     'numpy', 'torch', 'tokenizers', 'transformers'):

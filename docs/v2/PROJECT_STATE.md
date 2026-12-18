@@ -1,6 +1,11 @@
 # V2 project state
 
-See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
+## 2026-12-17 · Local verification
+
+[Full handoff](handoffs/29-validation.md) and [plan audit](LOCAL_PLAN_AUDIT.md).
+The independent precision experiment passed at 95.97% agreement.
+Production retains Q16. The [28-layer comparison](handoffs/26-traffic.md)
+measured 18,748,377 simulated decode cycles with corrected projections.
 
 ## 2026-12-17 · Simulator transport
 

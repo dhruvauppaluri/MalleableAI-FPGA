@@ -25,7 +25,7 @@ cycles. A single feedback position cannot establish sustained throughput at
 | 4.1–4.2 | [Reciprocal](handoffs/07-reciprocal.md), [vector sweep](handoffs/08-vector.md), [stream widths](evidence/local-expansion/README.md) | Vivado area and clock impact |
 | 4.3–4.4 | [Ring](handoffs/19-ring.md) reduced host wait from 567 to 11 cycles | Connect the shell and tune burst, stripe and outstanding limits from F2 counters. |
 | 5.1–5.2 | Head size 256, bounds and [rescaling contract](../adr/0013-experimental-kv-precision-ablations.md) | Production uses Q16. |
-| 5.3–5.5 | [Frozen validation protocol](evidence/kv-validation/README.md) and [offline audit](handoffs/23-study-audit.md) | Expanded measurements in progress. Format changes require a production ADR. |
+| 5.3–5.5 | [All eight records passed](evidence/kv-validation/README.md). C2 agreed with FP32 on 1,095/1,141 targets. | Keep Q16. Alternate formats need a production ADR before RTL. |
 | 6.1–6.4 | Per-layer RoPE, gain and embedding folds, integer GeGLU fixtures | Gemma checkpoint, fresh quality gate and reduced real-weight RTL |
 | 7.1–7.4, 8.1–8.4 | [Synthetic convolution and DeltaNet comparisons](evidence/local-expansion/README.md) | LFM2 and Qwen3.5 weights, fresh splits and accepted state arithmetic before integration |
 | 9.1–9.5 | [Simulator load, execute, poll, collect](handoffs/20-transport.md) | F2 shell, physical transport, benchmark matrix, Stories260K and Qwen runs. Paid steps need individual approval. |

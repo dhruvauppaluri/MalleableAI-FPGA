@@ -25,3 +25,16 @@ class KVStudy(unittest.TestCase):
             damaged[index].update(mutation)
             with self.subTest(index=index, mutation=mutation), self.assertRaises(ValueError):
                 validate_records(damaged, splits, validation=False)
+
+    def test_expanded_validation(self):
+        rows = check(ROOT / 'kv-validation')
+        self.assertEqual(rows[-1]['fallback'], [3, 14])
+        self.assertEqual(rows[-1]['factors'], ['A1', 'A2', 'A3', 'A4'])
+        splits = {row['split']: row['split_sha256'] for row in rows}
+        for mutation in (dict(targets=10, matches=10), dict(validation=False),
+                         dict(residual_projection=False), dict(native_sha256='changed'),
+                         dict(tokenizers='changed'), dict(fallback=[3, 14, 25])):
+            damaged = deepcopy(rows)
+            damaged[-1].update(mutation)
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                validate_records(damaged, splits, validation=True)
