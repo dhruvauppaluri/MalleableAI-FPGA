@@ -592,7 +592,8 @@ $(BUILD_DIR)/consumer%/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv | $(BU
 		-GLEGACY_OPS=0 --Mdir $(BUILD_DIR)/consumer$* $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 
 .PHONY: test-v2-ring
-test-v2-ring: $(BUILD_DIR)/ring/Vv2_axi_top_tb
+test-v2-ring: $(BUILD_DIR)/ring/Vv2_axi_top_tb $(BUILD_DIR)/ring8/Vv2_axi_top_tb
+	$(PYTHON) -m sim.sequence_prefetch $(BUILD_DIR)/ring8/Vv2_axi_top_tb $(BUILD_DIR)/ring8 --ring
 	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/ring/decoder --corrected
 	$< +decoder=$(BUILD_DIR)/ring/decoder +stall_mode=3
 
@@ -734,3 +735,8 @@ test-v2-grouped-queries: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 	$(PYTHON) -m sim.grouped_queries $(BUILD_DIR)/group $<
 
 test-rtl: test-v2-grouped-queries
+
+$(BUILD_DIR)/ring8/Vv2_axi_top_tb: $(V2_AXI_RTL) rtl/controller/command_ring.sv sim/v2_axi_top_tb.sv sim/ring_driver.svh | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -DRING_TEST -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 \
+		--Mdir $(BUILD_DIR)/ring8 $(filter %.sv,$^)

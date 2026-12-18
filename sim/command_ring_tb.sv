@@ -19,7 +19,7 @@ module command_ring_tb;
     task automatic start;
         begin
             reset=1; producer=1; rlast=1; rresp=0; rvalid=0;
-            rdata=16'h1205; completion_valid=0; command_ready=0; base=32;
+            rdata=16'h1205; completion_valid=0; completion_error=0; command_ready=0; base=32;
             @(negedge clk); reset=0;
         end
     endtask
@@ -28,7 +28,7 @@ module command_ring_tb;
             while(!arvalid) @(negedge clk);
             repeat(3) begin
                 @(negedge clk);
-                if (!arvalid || araddr!==base || arlen!=0 || arsize!=5 || arburst!=1) $fatal;
+                if (!arvalid || araddr!==base+32*consumer[2:0] || arlen!=0 || arsize!=5 || arburst!=1) $fatal;
             end
             arready=1; @(negedge clk); arready=0;
             if (!rready) $fatal;
@@ -39,6 +39,19 @@ module command_ring_tb;
         begin
             repeat (4) @(negedge clk);
             if (fault!==1 || command_valid || sync_pulse) $fatal;
+        end
+    endtask
+    task automatic issue(input [15:0] word);
+        begin
+            if (!command_valid || command!==word) $fatal(1,"missing command %h",word);
+            command_ready=1; @(negedge clk); command_ready=0;
+        end
+    endtask
+    task automatic retire(input [7:0] tag, input pulse);
+        begin
+            completion_tag=tag; completion_valid=1;
+            @(negedge clk); completion_valid=0; #1;
+            if (sync_pulse!==pulse || fault) $fatal(1,"unexpected retirement %h",tag);
         end
     endtask
     initial begin
@@ -58,6 +71,32 @@ module command_ring_tb;
         completion_tag=8'h13; completion_valid=1; failed();
         start(); fetch(); command_ready=1; @(negedge clk);
         completion_tag=8'h12; completion_error=1; completion_valid=1; failed();
+        start(); producer=4;
+        rdata=16'h1818; fetch(); issue(16'h1818);
+        rdata=16'h1903; fetch(); issue(16'h1903);
+        rdata=16'h1802; fetch();
+        if (command_valid) $fatal(1,"full scoreboard");
+        retire(8'h19,0);
+        if (command_valid) $fatal(1,"tag reused before completion");
+        retire(8'h18,0); issue(16'h1802);
+        rdata=16'h2005; fetch();
+        if (command_valid) $fatal(1,"SYNC bypassed older work");
+        retire(8'h18,0); issue(16'h2005);
+        producer=5; rdata=16'h2102; fetch();
+        if (command_valid) $fatal(1,"SYNC barrier released early");
+        retire(8'h20,1); issue(16'h2102);
+        retire(8'h21,0);
+        completion_valid=1; failed();
+        start(); producer=2; rdata=16'h3018; fetch(); issue(16'h3018);
+        rdata=16'h3103; fetch(); issue(16'h3103);
+        completion_tag=8'h30; completion_error=1; completion_valid=1; failed();
+        start(); producer=2; rdata=16'h4018; fetch(); issue(16'h4018);
+        rdata=16'h4103; fetch();
+        command_ready=1; completion_tag=8'h40; completion_valid=1; completion_error=1;
+        #1;
+        if (command_valid) $fatal(1,"new issue on a fault");
+        failed();
+        $display("PASS: ring out-of-order completion, tag reuse, fences, stray and failed responses");
         $display("PASS: ring address, producer overrun, malformed beat, AXI errors, tag, completion and stalls");
         $finish;
     end

@@ -69,3 +69,10 @@ authorize reading completed results. Reset both sides after a fault.
 The existing host_wait_cycles counter includes idle cycles between
 command completion and offering the next word. It does not count actual
 host CPU time. One pulse covers a whole prefill batch or a decode step.
+
+The command reader tracks two outstanding tags, allowing an independent
+projection to run while a hint is in flight. The accelerator determines
+when the next command is legal. A reused tag waits for retirement. SYNC
+waits for both tags to drain and blocks the next issue through completion.
+An unexpected tag, completion error or malformed fetch halts issue and
+suppresses notification. The host must check the fault signal too.

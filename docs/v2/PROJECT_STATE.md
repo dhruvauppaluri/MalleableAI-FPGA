@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Command overlap
+
+[Two outstanding tags](handoffs/19-ring.md) preserve prefetch overlap
+when the command ring drives the decoder.
+
 ## 2026-12-17 · Host migration layout
 
 [SequenceImage](handoffs/17-image.md) plans disjoint layer images for

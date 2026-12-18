@@ -23,8 +23,17 @@ module command_ring #(parameter integer LG = 10) (
 );
     reg [127:0] fifo [0:3];
     reg [2:0] rd, wr;
-    reg waiting, active;
-    reg [15:0] issued;
+    reg waiting;
+    // One foreground and one background command may finish in either
+    // order. A SYNC drains both slots before it can be issued.
+    reg [1:0] occupied;
+    reg [7:0] tag0, tag1;
+    reg fence;
+    wire match0=occupied[0] && completion_tag==tag0;
+    wire match1=occupied[1] && completion_tag==tag1;
+    wire duplicate=(occupied[0] && command[15:8]==tag0) ||
+                   (occupied[1] && command[15:8]==tag1);
+    wire is_sync=command[7:0]==5;
     wire [LG:0] distance = producer - consumer;
     wire [34:0] limit = {1'b0,base} + (35'd32 << LG);
     wire illegal = base[4:0] != 0 || limit > (35'd1 << 34) ||
@@ -35,8 +44,12 @@ module command_ring #(parameter integer LG = 10) (
     assign arburst = 1;
     assign rready = waiting;
     assign command = fifo[rd[1:0]];
-    assign command_valid = !reset && !fault && !active && wr != rd;
-    assign completion_ready = active;
+    wire bad_fetch=rvalid && rready && (!rlast || rresp!=0 || rdata[255:128]!=0);
+    wire bad_response=completion_valid && (completion_error || !(match0 || match1));
+    wire stopping=reset || fault || illegal || bad_fetch || bad_response;
+    assign command_valid = !stopping && !fence && wr!=rd &&
+                           occupied!=3 && !duplicate && (!is_sync || occupied==0);
+    assign completion_ready = !reset;
     always @(posedge clk) begin
         if (reset) begin
             consumer <= 0;
@@ -44,13 +57,14 @@ module command_ring #(parameter integer LG = 10) (
             wr <= 0;
             arvalid <= 0;
             waiting <= 0;
-            active <= 0;
+            occupied <= 0;
+            fence <= 0;
             sync_pulse <= 0;
             fault <= 0;
         end else begin
             sync_pulse <= 0;
-            if (illegal) fault <= 1;
-            if (!fault && !illegal && !arvalid && !waiting && distance != 0 &&
+            if (illegal || bad_fetch || bad_response) fault <= 1;
+            if (!stopping && !arvalid && !waiting && distance != 0 &&
                 (wr - rd) != 3'd4) arvalid <= 1;
             if (arvalid && arready) begin
                 arvalid <= 0;
@@ -58,22 +72,30 @@ module command_ring #(parameter integer LG = 10) (
             end
             if (rvalid && rready) begin
                 waiting <= !rlast;
-                if (!rlast || rresp != 0 || rdata[255:128] != 0) fault <= 1;
-                else if (!fault && !illegal) begin
+                if (!stopping) begin
                     fifo[wr[1:0]] <= rdata[127:0];
                     wr <= wr + 1'b1;
                     consumer <= consumer + 1'b1;
                 end
             end
             if (command_valid && command_ready) begin
-                issued <= command[15:0];
-                active <= 1;
+                if (!occupied[0]) begin
+                    tag0<=command[15:8];
+                    occupied[0]<=1;
+                end else begin
+                    tag1<=command[15:8];
+                    occupied[1]<=1;
+                end
+                fence<=is_sync;
                 rd <= rd + 1'b1;
             end
             if (completion_valid && completion_ready) begin
-                active <= 0;
-                if (completion_error || completion_tag != issued[15:8]) fault <= 1;
-                else if (issued[7:0] == 5) sync_pulse <= 1;
+                if (match0) occupied[0]<=0;
+                if (match1) occupied[1]<=0;
+                if (fence) begin
+                    fence<=0;
+                    if (!stopping) sync_pulse<=1;
+                end
             end
         end
     end
