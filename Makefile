@@ -740,3 +740,9 @@ $(BUILD_DIR)/ring8/Vv2_axi_top_tb: $(V2_AXI_RTL) rtl/controller/command_ring.sv 
 	$(VERILATOR) --binary --timing -DRING_TEST -Wno-fatal -j 3 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 \
 		-GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 \
 		--Mdir $(BUILD_DIR)/ring8 $(filter %.sv,$^)
+
+.PHONY: test-v2-transport
+test-v2-transport: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/ring8/Vv2_axi_top_tb
+	$(PYTHON) -m sim.check_transport $^
+
+test-v2-local: test-v2-transport

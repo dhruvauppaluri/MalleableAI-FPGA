@@ -389,6 +389,9 @@ module v2_axi_top_tb #(
     task automatic run_decoder;
         integer num_steps, step_cycle, step_reads, step_writes, word_address, j;
         integer issued, completed, tag, step_overlap, stall_cycles, conflict_cycles;
+        integer dump_fd, range_index, range_words;
+        string dump_path;
+        reg collect_mode;
         reg epoch_pending;
         reg [255:0] pending;
         reg [7:0] pending_opcode [0:255];
@@ -396,7 +399,9 @@ module v2_axi_top_tb #(
             require_fixture(".sizes");
             require_fixture(".commands");
             require_fixture(".memory");
-            require_fixture(".checks");
+            collect_mode=$value$plusargs("collect=%s",dump_path);
+            if (collect_mode) require_fixture(".ranges");
+            else require_fixture(".checks");
             $readmemh({decoder_path, ".sizes"}, decoder_sizes);
             if ((^decoder_sizes[0] === 1'bx) || (^decoder_sizes[1] === 1'bx) ||
                 (^decoder_sizes[2] === 1'bx) || (^decoder_sizes[3] === 1'bx) ||
@@ -412,7 +417,11 @@ module v2_axi_top_tb #(
                 $readmemh({decoder_path, ".high"}, high_memory, 0, decoder_sizes[1] - BANK_WORDS - 1);
             end else
                 $readmemh({decoder_path, ".memory"}, memory, 0, decoder_sizes[1] - 1);
-            $readmemh({decoder_path, ".checks"}, decoder_checks, 0, decoder_sizes[2] - 1);
+            if (collect_mode) begin
+                if (decoder_sizes[2]==0) $fatal(1,"no output ranges");
+                $readmemh({decoder_path, ".ranges"}, decoder_checks, 0, decoder_sizes[2]-1);
+            end else
+                $readmemh({decoder_path, ".checks"}, decoder_checks, 0, decoder_sizes[2] - 1);
             if ($value$plusargs("decoder_seed=%h", decoder_seed) && decoder_seed == 0)
                 $fatal(1, "decoder seed must be nonzero");
             replay_epochs = $test$plusargs("replay_epochs");
@@ -500,6 +509,26 @@ module v2_axi_top_tb #(
                 $fatal(1, "ring completion mismatch");
             $display("RING commands=%0d syncs=%0d host_wait_cycles=%0d", issued, num_steps, dut.counter[10]);
 `endif
+            // Transport runs receive only output addresses and lengths.
+            // They never produce a reference-verification PASS record.
+            if (collect_mode) begin
+                if (issued!=decoder_sizes[0] || pending!=0 || num_steps==0 ||
+                    decoder_program[issued-1][7:0]!=5) $fatal(1,"incomplete transport program");
+                dump_fd=$fopen(dump_path,"w");
+                if (!dump_fd) $fatal(1,"cannot open transport output");
+                for (j=0;j<decoder_sizes[2];j=j+1) begin
+                    word_address=decoder_checks[j][63:32];
+                    range_words=decoder_checks[j][31:0];
+                    if (word_address<0 || range_words<=0 || range_words>decoder_sizes[1] ||
+                        word_address>decoder_sizes[1]-range_words) $fatal(1,"invalid transport range");
+                    for (range_index=0;range_index<range_words;range_index=range_index+1)
+                        $fdisplay(dump_fd,"%08x",read_word(word_address+range_index));
+                end
+                $fclose(dump_fd);
+                $display("COLLECT commands=%0d syncs=%0d ranges=%0d",issued,num_steps,decoder_sizes[2]);
+                $finish;
+                @(negedge clk);
+            end
             for (j = 0; j < decoder_sizes[2]; j = j + 1) begin
                 word_address = decoder_checks[j][63:32];
                 if (read_word(word_address) !== decoder_checks[j][31:0])

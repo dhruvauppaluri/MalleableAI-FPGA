@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Simulator transport
+
+[Load, execute, poll and collect](handoffs/20-transport.md) work with the
+direct and ring front ends. Both return results without reference inputs.
+
 ## 2026-12-17 · Command overlap
 
 [Two outstanding tags](handoffs/19-ring.md) preserve prefetch overlap
