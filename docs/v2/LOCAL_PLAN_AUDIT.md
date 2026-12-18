@@ -15,7 +15,7 @@ cycles. A single feedback position cannot establish sustained throughput at
 |---|---|---|
 | 0.1–0.2 | Branch handoffs and this updated plan page | Owner review and merge of PR #22. External page publication is separate. |
 | 1.1–1.4, 1.6 | [Six structural checks](handoffs/21-latches.md), registered score banks | Vivado at real dimensions, critical paths, RAM mapping, shell placement and CDC reports |
-| 1.5 | [Bounded DMA, fabric, reader and adapter checks](handoffs/05-lane-ordering.md), [deeper queue witnesses](handoffs/24-reader-depth.md) | Reduced parameters and legal response assumptions. No unbounded proof. |
+| 1.5 | [Bounded DMA, fabric, reader and adapter checks](handoffs/05-lane-ordering.md), [14-frame reader safety and queue witnesses](handoffs/27-reader-safety.md) | Reduced parameters and legal response assumptions. No unbounded proof. |
 | 2.1–2.6 | Width, offline RoPE permutation, vocabulary tiles, [grouped reads](handoffs/16-grouped.md), compact tied head, 65,536-word scratch and 28 layers | Area and timing at this size. Query groups above eight take multiple passes. |
 | 2.7–2.9 | [Corrected Q16](evidence/qwen3-correction/README.md) passed 1,203/1,245. [Two and 28 layers](evidence/local-expansion/README.md) matched real-weight references. | [Residual correction](handoffs/26-traffic.md) uses 2.48 times the streamed weight bytes. Validation grants no held-out release approval. |
 | 3.1–3.3 | [Block mapping](handoffs/10-paged-attention.md), [owner reuse](handoffs/22-page-reuse.md), [eight draft positions](handoffs/11-tail.md) | Reserve blocks up front. One draft owner per layer. |

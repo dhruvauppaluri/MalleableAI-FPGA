@@ -14,9 +14,8 @@ The plan is a snapshot from before the Qwen3 compiler changes.
 3. Route [migration](handoffs/15-migration.md) to physical DDR in the shell.
    Connect the command ring to the shell.
 4. Preserve the consumed Qwen3 splits. Use the [measured projection traffic](handoffs/26-traffic.md) and qualify additional model families independently.
-5. Scale the [bounded lane checks](handoffs/05-lane-ordering.md) beyond two
-   outstanding bursts per lane and ten steps. Continue the
-   sequence lifecycle and counter work from ADR-0014.
+5. Preserve the [14-frame reader checks](handoffs/27-reader-safety.md) when
+   changing lane parameters. Verify physical response ordering in the shell.
 6. Use the F2 shell and HBM benchmark only after approval for each paid action.
    Record measured results separately from simulation.
 
