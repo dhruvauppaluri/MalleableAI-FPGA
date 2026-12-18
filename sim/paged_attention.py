@@ -7,6 +7,7 @@ import numpy as np
 from compiler.codegen import SEQ_FIELDS, emit_hardware_v1, seq_geometry
 from compiler.decoder import DecoderProgram
 from compiler.isa import Instr
+from compiler.sequence_migration import KVLayer, SequenceImage
 from sim.arith_fixture import Builder
 from sim.scaled_decoder_fixture import make_fixture
 from tests.test_fabric_decode import _spec, synthetic_weights
@@ -75,23 +76,26 @@ def generate(prefix, fork=False, migrate=False):
     if migrate:
         for pos in range(65):
             step(1, pos, 0)
+        layers = (KVLayer(0, 2, 8, 96), KVLayer(1, 2, 8, 45, 64), KVLayer(2, 2, 8, 6, 8))
+        layout = SequenceImage(64 << 30, 65, layers)
+        b.schedule.extend(layout.spill(1))
+        # Derive image addresses independently from the dense oracle.
+        ddr_word = 131072
         for layer, ring in enumerate((96, 64, 8)):
-            address = (64 << 30) + layer * 16384
-            emit('SEQ_SPILL', layer=layer, sequence=1, positions=65, address=address)
             history[2, layer] = history[1, layer].copy()
             image = [x for kv in history[1, layer][-ring:] for head in range(2)
                      for vector in kv for x in vector[head*8:head*8+8]]
             name = f'ddr{layer}'
-            b.observations[name] = (131072 + layer * 4096, len(image))
+            b.observations[name] = (ddr_word, len(image))
+            ddr_word += len(image)
             b.expected[name] = image
         emit('SEQ_CLOSE', sequence=1)
-        emit('SEQ_OPEN', sequence=2, blocks=3)
+        emit('SEQ_OPEN', sequence=2, blocks=layout.blocks)
         emit('SEQ_OPEN', sequence=1, blocks=3)
         for pos in range(65):
             step(1, pos, 1)
+        b.schedule.extend(layout.restore(2, layers=layers))
         for layer, ring in enumerate((96, 64, 8)):
-            emit('SEQ_RESTORE', layer=layer, sequence=2, positions=65,
-                 address=(64 << 30) + layer * 16384)
             for pos in range(max(0, 65-ring), 65):
                 slot = pos % ring
                 physical = pages[2][slot // 32] * 32 + slot % 32
