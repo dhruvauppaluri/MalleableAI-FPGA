@@ -6,11 +6,13 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import tokenizers
+import transformers
 from tokenizers import Tokenizer
 from transformers import Qwen3ForCausalLM
 
 from compiler.scaled_integer import Q, ScaledIntegerDecoder, divide_round, q16_array
-from malleable.llm.quality import gate
+from malleable.llm.quality import MIN_RELEASE_TARGETS, gate
 from sim.native_projection import native_projection
 from sim.qwen_checkpoint import load_qwen
 from sim.qwen_quality import digest, measure
@@ -65,6 +67,8 @@ def main():
     parser.add_argument('checkpoint', type=Path)
     parser.add_argument('directory', type=Path)
     parser.add_argument('native', type=Path)
+    parser.add_argument('--validation', action='store_true',
+                        help='require full-size splits and stop on a failing Q16 baseline')
     args = parser.parse_args()
     folder, root = args.directory, args.checkpoint
     manifest = folder / 'pilot.sha256'
@@ -74,11 +78,18 @@ def main():
     for line in manifest.read_text().splitlines():
         expected, filename = line.split(maxsplit=1)
         path = folder / Path(filename).name
-        if digest(path) != expected or expected in hashes.values():
+        if path.stem in hashes or digest(path) != expected or expected in hashes.values():
             raise ValueError('split hash mismatch or duplicate')
         hashes[path.stem] = expected
         splits[path.stem] = [tokenizer.encode(x, add_special_tokens=False).ids
                              for x in path.read_text().splitlines() if x.strip()]
+    if set(splits) != {'factors', 'fallback-calibration', 'fallback-validation'}:
+        raise ValueError('expected factors, calibration and fallback validation')
+    for docs in splits.values():
+        if not docs or any(len(doc) < 2 for doc in docs):
+            raise ValueError('empty evaluation document')
+        if args.validation and sum(len(doc) - 1 for doc in docs) < MIN_RELEASE_TARGETS:
+            raise ValueError('undersized validation split')
     if len(set(sum([list(map(tuple, docs)) for docs in splits.values()], []))) != sum(map(len, splits.values())):
         raise ValueError('overlapping documents')
     out = folder / 'ablations.jsonl'
@@ -89,6 +100,11 @@ def main():
     sources = {p: digest(Path(p)) for p in ('compiler/scaled_integer.py', 'sim/qwen_ablations.py',
                'sim/qwen_quality.py', 'sim/qwen_checkpoint.py', 'sim/qwen_dot.cpp', 'sim/native_projection.py',
                'malleable/llm/quality.py', 'docs/adr/0013-experimental-kv-precision-ablations.md')}
+    run_metadata = dict(native_sha256=digest(args.native), torch=torch.__version__,
+                        transformers=transformers.__version__, tokenizers=tokenizers.__version__,
+                        numpy=np.__version__, validation=args.validation, residual_projection=True)
+    # Reserve the output before scoring. Concurrent launches must fail closed.
+    out.touch(exist_ok=False)
     fp = Qwen3ForCausalLM.from_pretrained(root, local_files_only=True, dtype=torch.float32,
                                           attn_implementation='eager').eval()
     expected = {}
@@ -120,7 +136,7 @@ def main():
         n = len(actual)
         matches = sum(a[0] == b[0] for a, b in zip(expected[key], actual, strict=True))
         base, cand = [float(np.mean([item[1] for item in group])) for group in (expected[key], actual)]
-        record = dict(label=label, factors=factors, fallback=model.fallback, targets=n, matches=matches,
+        record = dict(**run_metadata, label=label, factors=factors, fallback=model.fallback, targets=n, matches=matches,
                       float_nll=base, q16_nll=cand, split=key, split_sha256=hashes[key], sources=sources,
                       checkpoint=checkpoint, manifest_sha256=digest(manifest), seq_read_beats=None,
                       **gate(base, cand, matches / n))
@@ -131,7 +147,9 @@ def main():
         print(label, matches, n, record['passed'], flush=True)
         return record
 
-    run('factors', 'Q16', [])
+    baseline = run('factors', 'Q16', [])
+    if args.validation and not baseline['passed']:
+        raise SystemExit('Q16 baseline failed, stopping before ablations')
     passed = [x for x in ('A1', 'A2', 'A3', 'A4') if run('factors', x, [x])['passed']]
     run('factors', 'C1', passed)
     cal = run('fallback-calibration', 'C2-calibration', passed)
