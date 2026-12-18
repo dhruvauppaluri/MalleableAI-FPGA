@@ -1,5 +1,6 @@
 """Exercise the product command stream against independent dense histories."""
 from pathlib import Path
+import random
 import sys
 
 import numpy as np
@@ -14,9 +15,12 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 from sim.v2_decoder_fixture import write_fixture
 
 
-def generate(prefix, fork=False, migrate=False):
+def generate(prefix, fork=False, migrate=False, *, seed=None):
     b = Builder(8, 127, seq_engine=True)
     order = [5, 1, 3, 0, 4, 2]
+    if seed is not None:
+        rng = random.Random(seed)
+        rng.shuffle(order)
     pages = {1: order[:3], 2: order[3:]}
     stride = 6 * 32 * 8
     regions = {}
@@ -107,6 +111,23 @@ def generate(prefix, fork=False, migrate=False):
             step(2, pos, 2)
         for sid in (1, 2):
             emit('SEQ_CLOSE', sequence=sid)
+    elif seed is not None:
+        # Reassign both page lists to the opposite owners after each epoch.
+        # The independent dense histories reset only on the new owner's first append.
+        for epoch, lengths in enumerate(((66, 47), (33, 67), (10, 34))):
+            remaining = [sid for sid, count in enumerate(lengths, 1) for _ in range(count)]
+            rng.shuffle(remaining)
+            positions = {1: 0, 2: 0}
+            for sid in remaining:
+                step(sid, positions[sid], epoch)
+                positions[sid] += 1
+            closing = rng.sample([1, 2], 2)
+            for sid in closing:
+                emit('SEQ_CLOSE', sequence=sid)
+            if epoch < 2:
+                pages[1], pages[2] = pages[2], pages[1]
+                for sid in reversed(closing):
+                    emit('SEQ_OPEN', sequence=sid, blocks=3)
     elif fork:
         for pos in range(44):
             step(1, pos, 0)
@@ -148,6 +169,7 @@ def decoder(prefix, hints=False):
 if __name__ == '__main__':
     path = Path(sys.argv[1])
     generate(path)
+    generate(path.with_name(path.name + "_reuse"), seed=20261217)
     generate(path.with_name(path.name + "_fork"), fork=True)
     decoder(path.with_name(path.name + '_decoder'))
     decoder(path.with_name(path.name + '_hints'), hints=True)
