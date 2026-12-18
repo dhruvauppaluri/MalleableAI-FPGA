@@ -1,5 +1,7 @@
 # Hardware readiness
 
+See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
+
 ## Scale-preserving acceptance — 2026-11-30
 
 Fresh 20-story Stories260K acceptance passes on 2,799 target positions with 97.249% next-token agreement and 0.1178% NLL degradation. Pinned upstream llama2.c matched the floating reference on all 2,799 positions. The full metrics and corpus hashes are archived in evidence/scaled-acceptance/results.json. Five of twenty 16-token greedy continuations diverged before token 16. This distinction is recorded in the per-sequence results.
@@ -11,7 +13,7 @@ The eight-column simulation study measured 700,623 cycles nominal and 1,873,242 
 
 ## Checkpoint acceptance update — 2026-11-29
 
-The fractional-weight packing fix is committed and nonzero RTL tests pass. Current pretrained integer quality fails; see NUMERICAL_VALIDATION.md. The 36-case corrected synthetic memory study is recorded in PERFORMANCE_EXPERIMENTS.md. No AWS F2 timing, board throughput or checkpoint deployment acceptance is claimed. Learned scheduling remains deferred until numerical correctness and representative execution are established.
+The fractional-weight packing fix is committed and nonzero RTL tests pass. The legacy per-tensor pretrained path failed quality; see NUMERICAL_VALIDATION.md. The 36-case corrected synthetic memory study is recorded in PERFORMANCE_EXPERIMENTS.md. No AWS F2 timing, board throughput or checkpoint deployment acceptance is claimed. Learned scheduling remains deferred until numerical correctness and representative execution are established.
 
 
 The repository's Quartus projects target Cyclone V `5CSEMA5F31C6` with

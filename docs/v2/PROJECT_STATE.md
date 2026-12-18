@@ -1,5 +1,7 @@
 # V2 project state
 
+See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
+
 ## 2026-12-17 · Simulator transport
 
 [Load, execute, poll and collect](handoffs/20-transport.md) work with the

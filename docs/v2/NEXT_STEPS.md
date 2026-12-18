@@ -1,5 +1,7 @@
 # V2 next steps · 2026-12-17
 
+See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
+
 Use [the remaining work plan](REMAINING_WORK_PLAN.md) for the milestone IDs
 and [the Qwen3 evidence](evidence/local-expansion/README.md) for actual coverage.
 The plan is a snapshot from before the Qwen3 compiler changes.
