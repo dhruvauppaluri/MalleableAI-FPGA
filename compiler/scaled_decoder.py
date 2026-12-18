@@ -62,7 +62,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     With ``seq_engine`` the sequence state engine (ADR-0014) owns the KV cache:
     each layer gets SEQ_CFG descriptors for the same external layout, every
     token's keys and values are written by one SEQ_APPEND per layer, and each
-    query head attends with SEQ_ATTEND, which streams the KV head's history
+    group of up to eight queries shares a SEQ_ATTEND stream of KV history
     from external memory into the attention unit. No history is staged in
     scratch. Arithmetic and every observation are unchanged.
     """
@@ -456,11 +456,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          key=kr[b], value=v + b * kv_width, words=kv_width)
                 for b, position in enumerate(positions):
                     for kv_head in range(kv_heads):
-                        stride = 2 if spec.get('pair_queries', True) else 1
+                        stride = 8 if spec.get('pair_queries', True) else 1
                         stop = (kv_head + 1) * group
                         for head in range(kv_head * group, stop, stride):
                             emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer, sequence=sequence,
-                                 head=kv_head, query=qr[b] + head * hd, pair=int(stride == 2 and head + 1 < stop),
+                                 head=kv_head, query=qr[b] + head * hd, queries=min(stride, stop - head),
                                  output=context[b] + head * hd, table=table,
                                  positions=position + 1)
             for kv_head in range(kv_heads if not seq_engine else 0):

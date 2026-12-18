@@ -728,3 +728,9 @@ test-v2-migration: $(BUILD_DIR)/migration1/Vv2_axi_top_tb $(BUILD_DIR)/migration
 	done
 
 test-rtl: test-v2-migration
+
+.PHONY: test-v2-grouped-queries
+test-v2-grouped-queries: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
+	$(PYTHON) -m sim.grouped_queries $(BUILD_DIR)/group $<
+
+test-rtl: test-v2-grouped-queries

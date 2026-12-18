@@ -11,8 +11,8 @@
   format reuses head rows and needs signed byte differences plus a scale
   per token. The encoder rejects unrepresentable differences. External
   DMA addresses are still limited to 32 bits.
-- SEQ_ATTEND shares each history between two adjacent queries. Groups
-  larger than two still need multiple passes. STATE commit and rollback are available through the command port.
+- SEQ_ATTEND shares each history across up to eight adjacent queries. Groups
+  larger than eight still need multiple passes. STATE commit and rollback are available through the command port.
   [Paged sequences](handoffs/10-paged-attention.md) reserve their blocks up front.
   [Drafts](handoffs/11-tail.md) allow one owner per layer. [DDR migration](handoffs/15-migration.md)
   requires a 37-bit build and aligned whole-beat heads. Paged hints cover the first committed FULL block only.

@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Grouped query reuse
+
+[Up to eight queries](handoffs/16-grouped.md) now consume one KV history.
+Both registered score banks share the original two query read ports.
+
 ## 2026-12-17 · Sequence migration
 
 [Spill and restore](handoffs/15-migration.md) move committed KV histories

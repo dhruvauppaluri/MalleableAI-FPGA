@@ -644,10 +644,10 @@ module v2_axi_top #(
     wire [15:0] slot_next = slot_cursor + 16'(ATT_LANES);
     assign seq_att_ready = state == SLOT_READ || attention_ready;
     wire [32*VECTOR_LANES-1:0] seq_att_data;
-    // Bit 112 shares one KV stream between two contiguous query heads.
-    wire [31:0] seq_width = command[112] ? 2 * HEAD_DIM : HEAD_DIM;
+    // Bits 114:112 encode the number of contiguous queries minus one.
+    wire [31:0] seq_width = (32'(command[114:112])+1)*HEAD_DIM;
     wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
-    wire seq_attend_legal = seq_attend_ok && command[127:113] == 0 &&
+    wire seq_attend_legal = seq_attend_ok && command[127:115] == 0 &&
         {7'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
         legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
@@ -742,7 +742,7 @@ module v2_axi_top #(
 
     v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
         .clk(clk), .reset(reset), .start(scaled_start),
-        .pair_queries(seq_attend_start && command[112]), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
+        .last_query(seq_attend_start ? command[114:112] : 3'd0), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
         .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
         .stalled(scaled_stalled),
         .operation(is_seq_attend ? SCALED_ATTEND : transform_op),

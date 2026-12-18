@@ -244,15 +244,23 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 raise ValueError('invalid sequence append scratchpad dependencies')
             word |= (layer << 16) | (position << 24) | (key << 48) | (value << 64)
         elif op == 'SEQ_ATTEND':
+            if 'queries' in meta:
+                if 'pair' in meta or type(meta['queries']) is not int or not 1 <= meta['queries'] <= 8:
+                    raise ValueError('invalid sequence query group')
+                meta = dict(meta)
+                group = meta.pop('queries')
+            else:
+                group = None
             layer, head, query, output, table, positions, pair, sequence = _hardware_fields(
                 {'pair': 0, 'sequence': 0, **meta},
                 ('layer', 'head', 'query', 'output', 'table', 'positions', 'pair', 'sequence'),
                 (8, 8, 16, 16, 16, 24, 1, 8))
             word |= sequence << 104
-            word |= pair << 112
-            inputs = [_hardware_region(query, head_dim * (1 + pair), local_words),
+            queries = group if group is not None else 1 + pair
+            word |= (queries - 1) << 112
+            inputs = [_hardware_region(query, head_dim * queries, local_words),
                       _hardware_region(table, 4097, local_words)]
-            result = _hardware_region(output, head_dim * (1 + pair), local_words)
+            result = _hardware_region(output, head_dim * queries, local_words)
             if (not positions or any(not initialized.issuperset(region) for region in inputs)
                     or any(_overlaps(region, result) for region in inputs)):
                 raise ValueError('invalid sequence attention scratchpad dependencies')

@@ -77,3 +77,17 @@ class PagedAttentionTests(unittest.TestCase):
                             dict(address=(64 << 30) + 4), dict(address=80 << 30)]:
                 with self.assertRaises(ValueError):
                     emit_hardware_v1([Instr(op, op, {**fields, **invalid})])
+
+    def test_query_group_limits(self):
+        load = Instr('DMA_LOAD', 'inputs', dict(address=0, local=0, words=4161))
+        fields = dict(layer=0, head=0, query=4097, output=4161, table=0, positions=1, queries=8)
+
+        def emit(**changes):
+            return emit_hardware_v1([load, Instr('SEQ_ATTEND', 'group', fields | changes)],
+                                    head_dim=8, local_words=4225)[-1]
+
+        self.assertEqual(emit() >> 112, 7)
+        for bad in (dict(queries=0), dict(queries=9), dict(queries=True), dict(pair=1),
+                    dict(query=4098), dict(output=4160), dict(output=4162)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                emit(**bad)

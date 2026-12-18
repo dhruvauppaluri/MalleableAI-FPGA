@@ -35,7 +35,7 @@ These move and address per-sequence state. They do no arithmetic: `SEQ_ATTEND` r
 | Opcode | Fields | Effect |
 | --- | --- | --- |
 | SEQ_CFG (16) | [23:16] layer, [31:24] field, [95:32] value | Writes one field of a layer's descriptor: 0 key base and 1 value base (byte addresses, 4-byte aligned, below 2^ADDR_BITS); 2 head stride in bytes; 3 geometry: [7:0] KV heads, {[18], [15:8]} head dim (at most HEAD_DIM, a multiple of the attention lanes), [17:16] mode (0 FULL, 1 WINDOW, 2 STATE), [23:20] format (0 Q16), [28:24] log2 ring slots for WINDOW; 4 capacity (FULL: slots per head; WINDOW: the window, at most the ring; STATE: words per slot). Writing the geometry marks the layer configured. |
-| SEQ_ATTEND (17) | [23:16] layer, [31:24] KV head, [47:32] Q16 query, [63:48] Q16 output head, [79:64] exponential table, [103:80] positions so far, [111:104] sequence ID, [112] pair adjacent queries | Streams the head's keys, then its values, for the last min(positions, window) positions (all of them in FULL mode) into the attention unit. Needs a FULL or WINDOW layer whose head dim equals the attention unit's, positions at most capacity (FULL) and at most SCORE_WORDS after windowing, and an output disjoint from the query and table. |
+| SEQ_ATTEND (17) | [23:16] layer, [31:24] KV head, [47:32] Q16 query, [63:48] Q16 output head, [79:64] exponential table, [103:80] positions so far, [111:104] sequence ID, [114:112] adjacent query count minus one | Streams the head's keys, then its values, for the last min(positions, window) positions (all of them in FULL mode) into the attention unit. Needs a FULL or WINDOW layer whose head dim equals the attention unit's, positions at most capacity (FULL) and at most SCORE_WORDS after windowing, and an output disjoint from the query and table. |
 | SEQ_APPEND (18) | [23:16] layer, [47:24] position, [63:48] keys, [79:64] values, [87:80] sequence ID | Writes every KV head's key and value at the position (slot position mod ring in WINDOW mode). Keys and values are kv_heads × head_dim consecutive scratch words each. FULL mode needs position < capacity. |
 
 Layout in external memory: entry (head h, slot s) of a layer starts at base + h × head stride + s × head dim × 4, one Q16 word per component, as the staged path's cache. A STATE slot keeps two copies at key base and key base + head stride; one is committed. Whole-slot STATE operations use opcodes 20–23.
@@ -77,7 +77,7 @@ programs requires omitting already seeded IDs.
 
 `compile_scaled_decoder` emits AXI loads and stores, existing full-word embedding and greedy selection, the scaled operators, and the existing signed INT8 GEMV. It streams weights and row scales into a reusable local window, quantizes each distinct projection input once, and restores the scale for every row, including logits. Optional token-boundary fabric updates follow the previous token's synchronization command.
 
-The compiler supports batch one, contiguous grouped-query heads of dimension 4, 8, 16, 32, 64, 128 or 256 (attention score scale round(2^30 / sqrt(head dimension)): 536870912, 379625062, 268435456, 189812531, 134217728, 94906266, 67108864; the RTL's HEAD_DIM parameter selects one), and full adjacent-pair rotary encoding. It requires the specified dense decoder weights. With spec `qk_norm` (Qwen3), each head of q and k is RMS-normalised with the layer's shared `q_norm` / `k_norm` gain before RoPE, using `scaled_rmsnorm` per head (the same integer arithmetic as the reference's `head_norm`). Descriptor and scratchpad capacity also constrain supported models. The external AXI cache is separate for each layer and organized by key/value tensor, KV head, position and component. The staged path loads history once per KV head. The sequence engine streams one history per pair of queries within a KV group, with a single query for an odd remainder. The pinned Stories260K checkpoint compiles through all 512 positions with 56,028 scratch words. Execution at the full context length has not been established.
+The compiler supports batch one, contiguous grouped-query heads of dimension 4, 8, 16, 32, 64, 128 or 256 (attention score scale round(2^30 / sqrt(head dimension)): 536870912, 379625062, 268435456, 189812531, 134217728, 94906266, 67108864; the RTL's HEAD_DIM parameter selects one), and full adjacent-pair rotary encoding. It requires the specified dense decoder weights. With spec `qk_norm` (Qwen3), each head of q and k is RMS-normalised with the layer's shared `q_norm` / `k_norm` gain before RoPE, using `scaled_rmsnorm` per head (the same integer arithmetic as the reference's `head_norm`). Descriptor and scratchpad capacity also constrain supported models. The external AXI cache is separate for each layer and organized by key/value tensor, KV head, position and component. The staged path loads history once per KV head. The sequence engine streams one history per group of up to eight queries within a KV head. The pinned Stories260K checkpoint compiles through all 512 positions with 56,028 scratch words. Execution at the full context length has not been established.
 
 ## Wider attention and vocabulary tiles
 
@@ -137,14 +137,17 @@ The baseline remains selectable without the flag.
 
 ## Shared GQA stream
 
-SEQ_ATTEND bit 112 requests two adjacent queries and two adjacent outputs
-at the specified bases. Demand two complete heads in each scratch region
-and reject overlapping results. Every accepted K and V beat is broadcast
-to both heads. The two score buffers, maxima, probability sums and weighted
-vectors are independent. Serialize exp lookups and output division. A zero
-flag retains the one-head encoding. The compiler pairs only within one KV
-group. Odd group sizes end with a single head. This saves a factor of two
-for groups of two, and uses ceil(G / 2) history streams for larger groups.
+SEQ_ATTEND [114:112] encodes one less than the number of adjacent queries
+sharing this KV head (1 through 8). Higher bits are zero. The query and
+output regions each span that many contiguous heads. Existing scalar and
+paired encodings are unchanged. The engine holds each K or V vector until
+all active pairs consume it. Each query has independent score, maximum,
+probability mass and weighted output state.
+
+The compiler uses ceil(G / 8) history streams and never crosses a KV
+group boundary. Unused lanes in the final pair are ignored. Registered
+even and odd score banks each hold four heads. Exponential lookup and
+output division are serialized across active queries.
 
 ## Optional local/global and GeGLU parameters
 

@@ -8,7 +8,7 @@ The plan is a snapshot from before the Qwen3 compiler changes.
    per head, 28 sequence descriptors and 4,096 scores. Save the hierarchical
    utilization, worst paths and setup slack before picking pipeline cuts.
    A paid host requires explicit approval.
-2. Extend paired KV reuse to groups larger than two and measure on hardware.
+2. Check the eight-query score banks and weighted accumulators in Vivado.
 3. Route [migration](handoffs/15-migration.md) to physical DDR in the shell.
    Connect the command ring to the shell.
 4. Preserve the consumed Qwen3 splits. Measure the corrected path's extra

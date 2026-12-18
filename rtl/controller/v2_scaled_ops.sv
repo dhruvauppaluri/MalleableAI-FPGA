@@ -33,7 +33,7 @@
 // Stream mode (stream_mode high at start, attention only): keys and values
 // arrive on kv_lanes (ATT_LANES words per beat, keys for every position, then
 // values for every position) instead of scratch port B. ATT_DOT and ATT_ACCUM
-// consume one beat per cycle and stall while kv_valid is low: a stalled cycle
+// hold a beat for one cycle per query pair. When kv_valid is low a cycle
 // changes no register and re-presents the current read addresses, so the query
 // lanes stay aligned. Every attention sum is an exact integer sum, so results
 // are bit-identical to the scratch-fed path. abort ends a stalled command with
@@ -42,7 +42,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                        parameter integer SCORE_WORDS = 4096) (
     input wire clk, reset, start,
     input wire stream_mode,
-    input wire pair_queries,
+    input wire [2:0] last_query,
     input wire kv_valid,
     input wire [32*VLANES-1:0] kv_lanes,
     output wire kv_ready,
@@ -102,34 +102,47 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [31:0] maximum, step_size, packed_word;
     reg [63:0] mean_square;
     reg [31:0] root, root_bit;
-    reg signed [95:0] sum, max_score, score_hold;
+    reg signed [95:0] sum;
     reg attention_second_pass;
     // At most SCORE_WORDS terms of 2^30, each times a signed Q16 word.
     localparam integer MASS_BITS = 31 + $clog2(SCORE_WORDS);
     localparam integer VALUE_BITS = MASS_BITS + 32;
-    reg [MASS_BITS-1:0] total_probability;
-    reg [31:0] probability;
-    reg signed [VALUE_BITS-1:0] weighted [0:HEAD_DIM-1];
-    // Run both dot products and value accumulations on each accepted beat.
-    // Serialize the two exp lookups and drain the divider before switching.
-    reg paired, second;
-    reg signed [95:0] sum2, max_score2;
-    reg signed [VALUE_BITS-1:0] weighted2 [0:HEAD_DIM-1];
-    reg [MASS_BITS-1:0] total2;
-    reg [31:0] probability2;
-    // Pass 1 stores every normalised score here so pass 2 does not recompute the
-    // dot products. |score| < 2^53 for head dimensions up to 256, so 72 bits suffice.
+    // Two scratch ports serve one pair per cycle. On the final pair the
+    // stream advances to the next vector. Score lookup and output drain
+    // use a separate single-query cursor.
+    reg [2:0] last_q, q_cursor;
+    reg [1:0] pair_index;
+    wire [2:0] even_q={pair_index,1'b0};
+    wire [2:0] odd_q={pair_index,1'b1};
+    wire final_pair=pair_index==last_q[2:1];
+    wire [1:0] next_pair=final_pair ? 2'd0 : pair_index+1'b1;
+    reg signed [95:0] dot_sum [0:7], peak [0:7];
+    reg [MASS_BITS-1:0] mass [0:7];
+    reg [31:0] prob [0:7];
+    reg signed [VALUE_BITS-1:0] weighted [0:8*HEAD_DIM-1];
     localparam integer SCORE_BITS = $clog2(SCORE_WORDS);
-    reg signed [71:0] score_memory [0:SCORE_WORDS-1];
-    reg signed [71:0] score_memory2 [0:SCORE_WORDS-1];
-    wire signed [71:0] stored_score = second ? score_memory2[index[SCORE_BITS-1:0]] :
-                                              score_memory[index[SCORE_BITS-1:0]];
+    localparam integer BANK_DEPTH=4*(1<<SCORE_BITS);
+    (* ram_style="block" *) reg signed [71:0] score_even [0:BANK_DEPTH-1];
+    (* ram_style="block" *) reg signed [71:0] score_odd [0:BANK_DEPTH-1];
+    wire [SCORE_BITS+1:0] score_write={pair_index,index[SCORE_BITS-1:0]};
+    wire [SCORE_BITS+1:0] score_read={q_cursor[2:1],index[SCORE_BITS-1:0]};
+    reg signed [71:0] even_hold, odd_hold;
+    always @(posedge clk) begin
+        if (state==ATT_LOAD) begin
+            even_hold<=score_even[score_read];
+            odd_hold<=score_odd[score_read];
+        end
+    end
+    wire signed [71:0] stored_score=q_cursor[0] ? odd_hold : even_hold;
+    wire signed [95:0] score_hold={{24{stored_score[71]}},stored_score};
+    integer q;
     // Stream mode: keys/values come from kv_lanes in ATT_DOT/ATT_ACCUM.
     reg streaming;
     wire stream_state = streaming && (state == ATT_DOT || state == ATT_ACCUM);
     wire stall = stream_state && !kv_valid;
+    wire [1:0] read_pair=state==ATT_DOT ? (stall ? pair_index : next_pair) : 2'd0;
     assign stalled = stall;
-    assign kv_ready = stream_state && kv_valid;
+    assign kv_ready = stream_state && kv_valid && final_pair;
     wire [32*VLANES-1:0] b_lanes = stream_state ? kv_lanes : data_b_lanes;
 
     // Operand bases: the command's inputs in IDLE (the dispatch cycle), the
@@ -234,9 +247,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // Attention score: round(round(dot / 2^16) * scale / 2^30). |dot| <= 2^70
     // for head dimensions up to 256, so the first shift fits 72 bits.
-    wire signed [71:0] score_q16 = rshift_round72(sum[71:0], 16);
+    wire signed [71:0] score_q16 = rshift_round72(dot_sum[even_q][71:0], 16);
     wire signed [95:0] normalized_score = rshift_round(score_q16 * ATT_SCALE, 30);
-    wire signed [71:0] score_q16_2 = rshift_round72(sum2[71:0], 16);
+    wire signed [71:0] score_q16_2 = rshift_round72(dot_sum[odd_q][71:0], 16);
     wire signed [95:0] normalized_score2 = rshift_round(score_q16_2 * ATT_SCALE, 30);
     wire signed [63:0] rope_product = sb * sc;
     wire signed [71:0] rope_term = {{8{rope_product[63]}}, rope_product};
@@ -358,7 +371,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     end endgenerate
 
     // Share one reciprocal across all output components of the current beat.
-    wire [MASS_BITS-1:0] selected_total = second ? total2 : total_probability;
+    wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
     wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
     wire ad_valid = state == ATT_WRITE && !issue_done;
     wire ad_out_valid;
@@ -367,7 +380,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [(VALUE_BITS+1)*VLANES-1:0] ad_num;
     generate for (v=0; v<VLANES; v=v+1) begin: attention_inputs
         wire [LANE_BITS-1:0] component=index[LANE_BITS-1:0]+LANE_BITS'(v);
-        wire signed [VALUE_BITS-1:0] weight=second ? weighted2[component] : weighted[component];
+        wire signed [VALUE_BITS-1:0] weight=weighted[32'(q_cursor)*HEAD_DIM+32'(component)];
         wire [VALUE_BITS-1:0] magnitude=weight[VALUE_BITS-1] ? -weight : weight;
         assign ad_negative[v]=weight[VALUE_BITS-1];
         assign ad_num[(VALUE_BITS+1)*v +: VALUE_BITS+1]={1'b0,magnitude}+{33'd0,ad_divisor>>1};
@@ -475,12 +488,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
                 if (output_fire && out_last) n_state = IDLE;
             end
-            ATT_DOT: if (attention_last_lane) begin
+            ATT_DOT: if (!final_pair) n_lane=lane;
+            else if (attention_last_lane) begin
                 n_lane = 0;
                 n_state = ATT_SCORE;
             end else
                 n_lane = lane + LANE_BITS'(ATT_LANES);
-            ATT_SCORE: if (last) begin
+            ATT_SCORE: if (!final_pair) n_state=ATT_SCORE;
+            else if (last) begin
                 n_index = 0;
                 n_state = ATT_LOAD;
             end else begin
@@ -492,9 +507,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ATT_EXP: n_state = ATT_PROB;
             ATT_PROB: begin
                 n_lane = 0;
-                n_state = paired && !second ? ATT_LOAD : ATT_ACCUM;
+                n_state = q_cursor!=last_q ? ATT_LOAD : ATT_ACCUM;
             end
-            ATT_ACCUM: if (attention_last_lane) begin
+            ATT_ACCUM: if (!final_pair) n_lane=lane;
+            else if (attention_last_lane) begin
                 n_lane = 0;
                 if (last) begin
                     n_index = 0;
@@ -509,7 +525,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
                 if (output_fire && out_last) begin
                     n_index = 0;
-                    if (!paired || second) n_state = IDLE;
+                    if (q_cursor==last_q) n_state = IDLE;
                 end
             end
             default: n_state = IDLE;
@@ -540,13 +556,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                          ((ROT>1 || n_index[0] == (n_state == ROPE_FIRST)) ? PAIRS : 16'd0);
             end
             ATT_DOT: begin
-                read_a = base_src + n_lane_offset;
-                read_b = (state == IDLE ? pair_queries : paired) ?
-                         base_src + HEAD_SIZE + n_lane_offset :
+                read_a = base_src + n_lane_offset + 16'(read_pair)*2*HEAD_SIZE;
+                read_b = (state == IDLE ? last_query!=0 : last_q!=0) ?
+                         read_a + HEAD_SIZE :
                          base_aux + n_index * HEAD_SIZE + n_lane_offset;
             end
             // Presented in ATT_EXP for ATT_PROB; score_hold is loaded in ATT_LOAD.
-            ATT_PROB: base_read_c = base_table + exponential_index((second ? max_score2 : max_score) - score_hold);
+            ATT_PROB: base_read_c = base_table + exponential_index(peak[q_cursor] - score_hold);
             ATT_ACCUM: read_b = base_spare + n_index * HEAD_SIZE + n_lane_offset;
             default: begin end
         endcase
@@ -568,7 +584,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_WRITE: begin
                 if (state==ROPE_WRITE) write_address=dst+index;
-                if (state==ATT_WRITE && second) write_address=dst+HEAD_SIZE+out_index;
+                if (state==ATT_WRITE) write_address=dst+16'(q_cursor)*HEAD_SIZE+out_index;
                 write_mask=0;
                 // Complete the prefix before the first fault, even mid-beat.
                 for (wlane=0;wlane<VLANES;wlane=wlane+1)
@@ -624,7 +640,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         flush = invalid;
     end
 
-    integer element;
     always @(posedge clk) begin
         if (reset) begin
             state <= IDLE;
@@ -642,22 +657,17 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             lane <= 0;
             maximum <= 0;
             step_size <= 0;
-            paired <= 0;
-            second <= 0;
+            last_q<=0;
+            q_cursor<=0;
+            pair_index<=0;
             emit_remainder <= 0;
             packed_word <= 0;
             mean_square <= 0;
             root <= 0;
             root_bit <= 0;
             sum <= 0;
-            max_score <= 0;
-            score_hold <= 0;
             attention_second_pass <= 0;
-            total_probability <= 0;
-            probability <= 0;
             streaming <= 0;
-            for (element = 0; element < HEAD_DIM; element = element + 1)
-                weighted[element] <= 0;
         end else begin
             done <= 0;
             if (abort && state != IDLE) begin
@@ -685,10 +695,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         length <= count;
                         out_index <= 0;
                         elem_count <= count;
-                        paired <= pair_queries;
-                        second <= 0;
-                        sum2 <= 0;
-                        total2 <= 0;
+                        last_q<=last_query;
+                        q_cursor<=0;
+                        pair_index<=0;
                         streaming <= stream_mode;
                         sum <= 0;
                         root <= 0;
@@ -701,10 +710,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                             RMS, ROPE, RESIDUAL, SWIGLU, RESTORE: begin end
                             default: begin
                                 attention_second_pass <= 0;
-                                total_probability <= 0;
-                                for (element = 0; element < HEAD_DIM; element = element + 1) begin
-                                    weighted[element] <= 0;
-                                    weighted2[element] <= 0;
+                                for (q=0;q<8;q=q+1) begin
+                                    dot_sum[q]<=0;
+                                    mass[q]<=0;
                                 end
                             end
                         endcase
@@ -747,44 +755,39 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         end
                     end
                     ATT_DOT: begin
-                        sum <= sum + lane_dot;
-                        if (paired) sum2 <= sum2 + lane_dot2;
+                        dot_sum[even_q]<=dot_sum[even_q]+lane_dot;
+                        if (odd_q<=last_q) dot_sum[odd_q]<=dot_sum[odd_q]+lane_dot2;
+                        pair_index<=next_pair;
                     end
                     ATT_SCORE: begin
-                        // Pass 1 only: remember the score, track the maximum.
-                        sum <= 0;
-                        if (paired) begin
-                            sum2 <= 0;
-                            score_memory2[index[SCORE_BITS-1:0]] <= normalized_score2[71:0];
-                            if (index == 0 || normalized_score2 > max_score2)
-                                max_score2 <= normalized_score2;
+                        pair_index<=next_pair;
+                        dot_sum[even_q]<=0;
+                        score_even[score_write]<=normalized_score[71:0];
+                        if (index==0 || normalized_score>peak[even_q]) peak[even_q]<=normalized_score;
+                        if (odd_q<=last_q) begin
+                            dot_sum[odd_q]<=0;
+                            score_odd[score_write]<=normalized_score2[71:0];
+                            if (index==0 || normalized_score2>peak[odd_q]) peak[odd_q]<=normalized_score2;
                         end
-                        score_memory[index[SCORE_BITS-1:0]] <= normalized_score[71:0];
-                        if (index == 0 || normalized_score > max_score)
-                            max_score <= normalized_score;
-                        if (last)
-                            attention_second_pass <= 1;
+                        if (last && final_pair) attention_second_pass<=1;
                     end
-                    ATT_LOAD: score_hold <= {{24{stored_score[71]}}, stored_score};
                     ATT_PROB: begin
-                        second <= paired && !second;
-                        if (second) begin
-                            probability2 <= data_c;
-                            total2 <= total2 + MASS_BITS'(data_c);
-                        end else begin
-                            probability <= data_c;
-                            total_probability <= total_probability + MASS_BITS'(data_c);
-                        end
+                        prob[q_cursor]<=data_c;
+                        mass[q_cursor]<=mass[q_cursor]+MASS_BITS'(data_c);
+                        q_cursor<=q_cursor==last_q ? 0 : q_cursor+1'b1;
                     end
                     ATT_ACCUM: begin
-                        for (accum_lane = 0; accum_lane < ATT_LANES; accum_lane = accum_lane + 1) begin
-                            if (paired)
-                                weighted2[32'(lane_offset) + accum_lane] <= weighted2[32'(lane_offset) + accum_lane] +
-                                    VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0, probability2}));
-                            weighted[32'(lane_offset) + accum_lane] <= weighted[32'(lane_offset) + accum_lane] +
-                                VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0, probability}));
+                        pair_index<=next_pair;
+                        for (accum_lane=0;accum_lane<ATT_LANES;accum_lane=accum_lane+1) begin
+                            weighted[32'(even_q)*HEAD_DIM+32'(lane_offset)+accum_lane] <=
+                                (index==0 ? 0 : weighted[32'(even_q)*HEAD_DIM+32'(lane_offset)+accum_lane]) +
+                                VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0,prob[even_q]}));
+                            if (odd_q<=last_q)
+                                weighted[32'(odd_q)*HEAD_DIM+32'(lane_offset)+accum_lane] <=
+                                    (index==0 ? 0 : weighted[32'(odd_q)*HEAD_DIM+32'(lane_offset)+accum_lane]) +
+                                    VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0,prob[odd_q]}));
                         end
-                        if (attention_last_lane && last) begin
+                        if (final_pair && attention_last_lane && last) begin
                             out_index <= 0;
                             elem_count <= HEAD_DIM[15:0];
                         end
@@ -792,9 +795,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ATT_WRITE: begin
                         if (output_fire) begin
                             out_index <= out_index + stride;
-                            if (out_last && paired && !second) begin
+                            if (out_last && q_cursor!=last_q) begin
                                 out_index <= 0;
-                                second <= 1;
+                                q_cursor<=q_cursor+1'b1;
                             end else if (out_last)
                                 done <= 1;
                         end
