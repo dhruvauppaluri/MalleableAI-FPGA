@@ -176,10 +176,10 @@ synth-v2-axi: | $(BUILD_DIR)
 	@for config in '1 4' '1 16' '2 16' '4 16' '8 16'; do \
 		set -- $$config; \
 		$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-$$1x$$2.log -p \
-		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat" || exit 1; \
+		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS $$1 -set LANES $$2 v2_axi_top; hierarchy -check -top v2_axi_top; proc; select -assert-none t:\$$dlatch; opt; memory_collect; opt; check -assert; stat" || exit 1; \
 	done
 	$(YOSYS) -q -l $(BUILD_DIR)/synthesis-v2-axi-legacy.log -p \
-		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS 8 -set LANES 16 -set LEGACY_OPS 1 v2_axi_top; hierarchy -check -top v2_axi_top; proc; opt; memory_collect; opt; check -assert; stat"
+		"read_verilog -sv $(V2_AXI_RTL); chparam -set MATRIX_COLUMNS 8 -set LANES 16 -set LEGACY_OPS 1 v2_axi_top; hierarchy -check -top v2_axi_top; proc; select -assert-none t:\$$dlatch; opt; memory_collect; opt; check -assert; stat"
 
 
 formal-v2-dma: | $(BUILD_DIR)

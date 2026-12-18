@@ -367,6 +367,8 @@ module v2_axi_top #(
     genvar matrix_column;
     generate if (LEGACY_OPS != 0) begin : legacy_gemv
         always @* begin
+            word_index = 0;
+            lane = 0;
             activation_words = 0;
             activations = 0;
             if (state == DOT_TILE) begin
@@ -390,6 +392,8 @@ module v2_axi_top #(
             assign enabled[matrix_column] = matrix_column < active_columns &&
                                             output_row < {1'b0, rows};
             always @* begin
+                word_index = 0;
+                lane = 0;
                 weight_words = 0;
                 weights = 0;
                 if (state == DOT_TILE && enabled[matrix_column]) begin
