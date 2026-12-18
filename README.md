@@ -49,6 +49,32 @@ These numbers include exact pipelined dividers that replaced combinational ones.
 about 10% in decode cycles, but Vivado had placed the old dividers on a 75 ns path, so they
 should allow a much faster clock. That clock gain has not been measured yet.
 
+## In progress: a real model, Qwen3-0.6B
+
+This work is on the branch
+[`claude/sequence-state-engine-plan`](https://github.com/dhruvauppaluri/MalleableAI-FPGA/tree/claude/sequence-state-engine-plan)
+and is not merged into `main` yet. Everything is still RTL simulation.
+
+- **All 28 layers of Qwen3-0.6B run bit-exact.** With the real weights and the full
+  151,936-token vocabulary, Verilator matched all 3,172,818 checked values against the host
+  reference, through to the chosen token.
+- **INT8 accuracy recovered with a correction pass.** The plain INT8 path failed its quality
+  gate on Qwen3. Splitting each projection into two INT8 weight images agrees with floating
+  point on 96.6% of next tokens (1,203 of 1,245) with no measurable loss in likelihood, at
+  the cost of about 36% more weight memory.
+- **The KV cache moved off chip.** A new sequence state engine keeps each layer's attention
+  history in external memory and streams it into the attention unit. At 48 positions this
+  cut decode from 7,058 to 4,266 cycles per token (13,896 to 4,743 under memory congestion),
+  and narrow-port reads from 12,704 to 416 bytes per token, which no longer grow with
+  context. Attention is verified up to 4,096 positions.
+- **Serving features:** paged KV memory, shared prompt prefixes, up to eight speculative
+  draft positions, one KV stream shared by up to eight query heads, and weights striped
+  across 1–32 HBM ports.
+
+Sources on the branch: [Qwen3 baseline](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-q16/README.md),
+[corrected path](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-correction/README.md),
+[project state](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/PROJECT_STATE.md).
+
 ## Status
 
 | Done (in simulation) | Not done yet |
@@ -56,7 +82,7 @@ should allow a much faster clock. That clock gain has not been measured yet.
 | Full decoder, bit-exact | Vivado synthesis and timing of the current design |
 | Weight streaming, embedding gather, hardware counters | F2 shell and HBM integration |
 | Banked block-RAM scratch memory | Tokens per second on a real board |
-| Exact registered dividers | Qwen3 / LFM2 models, INT4 |
+| Exact registered dividers | Qwen3 on `main` (in progress on a branch), LFM2, INT4 |
 
 The design went through one major rewrite. Version 1 compiled four separate hardware
 "personalities" around a vendored OpenTPU core. Version 2 replaced them with one
