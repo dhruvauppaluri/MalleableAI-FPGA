@@ -13,7 +13,7 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 from sim.v2_decoder_fixture import write_fixture
 
 
-def generate(prefix, fork=False):
+def generate(prefix, fork=False, migrate=False):
     b = Builder(8, 127, seq_engine=True)
     order = [5, 1, 3, 0, 4, 2]
     pages = {1: order[:3], 2: order[3:]}
@@ -25,6 +25,8 @@ def generate(prefix, fork=False):
     def emit(op, **fields):
         b.schedule.append(Instr(op, op, fields))
 
+    if migrate:
+        b.external([0] * (-len(b.memory) % 8))
     for layer, window in enumerate((None, 45, 6)):
         # Two heads, two passes, unaligned regions with distinct canaries.
         for kind in ('key_base', 'value_base'):
@@ -38,7 +40,7 @@ def generate(prefix, fork=False):
             emit('SEQ_CFG', layer=layer, field=SEQ_FIELDS[field], value=value)
     for block in order:
         emit('SEQ_SEED', block=block)
-    for sid in pages:
+    for sid in ([1] if migrate else pages):
         emit('SEQ_OPEN', sequence=sid, blocks=3)
 
     def step(sid, pos, epoch):
@@ -70,7 +72,38 @@ def generate(prefix, fork=False):
                 b.observe(f'{epoch}.{sid}.{layer}.{pos}.{head}', b.work+51, out)
         b.end_case()
 
-    if fork:
+    if migrate:
+        for pos in range(65):
+            step(1, pos, 0)
+        for layer, ring in enumerate((96, 64, 8)):
+            address = (64 << 30) + layer * 16384
+            emit('SEQ_SPILL', layer=layer, sequence=1, positions=65, address=address)
+            history[2, layer] = history[1, layer].copy()
+            image = [x for kv in history[1, layer][-ring:] for head in range(2)
+                     for vector in kv for x in vector[head*8:head*8+8]]
+            name = f'ddr{layer}'
+            b.observations[name] = (131072 + layer * 4096, len(image))
+            b.expected[name] = image
+        emit('SEQ_CLOSE', sequence=1)
+        emit('SEQ_OPEN', sequence=2, blocks=3)
+        emit('SEQ_OPEN', sequence=1, blocks=3)
+        for pos in range(65):
+            step(1, pos, 1)
+        for layer, ring in enumerate((96, 64, 8)):
+            emit('SEQ_RESTORE', layer=layer, sequence=2, positions=65,
+                 address=(64 << 30) + layer * 16384)
+            for pos in range(max(0, 65-ring), 65):
+                slot = pos % ring
+                physical = pages[2][slot // 32] * 32 + slot % 32
+                for kind, vector in zip(('key_base', 'value_base'), history[2, layer][pos]):
+                    for head in range(2):
+                        start = head * stride + physical * 8
+                        images[layer, kind][start:start+8] = vector[head*8:head*8+8]
+        for pos in range(65, 72):
+            step(2, pos, 2)
+        for sid in (1, 2):
+            emit('SEQ_CLOSE', sequence=sid)
+    elif fork:
         for pos in range(44):
             step(1, pos, 0)
         for layer in range(3):

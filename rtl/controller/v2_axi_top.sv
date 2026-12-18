@@ -111,7 +111,7 @@ module v2_axi_top #(
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
-    localparam [7:0] SEQ_SEED=25, SEQ_OPEN=26, SEQ_CLOSE=27, SEQ_COPY=28;
+    localparam [7:0] SEQ_SEED=25, SEQ_OPEN=26, SEQ_CLOSE=27, SEQ_COPY=28, SEQ_SPILL=29, SEQ_RESTORE=30;
     localparam [7:0] SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18, HEAD_GATHER = 19;
     localparam integer COUNTERS = 15;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
@@ -613,7 +613,8 @@ module v2_axi_top #(
     //             [79:64] value words (every KV head of the layer), [87:80] sequence ID.
     localparam integer ATT_LANES = VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM;
     wire tail_op=(opcode==SEQ_COMMIT || opcode==SEQ_ROLLBACK) && command[31:24]!=0;
-    wire page_op = tail_op || opcode==SEQ_SEED || opcode==SEQ_OPEN || opcode==SEQ_CLOSE || opcode==SEQ_COPY;
+    wire migration_op=opcode==SEQ_SPILL || opcode==SEQ_RESTORE;
+    wire page_op = migration_op || tail_op || opcode==SEQ_SEED || opcode==SEQ_OPEN || opcode==SEQ_CLOSE || opcode==SEQ_COPY;
     wire page_legal;
     wire is_seq_cfg = opcode == SEQ_CFG;
     wire is_seq_attend = opcode == SEQ_ATTEND;
@@ -670,7 +671,7 @@ module v2_axi_top #(
         .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
         .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
         .page_command(command), .page_start(dispatch && page_op && page_legal), .page_legal(page_legal),
-        .query_sequence(opcode==SEQ_PREFETCH ? command[39:32] : (tail_op || opcode==SEQ_COPY) ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
+        .query_sequence(opcode==SEQ_PREFETCH ? command[39:32] : (migration_op || tail_op || opcode==SEQ_COPY) ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
         .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
@@ -1264,7 +1265,7 @@ module v2_axi_top #(
                             if (tail_op && page_legal) state<=SEQ_WAIT;
                             else finish_command(!slot_control_ok);
                         end
-                        SEQ_SEED, SEQ_OPEN, SEQ_CLOSE, SEQ_COPY: begin
+                        SEQ_SEED, SEQ_OPEN, SEQ_CLOSE, SEQ_COPY, SEQ_SPILL, SEQ_RESTORE: begin
                             if (page_legal) state<=SEQ_WAIT;
                             else finish_command(1'b1);
                         end

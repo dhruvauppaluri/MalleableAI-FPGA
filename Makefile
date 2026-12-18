@@ -713,3 +713,18 @@ test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_D
 		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/paged_decoder +stall_mode=3; \
 	done
 test-rtl: test-v2-paged-attention
+
+.PHONY: test-v2-migration
+$(BUILD_DIR)/migration%/Vv2_axi_top_tb: $(HBM_TB_RTL) Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 \
+		-GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=2000000000 -GLEGACY_OPS=0 \
+		-GMAP_BITS=37 -GHBM_LANES=$* -GLANE_STRIPE=256 -GLANE_MAX_BURST=16 -GLANE_LOCAL_ADDRESSING=1 --Mdir $(BUILD_DIR)/migration$* $(HBM_TB_RTL)
+
+test-v2-migration: $(BUILD_DIR)/migration1/Vv2_axi_top_tb $(BUILD_DIR)/migration32/Vv2_axi_top_tb
+	$(PYTHON) -m sim.migration $(BUILD_DIR)/migration
+	@set -e; for tb in $^; do \
+		$(CHECK_RTL) $$tb +migration_faults; \
+		$(CHECK_RTL) $$tb +decoder=$(BUILD_DIR)/migration +stall_mode=3; \
+	done
+
+test-rtl: test-v2-migration

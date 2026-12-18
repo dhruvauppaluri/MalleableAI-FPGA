@@ -13,6 +13,7 @@ module v2_axi_top_tb #(
     parameter integer HBM_LANES = 1,
     parameter integer LANE_STRIPE = 4096,
     parameter integer LANE_MAX_BURST = 128,
+    parameter integer MAP_BITS = 34,
     parameter integer LANE_LOCAL_ADDRESSING = 0
 );
     reg clk = 0;
@@ -50,7 +51,7 @@ module v2_axi_top_tb #(
     wire m_axi_bready;
     localparam integer STREAM_WORDS = STREAM_BYTES / 4;
     localparam integer L = HBM_LANES;
-    localparam integer LA = 34;
+    localparam integer LA = MAP_BITS;
     wire [L*LA-1:0] hbm_araddr, hbm_awaddr;
     wire [L*8-1:0] hbm_arlen, hbm_awlen;
     wire [L*3-1:0] hbm_arsize, hbm_awsize;
@@ -64,7 +65,7 @@ module v2_axi_top_tb #(
 `ifdef RING_TEST
     `include "sim/ring_driver.svh"
 `endif
-    v2_axi_top #(.SCORE_WORDS(SCORE_WORDS), .LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
+    v2_axi_top #(.ADDR_BITS(LA), .SCORE_WORDS(SCORE_WORDS), .LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
                  .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(LANE_STRIPE), .LANE_MAX_BURST(LANE_MAX_BURST),
@@ -170,11 +171,20 @@ module v2_axi_top_tb #(
     integer w_count = 0, w_left = 0;       // totals over lanes, for quiet checks
 
     function automatic [31:0] lane_global(input integer lane_id, input [LA-1:0] a);
-        if (LANE_LOCAL_ADDRESSING != 0 && L > 1)
-            lane_global = 32'((((a >> STRIPE_BITS) * L + lane_id) << STRIPE_BITS) |
-                              (a & (LANE_STRIPE - 1)));
-        else
-            lane_global = a[31:0];
+        reg [63:0] address;
+        begin
+            address=64'(a);
+            if (LANE_LOCAL_ADDRESSING != 0 && L > 1)
+                address=(((address >> STRIPE_BITS)*L+lane_id)<<STRIPE_BITS) |
+                        (address & (LANE_STRIPE-1));
+            // In migration tests reserve the upper half of a 1 MiB model
+            // for a DDR window at 64 GiB. Reject truncated or aliased maps.
+            if (LA==37 && address>=(64'd64<<30) && address<(64'd64<<30)+524288)
+                lane_global=32'(address-(64'd64<<30))+524288;
+            else if (address>=(LA==37 ? 524288 : 4*AXI_WORDS))
+                lane_global=32'hffffffff;
+            else lane_global=address[31:0];
+        end
     endfunction
 
     integer ml, mw;
@@ -580,6 +590,52 @@ module v2_axi_top_tb #(
             run_command(seq_cfg_word(8'd3, layer, 8'd2, 64'(4 * capacity * HEAD_DIM)), 0);
             run_command(seq_cfg_word(8'd4, layer, 8'd3, {48'd0, 8'(HEAD_DIM), 8'd1}), 0);
             run_command(seq_cfg_word(8'd5, layer, 8'd4, {32'd0, capacity}), 0);
+        end
+    endtask
+
+    task automatic migration_faults;
+        integer trial, before_writes;
+        reg [127:0] restore;
+        begin
+            restore={35'd0,37'h1000000000,24'd1,8'd1,8'd0,8'd9,8'd30};
+            for (trial=0;trial<11;trial=trial+1) begin
+                reset_test();
+                seq_configure(0,trial==10 ? 32'h8004 : 32'h8000,32'h9000,32);
+                run_command(128'h0619,0);
+                run_command(128'h101081a,0);
+                before_writes=s_write_beats;
+                case (trial)
+                    0: run_command(restore | (128'd1<<56),1);
+                    1: run_command(restore | (128'd1<<93),1);
+                    2: run_command(restore ^ (128'd1<<92),1);
+                    3: run_command(restore | (128'd32<<32),1);
+                    4: run_command(restore ^ (128'd3),1);
+                    5: run_command(restore | (128'd1<<90),1);
+                    6: begin
+                        s_fault_beat=s_beats+1;
+                        run_command(restore,1);
+                        s_fault_beat=-1;
+                        if (s_write_beats-before_writes!=1) $fatal(1,"restore should fail midway");
+                    end
+                    7: begin
+                        snapshot_write_fault=1;
+                        run_command(restore,1);
+                        snapshot_write_fault=0;
+                        if (s_write_beats==before_writes) $fatal(1,"missing restore write");
+                    end
+                    8: begin
+                        run_command(restore,0);
+                        run_command(restore,1);
+                    end
+                    9: run_command(restore ^ (128'd1<<32),1);
+                    10: run_command(restore,1);
+                endcase
+                if (dut.sequence_state.lengths[0] !== (trial==8 ? 24'd1 : 24'd0))
+                    $fatal(1,"restore length published incorrectly");
+                if ((trial<6 || trial>8) && s_write_beats!=before_writes)
+                    $fatal(1,"invalid migration wrote data");
+            end
+            $display("PASS: migration address, alignment, length, publication, nonempty restore and bus errors");
         end
     endtask
 
@@ -1332,6 +1388,11 @@ module v2_axi_top_tb #(
     endtask
 
     initial begin
+        if ($test$plusargs("migration_faults")) begin
+            migration_faults();
+            $finish;
+            @(negedge clk);
+        end
         if ($test$plusargs("tail_faults")) begin
             copy_faults();
             tail_faults();

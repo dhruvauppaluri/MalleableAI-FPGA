@@ -66,3 +66,14 @@ class PagedAttentionTests(unittest.TestCase):
                     dict(positions=0), dict(positions=1 << 24)]:
             with self.assertRaises(ValueError):
                 emit_hardware_v1([Instr('SEQ_COPY', 'fork', {**args, **bad})])
+
+    def test_migration(self):
+        fields = dict(layer=2, sequence=1, positions=65, address=64 << 30)
+        for code, op in enumerate(('SEQ_SPILL', 'SEQ_RESTORE'), 29):
+            word, = emit_hardware_v1([Instr(op, op, fields)])
+            self.assertEqual(word & 255, code)
+            self.assertEqual(word >> 16, 2 | 1 << 8 | 65 << 16 | 64 << 70)
+            for invalid in [dict(sequence=0), dict(positions=0), dict(address=0),
+                            dict(address=(64 << 30) + 4), dict(address=80 << 30)]:
+                with self.assertRaises(ValueError):
+                    emit_hardware_v1([Instr(op, op, {**fields, **invalid})])

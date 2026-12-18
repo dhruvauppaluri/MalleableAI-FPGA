@@ -311,3 +311,18 @@ must be distinct, disjoint and equally sized. A dirty destination must be
 resolved first. Copy the committed source into the destination shadow.
 Publish by toggling the destination only after the final successful write.
 A bus failure leaves both committed slots unchanged.
+
+## Sequence migration
+
+SEQ_SPILL (29) and SEQ_RESTORE (30) use layer [23:16], sequence [31:24],
+absolute committed length [55:32] and DDR byte pointer [92:56]. Higher
+bits are zero. Use a 37-bit address map with HBM below 16 GiB and DDR
+in [16 GiB, 80 GiB). The host owns disjoint, beat-aligned image extents
+and reuses the same geometry and length when restoring. Each KV head
+entry occupies whole beats. The packed image contains the most recent
+min(length, ring size) positions for WINDOW or all positions for FULL,
+oldest first, with K then V per ascending head. A spill copies a committed
+history without closing it. Close only after all layer spills succeed.
+Restore into an empty reservation. It publishes the length only after
+all responses succeed. A failed image must be discarded. An interrupted
+restore leaves the destination unpublished and may be retried in full.

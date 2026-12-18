@@ -23,7 +23,7 @@ _HARDWARE_OPCODES = {
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
     'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18, 'HEAD_GATHER': 19,
     'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23, 'SEQ_PREFETCH': 24,
-    'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27, 'SEQ_COPY': 28,
+    'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27, 'SEQ_COPY': 28, 'SEQ_SPILL': 29, 'SEQ_RESTORE': 30,
 }
 # SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
@@ -191,6 +191,12 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if not sequence or not blocks:
                 raise ValueError('sequence and reservation must be nonzero')
             word |= (sequence << 16) | (blocks << 24)
+        elif op in ('SEQ_SPILL', 'SEQ_RESTORE'):
+            layer, sequence, positions, address = _hardware_fields(
+                meta, ('layer', 'sequence', 'positions', 'address'), (8, 8, 24, 37))
+            if not sequence or not positions or not 16 << 30 <= address < 80 << 30 or address % stream_bytes:
+                raise ValueError('invalid migration extent')
+            word |= (layer << 16) | (sequence << 24) | (positions << 32) | (address << 56)
         elif op == 'SEQ_COPY' and 'destination_layer' in meta:
             layer, destination = _hardware_fields(meta, ('layer', 'destination_layer'), (8, 8))
             if layer == destination:

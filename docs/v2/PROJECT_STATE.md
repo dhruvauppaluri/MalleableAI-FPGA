@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-17 · Sequence migration
+
+[Spill and restore](handoffs/15-migration.md) move committed KV histories
+between paged HBM and a simulated DDR window in a 37-bit build.
+
 ## 2026-12-17 · Direct snapshots
 
 [STATE copies](handoffs/14-snapshot.md) can run without scratch space.

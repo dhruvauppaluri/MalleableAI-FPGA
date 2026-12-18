@@ -229,6 +229,21 @@ module seq_state_engine #(
     localparam integer HISTORIES=(1<<SID)*LAYERS;
     reg [POS_BITS-1:0] borrowed [0:HISTORIES-1];
     reg [SID-1:0] parent_id [0:HISTORIES-1];
+    wire migrating_op=page_command[7:0]==29 || page_command[7:0]==30;
+    wire restore_op=page_command[7:0]==30;
+    wire [POS_BITS-1:0] image_length=POS_BITS'(page_command[55:32]);
+    wire [POS_BITS-1:0] image_start=q_window && {1'b0,image_length}>ring_size ?
+        image_length-ring_size[POS_BITS-1:0] : 0;
+    wire [63:0] image_base=64'(page_command[92:56]);
+    wire [63:0] image_bytes=64'(image_length-image_start)*kv_heads[ql]*head_dim[ql]*8;
+    wire migration_ok=ADDR_BITS>=37 && q_layer_ok && !q_state && pool_ok && !owns_tail &&
+        page_command[127:93]==0 && image_length!=0 && 24'(image_length)==page_command[55:32] &&
+        image_base>=(64'd16<<30) && image_base+image_bytes<=(64'd80<<30) &&
+        key_end<=(64'd16<<30) && value_end<=(64'd16<<30) &&
+        image_base[SIZE-1:0]==0 && head_dim[ql]%BW==0 &&
+        key_base[ql][SIZE-1:0]==0 && value_base[ql][SIZE-1:0]==0 && head_stride[ql][SIZE-1:0]==0 &&
+        (q_window ? {1'b0,capacity[ql]}<=ring_size : image_length<=capacity[ql]) &&
+        (restore_op ? published==0 : published==image_length);
     wire copy_op=page_command[7:0]==28;
     wire [SID-1:0] destination=SID'(page_command[39:32]-1'b1);
     wire [POS_BITS-1:0] copy_count=POS_BITS'(page_command[63:40]);
@@ -281,7 +296,7 @@ module seq_state_engine #(
             if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
                 closing_dirty=1;
     end
-    assign page_legal=snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
+    assign page_legal=migrating_op ? migration_ok : snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
         page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (closing_dirty || parent_busy));
     wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
         (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
@@ -305,9 +320,11 @@ module seq_state_engine #(
 
     // ----- Command state -----
     localparam [4:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17;
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18;
     reg [4:0] state;
-    reg copying;
+    reg copying, migrating, restoring;
+    reg [ADDR_BITS-1:0] image_cursor;
+    reg [POS_BITS-1:0] image_limit;
     reg [ADDR_BITS-1:0] copy_address;
     reg [$clog2(LAYERS)-1:0] layer;
     reg [7:0] head;
@@ -329,10 +346,10 @@ module seq_state_engine #(
                                             mode[layer], window_log2[layer]);
     wire [PID-1:0] physical_id;
     wire [31:0] active_row=owner*LAYERS+32'(layer);
-    wire shared_run=(state==S_ISSUE || state==S_RUN) && page_cursor<borrowed[active_row];
+    wire shared_run=(state==MOVE_ENTRY && position<borrowed[active_row]) || (state==S_ISSUE || state==S_RUN) && page_cursor<borrowed[active_row];
     wire [SID-1:0] hint_owner=borrowed[src_row]!=0 ? parent_id[src_row] : query_id;
     seq_block_table #(.SID(SID),.PID(PID)) blocks(
-        .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op),.command(page_command),
+        .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op && !migrating_op),.command(page_command),
         .legal(table_legal),.active(tables_live),.done(table_done),
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
         .destination_live(destination_live),.destination_length(destination_length),
@@ -561,6 +578,8 @@ module seq_state_engine #(
             have_base <= 0;
             have_stride <= 0;
             have_capacity <= 0;
+            migrating <= 0;
+            restoring <= 0;
             copying <= 0;
             state_copy <= 0;
             state_dirty <= 0;
@@ -634,7 +653,23 @@ module seq_state_engine #(
                     staging<=0;
                     publishing<=0;
                     copying<=0;
-                    if (page_start && snapshot) begin
+                    migrating<=0;
+                    if (page_start && migrating_op) begin
+                        migrating<=1;
+                        copying<=1;
+                        restoring<=restore_op;
+                        layer<=ql;
+                        owner<=query_id;
+                        paged<=1;
+                        head<=0;
+                        value_pass<=0;
+                        image_cursor<=ADDR_BITS'(image_base);
+                        image_limit<=image_length;
+                        position<=image_start;
+                        busy<=1;
+                        error<=0;
+                        state<=MOVE_ENTRY;
+                    end else if (page_start && snapshot) begin
                         copying<=1;
                         copy_address<=key_base[ql]+(state_copy[ql] ? head_stride[ql] : 0);
                         layer<=target_layer;
@@ -959,6 +994,13 @@ module seq_state_engine #(
                 end
                 // STATE write into the uncommitted copy (the layer register is
                 // valid from W_COLLECT's first cycle, which sets the address).
+                MOVE_ENTRY: begin
+                    copy_address<=restoring ? image_cursor : append_address;
+                    state_address<=restoring ? append_address : image_cursor;
+                    state_left<=32'(head_dim[layer]);
+                    image_cursor<=image_cursor+entry_bytes;
+                    state<=COPY_ISSUE;
+                end
                 COPY_ISSUE: if (reader_ready) state<=COPY_READ;
                 COPY_READ: begin
                     if (reader_valid) state_beat<=reader_data;
@@ -1015,6 +1057,22 @@ module seq_state_engine #(
                         done <= 1;
                         busy <= 0;
                         state <= IDLE;
+                    end else if (migrating && state_left==0) begin
+                        state<=MOVE_ENTRY;
+                        if (!value_pass) value_pass<=1;
+                        else if (head+1'b1<kv_heads[layer]) begin
+                            head<=head+1'b1;
+                            value_pass<=0;
+                        end else if (position+1'b1<image_limit) begin
+                            position<=position+1'b1;
+                            head<=0;
+                            value_pass<=0;
+                        end else begin
+                            if (restoring) lengths[active_row]<=image_limit;
+                            done<=1;
+                            busy<=0;
+                            state<=IDLE;
+                        end
                     end else if (state_left == 0) begin
                         if (copying) state_copy[layer]<=!state_copy[layer];
                         else state_dirty[layer] <= 1;
