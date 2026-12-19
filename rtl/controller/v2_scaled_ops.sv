@@ -74,7 +74,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
-                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21;
+                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
@@ -247,10 +247,49 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // Attention score: round(round(dot / 2^16) * scale / 2^30). |dot| <= 2^70
     // for head dimensions up to 256, so the first shift fits 72 bits.
+    //
+    // Three register stages: the selected pair's Q16 scores, their products
+    // with the scale, then the rounded scores, which are written to the score
+    // banks and compared with the running peak. Stage three handles scores in
+    // the order ATT_SCORE produced them, so each peak sees the same sequence as
+    // an unpipelined unit. Nothing reads the banks or the peaks before
+    // ATT_LOAD, and ATT_DRAIN empties the pipeline before it.
     wire signed [71:0] score_q16 = rshift_round72(dot_sum[even_q][71:0], 16);
-    wire signed [95:0] normalized_score = rshift_round(score_q16 * ATT_SCALE, 30);
     wire signed [71:0] score_q16_2 = rshift_round72(dot_sum[odd_q][71:0], 16);
-    wire signed [95:0] normalized_score2 = rshift_round(score_q16_2 * ATT_SCALE, 30);
+    reg [2:0] sc_valid;
+    reg signed [71:0] sc1_even, sc1_odd;
+    reg signed [95:0] sc2_even, sc2_odd;
+    reg [SCORE_BITS+1:0] sc1_address, sc2_address, sc3_address;
+    reg [2:0] sc1_q, sc2_q, sc3_q;
+    reg sc1_odd_ok, sc2_odd_ok, sc3_odd_ok, sc1_first, sc2_first, sc3_first;
+    reg signed [95:0] normalized_score, normalized_score2;
+    wire score_busy = |sc_valid[1:0];
+    always @(posedge clk) begin
+        if (reset || (abort && state != IDLE))
+            sc_valid <= 0;
+        else
+            sc_valid <= {sc_valid[1:0], state == ATT_SCORE};
+        sc1_even <= score_q16;
+        sc1_odd <= score_q16_2;
+        sc1_address <= score_write;
+        sc1_q <= even_q;
+        sc1_odd_ok <= odd_q <= last_q;
+        sc1_first <= index == 0;
+        sc2_even <= sc1_even * ATT_SCALE;
+        sc2_odd <= sc1_odd * ATT_SCALE;
+        {sc2_address, sc2_q, sc2_odd_ok, sc2_first} <= {sc1_address, sc1_q, sc1_odd_ok, sc1_first};
+        normalized_score <= rshift_round(sc2_even, 30);
+        normalized_score2 <= rshift_round(sc2_odd, 30);
+        {sc3_address, sc3_q, sc3_odd_ok, sc3_first} <= {sc2_address, sc2_q, sc2_odd_ok, sc2_first};
+        if (sc_valid[2]) begin
+            score_even[sc3_address] <= normalized_score[71:0];
+            if (sc3_first || normalized_score > peak[sc3_q]) peak[sc3_q] <= normalized_score;
+            if (sc3_odd_ok) begin
+                score_odd[sc3_address] <= normalized_score2[71:0];
+                if (sc3_first || normalized_score2 > peak[sc3_q + 3'd1]) peak[sc3_q + 3'd1] <= normalized_score2;
+            end
+        end
+    end
     wire signed [63:0] rope_product = sb * sc;
     wire signed [71:0] rope_term = {{8{rope_product[63]}}, rope_product};
     wire signed [71:0] rope_value = index[0] ? sum[71:0] + rope_term : sum[71:0] - rope_term;
@@ -538,12 +577,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ATT_SCORE: if (!final_pair) n_state=ATT_SCORE;
             else if (last) begin
                 n_index = 0;
-                n_state = ATT_LOAD;
+                n_state = ATT_DRAIN;
             end else begin
                 n_index = index + 1'b1;
                 n_lane = 0;
                 n_state = ATT_DOT;
             end
+            ATT_DRAIN: if (!score_busy) n_state = ATT_LOAD;
             ATT_LOAD: n_state = ATT_EXP;
             ATT_EXP: n_state = ATT_PROB;
             ATT_PROB: begin
@@ -803,13 +843,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ATT_SCORE: begin
                         pair_index<=next_pair;
                         dot_sum[even_q]<=0;
-                        score_even[score_write]<=normalized_score[71:0];
-                        if (index==0 || normalized_score>peak[even_q]) peak[even_q]<=normalized_score;
-                        if (odd_q<=last_q) begin
-                            dot_sum[odd_q]<=0;
-                            score_odd[score_write]<=normalized_score2[71:0];
-                            if (index==0 || normalized_score2>peak[odd_q]) peak[odd_q]<=normalized_score2;
-                        end
+                        if (odd_q<=last_q) dot_sum[odd_q]<=0;
                         if (last && final_pair) attention_second_pass<=1;
                     end
                     ATT_PROB: begin

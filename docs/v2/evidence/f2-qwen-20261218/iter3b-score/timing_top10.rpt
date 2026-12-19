@@ -1,0 +1,1248 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Sat Dec 19 00:52:26 2026
+| Host              : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 10 -nworst 1 -sort_by slack -file timing_top10.rpt
+| Design            : v2_axi_top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Synthesized
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[0]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[0]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[0]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[0]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[10]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[10]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[10]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[10]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[11]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[11]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[11]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[11]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[12]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[12]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[12]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[12]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[13]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[13]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[13]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[13]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[14]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[14]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[14]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[14]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[15]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[15]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[15]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[15]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[16]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[16]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[16]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[16]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[17]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[17]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[17]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[17]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+Slack (VIOLATED) :        -4.277ns  (required time - arrival time)
+  Source:                 sequence_state/borrowed_reg[63][0]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/state_beat_reg[18]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        8.173ns  (logic 3.606ns (44.121%)  route 4.567ns (55.879%))
+  Logic Levels:           33  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=3 LUT4=4 LUT5=4 LUT6=8 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=39704, unset)        0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/borrowed_reg[63][0]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/borrowed_reg[63][0]/Q
+                         net (fo=3, unplaced)         0.160     0.265    sequence_state/blocks/seg_words_i_738_4[0]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     0.415 f  sequence_state/blocks/seg_words_i_1013/O
+                         net (fo=1, unplaced)         0.141     0.556    sequence_state/blocks/seg_words_i_1013_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.656 f  sequence_state/blocks/seg_words_i_588/O
+                         net (fo=1, unplaced)         0.141     0.797    sequence_state/blocks/seg_words_i_588_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     0.897 f  sequence_state/blocks/seg_words_i_360/O
+                         net (fo=1, unplaced)         0.024     0.921    sequence_state/blocks/seg_words_i_360_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     0.988 f  sequence_state/blocks/seg_words_i_273/O
+                         net (fo=8, unplaced)         0.211     1.199    sequence_state/blocks/owner_reg[1]_2
+                         LUT4 (Prop_LUT4_I3_O)        0.070     1.269 f  sequence_state/blocks/physical_reg_0_255_0_0_i_117/O
+                         net (fo=1, unplaced)         0.242     1.511    sequence_state/blocks/physical_reg_0_255_0_0_i_117_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     1.651 f  sequence_state/blocks/physical_reg_0_255_0_0_i_45/CO[7]
+                         net (fo=1, unplaced)         0.005     1.656    sequence_state/blocks/physical_reg_0_255_0_0_i_45_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     1.716 f  sequence_state/blocks/physical_reg_0_255_0_0_i_22/CO[3]
+                         net (fo=3, unplaced)         0.143     1.859    sequence_state/blocks/page_cursor_reg[23][0]
+                         LUT5 (Prop_LUT5_I2_O)        0.053     1.912 r  sequence_state/blocks/physical_reg_0_255_0_0_i_18/O
+                         net (fo=2, unplaced)         0.185     2.097    sequence_state/blocks/state_reg[0]_1
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.135 f  sequence_state/blocks/physical_reg_0_255_0_0_i_12/O
+                         net (fo=1, unplaced)         0.185     2.320    sequence_state/blocks/physical_reg_0_255_0_0_i_12_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     2.358 r  sequence_state/blocks/physical_reg_0_255_0_0_i_3/O
+                         net (fo=14, unplaced)        0.251     2.609    sequence_state/blocks/physical_reg_0_255_2_2/DPRA7
+                         MUXF8 (Prop_MUXF8_S_O)       0.074     2.683 f  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP/O
+                         net (fo=2, unplaced)         0.185     2.868    sequence_state/blocks/physical_reg_0_255_2_2_n_0
+                         LUT3 (Prop_LUT3_I2_O)        0.038     2.906 f  sequence_state/blocks/hint_base2_i_5/O
+                         net (fo=2, unplaced)         0.200     3.106    sequence_state/hint_base2/A[7]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[7]_A2_DATA[7])
+                                                      0.192     3.298 r  sequence_state/hint_base2/DSP_A_B_DATA_INST/A2_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.298    sequence_state/hint_base2/DSP_A_B_DATA.A2_DATA<7>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[7]_A2A1[7])
+                                                      0.076     3.374 r  sequence_state/hint_base2/DSP_PREADD_DATA_INST/A2A1[7]
+                         net (fo=1, unplaced)         0.000     3.374    sequence_state/hint_base2/DSP_PREADD_DATA.A2A1<7>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[7]_V[7])
+                                                      0.507     3.881 f  sequence_state/hint_base2/DSP_MULTIPLIER_INST/V[7]
+                         net (fo=1, unplaced)         0.000     3.881    sequence_state/hint_base2/DSP_MULTIPLIER.V<7>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[7]_V_DATA[7])
+                                                      0.046     3.927 r  sequence_state/hint_base2/DSP_M_DATA_INST/V_DATA[7]
+                         net (fo=1, unplaced)         0.000     3.927    sequence_state/hint_base2/DSP_M_DATA.V_DATA<7>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[7]_ALU_OUT[7])
+                                                      0.571     4.498 f  sequence_state/hint_base2/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.498    sequence_state/hint_base2/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.607 r  sequence_state/hint_base2/DSP_OUTPUT_INST/P[7]
+                         net (fo=1, unplaced)         0.208     4.815    sequence_state/hint_base2_n_98
+                         LUT3 (Prop_LUT3_I2_O)        0.053     4.868 r  sequence_state/prefix_base[16]_i_9/O
+                         net (fo=1, unplaced)         0.020     4.888    sequence_state/prefix_base[16]_i_9_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     5.087 r  sequence_state/prefix_base_reg[16]_i_1/CO[7]
+                         net (fo=1, unplaced)         0.005     5.092    sequence_state/prefix_base_reg[16]_i_1_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     5.178 r  sequence_state/prefix_base_reg[24]_i_1/O[4]
+                         net (fo=2, unplaced)         0.184     5.362    sequence_state/prefix_base_reg[24]_i_1_n_11
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     5.559 r  sequence_state/prefix_base_reg[33]_i_72/CO[7]
+                         net (fo=1, unplaced)         0.005     5.564    sequence_state/prefix_base_reg[33]_i_72_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[0])
+                                                      0.056     5.620 r  sequence_state/prefix_base_reg[33]_i_35/O[0]
+                         net (fo=1, unplaced)         0.140     5.760    sequence_state/hint_end__0[28]
+                         LUT4 (Prop_LUT4_I1_O)        0.090     5.850 r  sequence_state/prefix_base[33]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.035    sequence_state/prefix_base[33]_i_74_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     6.073 f  sequence_state/prefix_base[33]_i_33/O
+                         net (fo=1, unplaced)         0.137     6.210    sequence_state/prefix_base[33]_i_33_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.053     6.263 r  sequence_state/prefix_base[33]_i_17/O
+                         net (fo=1, unplaced)         0.185     6.448    sequence_state/blocks/seq_warming_i_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.486 f  sequence_state/blocks/prefix_base[33]_i_8/O
+                         net (fo=4, unplaced)         0.197     6.683    weight_reader/seq_warming_reg_2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     6.721 f  weight_reader/prefix_base[33]_i_4/O
+                         net (fo=28, unplaced)        0.198     6.919    weight_reader/prefetch_start0
+                         LUT6 (Prop_LUT6_I1_O)        0.100     7.019 r  weight_reader/state_left[23]_i_8/O
+                         net (fo=2, unplaced)         0.185     7.204    sequence_state/state_left_reg[24]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     7.242 r  sequence_state/state_beat[255]_i_9/O
+                         net (fo=2, unplaced)         0.185     7.427    sequence_state/state_beat[255]_i_9_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     7.465 r  sequence_state/state_beat[255]_i_3/O
+                         net (fo=8, unplaced)         0.213     7.678    sequence_state/reader/state_beat_reg[0]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.716 r  sequence_state/reader/state_beat[127]_i_1/O
+                         net (fo=35, unplaced)        0.247     7.963    sequence_state/reader/E[3]
+                         LUT5 (Prop_LUT5_I0_O)        0.038     8.001 r  sequence_state/reader/state_beat[31]_i_1/O
+                         net (fo=32, unplaced)        0.200     8.201    sequence_state/state_beat0_out[31]
+                         FDRE                                         r  sequence_state/state_beat_reg[18]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=39704, unset)        0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/state_beat_reg[18]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_CE)      -0.061     3.924    sequence_state/state_beat_reg[18]
+  -------------------------------------------------------------------
+                         required time                          3.924    
+                         arrival time                          -8.201    
+  -------------------------------------------------------------------
+                         slack                                 -4.277    
+
+
+
+
