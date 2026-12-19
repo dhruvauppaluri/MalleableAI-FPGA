@@ -40,3 +40,18 @@ grep -q "generics LOCAL_WORDS=16384 VECTOR_LANES=8" "$tmp/b/run.txt" || { echo "
 if run "-bogus" >/dev/null 2>&1; then echo "FAIL: unknown option accepted"; exit 1; fi
 if run "-flatten sideways" >/dev/null 2>&1; then echo "FAIL: bad -flatten accepted"; exit 1; fi
 echo "PASS: tools/f2/synth.tcl option handling and source list (stubbed Vivado)"
+
+# qwen_ooc.tcl must drive tools/f2/synth.tcl (not an old copy) and set the
+# dissolve limit that lets the `weighted` accumulator elaborate.
+sed -e "s|^source $here/synth.tcl\$|source $here/qwen_ooc.tcl|" "$tmp/stub.tcl" > "$tmp/qwen_stub.tcl"
+grep -q 'qwen_ooc.tcl' "$tmp/qwen_stub.tcl" || { echo "FAIL: qwen stub"; exit 1; }
+qrun() { STUB_ARGS="$1" tclsh8.6 "$tmp/qwen_stub.tcl"; }
+out="$(qrun "8 128 -out $tmp/q -clock_ns 5.0")"
+echo "$out" | grep -q "synth_design -top v2_axi_top -part xcvu47p-fsvh2892-2-e -mode out_of_context -flatten_hierarchy rebuilt -generic LANES=16 -generic MATRIX_COLUMNS=8 -generic LOCAL_WORDS=65536 -generic HEAD_DIM=128 -generic SCORE_WORDS=4096 -generic SEQ_LAYERS=28 -generic STREAM_BYTES=128 -generic STREAM_TOKENS=4 -generic VECTOR_LANES=4 -generic LEGACY_OPS=0 -generic HBM_LANES=8" \
+    || { echo "FAIL: qwen command"; echo "$out"; exit 1; }
+echo "$out" | grep -q "^set_param synth.elaboration.rodinMoreOptions {rt::set_parameter dissolveMemorySizeLimit 200000}" \
+    || { echo "FAIL: qwen dissolve limit"; echo "$out"; exit 1; }
+grep -q "period 5.0" "$tmp/q/clock.xdc" || { echo "FAIL: qwen clock passthrough"; exit 1; }
+if qrun "3" >/dev/null 2>&1; then echo "FAIL: bad lane count accepted"; exit 1; fi
+if qrun "1 32 -generic X=1" >/dev/null 2>&1; then echo "FAIL: qwen -generic accepted"; exit 1; fi
+echo "PASS: tools/f2/qwen_ooc.tcl drives synth.tcl with the Qwen3 generics (stubbed Vivado)"

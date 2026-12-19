@@ -74,7 +74,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
-                     ATT_PROB = 19, UNPACK = 20;
+                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
@@ -257,6 +257,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // ----- Pipelined dividers (one per divisor kind) -----
     reg flush;
+    reg invalid;
 
     // Quantise: round(|a| / step), quotient 0..127.
     wire qd_valid = state == QPACK && !issue_done;
@@ -345,25 +346,65 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // Rotate complete adjacent pairs. Scalar builds retain the two-cycle
     // coefficient sequence. A group never straddles a head boundary.
+    //
+    // Vector builds (ROT > 1) pipeline the rotation in three register stages:
+    // operands, products, then the rounded value and its overflow flag. Stage
+    // three drives the write port, so a group consumed in ROPE_WRITE is written
+    // three cycles later and ROPE_DRAIN empties the pipeline before `done`.
+    // The decoder runs RoPE in place (destination == source) or into a disjoint
+    // range, so no later group reads a word an earlier group writes and the
+    // delay cannot change a value (checked in simulation below). A fault in
+    // stage three ends the command exactly as before: lanes before it are
+    // written, the faulting lane, the rest of its group and every younger group
+    // are not.
     localparam integer ROT = ATT_LANES%2==0 && HEAD_DIM%ATT_LANES==0 ? ATT_LANES : 1;
-    wire rotate_group=state==ROPE_WRITE && ROT>1;
+    reg [2:0] rope_valid;
+    reg [15:0] rope_address1, rope_address2, rope_address3;
+    wire rotate_group=ROT>1 && rope_valid[2];
+    wire rope_busy=|rope_valid[1:0];
     wire [VLANES-1:0] rope_bad;
     wire [32*VLANES-1:0] rope_result;
+    always @(posedge clk) begin
+        if (reset || (abort && state != IDLE) || invalid)
+            rope_valid <= 0;
+        else
+            rope_valid <= {rope_valid[1:0], ROT>1 && state==ROPE_WRITE};
+        rope_address1 <= dst + index;
+        rope_address2 <= rope_address1;
+        rope_address3 <= rope_address2;
+    end
+`ifndef SYNTHESIS
+    // The pipelined rotation must not read a word an earlier group writes.
+    always @(posedge clk)
+        if (!reset && ROT>1 && state==IDLE && start && operation==ROPE && destination!=source &&
+            {16'd0,destination} < {16'd0,source}+{16'd0,count} &&
+            {16'd0,source} < {16'd0,destination}+{16'd0,count})
+            $fatal(1, "scaled RoPE destination %0d partially overlaps source %0d (count %0d)",
+                   destination, source, count);
+`endif
     generate for (v=0;v<VLANES;v=v+1) begin: rotation
         if (ROT>1 && v<ROT) begin
-            wire signed [31:0] a=data_a_lanes[32*(v/2*2) +: 32];
-            wire signed [31:0] b=data_a_lanes[32*(v/2*2+1) +: 32];
+            reg signed [31:0] a, b, coeff_a, coeff_b;
+            reg signed [63:0] u, t;
+            reg signed [31:0] value;
+            reg bad;
             wire signed [31:0] cosine=data_b_lanes[32*(v/2) +: 32];
             wire signed [31:0] sine=data_c_lanes[32*(v/2) +: 32];
-            wire signed [31:0] coeff_a=v%2==0 ? cosine : sine;
-            wire signed [31:0] coeff_b=v%2==0 ? sine : cosine;
-            wire signed [63:0] u=a*coeff_a;
-            wire signed [63:0] t=b*coeff_b;
             wire signed [71:0] lhs={{8{u[63]}},u};
             wire signed [71:0] rhs={{8{t[63]}},t};
             wire signed [71:0] rounded=rshift_round72(v%2==0 ? lhs-rhs : lhs+rhs,30);
-            assign rope_result[32*v +: 32]=rounded[31:0];
-            assign rope_bad[v]=rounded>72'sd2147483647 || rounded< -72'sd2147483648;
+            always @(posedge clk) begin
+                a <= data_a_lanes[32*(v/2*2) +: 32];
+                b <= data_a_lanes[32*(v/2*2+1) +: 32];
+                coeff_a <= v%2==0 ? cosine : sine;
+                coeff_b <= v%2==0 ? sine : cosine;
+                u <= a*coeff_a;
+                t <= b*coeff_b;
+                value <= rounded[31:0];
+                bad <= rounded>72'sd2147483647 || rounded< -72'sd2147483648;
+            end
+            assign rope_result[32*v +: 32]=value;
+            assign rope_bad[v]=bad;
         end else begin
             assign rope_result[32*v +: 32]=0;
             assign rope_bad[v]=0;
@@ -427,7 +468,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire pack_ready=out_last || (32'(out_index[1:0])+PACK_LANES>=4);
     integer wlane;
     reg signed [95:0] result;
-    reg invalid;
 
     // ----- Next state (ignores `invalid`) -----
     // n_state, n_index and n_lane are the state, index and lane of the element
@@ -472,8 +512,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             RMS_MEAN_WAIT: if (ds_done) n_state = RMS_ROOT;
             RMS_ROOT: if (root_bit == 1) n_state = RMS_WRITE;
             ROPE_FIRST: n_state = ROPE_WRITE;
+            ROPE_DRAIN: if (!rope_busy) n_state = IDLE;
             ROPE_WRITE: if (ROT>1) begin
-                    if ({16'd0,index}+ROT >= {16'd0,length}) n_state=IDLE;
+                    if ({16'd0,index}+ROT >= {16'd0,length}) n_state=ROPE_DRAIN;
                     else n_index=index+16'(ROT);
                 end else if (last) n_state = IDLE;
                 else begin
@@ -582,8 +623,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 result = $signed({64'd0, next_step == 0 ? 32'd1 : next_step});
                 write_enable = !emit_remainder;
             end
-            QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_WRITE: begin
-                if (state==ROPE_WRITE) write_address=dst+index;
+            QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_WRITE, ROPE_DRAIN: begin
+                if (state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address3 : dst+index;
                 if (state==ATT_WRITE) write_address=dst+16'(q_cursor)*HEAD_SIZE+out_index;
                 write_mask=0;
                 // Complete the prefix before the first fault, even mid-beat.
@@ -744,7 +785,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         // consumes the other coefficient of the interleaved pair.
                         sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
                     end
-                    ROPE_WRITE: if (n_state==IDLE) done<=1;
+                    ROPE_WRITE, ROPE_DRAIN: if (n_state==IDLE) done<=1;
                     UNPACK: if (last) done<=1;
                     ADD_WRITE: if (vector_last) done <= 1;
                     RMS_WRITE, GLU_WRITE: begin
