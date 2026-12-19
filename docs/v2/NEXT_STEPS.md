@@ -1,99 +1,37 @@
-# V2 next steps (updated 2026-11-30, second pass)
+# V2 next steps · 2026-12-19
 
-## Done since the audit
+## F2 Stage 1 timing (2026-12-19, branch claude/f2-stage1-timing)
 
-- Wide-port weight streaming, embedding gather and telemetry (P0–P3).
-- Fused row-scale restoration: row scales travel in the weight stream
-  (`STREAM_GEMV_Q16`). There is no scale DMA and no requantise pass.
-- Vector lanes for the division-free vector and attention loops
-  (`VECTOR_LANES`, identical results at 1/4/8).
-- Layer-major prefill batching: up to 4 prompt tokens share each weight
-  pass and one KV-history load.
+Vivado OOC on the F2 instance, VU47P, 4 ns. Post-synthesis estimates only.
+Baseline-config WNS went from -7.20 ns to -4.70 ns in three iterations
+([handoffs 30-33](handoffs/33-timing-borrowed.md)). The Qwen3-size build fits
+logic (40% LUTs) but uses 67% of block RAM before the shell
+([evidence](evidence/f2-qwen-20261218/README.md)). Items 1 and 2 below are
+done. Work from [the pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md):
+registered command decode, registered scaled write port, gather and QMAX stages,
+then the Qwen-size write-data assembly and a banked `weighted` accumulator,
+then input delays and a relaxed-clock OOC place and route.
 
-## F2 synthesis findings (2026-12-03) — these reorder the list below
+See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
 
-Vivado 2025.2 out-of-context synthesis for the VU47P (default parameters,
-`docs/v2/evidence/f2-ooc/`) found:
+Use [the remaining work plan](REMAINING_WORK_PLAN.md) for the milestone IDs
+and [the Qwen3 evidence](evidence/local-expansion/README.md) for actual coverage.
+The plan is a snapshot from before the Qwen3 compiler changes.
 
-- **Timing fails by 70.9 ns at 250 MHz.** The estimated critical path is
-  about 75 ns, so roughly 13 MHz as written. It runs from `v2_scaled_ops`
-  to a scratch write through 717 logic levels, 601 of them carry chains:
-  the per-element 96-bit divisions (`rounded()`, `/ length`) in one clock
-  cycle. This is the same division problem as item 1 below, now measured,
-  and it caps every cycle-count gain until it is fixed.
-- **`v2_scaled_ops` uses 101k LUTs (42% of the design).** Those dividers
-  are the cause.
-- **`scratch` mapped to registers**, as the critique predicted. The run
-  used the default `LOCAL_WORDS=256`, but the decoder needs 6,000–11,000
-  words, so register mapping would be far worse at the real size.
-- **`stream_gemv` reported 1,024 RAMB18s (512 tiles)**, where the four
-  activation banks should need about 32. This is unexplained. Check the
-  Vivado synthesis log for RAM-mapping messages before assuming a cause.
-- **`stream_gemv` also uses 67k LUTs and only 16 DSPs**; the 8x8 products
-  mostly land in LUTs.
-- Resource use is otherwise modest: 18% of LUTs, 0.5% of registers, 1.9%
-  of DSPs.
+1. Run Vivado OOC on the current top at 65,536 scratch words, 128 components
+   per head, 28 sequence descriptors and 4,096 scores. Save the hierarchical
+   utilization, worst paths and setup slack before picking pipeline cuts.
+   A paid host requires explicit approval.
+2. Check the eight-query score banks and weighted accumulators in Vivado.
+3. Route [migration](handoffs/15-migration.md) to physical DDR in the shell.
+   Connect the command ring to the shell.
+4. Preserve the consumed Qwen3 splits. Use the [measured projection traffic](handoffs/26-traffic.md) and qualify additional model families independently.
+5. Preserve the [14-frame reader checks](handoffs/27-reader-safety.md) when
+   changing lane parameters. Verify physical response ordering in the shell.
+6. Use the F2 shell and HBM benchmark only after approval for each paid action.
+   Record measured results separately from simulation.
 
-Caveats: the run was `-no_timing_driven`, synthesis only (no place and
-route, no clock source location), and the default parameters are not the
-parameters the decoder fixtures run with. Treat the numbers as an upper
-bound on delay and a starting point, not a final result.
-
-**Order of work from here** (item 1 is done, see the M1 note in
-`PROJECT_STATE.md`; the cycle cost of the exact dividers is about +10%
-decode and +18% time to first token, and can be trimmed later by
-overlapping divider fill with the next vector operation):
-1. ~~Replace the per-element divisions.~~ Done in simulation; re-synthesise
-   and re-check the critical path.
-2. ~~Bank the scratch so it infers RAM.~~ Done as banked LUTRAM with one write
-   port per bank (M3). Re-run Vivado at the decoder's real `LOCAL_WORDS`;
-   consider block or UltraRAM for the exp table and KV history afterwards.
-3. ~~Explain the 1,024 RAMB18s in `stream_gemv` and steer INT8 products
-   onto DSPs.~~ Cause found (dynamic sub-word writes); restructured in
-   simulation and under Yosys. Confirm in Vivado.
-4. Pipeline whatever remains on the critical path, then iterate with
-   `docs/v2/evidence/f2-ooc/synth.tcl`.
-
-## Remaining, ordered by measured impact
-
-These are measured at the Stories260K shape and extrapolated to Qwen3-0.6B.
-
-1. **Exact reciprocal division for the vector unit.** Packing (÷ step),
-   RMS scaling (÷ root), SwiGLU (÷ 1+e) and attention output (÷ Σp) each
-   divide per element by a per-vector value. That keeps them serial,
-   because per-lane wide dividers are too large for an FPGA. Replace
-   them with a multiply by a precomputed reciprocal plus a one-step
-   remainder correction. That is exact, so the results stay bit-identical.
-   Then widen these stages and RoPE to `VECTOR_LANES`.
-2. **Attention at head_dim 128 and long context.** Each key costs about
-   2·head_dim/lanes cycles per head per pass. Make attention single-pass
-   (online max) and process all query heads of a GQA group per key read.
-   Stream KV history over the wide port instead of the 32-bit DMA.
-3. **Bank the remaining scratch (P2b).** Split activations, KV, tables
-   (exp ROM, RoPE) and staging into separate banks, each with at most 2
-   ports. Retire the legacy column-array GEMV from the product build.
-4. **Compiler scale-up to Qwen3-0.6B.**
-   - head_dim 64/128 and q/k-norm.
-   - Half-split RoPE, via offline row permutation or a contract flag.
-   - Vocabulary tiling and 32-bit descriptors.
-   - Re-derive accumulator widths for 128-element heads.
-   - Gate on a new, never-used validation split, then on reduced-layer RTL
-     bit-exactness under Verilator.
-5. **On-device command ring.** Fetch commands from HBM and signal the
-   host once per token. Measure `host_wait_cycles` on F2 first.
-6. **F2 bring-up (needs the owner's AWS account and approval per paid
-   action).**
-   - Vivado out-of-context synthesis of `v2_axi_top` for `xcvu47p`.
-   - Then `w_axi`/`m_axi` to HBM pseudo-channels through the PR 5 adapter,
-     with the PR 6 host transport.
-7. **INT4 weights** in `stream_gemv`, unpacked before the MACs, with a
-   fresh-split quality gate.
-8. **SSM / learned scheduling.** Only after real trade-offs and counter
-   traces exist (plan in `AUDIT_20261130.md` §5). Candidate decisions now
-   available:
-   - prefill batch size against scratch
-   - vector lane count against area
-   - prefetch depth
+## Historical timing evidence
 
 ## Vivado re-run after M1-M3 (2026-12-03, commit d052ebb, xcvu47p, 4 ns, LOCAL_WORDS=12288)
 

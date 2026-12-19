@@ -1,0 +1,2 @@
+ERROR: [Synth 8-3391] Unable to infer a block/distributed RAM for 'weighted_reg' because the memory pattern used is not supported. Failed to dissolve the memory into bits because the number of bits (76800) is too large. Use 'set_param synth.elaboration.rodinMoreOptions {rt::set_parameter dissolveMemorySizeLimit 76800}' to allow the memory to be dissolved into individual bits
+ERROR: [Common 17-69] Command failed: Synthesis failed - please see the console or run log file for details

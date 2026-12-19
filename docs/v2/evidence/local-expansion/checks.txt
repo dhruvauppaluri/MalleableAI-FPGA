@@ -1,0 +1,6 @@
+Ran 124 tests in 12.473s
+OK
+build/formal-axi_lane_adapter.log:SAT proof finished - no model found: SUCCESS!
+build/formal-hbm_lane_fabric.log:SAT proof finished - no model found: SUCCESS!
+build/formal-hbm_striped_reader.log:SAT proof finished - no model found: SUCCESS!
+build/formal-v2-dma.log:SAT proof finished - no model found: SUCCESS!

@@ -1,4 +1,5 @@
 """Exercise compiler scale restoration through AXI load, execute and store."""
+import argparse
 from pathlib import Path
 from compiler.codegen import emit_hardware_v1
 from compiler.decoder import DecoderProgram
@@ -23,4 +24,6 @@ def fixture(prefix):
 
 
 if __name__ == '__main__':
-    fixture(Path('build/scaled_requantize_fixture'))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('prefix', type=Path, nargs='?', default=Path('build/scaled_requantize_fixture'))
+    fixture(parser.parse_args().prefix)

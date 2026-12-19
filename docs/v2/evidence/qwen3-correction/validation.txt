@@ -1,0 +1,34 @@
+On the morning of the auction, Leo carried a folding chair and a postcard to the old railway station. The postcard showed a crowd waving from a platform that had been removed before he was born.
+A museum label should tell visitors what they are looking at and why the object matters. Give the date and place of origin when known, and distinguish the artist's own account from later interpretations.
+Write a function that takes a list of integers and returns the first value that occurs exactly twice. If no such value exists, return None. Explain the time and space complexity of your solution.
+The first reading was recorded at 7:15 a.m. Every subsequent reading was taken at intervals of forty minutes. At what time did the technician collect the sixth reading?
+When water freezes in a crack in a rock, it expands. Over many winters, repeated freezing and thawing can gradually widen the opening until a piece of the rock breaks away.
+Dear colleagues, the review meeting has moved to Thursday afternoon. Please bring a printed copy of your revised budget and be prepared to explain any change in the estimate for travel.
+A family of otters surfaced beside the canoe. For a few seconds the smallest one rested its paws on a floating branch, looking straight at us, before it slipped beneath the brown water again.
+The word bank can refer to a financial institution or to the land beside a river. In the sentence "We climbed the muddy bank and spread out our blankets," which meaning does the writer intend?
+A balanced binary search tree keeps its height proportional to the logarithm of the number of keys. This makes it possible to search for a particular value without visiting every node in the tree.
+In a town where every house had a blue door, a traveler asked for directions to the home of the locksmith. A child pointed to the only door with a handle on the outside.
+Why does a bicycle feel harder to pedal when the tires are soft? Describe the changes in the shape of the tire as it rolls over the road and explain where the extra energy goes.
+The city received three proposals for the vacant lot. Residents favored a public garden, while the merchants wanted more parking. A third group suggested a covered market that could operate throughout the year.
+Consider a rectangle whose length is twice its width. If its perimeter is sixty centimeters, find the area of the rectangle. Show how you obtain the two side lengths before multiplying them.
+To make the dressing, whisk the vinegar with the mustard and a pinch of salt. Slowly pour in the oil while continuing to whisk. Taste the mixture before adding the chopped herbs.
+The train had been standing in the tunnel for nearly an hour when the lights came back on. Across the aisle, a woman closed her book and asked if anyone had seen her glasses.
+An editor receives two versions of the same article. The first explains the research methods in detail, and the second begins with a personal story. How might the intended audience influence the choice of opening?
+In a spreadsheet, the expression =SUM(B2:B9) adds the values in eight cells. If a row is inserted between rows four and five, what happens to the references in the formula?
+Before the lighthouse was automated, the keeper checked the lamp each evening and wrote down the weather conditions in a ledger. Several pages of that ledger are now on display at the maritime library.
+A guitar string vibrates faster when its tension increases. Holding the length and mass per unit length constant, what happens to the frequency if the tension is multiplied by four?
+The coffee shop closes at six, but the owner usually stays for another half hour to clean the machine and count the receipts. On Fridays she leaves the radio on for the evening jazz program.
+A customer reports that the parcel arrived with a torn corner and a missing instruction booklet. Draft a short reply acknowledging the problem and offering a practical way to obtain a replacement.
+Most of the stars visible to the naked eye belong to our galaxy. Light from even the nearest stars takes years to reach Earth, so observing them gives us information about their past.
+Explain the difference between a shallow copy and a deep copy of a nested list in Python. Include an example where changing an element of the copy also changes the original list.
+Ravi measured the length of the table twice and got slightly different answers. His teacher suggested checking whether the edge of the ruler lined up with the zero mark before trying again.
+A bag contains five white buttons and three black buttons. Two buttons are drawn at random without replacement. Find the probability that both are white and express your answer as a fraction in lowest terms.
+The old theater reopened last September after a lengthy renovation. The wooden seats were repaired by local volunteers, and a set of curtains was sewn from fabric donated by a nearby textile mill.
+When comparing two experimental groups, it is useful to report both the size of the observed difference and the uncertainty in that estimate. A large sample can make a small difference statistically significant.
+The librarian found an envelope tucked behind the last volume of the encyclopedia. It contained a photograph of the building under construction and a handwritten list of names, each followed by a date.
+Imagine that you are designing a bus timetable for a small island. The first boat arrives at eight in the morning, and the last boat leaves at seven in the evening. What additional information would you need?
+La plaza estaba casi vacía cuando llegaron los músicos. Una niña se acercó al escenario con una flor en la mano y esperó hasta que terminó la primera canción.
+A process reads a configuration file once at startup. An administrator changes the file while the process is running, but the new setting has no effect. Explain why this happens and suggest a way to support live updates.
+The survey asked people how often they visited the park during the previous month. Those who answered online reported more visits than those interviewed by telephone. What factors might account for the difference?
+A small sailboat crossed the lake just as the wind began to fall. From the shore we could see the white triangle of its sail reflected in the water, broken only by the ripples left by a duck.
+In a queue, items are removed in the same order in which they were added. In a stack, the most recently added item is removed first. Give a familiar example of each data structure.

@@ -1,3 +1,4 @@
+// Regression only. The V2 product top does not instantiate this module.
 `timescale 1ns/1ps
 
 // Deterministic lookup-table policy. This is the default V2 scheduler, not a

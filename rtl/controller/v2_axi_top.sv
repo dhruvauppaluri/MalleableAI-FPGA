@@ -4,9 +4,13 @@
 // STREAM_GEMV. Tagged completion remains valid until accepted. Reset after a
 // failed descriptor.
 //
-// Two AXI read paths: the 32-bit m_axi port serves descriptors, activations,
-// KV and gathers; the wide w_axi port streams weights straight into the
-// stream_gemv lanes without touching scratch.
+// AXI paths: the 32-bit m_axi port serves descriptors, activations and
+// gathers. HBM_LANES wide lanes (one per HBM pseudo-channel) carry the weight
+// stream, which goes straight into the stream_gemv lanes without touching
+// scratch, and the sequence state engine (SEQ_CFG / SEQ_APPEND / SEQ_ATTEND,
+// ADR-0014), which keeps KV in external memory and streams it into the
+// attention unit. Both are striped over every lane; hbm_lane_fabric arbitrates
+// each lane, critical (consumer-blocked) requests first.
 module v2_axi_top #(
     parameter integer LANES = 4,
     parameter integer MATRIX_COLUMNS = 1,
@@ -21,7 +25,22 @@ module v2_axi_top #(
     // and their opcodes (used by the regression suites). 0 is the product build:
     // weight streaming, gather, scaled vector operations and telemetry only.
     parameter integer LEGACY_OPS = 0,
-    parameter integer SCRATCH_BANKS = 8
+    parameter integer SCRATCH_BANKS = 8,
+    // Sequence state engine: address width of the s_axi port, layers with a
+    // descriptor, position width of SEQ commands, attention score buffer.
+    parameter integer ADDR_BITS = 34,
+    parameter integer SEQ_LAYERS = 32,
+    parameter integer SEQ_TAIL_WORDS=1024,
+    parameter integer SEQ_BLOCK_TOKENS = 32, SEQ_PID_BITS = 7, SEQ_SID_BITS = 2,
+    parameter integer SEQ_POS_BITS = 24,
+    parameter integer SCORE_WORDS = 4096,
+    // HBM lanes (ADR-0014): weights and sequence state are striped over
+    // HBM_LANES ports in LANE_STRIPE-byte chunks; bursts are at most
+    // LANE_MAX_BURST beats (16 for native AXI3 pseudo-channel ports).
+    parameter integer HBM_LANES = 1,
+    parameter integer LANE_STRIPE = 4096,
+    parameter integer LANE_MAX_BURST = 128,
+    parameter integer LANE_LOCAL_ADDRESSING = 0
 ) (
     input wire clk,
     input wire reset,
@@ -60,35 +79,56 @@ module v2_axi_top #(
     input wire m_axi_bvalid,
     output wire m_axi_bready,
 
-    output wire [31:0] w_axi_araddr,
-    output wire [7:0] w_axi_arlen,
-    output wire [2:0] w_axi_arsize,
-    output wire [1:0] w_axi_arburst,
-    output wire w_axi_arvalid,
-    input wire w_axi_arready,
-    input wire [8*STREAM_BYTES-1:0] w_axi_rdata,
-    input wire [1:0] w_axi_rresp,
-    input wire w_axi_rlast,
-    input wire w_axi_rvalid,
-    output wire w_axi_rready
+    // HBM lanes (lane-major buses): striped weight and sequence-state reads,
+    // sequence-state writes.
+    output wire [HBM_LANES*ADDR_BITS-1:0] hbm_araddr,
+    output wire [HBM_LANES*8-1:0] hbm_arlen,
+    output wire [HBM_LANES*3-1:0] hbm_arsize,
+    output wire [HBM_LANES*2-1:0] hbm_arburst,
+    output wire [HBM_LANES-1:0] hbm_arvalid,
+    input wire [HBM_LANES-1:0] hbm_arready,
+    input wire [HBM_LANES*8*STREAM_BYTES-1:0] hbm_rdata,
+    input wire [HBM_LANES*2-1:0] hbm_rresp,
+    input wire [HBM_LANES-1:0] hbm_rlast,
+    input wire [HBM_LANES-1:0] hbm_rvalid,
+    output wire [HBM_LANES-1:0] hbm_rready,
+    output wire [HBM_LANES*ADDR_BITS-1:0] hbm_awaddr,
+    output wire [HBM_LANES*8-1:0] hbm_awlen,
+    output wire [HBM_LANES*3-1:0] hbm_awsize,
+    output wire [HBM_LANES*2-1:0] hbm_awburst,
+    output wire [HBM_LANES-1:0] hbm_awvalid,
+    input wire [HBM_LANES-1:0] hbm_awready,
+    output wire [HBM_LANES*8*STREAM_BYTES-1:0] hbm_wdata,
+    output wire [HBM_LANES*STREAM_BYTES-1:0] hbm_wstrb,
+    output wire [HBM_LANES-1:0] hbm_wlast,
+    output wire [HBM_LANES-1:0] hbm_wvalid,
+    input wire [HBM_LANES-1:0] hbm_wready,
+    input wire [HBM_LANES*2-1:0] hbm_bresp,
+    input wire [HBM_LANES-1:0] hbm_bvalid,
+    output wire [HBM_LANES-1:0] hbm_bready
 );
     localparam integer HEAD_WORDS = HEAD_DIM / 4;
     localparam [7:0] CONFIG_UPDATE = 1, DMA_LOAD = 2, GEMV = 3,
                      DMA_STORE = 4, SYNC = 5, PREFETCH = 6, VECTOR_OP = 7, ATTENTION = 8, CACHE_WRITE = 9, CACHE_READ = 10, GEMM = 11;
     localparam [7:0] STREAM_GEMV = 12, DMA_GATHER = 13, COUNTER_SNAPSHOT = 14, STREAM_GEMV_Q16 = 15;
-    localparam integer COUNTERS = 12;
+    localparam [7:0] SEQ_SEED=25, SEQ_OPEN=26, SEQ_CLOSE=27, SEQ_COPY=28, SEQ_SPILL=29, SEQ_RESTORE=30;
+    localparam [7:0] SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18, HEAD_GATHER = 19;
+    localparam integer COUNTERS = 15;
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
-                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16;
+                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18;
+    localparam [7:0] SEQ_READ = 20, SEQ_WRITE = 21, SEQ_COMMIT = 22, SEQ_ROLLBACK = 23, SEQ_PREFETCH = 24;
     localparam [3:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
-                     STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10;
+                     STREAM_WAIT = 8, COUNTER_WRITE = 9, GATHER_INDEX = 10,
+                     SEQ_WAIT = 11, SEQ_ATTEND_WAIT = 12, SLOT_READ = 13, SLOT_WRITE = 14;
 
     reg [3:0] state;
     reg halted;
     reg foreground_valid, foreground_error;
     reg [7:0] foreground_tag;
+    reg seq_warming;
     reg prefetch_pending, prefetch_valid, prefetch_error;
     reg [7:0] prefetch_tag;
     reg [16:0] prefetch_start, prefetch_end;
@@ -103,7 +143,9 @@ module v2_axi_top #(
     // together with another: argmax, the gather index, DMA store, the stream
     // engine's loads and the legacy vector operations. A1.. and B0.. carry the
     // scaled unit's vector lanes, and C its third operand.
-    localparam integer RPORTS = 2 * VECTOR_LANES + 1;
+    // Each lane reads gate, up and an independently indexed exponential.
+    // RoPE reuses the same ports for input, cosine and sine.
+    localparam integer RPORTS = 3 * VECTOR_LANES;
     wire [16*RPORTS-1:0] scratch_raddr;
     wire [32*RPORTS-1:0] scratch_rdata;
     wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
@@ -118,7 +160,6 @@ module v2_axi_top #(
     wire [32*RPORTS-1:0] scratch_rdata_q;
     wire [31:0] rq_a0 = scratch_rdata_q[0 +: 32];
     wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
-    wire [31:0] rq_c = scratch_rdata_q[32*2*VECTOR_LANES +: 32];
     generate if (SCRATCH_SYNC) begin : block_read
         assign scratch_rdata_q = scratch_rdata;
     end else begin : registered_read
@@ -134,15 +175,22 @@ module v2_axi_top #(
     reg [15:0] activation_base, weight_base, output_base;
     reg [15:0] rows, columns, row, column;
     reg [15:0] weight_stride, matrix_weight_base, activations_remaining;
-    reg signed [31:0] best_value;
-    reg [15:0] best_index;
+    // One running maximum per prefill token. A zero offset starts a
+    // fresh reduction. Continuations must cover consecutive vocabulary rows.
+    reg signed [31:0] best_value [0:3];
+    reg [31:0] next_offset [0:3];
+    reg [31:0] tile_offset;
+    reg [1:0] tile_slot;
+    wire [1:0] arg_slot = command[105:104];
+    wire [31:0] arg_offset = command[103:72];
+    reg [31:0] best_index [0:3];
     reg [30:0] requant_multiplier;
     reg [5:0] requant_shift;
     reg [31:0] packed_word;
     wire signed [31:0] vector_value = rd_a0;          // legacy requantize (combinational read)
     wire signed [31:0] argmax_value = rq_a0;          // argmax (one-cycle read latency)
-    wire argmax_update = row == 0 || argmax_value > best_value;
-    wire [15:0] winning_index = argmax_update ? row : best_index;
+    wire argmax_update = (tile_offset == 0 && row == 0) || argmax_value > best_value[tile_slot];
+    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, row} : best_index[tile_slot];
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
     generate if (LEGACY_OPS != 0) begin : legacy_requantize
@@ -181,7 +229,7 @@ module v2_axi_top #(
     );
 
     wire is_prefetch = opcode == PREFETCH;
-    wire is_gather = opcode == DMA_GATHER;
+    wire is_gather = opcode == DMA_GATHER || opcode == HEAD_GATHER;
     wire is_dma = opcode == DMA_LOAD || opcode == DMA_STORE || is_prefetch || is_gather;
     wire [16:0] dma_end = {1'b0, local_base} + {1'b0, word_count};
     wire dma_bounds = dma_end <= LOCAL_WORDS
@@ -191,18 +239,20 @@ module v2_axi_top #(
     // is read during dispatch (one-cycle read latency); GATHER_INDEX then
     // bounds-checks it against `limit` and issues the DMA request.
     wire [15:0] gather_index_address = command[95:80];
-    wire [15:0] gather_limit = command[111:96];
+    wire [31:0] gather_limit = command[127:96];
     wire gather_index_in_range = gather_index_address < LOCAL_WORDS;
-    wire gather_shape = command[127:112] == 0 && gather_limit != 0 && word_count != 0 &&
+    wire gather_shape = gather_limit != 0 && word_count != 0 &&
                         gather_index_in_range && dma_end <= LOCAL_WORDS;
     reg [31:0] gather_table;
-    reg [15:0] gather_local, gather_words, gather_bound;
-    reg gather_shape_ok;
+    reg [15:0] gather_local, gather_words;
+    reg [31:0] gather_bound;
+    reg gather_shape_ok, gather_head;
     wire [31:0] gather_index = rq_a0;
-    wire [63:0] gather_address = {32'b0, gather_table} +
+    wire [63:0] header_bytes = ({32'b0, gather_index} / (STREAM_BYTES/4) + 1) * STREAM_BYTES;
+    wire [63:0] gather_address = {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0) +
                                  {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
     wire [63:0] gather_end = gather_address + {46'b0, gather_words, 2'b00};
-    wire gather_legal = gather_shape_ok && gather_index < {16'b0, gather_bound} &&
+    wire gather_legal = gather_shape_ok && gather_index < gather_bound &&
                         gather_end <= 64'h1_0000_0000;
     wire gather_issue = state == GATHER_INDEX && gather_legal;
     wire dma_legal = dma_bounds;
@@ -255,7 +305,8 @@ module v2_axi_top #(
                                     (opcode == GEMV && !prefetch_conflicts) ||
                                     (is_stream && !stream_conflicts);
     wire stream_reader_ready;
-    assign command_ready = state == IDLE && !completion_valid && !halted &&
+    wire seq_cfg_settling;
+    assign command_ready = state == IDLE && !completion_valid && !halted && !seq_cfg_settling &&
                            prefetch_allows_dispatch && (!is_dma || dma_ready) &&
                            (!is_stream || stream_reader_ready);
     wire dispatch = command_valid && command_ready;
@@ -317,6 +368,8 @@ module v2_axi_top #(
     genvar matrix_column;
     generate if (LEGACY_OPS != 0) begin : legacy_gemv
         always @* begin
+            word_index = 0;
+            lane = 0;
             activation_words = 0;
             activations = 0;
             if (state == DOT_TILE) begin
@@ -340,6 +393,8 @@ module v2_axi_top #(
             assign enabled[matrix_column] = matrix_column < active_columns &&
                                             output_row < {1'b0, rows};
             always @* begin
+                word_index = 0;
+                lane = 0;
                 weight_words = 0;
                 weights = 0;
                 if (state == DOT_TILE && enabled[matrix_column]) begin
@@ -394,7 +449,9 @@ module v2_axi_top #(
                         command[102:72] != 0 && vector_count != 0 &&
                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
                         (packed_end <= vector_input || vector_output >= vector_end);
-    wire argmax_legal = command[127:72] == 0 && command[23:16] == ARGMAX &&
+    wire argmax_legal = command[127:106] == 0 && command[23:16] == ARGMAX &&
+                        (arg_offset == 0 || arg_offset == next_offset[arg_slot]) &&
+                        arg_offset <= 32'hffffffff - {16'b0, vector_count} &&
                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
                         vector_output < LOCAL_WORDS &&
                         (vector_output < vector_input || vector_output >= vector_end);
@@ -404,7 +461,7 @@ module v2_axi_top #(
     wire [15:0] extra = command[103:88];
     wire [15:0] exp_table = command[119:104];
     wire is_scaled_attention = opcode == ATTENTION && transform_op == SCALED_ATTEND;
-    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= SCALED_ATTEND;
+    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= RESTORE_EMBED;
     wire is_scaled_quantize = opcode == VECTOR_OP && transform_op == SCALED_QUANTIZE;
     reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
     reg transform_shape;
@@ -421,6 +478,13 @@ module v2_axi_top #(
                     extra_words = 1;
                     transform_shape = 1;
                 end
+                RESTORE_EMBED: begin
+                    source_words = {16'd0, vector_count} >> 2;
+                    auxiliary_words = source_words;
+                    extra_words = 1;
+                    transform_shape = vector_count[1:0] == 0;
+                end
+                SCALED_REMAINDER: transform_shape = auxiliary == 0 && extra == 0;
                 SCALED_QUANTIZE: begin
                     destination_words = ({16'b0, vector_count} + 32'd3) >> 2;
                     transform_shape = extra == 0;
@@ -432,7 +496,7 @@ module v2_axi_top #(
                 end
                 SCALED_ROPE: begin
                     auxiliary_words = HEAD_DIM;
-                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && extra == 0 && vector_count % HEAD_DIM == 0;
+                    transform_shape = extra == 0 && vector_count % HEAD_DIM == 0;
                 end
                 SCALED_RESIDUAL, SCALED_SWIGLU: begin
                     auxiliary_words = vector_count;
@@ -471,7 +535,7 @@ module v2_axi_top #(
                     destination_words = HEAD_DIM;
                     auxiliary_words = HEAD_DIM * vector_count;
                     extra_words = HEAD_DIM * vector_count;
-                    transform_shape = (HEAD_DIM == 4 || HEAD_DIM == 8) && vector_count <= 4096;
+                    transform_shape = vector_count <= SCORE_WORDS;
                 end
             end
             default: transform_shape = 0;
@@ -497,14 +561,19 @@ module v2_axi_top #(
                        (auxiliary < vector_input || auxiliary >= vector_end));
     wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && command[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
                            transform_shape && vector_count != 0 && step_legal &&
-                           transform_end <= LOCAL_WORDS && legal_source(vector_input, source_words, vector_output, transform_end) &&
+                           transform_end <= LOCAL_WORDS &&
+                           // A residual consumes each lane before replacing that exact lane.
+                           ((opcode == VECTOR_OP && transform_op == SCALED_RESIDUAL && vector_input == vector_output) ||
+                            legal_source(vector_input, source_words, vector_output, transform_end)) &&
                            legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
                            legal_source(extra, extra_words, vector_output, transform_end) &&
                            legal_source(exp_table, is_scaled_attention ? 32'd4097 : 32'd0, vector_output, transform_end);
 
     reg scaled_active;
     wire [15:0] legacy_read_a, legacy_read_b, legacy_read_c, legacy_write_address;
-    wire [15:0] scaled_read_a, scaled_read_b, scaled_read_c, scaled_write_address;
+    wire [15:0] scaled_read_a, scaled_read_b, scaled_write_address;
+    wire [16*VECTOR_LANES-1:0] scaled_c_addresses;
+    wire [15:0] scaled_read_c=scaled_c_addresses[15:0];
     wire [31:0] legacy_write_data;
     wire legacy_done, legacy_error, legacy_write_enable;
     wire scaled_done, scaled_error, scaled_write_enable;
@@ -523,9 +592,135 @@ module v2_axi_top #(
     wire [31:0] transform_data_c = rd_c;
     wire transform_start = dispatch && transform_legal;
 
+    // ----- Lane fabric master side: [0] weight stream, [1] sequence state -----
+    wire [2*HBM_LANES*ADDR_BITS-1:0] fab_araddr;
+    wire [2*HBM_LANES*8-1:0] fab_arlen;
+    wire [2*HBM_LANES*3-1:0] fab_arsize;
+    wire [2*HBM_LANES*2-1:0] fab_arburst;
+    wire [2*HBM_LANES-1:0] fab_arvalid, fab_arready, fab_rlast, fab_rvalid;
+    wire [2*HBM_LANES*8*STREAM_BYTES-1:0] fab_rdata;
+    wire [2*HBM_LANES*2-1:0] fab_rresp;
+    wire [ADDR_BITS-1:0] seq_awaddr;
+    wire [7:0] seq_awlen;
+    wire [2:0] seq_awsize;
+    wire [1:0] seq_awburst;
+    wire seq_awvalid, seq_awready, seq_wlast, seq_wvalid, seq_wready, seq_bvalid, seq_bready;
+    wire [8*STREAM_BYTES-1:0] seq_wdata;
+    wire [STREAM_BYTES-1:0] seq_wstrb;
+    wire [1:0] seq_bresp;
+
+    // ----- Sequence state engine (SEQ_CFG = 16, SEQ_ATTEND = 17, SEQ_APPEND = 18) -----
+    // SEQ_CFG:    [23:16] layer, [31:24] field, [95:32] value.
+    // SEQ_ATTEND: [23:16] layer, [31:24] KV head, [47:32] query, [63:48] output,
+    //             [79:64] exponential table, [103:80] positions so far,
+    //             [111:104] sequence ID.
+    // SEQ_APPEND: [23:16] layer, [47:24] position, [63:48] key words,
+    //             [79:64] value words (every KV head of the layer), [87:80] sequence ID.
+    localparam integer ATT_LANES = VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM;
+    wire tail_op=(opcode==SEQ_COMMIT || opcode==SEQ_ROLLBACK) && command[31:24]!=0;
+    wire migration_op=opcode==SEQ_SPILL || opcode==SEQ_RESTORE;
+    wire page_op = migration_op || tail_op || opcode==SEQ_SEED || opcode==SEQ_OPEN || opcode==SEQ_CLOSE || opcode==SEQ_COPY;
+    wire page_legal;
+    wire is_seq_cfg = opcode == SEQ_CFG;
+    wire is_seq_attend = opcode == SEQ_ATTEND;
+    wire is_seq_append = opcode == SEQ_APPEND;
+    wire [15:0] seq_query = command[47:32];
+    wire [15:0] seq_output = command[63:48];
+    wire [15:0] seq_table = command[79:64];
+    wire [15:0] seq_key_source = command[63:48];
+    wire [15:0] seq_value_source = command[79:64];
+    wire [SEQ_POS_BITS-1:0] seq_position = is_seq_append ? command[47:24] : command[103:80];
+    wire seq_cfg_legal, seq_append_ok, seq_attend_ok, seq_busy, seq_done, seq_error;
+    wire [SEQ_POS_BITS-1:0] seq_positions;
+    wire [15:0] seq_kv_words;
+    wire [8:0] seq_head_dim;
+    wire [15:0] seq_scratch_address;
+    wire hint_ok;
+    wire seq_hint_legal = command[127:40] == 0 && hint_ok;
+    wire seq_att_valid, seq_att_ready, attention_ready;
+    wire slot_ok, slot_ready;
+    wire [SEQ_POS_BITS-1:0] slot_words;
+    wire [15:0] slot_base = command[39:24];
+    wire [15:0] slot_count = command[55:40];
+    wire slot_transfer_ok = slot_ok && command[127:56] == 0 && 32'(slot_words) == {16'd0,slot_count} &&
+                            {1'b0,slot_base} + {1'b0,slot_count} <= LOCAL_WORDS;
+    wire slot_control_ok = slot_ok && command[127:24] == 0;
+    reg [15:0] slot_cursor;
+    wire [15:0] slot_next = slot_cursor + 16'(ATT_LANES);
+    assign seq_att_ready = state == SLOT_READ || attention_ready;
+    wire [32*VECTOR_LANES-1:0] seq_att_data;
+    // Bits 114:112 encode the number of contiguous queries minus one.
+    wire [31:0] seq_width = (32'(command[114:112])+1)*HEAD_DIM;
+    wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
+    wire seq_attend_legal = seq_attend_ok && command[127:115] == 0 &&
+        {7'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
+        seq_output_end <= LOCAL_WORDS &&
+        legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
+        legal_source(seq_table, 32'd4097, seq_output, seq_output_end);
+    wire seq_append_legal = seq_append_ok && command[127:89] == 0 &&
+        {16'b0, seq_key_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS &&
+        {16'b0, seq_value_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS;
+    wire seq_attend_start = dispatch && is_seq_attend && seq_attend_legal;
+    wire seq_append_start = dispatch && is_seq_append && seq_append_legal;
+    wire scaled_start = (transform_start && is_scaled) || seq_attend_start;
+    wire scaled_stalled;
+    reg seq_attending, seq_engine_finished, seq_unit_finished, seq_failed;
+
+    seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
+                       .TAIL_WORDS(SEQ_TAIL_WORDS), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
+                       .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
+                       .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
+                       .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
+                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) sequence_state (
+        .clk(clk), .reset(reset),
+        .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
+        .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
+        .cfg_settling(seq_cfg_settling),
+        .page_command(command), .page_start(dispatch && page_op && page_legal), .page_legal(page_legal),
+        .query_sequence(opcode==SEQ_PREFETCH ? command[39:32] : (migration_op || tail_op || opcode==SEQ_COPY) ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
+        .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),
+        .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
+        .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
+        .prefetch_start(dispatch && opcode == SEQ_PREFETCH && seq_hint_legal),
+        .prefetch_legal(hint_ok),
+        .invalidate_start(dispatch && opcode == DMA_STORE),
+        .invalidate_address(external_address), .invalidate_words(word_count),
+        .append_start(seq_append_start), .append_key_source(seq_key_source),
+        .append_value_source(seq_value_source), .attend_start(seq_attend_start),
+        .state_legal(slot_ok), .state_words(slot_words),
+        .state_read_start(dispatch && opcode == SEQ_READ && slot_transfer_ok),
+        .state_write_start(dispatch && opcode == SEQ_WRITE && slot_transfer_ok),
+        .state_commit(dispatch && opcode == SEQ_COMMIT && slot_control_ok),
+        .state_rollback(dispatch && opcode == SEQ_ROLLBACK && slot_control_ok),
+        .state_in_valid(state == SLOT_WRITE), .state_in_data(scaled_data_a_lanes),
+        .state_in_ready(slot_ready),
+        .busy(seq_busy), .done(seq_done), .error(seq_error),
+        .scratch_address(seq_scratch_address), .scratch_data(rq_a0),
+        .att_valid(seq_att_valid), .att_data(seq_att_data), .att_ready(seq_att_ready),
+        .m_axi_araddr(fab_araddr[HBM_LANES*ADDR_BITS +: HBM_LANES*ADDR_BITS]),
+        .m_axi_arlen(fab_arlen[HBM_LANES*8 +: HBM_LANES*8]),
+        .m_axi_arsize(fab_arsize[HBM_LANES*3 +: HBM_LANES*3]),
+        .m_axi_arburst(fab_arburst[HBM_LANES*2 +: HBM_LANES*2]),
+        .m_axi_arvalid(fab_arvalid[HBM_LANES +: HBM_LANES]),
+        .m_axi_arready(fab_arready[HBM_LANES +: HBM_LANES]),
+        .m_axi_rdata(fab_rdata[HBM_LANES*8*STREAM_BYTES +: HBM_LANES*8*STREAM_BYTES]),
+        .m_axi_rresp(fab_rresp[HBM_LANES*2 +: HBM_LANES*2]),
+        .m_axi_rlast(fab_rlast[HBM_LANES +: HBM_LANES]),
+        .m_axi_rvalid(fab_rvalid[HBM_LANES +: HBM_LANES]),
+        .m_axi_rready(),
+        .m_axi_awaddr(seq_awaddr), .m_axi_awlen(seq_awlen), .m_axi_awsize(seq_awsize),
+        .m_axi_awburst(seq_awburst), .m_axi_awvalid(seq_awvalid), .m_axi_awready(seq_awready),
+        .m_axi_wdata(seq_wdata), .m_axi_wstrb(seq_wstrb), .m_axi_wlast(seq_wlast),
+        .m_axi_wvalid(seq_wvalid), .m_axi_wready(seq_wready),
+        .m_axi_bresp(seq_bresp), .m_axi_bvalid(seq_bvalid), .m_axi_bready(seq_bready)
+    );
+
+
     always @(posedge clk) begin
         if (reset)
             scaled_active <= 0;
+        else if (seq_attend_start)
+            scaled_active <= 1'b1;
         else if (transform_start)
             scaled_active <= is_scaled;
     end
@@ -551,14 +746,22 @@ module v2_axi_top #(
         assign legacy_write_data = 32'd0;
     end endgenerate
 
-    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES)) scaled_transform (
-        .clk(clk), .reset(reset), .start(transform_start && is_scaled), .operation(transform_op),
-        .source(vector_input), .destination(vector_output), .auxiliary(auxiliary),
-        .extra(extra), .count(vector_count), .table_base(exp_table),
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
+        .clk(clk), .reset(reset), .start(scaled_start),
+        .last_query(seq_attend_start ? command[114:112] : 3'd0), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
+        .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
+        .stalled(scaled_stalled),
+        .operation(is_seq_attend ? SCALED_ATTEND : transform_op),
+        .source(is_seq_attend ? seq_query : vector_input),
+        .destination(is_seq_attend ? seq_output : vector_output),
+        .auxiliary(is_seq_attend ? 16'd0 : auxiliary),
+        .extra(is_seq_attend ? 16'd0 : extra),
+        .count(is_seq_attend ? seq_positions[15:0] : vector_count),
+        .table_base(is_seq_attend ? seq_table : exp_table),
         .done(scaled_done), .error(scaled_error),
-        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c(scaled_read_c),
+        .read_a(scaled_read_a), .read_b(scaled_read_b), .read_c_lanes(scaled_c_addresses),
         .data_a_lanes(scaled_data_a_lanes), .data_b_lanes(scaled_data_b_lanes),
-        .data_c(rq_c), .write_enable(scaled_write_enable),
+        .data_c_lanes(scratch_rdata_q[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(scaled_write_enable),
         .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
         .write_mask(scaled_write_mask)
     );
@@ -574,16 +777,49 @@ module v2_axi_top #(
     reg stream_engine_finished, stream_reader_finished, stream_failed;
     wire stream_abort = stream_reader_done && stream_reader_error;
 
-    axi_stream_reader #(.DATA_BYTES(STREAM_BYTES), .MAX_OUTSTANDING(STREAM_OUTSTANDING)) weight_reader (
+    hbm_striped_reader #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
+                         .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
+                         .OUTSTANDING(STREAM_OUTSTANDING),
+                         .LANE_FIFO(LANE_MAX_BURST < 64 ? 128 : 2 * LANE_MAX_BURST),
+                         .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) weight_reader (
         .clk(clk), .reset(reset),
         .request_valid(stream_start), .request_ready(stream_reader_ready),
-        .request_address(stream_address), .request_beats(stream_beats),
+        .request_address({{(ADDR_BITS-32){1'b0}}, stream_address}), .request_beats(stream_beats),
         .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
         .done(stream_reader_done), .error(stream_reader_error),
-        .m_axi_araddr(w_axi_araddr), .m_axi_arlen(w_axi_arlen), .m_axi_arsize(w_axi_arsize),
-        .m_axi_arburst(w_axi_arburst), .m_axi_arvalid(w_axi_arvalid), .m_axi_arready(w_axi_arready),
-        .m_axi_rdata(w_axi_rdata), .m_axi_rresp(w_axi_rresp), .m_axi_rlast(w_axi_rlast),
-        .m_axi_rvalid(w_axi_rvalid), .m_axi_rready(w_axi_rready)
+        .m_axi_araddr(fab_araddr[0 +: HBM_LANES*ADDR_BITS]),
+        .m_axi_arlen(fab_arlen[0 +: HBM_LANES*8]),
+        .m_axi_arsize(fab_arsize[0 +: HBM_LANES*3]),
+        .m_axi_arburst(fab_arburst[0 +: HBM_LANES*2]),
+        .m_axi_arvalid(fab_arvalid[0 +: HBM_LANES]),
+        .m_axi_arready(fab_arready[0 +: HBM_LANES]),
+        .m_axi_rdata(fab_rdata[0 +: HBM_LANES*8*STREAM_BYTES]),
+        .m_axi_rresp(fab_rresp[0 +: HBM_LANES*2]),
+        .m_axi_rlast(fab_rlast[0 +: HBM_LANES]),
+        .m_axi_rvalid(fab_rvalid[0 +: HBM_LANES]),
+        .m_axi_rready()
+    );
+
+    hbm_lane_fabric #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
+                      .STRIPE_BYTES(LANE_STRIPE), .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING),
+                      .GRANTS(4 * STREAM_OUTSTANDING)) lanes (
+        .clk(clk), .reset(reset), .critical({scaled_stalled, stream_engine_stalled}),
+        .s_araddr(fab_araddr), .s_arlen(fab_arlen), .s_arsize(fab_arsize), .s_arburst(fab_arburst),
+        .s_arvalid(fab_arvalid), .s_arready(fab_arready), .s_rdata(fab_rdata), .s_rresp(fab_rresp),
+        .s_rlast(fab_rlast), .s_rvalid(fab_rvalid),
+        .w_awaddr(seq_awaddr), .w_awlen(seq_awlen), .w_awsize(seq_awsize), .w_awburst(seq_awburst),
+        .w_awvalid(seq_awvalid), .w_awready(seq_awready), .w_wdata(seq_wdata), .w_wstrb(seq_wstrb),
+        .w_wlast(seq_wlast), .w_wvalid(seq_wvalid), .w_wready(seq_wready), .w_bresp(seq_bresp),
+        .w_bvalid(seq_bvalid), .w_bready(seq_bready),
+        .m_axi_araddr(hbm_araddr), .m_axi_arlen(hbm_arlen), .m_axi_arsize(hbm_arsize),
+        .m_axi_arburst(hbm_arburst), .m_axi_arvalid(hbm_arvalid), .m_axi_arready(hbm_arready),
+        .m_axi_rdata(hbm_rdata), .m_axi_rresp(hbm_rresp), .m_axi_rlast(hbm_rlast),
+        .m_axi_rvalid(hbm_rvalid), .m_axi_rready(hbm_rready),
+        .m_axi_awaddr(hbm_awaddr), .m_axi_awlen(hbm_awlen), .m_axi_awsize(hbm_awsize),
+        .m_axi_awburst(hbm_awburst), .m_axi_awvalid(hbm_awvalid), .m_axi_awready(hbm_awready),
+        .m_axi_wdata(hbm_wdata), .m_axi_wstrb(hbm_wstrb), .m_axi_wlast(hbm_wlast),
+        .m_axi_wvalid(hbm_wvalid), .m_axi_wready(hbm_wready), .m_axi_bresp(hbm_bresp),
+        .m_axi_bvalid(hbm_bvalid), .m_axi_bready(hbm_bready)
     );
 
     stream_gemv #(.DATA_BYTES(STREAM_BYTES), .MAX_TOKENS(STREAM_TOKENS),
@@ -603,24 +839,63 @@ module v2_axi_top #(
     // snapshot into scratch as low/high word pairs, from where DMA_STORE
     // exports it. Index map is documented in docs/v2/TELEMETRY.md.
     reg [63:0] counter [0:COUNTERS-1];
-    reg [63:0] snapshot [0:COUNTERS-1];
+    localparam integer LANE_COUNTERS = HBM_LANES + 2;
+    localparam integer SNAP_CAPACITY = LANE_COUNTERS > COUNTERS ? LANE_COUNTERS : COUNTERS;
+    reg [63:0] snapshot [0:SNAP_CAPACITY-1];
+    reg [7:0] snapshot_words;
+    reg [31:0] last_config_word;
+    reg [63:0] lane_busy_cycles [0:HBM_LANES-1];
+    reg [63:0] lane_critical_wait_cycles;
+    wire lane_page = command[21:16] != 0;
+    wire [HBM_LANES-1:0] lane_transfer = (hbm_rvalid & hbm_rready) | (hbm_wvalid & hbm_wready);
+    wire weight_wait = stream_engine_stalled && |(fab_arvalid[0 +: HBM_LANES] &
+                                                  ~fab_arready[0 +: HBM_LANES]);
+    wire state_wait = scaled_stalled && |(fab_arvalid[HBM_LANES +: HBM_LANES] &
+                                          ~fab_arready[HBM_LANES +: HBM_LANES]);
+    integer monitor_lane;
+    always @(posedge clk) begin
+        for (monitor_lane = 0; monitor_lane < HBM_LANES; monitor_lane = monitor_lane + 1)
+            if (reset)
+                lane_busy_cycles[monitor_lane] <= 0;
+            else if (lane_transfer[monitor_lane])
+                lane_busy_cycles[monitor_lane] <= lane_busy_cycles[monitor_lane] + 1'b1;
+        if (reset)
+            lane_critical_wait_cycles <= 0;
+        else if (weight_wait || state_wait)
+            lane_critical_wait_cycles <= lane_critical_wait_cycles + 1'b1;
+    end
     reg [15:0] snapshot_base;
     reg [7:0] snapshot_word;
-    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * COUNTERS;
-    wire snapshot_legal = command[127:64] == 0 && command[47:16] == 0 &&
+    wire [31:0] snapshot_end = {16'b0, local_base} + 2 * (lane_page ? LANE_COUNTERS : COUNTERS);
+    wire snapshot_legal = command[127:64] == 0 && command[47:22] == 0 &&
+                          (!lane_page || command[21:16] == HBM_LANES) &&
                           snapshot_end <= LOCAL_WORDS;
     wire matrix_state = state == DOT_START || state == DOT_TILE || state == DOT_WAIT ||
                         state == STREAM_WAIT;
     wire vector_state = state == TRANSFORMER_WAIT || state == VECTOR_ARGMAX ||
-                        state == VECTOR_REQUANTIZE;
+                        state == VECTOR_REQUANTIZE || state == SEQ_ATTEND_WAIT;
+    // Beat counters add every lane's beats of the cycle.
+    reg [7:0] weight_beats_now, state_beats_now;
+    integer beat_lane;
+    always @* begin
+        weight_beats_now = 0;
+        state_beats_now = 0;
+        for (beat_lane = 0; beat_lane < HBM_LANES; beat_lane = beat_lane + 1) begin
+            weight_beats_now = weight_beats_now + {7'd0, fab_rvalid[beat_lane]};
+            state_beats_now = state_beats_now + {7'd0, fab_rvalid[HBM_LANES + beat_lane]};
+        end
+    end
     wire [COUNTERS-1:0] counter_event = {
+        scaled_stalled,                                           // 14 attention waits on the KV stream
+        seq_wvalid && seq_wready,                                 // 13 sequence-state write beats
+        state_beats_now != 0,                                     // 12 sequence-state read beats (by lane count)
         dispatch && opcode == CONFIG_UPDATE,                      // 11 configuration commands
         state == IDLE && !command_valid && !halted,               // 10 waiting on host
         state == DMA_WAIT,                                        // 9  foreground DMA wait
         vector_state,                                             // 8  vector/attention
         matrix_state,                                             // 7  matrix (GEMV/GEMM/stream)
         stream_engine_stalled,                                    // 6  stream starved for weights
-        w_axi_rvalid && w_axi_rready,                             // 5  wide weight beats
+        weight_beats_now != 0,                                    // 5  wide weight beats (by lane count)
         m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
         m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
         completion_valid && completion_ready,                     // 2  completed commands
@@ -632,6 +907,10 @@ module v2_axi_top #(
         for (counter_index = 0; counter_index < COUNTERS; counter_index = counter_index + 1)
             if (reset)
                 counter[counter_index] <= 0;
+            else if (counter_index == 5)
+                counter[counter_index] <= counter[counter_index] + {56'd0, weight_beats_now};
+            else if (counter_index == 12)
+                counter[counter_index] <= counter[counter_index] + {56'd0, state_beats_now};
             else if (counter_event[counter_index])
                 counter[counter_index] <= counter[counter_index] + 1'b1;
     end
@@ -658,6 +937,7 @@ module v2_axi_top #(
     reg [15:0] write_word;
     integer wb, wl, wf;
     always @* begin
+        wl = 0;
         cwe = 0;
         for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
             cwa[wb] = 0;
@@ -672,6 +952,13 @@ module v2_axi_top #(
                     cwa[write_word[BANK_BITS-1:0]] = write_word;
                     cwd[write_word[BANK_BITS-1:0]] = scaled_write_lanes[32*wl +: 32];
                 end
+        if (state == SLOT_READ && seq_att_valid)
+            for (wl = 0; wl < ATT_LANES; wl = wl + 1) begin
+                write_word = slot_cursor + 16'(wl);
+                cwe[write_word[BANK_BITS-1:0]] = 1'b1;
+                cwa[write_word[BANK_BITS-1:0]] = write_word;
+                cwd[write_word[BANK_BITS-1:0]] = seq_att_data[32*wl +: 32];
+            end
         if (!scaled_active && legacy_write_enable) begin
             cwe[legacy_write_address[BANK_BITS-1:0]] = 1'b1;
             cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
@@ -718,7 +1005,7 @@ module v2_axi_top #(
     // One-cycle-latency readers present the address for the data they consume
     // in the NEXT cycle, so in IDLE the port already serves the command being
     // dispatched (its first read).
-    wire scaled_select = state == IDLE ? is_scaled : scaled_active;
+    wire scaled_select = state == IDLE ? (is_scaled || is_seq_attend) : scaled_active;
     reg [15:0] a0_address;
     always @* begin
         a0_address = gather_index_address;              // IDLE: gather index at dispatch
@@ -729,11 +1016,16 @@ module v2_axi_top #(
                     a0_address = vector_input;
                 else if ((opcode == VECTOR_OP || opcode == ATTENTION) && is_scaled)
                     a0_address = scaled_read_a;
+                else if (is_seq_attend)
+                    a0_address = scaled_read_a;
             STREAM_WAIT: a0_address = stream_read_address;
             VECTOR_ARGMAX: a0_address = activation_base + row + 1'b1;    // next row's word
             VECTOR_REQUANTIZE: a0_address = activation_base + row;
             DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
+            SEQ_ATTEND_WAIT: a0_address = scaled_read_a;
+            SLOT_WRITE: a0_address = slot_ready ? slot_next : slot_cursor;
+            SEQ_WAIT: a0_address = seq_scratch_address;
             default: begin end
         endcase
     end
@@ -742,8 +1034,9 @@ module v2_axi_top #(
     assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_select ? scaled_read_c : legacy_read_c;
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
-        assign scratch_raddr[16*gl +: 16] = scaled_read_a + gl;
+        assign scratch_raddr[16*gl +: 16] = (state == SLOT_WRITE ? a0_address : scaled_read_a) + gl;
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_read_b + gl;
+        assign scratch_raddr[16*(2*VECTOR_LANES+gl) +: 16]=scaled_c_addresses[16*gl +: 16];
     end endgenerate
 
     scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
@@ -775,11 +1068,13 @@ module v2_axi_top #(
         if (reset) begin
             state <= IDLE;
             halted <= 0;
+            slot_cursor <= 0;
             active_lanes <= LANES;
             active_columns <= 8'd1;
             foreground_valid <= 0;
             foreground_error <= 0;
             foreground_tag <= 0;
+            seq_warming <= 0;
             prefetch_pending <= 0;
             prefetch_valid <= 0;
             prefetch_error <= 0;
@@ -796,14 +1091,21 @@ module v2_axi_top #(
             weight_stride <= 0;
             matrix_weight_base <= 0;
             activations_remaining <= 0;
-            best_value <= 0;
-            best_index <= 0;
+            tile_offset <= 0;
+            tile_slot <= 0;
+            for (integer slot = 0; slot < 4; slot = slot + 1) begin
+                best_value[slot] <= 0;
+                best_index[slot] <= 0;
+                next_offset[slot] <= 0;
+            end
             requant_multiplier <= 0;
             requant_shift <= 0;
             packed_word <= 0;
             stream_engine_finished <= 0;
             stream_reader_finished <= 0;
             stream_failed <= 0;
+            snapshot_words <= 0;
+            last_config_word <= 0;
             snapshot_base <= 0;
             snapshot_word <= 0;
             fw_valid <= {FW{1'b0}};
@@ -812,12 +1114,23 @@ module v2_axi_top #(
             gather_words <= 0;
             gather_bound <= 0;
             gather_shape_ok <= 0;
+            gather_head <= 0;
+            seq_attending <= 0;
+            seq_engine_finished <= 0;
+            seq_unit_finished <= 0;
+            seq_failed <= 0;
         end else begin
             if (foreground_valid && completion_ready)
                 foreground_valid <= 0;
             if (prefetch_visible && completion_ready)
                 prefetch_valid <= 0;
-            if (prefetch_pending && dma_done) begin
+            if (seq_warming && seq_done) begin
+                seq_warming <= 0;
+                prefetch_pending <= 0;
+                prefetch_valid <= 1;
+                prefetch_error <= seq_error;
+                if (seq_error) halted <= 1;
+            end else if (prefetch_pending && dma_done) begin
                 prefetch_pending <= 0;
                 prefetch_valid <= 1;
                 prefetch_error <= dma_error;
@@ -834,6 +1147,7 @@ module v2_axi_top #(
                             if (config_legal && requested_columns != 0 &&
                                 requested_mode <= 1 && requested_tile == 0 &&
                                 command[127:48] == 0) begin
+                                last_config_word <= external_address;
                                 active_lanes <= requested_lanes;
                                 active_columns <= requested_columns;
                                 finish_command(1'b0);
@@ -846,12 +1160,14 @@ module v2_axi_top #(
                             else
                                 finish_command(1'b1);
                         end
-                        DMA_GATHER: begin
+                        DMA_GATHER, HEAD_GATHER: begin
+                            gather_head <= opcode == HEAD_GATHER;
                             gather_table <= external_address;
                             gather_local <= local_base;
                             gather_words <= word_count;
                             gather_bound <= gather_limit;
-                            gather_shape_ok <= gather_shape;
+                            gather_shape_ok <= gather_shape && (opcode != HEAD_GATHER ||
+                                (external_address % STREAM_BYTES == 0 && word_count % (STREAM_BYTES/4) == 0));
                             state <= GATHER_INDEX;
                         end
                         STREAM_GEMV, STREAM_GEMV_Q16: begin
@@ -865,14 +1181,33 @@ module v2_axi_top #(
                         end
                         COUNTER_SNAPSHOT: begin
                             if (snapshot_legal) begin
-                                for (snapshot_index = 0; snapshot_index < COUNTERS;
-                                     snapshot_index = snapshot_index + 1)
-                                    snapshot[snapshot_index] <= counter[snapshot_index];
+                                if (lane_page) begin
+                                    for (snapshot_index = 0; snapshot_index < HBM_LANES;
+                                         snapshot_index = snapshot_index + 1)
+                                        snapshot[snapshot_index] <= lane_busy_cycles[snapshot_index];
+                                    snapshot[HBM_LANES] <= lane_critical_wait_cycles;
+                                    snapshot[HBM_LANES+1] <= {32'd0, last_config_word};
+                                    snapshot_words <= 2 * LANE_COUNTERS;
+                                end else begin
+                                    for (snapshot_index = 0; snapshot_index < COUNTERS;
+                                         snapshot_index = snapshot_index + 1)
+                                        snapshot[snapshot_index] <= counter[snapshot_index];
+                                    snapshot_words <= 2 * COUNTERS;
+                                end
                                 snapshot_base <= local_base;
                                 snapshot_word <= 0;
                                 state <= COUNTER_WRITE;
                             end else
                                 finish_command(1'b1);
+                        end
+                        SEQ_PREFETCH: begin
+                            if (seq_hint_legal) begin
+                                seq_warming <= 1;
+                                prefetch_pending <= 1;
+                                prefetch_tag <= command[15:8];
+                                prefetch_start <= 0;
+                                prefetch_end <= 0;
+                            end else finish_command(1'b1);
                         end
                         PREFETCH: begin
                             if (dma_bounds) begin
@@ -905,9 +1240,11 @@ module v2_axi_top #(
                                 output_base <= vector_output;
                                 rows <= vector_count;
                                 row <= 0;
-                                if (argmax_legal)
+                                if (argmax_legal) begin
+                                    tile_offset <= arg_offset;
+                                    tile_slot <= arg_slot;
                                     state <= VECTOR_ARGMAX;
-                                else begin
+                                end else begin
                                     requant_multiplier <= command[102:72];
                                     requant_shift <= command[108:103];
                                     packed_word <= 0;
@@ -922,6 +1259,37 @@ module v2_axi_top #(
                             if (transform_legal)
                                 state <= TRANSFORMER_WAIT;
                             else
+                                finish_command(1'b1);
+                        end
+                        SEQ_READ, SEQ_WRITE: begin
+                            if (slot_transfer_ok) begin
+                                slot_cursor <= slot_base;
+                                state <= opcode == SEQ_READ ? SLOT_READ : SLOT_WRITE;
+                            end else finish_command(1'b1);
+                        end
+                        SEQ_COMMIT, SEQ_ROLLBACK: begin
+                            if (tail_op && page_legal) state<=SEQ_WAIT;
+                            else finish_command(!slot_control_ok);
+                        end
+                        SEQ_SEED, SEQ_OPEN, SEQ_CLOSE, SEQ_COPY, SEQ_SPILL, SEQ_RESTORE: begin
+                            if (page_legal) state<=SEQ_WAIT;
+                            else finish_command(1'b1);
+                        end
+                        SEQ_CFG: finish_command(!(seq_cfg_legal && command[127:96] == 0));
+                        SEQ_APPEND: begin
+                            if (seq_append_legal)
+                                state <= SEQ_WAIT;
+                            else
+                                finish_command(1'b1);
+                        end
+                        SEQ_ATTEND: begin
+                            if (seq_attend_legal) begin
+                                seq_attending <= 1;
+                                seq_engine_finished <= 0;
+                                seq_unit_finished <= 0;
+                                seq_failed <= 0;
+                                state <= SEQ_ATTEND_WAIT;
+                            end else
                                 finish_command(1'b1);
                         end
                         SYNC: finish_command(command[127:16] != 0);
@@ -975,16 +1343,17 @@ module v2_axi_top #(
                     end
                 end
                 VECTOR_ARGMAX: begin
+                    if (argmax_update) begin
+                        best_value[tile_slot] <= argmax_value;
+                        best_index[tile_slot] <= winning_index;
+                    end
                     if (row + 1'b1 == rows) begin
                         fw_valid[0] <= 1'b1;
                         fw_addr[0] <= output_base;
-                        fw_data[0] <= {16'b0, winning_index};
+                        fw_data[0] <= winning_index;
+                        next_offset[tile_slot] <= tile_offset + {16'b0, rows};
                         finish_command(1'b0);
                     end else begin
-                        if (argmax_update) begin
-                            best_value <= argmax_value;
-                            best_index <= row;
-                        end
                         row <= row + 1'b1;
                     end
                 end
@@ -1002,6 +1371,30 @@ module v2_axi_top #(
                         row <= row + 1'b1;
                 end
                 TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
+                SLOT_READ, SLOT_WRITE: begin
+                    if ((state == SLOT_READ && seq_att_valid) ||
+                        (state == SLOT_WRITE && slot_ready)) slot_cursor <= slot_next;
+                    if (seq_done) finish_command(seq_error);
+                end
+                SEQ_WAIT: if (seq_done) finish_command(seq_error);
+                // The attention unit and the engine finish independently. A
+                // failure in either ends the command (an engine failure aborts
+                // the unit); the device then stays halted until reset.
+                SEQ_ATTEND_WAIT: begin
+                    if (seq_done) begin
+                        seq_engine_finished <= 1;
+                        seq_failed <= seq_failed || seq_error;
+                    end
+                    if (scaled_done)
+                        seq_unit_finished <= 1;
+                    if (scaled_done && scaled_error) begin
+                        seq_attending <= 0;
+                        finish_command(1'b1);
+                    end else if ((seq_engine_finished || seq_done) && (seq_unit_finished || scaled_done)) begin
+                        seq_attending <= 0;
+                        finish_command(seq_failed || (seq_done && seq_error));
+                    end
+                end
                 STREAM_WAIT: begin
                     if (stream_engine_done)
                         stream_engine_finished <= 1;
@@ -1022,7 +1415,7 @@ module v2_axi_top #(
                     fw_addr[0] <= snapshot_base + snapshot_word;
                     fw_data[0] <= snapshot_word[0] ?
                         snapshot[snapshot_word >> 1][63:32] : snapshot[snapshot_word >> 1][31:0];
-                    if (snapshot_word + 1'b1 == 2 * COUNTERS)
+                    if (snapshot_word + 1'b1 == snapshot_words)
                         finish_command(1'b0);
                     else
                         snapshot_word <= snapshot_word + 1'b1;

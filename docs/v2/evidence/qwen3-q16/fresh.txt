@@ -1,0 +1,4 @@
+The westbound ferry was already halfway across the channel when Mira found a red notebook on the bench. Inside, someone had drawn a map of the old harbor and circled the smallest pier.
+A bakery sells twelve rolls in a box. If the kitchen fills seven boxes and sets aside five rolls for lunch, how many rolls did the staff bake altogether?
+To reproduce the error, open two windows, rename the file in the first window, and try to save the old version in the second. The editor should offer to compare both versions.
+Why do the shadows of trees grow longer in the late afternoon? Explain how the angle of sunlight changes as the day progresses.

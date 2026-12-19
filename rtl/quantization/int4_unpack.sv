@@ -1,3 +1,4 @@
+// Regression only. The V2 product top does not instantiate this module.
 `timescale 1ns/1ps
 
 // Unpack one INT8-packed pair of signed INT4 nibbles. Per-block scale stays

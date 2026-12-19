@@ -14,6 +14,13 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 
 
 def reference(spec, weights, prompt, decode_steps):
+    """Expected observations only: every key names a captured region."""
+    return reference_with_state(spec, weights, prompt, decode_steps)[0]
+
+
+def reference_with_state(spec, weights, prompt, decode_steps):
+    """Expected observations plus the per-layer windows and caches that
+    apply_rings needs to lay out sliding-window rings."""
     model = ScaledIntegerDecoder(spec, weights)
     expected = {}
     tokens = list(prompt)
@@ -30,22 +37,48 @@ def reference(spec, weights, prompt, decode_steps):
         if position + 1 >= len(prompt):
             tokens.append(generated)
     for layer, (keys, values) in enumerate(model.cache):
-        # AXI cache layout is head, position, component.
+        # AXI cache layout is head, slot, component (rings are applied later).
         expected[f'cache{layer}.keys'] = np.asarray(keys).transpose(1, 0, 2).reshape(-1).tolist()
         expected[f'cache{layer}.values'] = np.asarray(values).transpose(1, 0, 2).reshape(-1).tolist()
+    return expected, model.windows, model.cache
+
+
+def apply_rings(state, observations, spec, *, batch=4):
+    """A sliding-window layer's cache is a ring sized by the compiler: position
+    p in slot p % slots, the latest write wins, untouched slots stay zero."""
+    expected, windows, cache = state
+    kv_width = spec['n_kv_heads'] * spec['head_dim']
+    for layer, window in enumerate(windows):
+        pages = spec.get('seq_block_order')
+        if window is None and pages is None:
+            continue
+        slots = observations[f'cache{layer}.keys'][1] // kv_width
+        ring_size = slots
+        if pages is not None and window is not None:
+            ring_size = 1 << (window + batch - 2).bit_length()
+        for name, entries in zip(('keys', 'values'), cache[layer]):
+            entries = np.asarray(entries)
+            ring = np.zeros((slots, *entries.shape[1:]), dtype=entries.dtype)
+            for position, entry in enumerate(entries):
+                logical = position % ring_size
+                slot = logical if pages is None else 32 * pages[logical // 32] + logical % 32
+                ring[slot] = entry
+            expected[f'cache{layer}.{name}'] = ring.transpose(1, 0, 2).reshape(-1).tolist()
     return expected
 
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
                  config=None, step_configs=None, stream_bytes=None, telemetry=False,
-                 fuse_scales=True):
+                 fuse_scales=True, seq_engine=False):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
-                                     telemetry=telemetry, fuse_scales=fuse_scales)
-    expected = reference(spec, weights, prompt, decode_steps)
+                                     telemetry=telemetry, fuse_scales=fuse_scales,
+                                     seq_engine=seq_engine)
+    expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
+                           program.observations, spec, batch=4 if stream_bytes and fuse_scales and step_configs is None else 1)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}
@@ -62,12 +95,23 @@ def main():
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--prompt', default='1,7,11', help='comma-separated token IDs')
     parser.add_argument('--decode-steps', type=int, default=1)
-    parser.add_argument('--head-dim', type=int, choices=(4, 8), default=8)
+    parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128, 256), default=8)
     parser.add_argument('--no-intermediates', action='store_true')
     parser.add_argument('--reconfigure', action='store_true')
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
     parser.add_argument('--telemetry', action='store_true')
+    parser.add_argument('--qk-norm', action='store_true', help='Qwen3-style per-head Q/K RMSNorm')
+    parser.add_argument('--model-width', type=int)
+    parser.add_argument('--half-split', action='store_true')
+    parser.add_argument('--kv-heads', type=int, default=1,
+                        help='KV heads of the synthetic model (must divide its query heads)')
+    parser.add_argument('--window', type=int, default=None,
+                        help='sliding window (power of two) for the layers marked sliding')
+    parser.add_argument('--layer-types', default=None,
+                        help='comma-separated full/sliding per layer (needs --seq-engine)')
+    parser.add_argument('--seq-engine', action='store_true',
+                        help='KV through the sequence state engine (SEQ_APPEND / SEQ_ATTEND)')
     parser.add_argument('--unfused', action='store_true',
                         help='with --stream-bytes, keep scale DMA and the separate requantise pass')
     args = parser.parse_args()
@@ -80,10 +124,18 @@ def main():
 
         spec, weights = load_checkpoint(args.checkpoint)
     else:
-        spec = _spec(n_layers=2, d_model=16, n_heads=16 // args.head_dim, n_kv_heads=1,
+        d_model = max(16, 2 * args.head_dim)
+        spec = _spec(n_layers=2, d_model=args.model_width or d_model, rope_layout='half_split' if args.half_split else 'adjacent',
+                     n_heads=d_model // args.head_dim, n_kv_heads=args.kv_heads,
                      head_dim=args.head_dim, d_ff=32, vocab=32,
                      seq=max(1, len(prompt) + args.decode_steps))
+        if args.qk_norm:
+            spec = dict(spec, qk_norm=True)
         weights = synthetic_weights(spec)
+    if args.layer_types:
+        spec = dict(spec, sliding_window=args.window,
+                    layer_types=[{'full': 'full_attention', 'sliding': 'sliding_attention'}[t]
+                                 for t in args.layer_types.split(',')])
     step_configs = None
     if args.reconfigure:
         cycle = [FabricConfig(active_columns=columns, active_lanes=lanes, exec_mode='gemv')
@@ -93,7 +145,7 @@ def main():
     make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
                  stream_bytes=args.stream_bytes, telemetry=args.telemetry,
-                 fuse_scales=not args.unfused)
+                 fuse_scales=not args.unfused, seq_engine=args.seq_engine)
 
 
 if __name__ == '__main__':

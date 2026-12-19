@@ -1,0 +1,182 @@
+{
+ "what": "Simulated RTL cycles per decoded token; not F2 rates",
+ "workload": {
+  "model": "synthetic, d=16, 2 layers, head_dim 8, 2 Q heads, 2 KV heads",
+  "prompt_tokens": 40,
+  "decode_tokens": 8,
+  "stream_bytes": 32
+ },
+ "memory_model": "sim/v2_axi_top_tb.sv lanes: latency 12 + 3*lane cycles, LFSR stalls in modes 1-3",
+ "lane_config": {
+  "stripe_bytes": 256,
+  "max_burst": 16,
+  "local_addressing": true
+ },
+ "source_commit": "88c50126b38583ed61ba0879588faa55e9d56b52",
+ "tools": {
+  "verilator": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20260701",
+  "python": "3.14.2"
+ },
+ "rows": [
+  {
+   "hbm_lanes": 1,
+   "kv_path": "staged",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 7057.5,
+   "last_decode_cycles": 7394,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 1,
+   "kv_path": "staged",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 13896.2,
+   "last_decode_cycles": 14827,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 1,
+   "kv_path": "seq",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 4266.0,
+   "last_decode_cycles": 4378,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 1,
+   "kv_path": "seq",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 4743.2,
+   "last_decode_cycles": 4858,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 2,
+   "kv_path": "staged",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 7084.5,
+   "last_decode_cycles": 7421,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 2,
+   "kv_path": "staged",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 13813.8,
+   "last_decode_cycles": 14716,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 2,
+   "kv_path": "seq",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 4305.0,
+   "last_decode_cycles": 4417,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 2,
+   "kv_path": "seq",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 4702.8,
+   "last_decode_cycles": 4865,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 4,
+   "kv_path": "staged",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 7130.5,
+   "last_decode_cycles": 7467,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 4,
+   "kv_path": "staged",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 13850.4,
+   "last_decode_cycles": 14867,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 4,
+   "kv_path": "seq",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 4375.0,
+   "last_decode_cycles": 4487,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 4,
+   "kv_path": "seq",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 4787.0,
+   "last_decode_cycles": 4904,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 8,
+   "kv_path": "staged",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 7214.5,
+   "last_decode_cycles": 7551,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 8,
+   "kv_path": "staged",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 13905.9,
+   "last_decode_cycles": 14843,
+   "narrow_read_bytes_last_token": 12704,
+   "narrow_write_bytes_last_token": 508,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 8,
+   "kv_path": "seq",
+   "stall_mode": 0,
+   "decode_cycles_per_token": 4507.0,
+   "last_decode_cycles": 4619,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  },
+  {
+   "hbm_lanes": 8,
+   "kv_path": "seq",
+   "stall_mode": 3,
+   "decode_cycles_per_token": 4923.6,
+   "last_decode_cycles": 5080,
+   "narrow_read_bytes_last_token": 416,
+   "narrow_write_bytes_last_token": 252,
+   "bit_exact": true
+  }
+ ]
+}

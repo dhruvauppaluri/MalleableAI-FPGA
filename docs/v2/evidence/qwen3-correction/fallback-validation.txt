@@ -1,0 +1,4 @@
+For a school project, two friends collected samples of sand from three beaches. They labeled each jar with the date, the location, and the color of the grains.
+What is the smallest positive number that is divisible by both twelve and eighteen? Explain how the prime factors of each number help you find the answer.
+A web server may send a cached response when several clients request the same page in a short period of time. Explain why a page containing personal information requires special care.
+Le matin, le boulanger traversait le village à vélo pour livrer du pain aux habitants de la ferme. Un jour, il trouva un petit chien devant la porte.

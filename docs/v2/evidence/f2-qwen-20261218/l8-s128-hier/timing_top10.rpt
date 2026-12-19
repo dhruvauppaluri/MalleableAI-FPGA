@@ -1,0 +1,1558 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Sat Dec 19 00:19:35 2026
+| Host              : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 10 -nworst 1 -sort_by slack -file timing_top10.rpt
+| Design            : v2_axi_top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Synthesized
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -7.623ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[778]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.605ns  (logic 2.549ns (21.965%)  route 9.056ns (78.035%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[794]_i_178/O
+                         net (fo=58, unplaced)        0.214     2.335    sequence_state/m_axi_wdata[794]_i_178_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.435 r  sequence_state/m_axi_wdata[778]_i_142/O
+                         net (fo=1, unplaced)         0.140     2.575    sequence_state/m_axi_wdata[778]_i_142_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.665 f  sequence_state/m_axi_wdata[778]_i_137/O
+                         net (fo=1, unplaced)         0.185     2.850    sequence_state/m_axi_wdata[778]_i_137_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.888 r  sequence_state/m_axi_wdata[778]_i_134/O
+                         net (fo=1, unplaced)         0.185     3.073    sequence_state/m_axi_wdata[778]_i_134_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.111 f  sequence_state/m_axi_wdata[778]_i_130/O
+                         net (fo=1, unplaced)         0.185     3.296    sequence_state/m_axi_wdata[778]_i_130_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.334 r  sequence_state/m_axi_wdata[778]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.519    sequence_state/beat_data321_in[778]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.557 r  sequence_state/m_axi_wdata[778]_i_123/O
+                         net (fo=1, unplaced)         0.185     3.742    sequence_state/m_axi_wdata[778]_i_123_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.780 r  sequence_state/m_axi_wdata[778]_i_122/O
+                         net (fo=1, unplaced)         0.185     3.965    sequence_state/beat_data306_in[778]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.003 r  sequence_state/m_axi_wdata[778]_i_118/O
+                         net (fo=1, unplaced)         0.185     4.188    sequence_state/m_axi_wdata[778]_i_118_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.226 r  sequence_state/m_axi_wdata[778]_i_114/O
+                         net (fo=1, unplaced)         0.185     4.411    sequence_state/m_axi_wdata[778]_i_114_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.449 r  sequence_state/m_axi_wdata[778]_i_111/O
+                         net (fo=1, unplaced)         0.185     4.634    sequence_state/beat_data280_in[778]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.672 f  sequence_state/m_axi_wdata[778]_i_109/O
+                         net (fo=1, unplaced)         0.185     4.857    sequence_state/m_axi_wdata[778]_i_109_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.895 r  sequence_state/m_axi_wdata[778]_i_106/O
+                         net (fo=1, unplaced)         0.185     5.080    sequence_state/beat_data265_in[778]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.118 f  sequence_state/m_axi_wdata[778]_i_100/O
+                         net (fo=1, unplaced)         0.185     5.303    sequence_state/m_axi_wdata[778]_i_100_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.341 r  sequence_state/m_axi_wdata[778]_i_98/O
+                         net (fo=1, unplaced)         0.185     5.526    sequence_state/beat_data247_in[778]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.564 r  sequence_state/m_axi_wdata[778]_i_94/O
+                         net (fo=1, unplaced)         0.185     5.749    sequence_state/m_axi_wdata[778]_i_94_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.787 r  sequence_state/m_axi_wdata[778]_i_92/O
+                         net (fo=1, unplaced)         0.185     5.972    sequence_state/m_axi_wdata[778]_i_92_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     6.010 f  sequence_state/m_axi_wdata[778]_i_87/O
+                         net (fo=1, unplaced)         0.185     6.195    sequence_state/m_axi_wdata[778]_i_87_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.233 f  sequence_state/m_axi_wdata[778]_i_82/O
+                         net (fo=1, unplaced)         0.185     6.418    sequence_state/m_axi_wdata[778]_i_82_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.456 f  sequence_state/m_axi_wdata[778]_i_79/O
+                         net (fo=1, unplaced)         0.185     6.641    sequence_state/m_axi_wdata[778]_i_79_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.679 r  sequence_state/m_axi_wdata[778]_i_77/O
+                         net (fo=1, unplaced)         0.185     6.864    sequence_state/beat_data188_in[778]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.902 r  sequence_state/m_axi_wdata[778]_i_74/O
+                         net (fo=1, unplaced)         0.185     7.087    sequence_state/m_axi_wdata[778]_i_74_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     7.125 r  sequence_state/m_axi_wdata[778]_i_71/O
+                         net (fo=1, unplaced)         0.185     7.310    sequence_state/beat_data173_in[778]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.348 r  sequence_state/m_axi_wdata[778]_i_68/O
+                         net (fo=1, unplaced)         0.185     7.533    sequence_state/beat_data164_in[778]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.571 r  sequence_state/m_axi_wdata[778]_i_63/O
+                         net (fo=1, unplaced)         0.185     7.756    sequence_state/m_axi_wdata[778]_i_63_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     7.794 f  sequence_state/m_axi_wdata[778]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.979    sequence_state/m_axi_wdata[778]_i_60_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.017 r  sequence_state/m_axi_wdata[778]_i_56/O
+                         net (fo=1, unplaced)         0.185     8.202    sequence_state/beat_data134_in[778]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.240 f  sequence_state/m_axi_wdata[778]_i_51/O
+                         net (fo=1, unplaced)         0.185     8.425    sequence_state/m_axi_wdata[778]_i_51_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.463 r  sequence_state/m_axi_wdata[778]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.648    sequence_state/beat_data116_in[778]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.686 r  sequence_state/m_axi_wdata[778]_i_44/O
+                         net (fo=1, unplaced)         0.185     8.871    sequence_state/m_axi_wdata[778]_i_44_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.909 r  sequence_state/m_axi_wdata[778]_i_40/O
+                         net (fo=1, unplaced)         0.185     9.094    sequence_state/beat_data101_in[778]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.132 r  sequence_state/m_axi_wdata[778]_i_37/O
+                         net (fo=1, unplaced)         0.185     9.317    sequence_state/beat_data92_in[778]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     9.355 r  sequence_state/m_axi_wdata[778]_i_34/O
+                         net (fo=1, unplaced)         0.185     9.540    sequence_state/m_axi_wdata[778]_i_34_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.578 r  sequence_state/m_axi_wdata[778]_i_29/O
+                         net (fo=1, unplaced)         0.185     9.763    sequence_state/m_axi_wdata[778]_i_29_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.801 f  sequence_state/m_axi_wdata[778]_i_26/O
+                         net (fo=1, unplaced)         0.185     9.986    sequence_state/m_axi_wdata[778]_i_26_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.024 r  sequence_state/m_axi_wdata[778]_i_20/O
+                         net (fo=1, unplaced)         0.185    10.209    sequence_state/beat_data56_in[778]
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.247 r  sequence_state/m_axi_wdata[778]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.432    sequence_state/m_axi_wdata[778]_i_15_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.470 f  sequence_state/m_axi_wdata[778]_i_14/O
+                         net (fo=1, unplaced)         0.185    10.655    sequence_state/m_axi_wdata[778]_i_14_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.693 r  sequence_state/m_axi_wdata[778]_i_10/O
+                         net (fo=1, unplaced)         0.185    10.878    sequence_state/m_axi_wdata[778]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.916 f  sequence_state/m_axi_wdata[778]_i_6/O
+                         net (fo=1, unplaced)         0.185    11.101    sequence_state/m_axi_wdata[778]_i_6_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.139 f  sequence_state/m_axi_wdata[778]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.324    sequence_state/m_axi_wdata[778]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.362 r  sequence_state/m_axi_wdata[778]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.547    sequence_state/beat_data[778]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.585 r  sequence_state/m_axi_wdata[778]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.633    sequence_state/m_axi_wdata[778]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[778]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[778]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[778]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.633    
+  -------------------------------------------------------------------
+                         slack                                 -7.623    
+
+Slack (VIOLATED) :        -7.623ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[779]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.605ns  (logic 2.549ns (21.965%)  route 9.056ns (78.035%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[794]_i_178/O
+                         net (fo=58, unplaced)        0.214     2.335    sequence_state/m_axi_wdata[794]_i_178_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.435 r  sequence_state/m_axi_wdata[779]_i_142/O
+                         net (fo=1, unplaced)         0.140     2.575    sequence_state/m_axi_wdata[779]_i_142_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.665 f  sequence_state/m_axi_wdata[779]_i_137/O
+                         net (fo=1, unplaced)         0.185     2.850    sequence_state/m_axi_wdata[779]_i_137_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.888 r  sequence_state/m_axi_wdata[779]_i_135/O
+                         net (fo=1, unplaced)         0.185     3.073    sequence_state/m_axi_wdata[779]_i_135_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     3.111 f  sequence_state/m_axi_wdata[779]_i_133/O
+                         net (fo=1, unplaced)         0.185     3.296    sequence_state/m_axi_wdata[779]_i_133_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.334 r  sequence_state/m_axi_wdata[779]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.519    sequence_state/m_axi_wdata[779]_i_131_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.557 r  sequence_state/m_axi_wdata[779]_i_128/O
+                         net (fo=1, unplaced)         0.185     3.742    sequence_state/m_axi_wdata[779]_i_128_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     3.780 f  sequence_state/m_axi_wdata[779]_i_126/O
+                         net (fo=1, unplaced)         0.185     3.965    sequence_state/m_axi_wdata[779]_i_126_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.003 r  sequence_state/m_axi_wdata[779]_i_121/O
+                         net (fo=1, unplaced)         0.185     4.188    sequence_state/m_axi_wdata[779]_i_121_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.226 f  sequence_state/m_axi_wdata[779]_i_116/O
+                         net (fo=1, unplaced)         0.185     4.411    sequence_state/m_axi_wdata[779]_i_116_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.449 r  sequence_state/m_axi_wdata[779]_i_114/O
+                         net (fo=1, unplaced)         0.185     4.634    sequence_state/beat_data283_in[779]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.672 r  sequence_state/m_axi_wdata[779]_i_110/O
+                         net (fo=1, unplaced)         0.185     4.857    sequence_state/m_axi_wdata[779]_i_110_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     4.895 r  sequence_state/m_axi_wdata[779]_i_106/O
+                         net (fo=1, unplaced)         0.185     5.080    sequence_state/m_axi_wdata[779]_i_106_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.118 r  sequence_state/m_axi_wdata[779]_i_104/O
+                         net (fo=1, unplaced)         0.185     5.303    sequence_state/beat_data259_in[779]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.341 r  sequence_state/m_axi_wdata[779]_i_99/O
+                         net (fo=1, unplaced)         0.185     5.526    sequence_state/m_axi_wdata[779]_i_99_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.564 r  sequence_state/m_axi_wdata[779]_i_97/O
+                         net (fo=1, unplaced)         0.185     5.749    sequence_state/beat_data241_in[779]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.787 r  sequence_state/m_axi_wdata[779]_i_94/O
+                         net (fo=1, unplaced)         0.185     5.972    sequence_state/m_axi_wdata[779]_i_94_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.010 r  sequence_state/m_axi_wdata[779]_i_91/O
+                         net (fo=1, unplaced)         0.185     6.195    sequence_state/m_axi_wdata[779]_i_91_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.233 r  sequence_state/m_axi_wdata[779]_i_86/O
+                         net (fo=1, unplaced)         0.185     6.418    sequence_state/m_axi_wdata[779]_i_86_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.456 r  sequence_state/m_axi_wdata[779]_i_83/O
+                         net (fo=1, unplaced)         0.185     6.641    sequence_state/m_axi_wdata[779]_i_83_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.679 r  sequence_state/m_axi_wdata[779]_i_80/O
+                         net (fo=1, unplaced)         0.185     6.864    sequence_state/beat_data190_in[779]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.902 f  sequence_state/m_axi_wdata[779]_i_77/O
+                         net (fo=1, unplaced)         0.185     7.087    sequence_state/m_axi_wdata[779]_i_77_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.125 r  sequence_state/m_axi_wdata[779]_i_72/O
+                         net (fo=1, unplaced)         0.185     7.310    sequence_state/m_axi_wdata[779]_i_72_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     7.348 r  sequence_state/m_axi_wdata[779]_i_69/O
+                         net (fo=1, unplaced)         0.185     7.533    sequence_state/m_axi_wdata[779]_i_69_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.571 r  sequence_state/m_axi_wdata[779]_i_68/O
+                         net (fo=1, unplaced)         0.185     7.756    sequence_state/beat_data158_in[779]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.794 f  sequence_state/m_axi_wdata[779]_i_62/O
+                         net (fo=1, unplaced)         0.185     7.979    sequence_state/m_axi_wdata[779]_i_62_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.017 r  sequence_state/m_axi_wdata[779]_i_59/O
+                         net (fo=1, unplaced)         0.185     8.202    sequence_state/m_axi_wdata[779]_i_59_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.240 f  sequence_state/m_axi_wdata[779]_i_53/O
+                         net (fo=1, unplaced)         0.185     8.425    sequence_state/m_axi_wdata[779]_i_53_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.463 r  sequence_state/m_axi_wdata[779]_i_51/O
+                         net (fo=1, unplaced)         0.185     8.648    sequence_state/m_axi_wdata[779]_i_51_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.686 f  sequence_state/m_axi_wdata[779]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.871    sequence_state/m_axi_wdata[779]_i_45_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.909 r  sequence_state/m_axi_wdata[779]_i_41/O
+                         net (fo=1, unplaced)         0.185     9.094    sequence_state/beat_data101_in[779]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.132 r  sequence_state/m_axi_wdata[779]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.317    sequence_state/beat_data92_in[779]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     9.355 r  sequence_state/m_axi_wdata[779]_i_35/O
+                         net (fo=1, unplaced)         0.185     9.540    sequence_state/m_axi_wdata[779]_i_35_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.578 r  sequence_state/m_axi_wdata[779]_i_30/O
+                         net (fo=1, unplaced)         0.185     9.763    sequence_state/m_axi_wdata[779]_i_30_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.801 f  sequence_state/m_axi_wdata[779]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.986    sequence_state/m_axi_wdata[779]_i_27_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.024 r  sequence_state/m_axi_wdata[779]_i_21/O
+                         net (fo=1, unplaced)         0.185    10.209    sequence_state/beat_data56_in[779]
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.247 r  sequence_state/m_axi_wdata[779]_i_16/O
+                         net (fo=1, unplaced)         0.185    10.432    sequence_state/m_axi_wdata[779]_i_16_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.470 f  sequence_state/m_axi_wdata[779]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.655    sequence_state/m_axi_wdata[779]_i_15_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.693 r  sequence_state/m_axi_wdata[779]_i_11/O
+                         net (fo=1, unplaced)         0.185    10.878    sequence_state/m_axi_wdata[779]_i_11_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.916 f  sequence_state/m_axi_wdata[779]_i_7/O
+                         net (fo=1, unplaced)         0.185    11.101    sequence_state/m_axi_wdata[779]_i_7_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.139 f  sequence_state/m_axi_wdata[779]_i_5/O
+                         net (fo=1, unplaced)         0.185    11.324    sequence_state/m_axi_wdata[779]_i_5_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.362 r  sequence_state/m_axi_wdata[779]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.547    sequence_state/beat_data[779]
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.585 r  sequence_state/m_axi_wdata[779]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.633    sequence_state/m_axi_wdata[779]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[779]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[779]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[779]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.633    
+  -------------------------------------------------------------------
+                         slack                                 -7.623    
+
+Slack (VIOLATED) :        -7.621ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[741]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.603ns  (logic 2.549ns (21.968%)  route 9.054ns (78.032%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[765]_i_151/O
+                         net (fo=52, unplaced)        0.212     2.333    sequence_state/m_axi_wdata[765]_i_151_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.433 r  sequence_state/m_axi_wdata[741]_i_142/O
+                         net (fo=1, unplaced)         0.140     2.573    sequence_state/m_axi_wdata[741]_i_142_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.663 f  sequence_state/m_axi_wdata[741]_i_137/O
+                         net (fo=1, unplaced)         0.185     2.848    sequence_state/m_axi_wdata[741]_i_137_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.886 r  sequence_state/m_axi_wdata[741]_i_134/O
+                         net (fo=1, unplaced)         0.185     3.071    sequence_state/m_axi_wdata[741]_i_134_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.109 f  sequence_state/m_axi_wdata[741]_i_130/O
+                         net (fo=1, unplaced)         0.185     3.294    sequence_state/m_axi_wdata[741]_i_130_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.332 r  sequence_state/m_axi_wdata[741]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.517    sequence_state/beat_data321_in[741]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.555 r  sequence_state/m_axi_wdata[741]_i_123/O
+                         net (fo=1, unplaced)         0.185     3.740    sequence_state/m_axi_wdata[741]_i_123_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.778 r  sequence_state/m_axi_wdata[741]_i_122/O
+                         net (fo=1, unplaced)         0.185     3.963    sequence_state/beat_data306_in[741]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.001 r  sequence_state/m_axi_wdata[741]_i_118/O
+                         net (fo=1, unplaced)         0.185     4.186    sequence_state/m_axi_wdata[741]_i_118_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.224 r  sequence_state/m_axi_wdata[741]_i_114/O
+                         net (fo=1, unplaced)         0.185     4.409    sequence_state/m_axi_wdata[741]_i_114_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.447 r  sequence_state/m_axi_wdata[741]_i_112/O
+                         net (fo=1, unplaced)         0.185     4.632    sequence_state/beat_data280_in[741]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.670 f  sequence_state/m_axi_wdata[741]_i_110/O
+                         net (fo=1, unplaced)         0.185     4.855    sequence_state/m_axi_wdata[741]_i_110_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.893 r  sequence_state/m_axi_wdata[741]_i_107/O
+                         net (fo=1, unplaced)         0.185     5.078    sequence_state/beat_data265_in[741]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.116 f  sequence_state/m_axi_wdata[741]_i_101/O
+                         net (fo=1, unplaced)         0.185     5.301    sequence_state/m_axi_wdata[741]_i_101_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.339 r  sequence_state/m_axi_wdata[741]_i_99/O
+                         net (fo=1, unplaced)         0.185     5.524    sequence_state/beat_data247_in[741]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.562 r  sequence_state/m_axi_wdata[741]_i_94/O
+                         net (fo=1, unplaced)         0.185     5.747    sequence_state/m_axi_wdata[741]_i_94_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.785 r  sequence_state/m_axi_wdata[741]_i_92/O
+                         net (fo=1, unplaced)         0.185     5.970    sequence_state/m_axi_wdata[741]_i_92_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.008 r  sequence_state/m_axi_wdata[741]_i_87/O
+                         net (fo=1, unplaced)         0.185     6.193    sequence_state/m_axi_wdata[741]_i_87_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.231 f  sequence_state/m_axi_wdata[741]_i_82/O
+                         net (fo=1, unplaced)         0.185     6.416    sequence_state/m_axi_wdata[741]_i_82_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.454 r  sequence_state/m_axi_wdata[741]_i_79/O
+                         net (fo=1, unplaced)         0.185     6.639    sequence_state/m_axi_wdata[741]_i_79_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.677 r  sequence_state/m_axi_wdata[741]_i_77/O
+                         net (fo=1, unplaced)         0.185     6.862    sequence_state/beat_data188_in[741]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.900 r  sequence_state/m_axi_wdata[741]_i_74/O
+                         net (fo=1, unplaced)         0.185     7.085    sequence_state/m_axi_wdata[741]_i_74_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     7.123 r  sequence_state/m_axi_wdata[741]_i_71/O
+                         net (fo=1, unplaced)         0.185     7.308    sequence_state/beat_data173_in[741]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.346 r  sequence_state/m_axi_wdata[741]_i_68/O
+                         net (fo=1, unplaced)         0.185     7.531    sequence_state/beat_data164_in[741]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.569 r  sequence_state/m_axi_wdata[741]_i_63/O
+                         net (fo=1, unplaced)         0.185     7.754    sequence_state/m_axi_wdata[741]_i_63_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     7.792 f  sequence_state/m_axi_wdata[741]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.977    sequence_state/m_axi_wdata[741]_i_60_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.015 r  sequence_state/m_axi_wdata[741]_i_54/O
+                         net (fo=1, unplaced)         0.185     8.200    sequence_state/m_axi_wdata[741]_i_54_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.238 r  sequence_state/m_axi_wdata[741]_i_50/O
+                         net (fo=1, unplaced)         0.185     8.423    sequence_state/m_axi_wdata[741]_i_50_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.461 r  sequence_state/m_axi_wdata[741]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.646    sequence_state/m_axi_wdata[741]_i_45_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.684 r  sequence_state/m_axi_wdata[741]_i_41/O
+                         net (fo=1, unplaced)         0.185     8.869    sequence_state/m_axi_wdata[741]_i_41_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.907 f  sequence_state/m_axi_wdata[741]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.092    sequence_state/m_axi_wdata[741]_i_38_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.130 r  sequence_state/m_axi_wdata[741]_i_35/O
+                         net (fo=1, unplaced)         0.185     9.315    sequence_state/beat_data89_in[741]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.353 r  sequence_state/m_axi_wdata[741]_i_32/O
+                         net (fo=1, unplaced)         0.185     9.538    sequence_state/beat_data80_in[741]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.576 r  sequence_state/m_axi_wdata[741]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.761    sequence_state/m_axi_wdata[741]_i_27_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.799 r  sequence_state/m_axi_wdata[741]_i_24/O
+                         net (fo=1, unplaced)         0.185     9.984    sequence_state/m_axi_wdata[741]_i_24_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.022 f  sequence_state/m_axi_wdata[741]_i_21/O
+                         net (fo=1, unplaced)         0.185    10.207    sequence_state/m_axi_wdata[741]_i_21_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.245 f  sequence_state/m_axi_wdata[741]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.430    sequence_state/m_axi_wdata[741]_i_15_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.468 r  sequence_state/m_axi_wdata[741]_i_11/O
+                         net (fo=1, unplaced)         0.185    10.653    sequence_state/m_axi_wdata[741]_i_11_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.691 r  sequence_state/m_axi_wdata[741]_i_8/O
+                         net (fo=1, unplaced)         0.185    10.876    sequence_state/m_axi_wdata[741]_i_8_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.914 f  sequence_state/m_axi_wdata[741]_i_6/O
+                         net (fo=1, unplaced)         0.185    11.099    sequence_state/m_axi_wdata[741]_i_6_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038    11.137 f  sequence_state/m_axi_wdata[741]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.322    sequence_state/m_axi_wdata[741]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.360 r  sequence_state/m_axi_wdata[741]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.545    sequence_state/beat_data[741]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.583 r  sequence_state/m_axi_wdata[741]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.631    sequence_state/m_axi_wdata[741]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[741]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[741]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[741]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.631    
+  -------------------------------------------------------------------
+                         slack                                 -7.621    
+
+Slack (VIOLATED) :        -7.621ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[819]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.603ns  (logic 2.549ns (21.968%)  route 9.054ns (78.032%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[831]_i_278/O
+                         net (fo=53, unplaced)        0.212     2.333    sequence_state/m_axi_wdata[831]_i_278_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.433 r  sequence_state/m_axi_wdata[819]_i_139/O
+                         net (fo=1, unplaced)         0.140     2.573    sequence_state/m_axi_wdata[819]_i_139_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.663 f  sequence_state/m_axi_wdata[819]_i_134/O
+                         net (fo=1, unplaced)         0.185     2.848    sequence_state/m_axi_wdata[819]_i_134_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.886 r  sequence_state/m_axi_wdata[819]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.071    sequence_state/m_axi_wdata[819]_i_131_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.109 r  sequence_state/m_axi_wdata[819]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.294    sequence_state/m_axi_wdata[819]_i_127_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.332 r  sequence_state/m_axi_wdata[819]_i_124/O
+                         net (fo=1, unplaced)         0.185     3.517    sequence_state/beat_data321_in[819]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.555 r  sequence_state/m_axi_wdata[819]_i_120/O
+                         net (fo=1, unplaced)         0.185     3.740    sequence_state/m_axi_wdata[819]_i_120_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.778 r  sequence_state/m_axi_wdata[819]_i_119/O
+                         net (fo=1, unplaced)         0.185     3.963    sequence_state/beat_data306_in[819]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.001 r  sequence_state/m_axi_wdata[819]_i_115/O
+                         net (fo=1, unplaced)         0.185     4.186    sequence_state/m_axi_wdata[819]_i_115_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.224 r  sequence_state/m_axi_wdata[819]_i_111/O
+                         net (fo=1, unplaced)         0.185     4.409    sequence_state/m_axi_wdata[819]_i_111_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.447 r  sequence_state/m_axi_wdata[819]_i_109/O
+                         net (fo=1, unplaced)         0.185     4.632    sequence_state/beat_data280_in[819]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.670 f  sequence_state/m_axi_wdata[819]_i_107/O
+                         net (fo=1, unplaced)         0.185     4.855    sequence_state/m_axi_wdata[819]_i_107_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.893 r  sequence_state/m_axi_wdata[819]_i_104/O
+                         net (fo=1, unplaced)         0.185     5.078    sequence_state/beat_data265_in[819]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.116 f  sequence_state/m_axi_wdata[819]_i_98/O
+                         net (fo=1, unplaced)         0.185     5.301    sequence_state/m_axi_wdata[819]_i_98_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.339 r  sequence_state/m_axi_wdata[819]_i_96/O
+                         net (fo=1, unplaced)         0.185     5.524    sequence_state/beat_data247_in[819]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.562 r  sequence_state/m_axi_wdata[819]_i_92/O
+                         net (fo=1, unplaced)         0.185     5.747    sequence_state/m_axi_wdata[819]_i_92_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.785 r  sequence_state/m_axi_wdata[819]_i_89/O
+                         net (fo=1, unplaced)         0.185     5.970    sequence_state/m_axi_wdata[819]_i_89_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.008 f  sequence_state/m_axi_wdata[819]_i_84/O
+                         net (fo=1, unplaced)         0.185     6.193    sequence_state/m_axi_wdata[819]_i_84_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.231 f  sequence_state/m_axi_wdata[819]_i_78/O
+                         net (fo=1, unplaced)         0.185     6.416    sequence_state/m_axi_wdata[819]_i_78_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.454 f  sequence_state/m_axi_wdata[819]_i_75/O
+                         net (fo=1, unplaced)         0.185     6.639    sequence_state/m_axi_wdata[819]_i_75_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.677 r  sequence_state/m_axi_wdata[819]_i_72/O
+                         net (fo=1, unplaced)         0.185     6.862    sequence_state/beat_data185_in[819]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.900 r  sequence_state/m_axi_wdata[819]_i_69/O
+                         net (fo=1, unplaced)         0.185     7.085    sequence_state/beat_data176_in[819]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.123 r  sequence_state/m_axi_wdata[819]_i_65/O
+                         net (fo=1, unplaced)         0.185     7.308    sequence_state/m_axi_wdata[819]_i_65_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.346 r  sequence_state/m_axi_wdata[819]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.531    sequence_state/m_axi_wdata[819]_i_60_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.569 f  sequence_state/m_axi_wdata[819]_i_57/O
+                         net (fo=1, unplaced)         0.185     7.754    sequence_state/m_axi_wdata[819]_i_57_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.792 r  sequence_state/m_axi_wdata[819]_i_52/O
+                         net (fo=1, unplaced)         0.185     7.977    sequence_state/m_axi_wdata[819]_i_52_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.015 r  sequence_state/m_axi_wdata[819]_i_51/O
+                         net (fo=1, unplaced)         0.185     8.200    sequence_state/m_axi_wdata[819]_i_51_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.238 r  sequence_state/m_axi_wdata[819]_i_48/O
+                         net (fo=1, unplaced)         0.185     8.423    sequence_state/m_axi_wdata[819]_i_48_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.461 r  sequence_state/m_axi_wdata[819]_i_44/O
+                         net (fo=1, unplaced)         0.185     8.646    sequence_state/beat_data113_in[819]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.684 r  sequence_state/m_axi_wdata[819]_i_38/O
+                         net (fo=1, unplaced)         0.185     8.869    sequence_state/m_axi_wdata[819]_i_38_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.907 r  sequence_state/m_axi_wdata[819]_i_34/O
+                         net (fo=1, unplaced)         0.185     9.092    sequence_state/m_axi_wdata[819]_i_34_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     9.130 f  sequence_state/m_axi_wdata[819]_i_32/O
+                         net (fo=1, unplaced)         0.185     9.315    sequence_state/m_axi_wdata[819]_i_32_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.353 f  sequence_state/m_axi_wdata[819]_i_28/O
+                         net (fo=1, unplaced)         0.185     9.538    sequence_state/m_axi_wdata[819]_i_28_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.576 r  sequence_state/m_axi_wdata[819]_i_26/O
+                         net (fo=1, unplaced)         0.185     9.761    sequence_state/beat_data71_in[819]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.799 r  sequence_state/m_axi_wdata[819]_i_23/O
+                         net (fo=1, unplaced)         0.185     9.984    sequence_state/m_axi_wdata[819]_i_23_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.022 f  sequence_state/m_axi_wdata[819]_i_18/O
+                         net (fo=1, unplaced)         0.185    10.207    sequence_state/m_axi_wdata[819]_i_18_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.245 f  sequence_state/m_axi_wdata[819]_i_14/O
+                         net (fo=1, unplaced)         0.185    10.430    sequence_state/m_axi_wdata[819]_i_14_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.468 r  sequence_state/m_axi_wdata[819]_i_11/O
+                         net (fo=1, unplaced)         0.185    10.653    sequence_state/beat_data32_in[819]
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.691 r  sequence_state/m_axi_wdata[819]_i_8/O
+                         net (fo=1, unplaced)         0.185    10.876    sequence_state/m_axi_wdata[819]_i_8_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.914 f  sequence_state/m_axi_wdata[819]_i_6/O
+                         net (fo=1, unplaced)         0.185    11.099    sequence_state/m_axi_wdata[819]_i_6_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038    11.137 f  sequence_state/m_axi_wdata[819]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.322    sequence_state/m_axi_wdata[819]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.360 r  sequence_state/m_axi_wdata[819]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.545    sequence_state/beat_data[819]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.583 r  sequence_state/m_axi_wdata[819]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.631    sequence_state/m_axi_wdata[819]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[819]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[819]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[819]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.631    
+  -------------------------------------------------------------------
+                         slack                                 -7.621    
+
+Slack (VIOLATED) :        -7.621ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[891]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.603ns  (logic 2.549ns (21.968%)  route 9.054ns (78.032%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[895]_i_212/O
+                         net (fo=52, unplaced)        0.212     2.333    sequence_state/m_axi_wdata[895]_i_212_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.433 r  sequence_state/m_axi_wdata[891]_i_140/O
+                         net (fo=1, unplaced)         0.140     2.573    sequence_state/m_axi_wdata[891]_i_140_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.663 f  sequence_state/m_axi_wdata[891]_i_135/O
+                         net (fo=1, unplaced)         0.185     2.848    sequence_state/m_axi_wdata[891]_i_135_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.886 r  sequence_state/m_axi_wdata[891]_i_132/O
+                         net (fo=1, unplaced)         0.185     3.071    sequence_state/m_axi_wdata[891]_i_132_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.109 r  sequence_state/m_axi_wdata[891]_i_128/O
+                         net (fo=1, unplaced)         0.185     3.294    sequence_state/m_axi_wdata[891]_i_128_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.332 r  sequence_state/m_axi_wdata[891]_i_125/O
+                         net (fo=1, unplaced)         0.185     3.517    sequence_state/beat_data321_in[891]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.555 r  sequence_state/m_axi_wdata[891]_i_121/O
+                         net (fo=1, unplaced)         0.185     3.740    sequence_state/m_axi_wdata[891]_i_121_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.778 r  sequence_state/m_axi_wdata[891]_i_120/O
+                         net (fo=1, unplaced)         0.185     3.963    sequence_state/beat_data306_in[891]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.001 r  sequence_state/m_axi_wdata[891]_i_116/O
+                         net (fo=1, unplaced)         0.185     4.186    sequence_state/m_axi_wdata[891]_i_116_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.224 r  sequence_state/m_axi_wdata[891]_i_112/O
+                         net (fo=1, unplaced)         0.185     4.409    sequence_state/m_axi_wdata[891]_i_112_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.447 r  sequence_state/m_axi_wdata[891]_i_110/O
+                         net (fo=1, unplaced)         0.185     4.632    sequence_state/beat_data280_in[891]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.670 f  sequence_state/m_axi_wdata[891]_i_108/O
+                         net (fo=1, unplaced)         0.185     4.855    sequence_state/m_axi_wdata[891]_i_108_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.893 r  sequence_state/m_axi_wdata[891]_i_105/O
+                         net (fo=1, unplaced)         0.185     5.078    sequence_state/beat_data265_in[891]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.116 f  sequence_state/m_axi_wdata[891]_i_99/O
+                         net (fo=1, unplaced)         0.185     5.301    sequence_state/m_axi_wdata[891]_i_99_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.339 r  sequence_state/m_axi_wdata[891]_i_97/O
+                         net (fo=1, unplaced)         0.185     5.524    sequence_state/beat_data247_in[891]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.562 r  sequence_state/m_axi_wdata[891]_i_93/O
+                         net (fo=1, unplaced)         0.185     5.747    sequence_state/m_axi_wdata[891]_i_93_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.785 r  sequence_state/m_axi_wdata[891]_i_90/O
+                         net (fo=1, unplaced)         0.185     5.970    sequence_state/m_axi_wdata[891]_i_90_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.008 f  sequence_state/m_axi_wdata[891]_i_85/O
+                         net (fo=1, unplaced)         0.185     6.193    sequence_state/m_axi_wdata[891]_i_85_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.231 f  sequence_state/m_axi_wdata[891]_i_79/O
+                         net (fo=1, unplaced)         0.185     6.416    sequence_state/m_axi_wdata[891]_i_79_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.454 f  sequence_state/m_axi_wdata[891]_i_76/O
+                         net (fo=1, unplaced)         0.185     6.639    sequence_state/m_axi_wdata[891]_i_76_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.677 r  sequence_state/m_axi_wdata[891]_i_73/O
+                         net (fo=1, unplaced)         0.185     6.862    sequence_state/beat_data185_in[891]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.900 r  sequence_state/m_axi_wdata[891]_i_70/O
+                         net (fo=1, unplaced)         0.185     7.085    sequence_state/beat_data176_in[891]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.123 r  sequence_state/m_axi_wdata[891]_i_66/O
+                         net (fo=1, unplaced)         0.185     7.308    sequence_state/m_axi_wdata[891]_i_66_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.346 r  sequence_state/m_axi_wdata[891]_i_61/O
+                         net (fo=1, unplaced)         0.185     7.531    sequence_state/m_axi_wdata[891]_i_61_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.569 f  sequence_state/m_axi_wdata[891]_i_58/O
+                         net (fo=1, unplaced)         0.185     7.754    sequence_state/m_axi_wdata[891]_i_58_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.792 r  sequence_state/m_axi_wdata[891]_i_53/O
+                         net (fo=1, unplaced)         0.185     7.977    sequence_state/m_axi_wdata[891]_i_53_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.015 r  sequence_state/m_axi_wdata[891]_i_52/O
+                         net (fo=1, unplaced)         0.185     8.200    sequence_state/m_axi_wdata[891]_i_52_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.238 r  sequence_state/m_axi_wdata[891]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.423    sequence_state/m_axi_wdata[891]_i_49_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.461 r  sequence_state/m_axi_wdata[891]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.646    sequence_state/beat_data113_in[891]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.684 r  sequence_state/m_axi_wdata[891]_i_39/O
+                         net (fo=1, unplaced)         0.185     8.869    sequence_state/m_axi_wdata[891]_i_39_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.907 r  sequence_state/m_axi_wdata[891]_i_35/O
+                         net (fo=1, unplaced)         0.185     9.092    sequence_state/m_axi_wdata[891]_i_35_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     9.130 f  sequence_state/m_axi_wdata[891]_i_33/O
+                         net (fo=1, unplaced)         0.185     9.315    sequence_state/m_axi_wdata[891]_i_33_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.353 f  sequence_state/m_axi_wdata[891]_i_29/O
+                         net (fo=1, unplaced)         0.185     9.538    sequence_state/m_axi_wdata[891]_i_29_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.576 r  sequence_state/m_axi_wdata[891]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.761    sequence_state/beat_data71_in[891]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.799 r  sequence_state/m_axi_wdata[891]_i_24/O
+                         net (fo=1, unplaced)         0.185     9.984    sequence_state/m_axi_wdata[891]_i_24_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.022 f  sequence_state/m_axi_wdata[891]_i_19/O
+                         net (fo=1, unplaced)         0.185    10.207    sequence_state/m_axi_wdata[891]_i_19_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.245 f  sequence_state/m_axi_wdata[891]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.430    sequence_state/m_axi_wdata[891]_i_15_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.468 r  sequence_state/m_axi_wdata[891]_i_12/O
+                         net (fo=1, unplaced)         0.185    10.653    sequence_state/beat_data32_in[891]
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.691 r  sequence_state/m_axi_wdata[891]_i_9/O
+                         net (fo=1, unplaced)         0.185    10.876    sequence_state/m_axi_wdata[891]_i_9_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.914 f  sequence_state/m_axi_wdata[891]_i_7/O
+                         net (fo=1, unplaced)         0.185    11.099    sequence_state/m_axi_wdata[891]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038    11.137 f  sequence_state/m_axi_wdata[891]_i_5/O
+                         net (fo=1, unplaced)         0.185    11.322    sequence_state/m_axi_wdata[891]_i_5_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.360 r  sequence_state/m_axi_wdata[891]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.545    sequence_state/beat_data[891]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.583 r  sequence_state/m_axi_wdata[891]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.631    sequence_state/m_axi_wdata[891]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[891]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[891]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[891]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.631    
+  -------------------------------------------------------------------
+                         slack                                 -7.621    
+
+Slack (VIOLATED) :        -7.620ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[921]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.602ns  (logic 2.549ns (21.970%)  route 9.053ns (78.030%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[923]_i_190/O
+                         net (fo=50, unplaced)        0.211     2.332    sequence_state/m_axi_wdata[923]_i_190_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.432 f  sequence_state/m_axi_wdata[921]_i_138/O
+                         net (fo=1, unplaced)         0.140     2.572    sequence_state/m_axi_wdata[921]_i_138_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.090     2.662 f  sequence_state/m_axi_wdata[921]_i_134/O
+                         net (fo=1, unplaced)         0.185     2.847    sequence_state/m_axi_wdata[921]_i_134_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.885 r  sequence_state/m_axi_wdata[921]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.070    sequence_state/m_axi_wdata[921]_i_131_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.108 r  sequence_state/m_axi_wdata[921]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.293    sequence_state/m_axi_wdata[921]_i_127_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.331 r  sequence_state/m_axi_wdata[921]_i_124/O
+                         net (fo=1, unplaced)         0.185     3.516    sequence_state/beat_data321_in[921]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.554 r  sequence_state/m_axi_wdata[921]_i_120/O
+                         net (fo=1, unplaced)         0.185     3.739    sequence_state/m_axi_wdata[921]_i_120_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.777 r  sequence_state/m_axi_wdata[921]_i_119/O
+                         net (fo=1, unplaced)         0.185     3.962    sequence_state/beat_data306_in[921]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.000 r  sequence_state/m_axi_wdata[921]_i_115/O
+                         net (fo=1, unplaced)         0.185     4.185    sequence_state/m_axi_wdata[921]_i_115_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.223 r  sequence_state/m_axi_wdata[921]_i_111/O
+                         net (fo=1, unplaced)         0.185     4.408    sequence_state/m_axi_wdata[921]_i_111_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.446 r  sequence_state/m_axi_wdata[921]_i_109/O
+                         net (fo=1, unplaced)         0.185     4.631    sequence_state/beat_data280_in[921]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.669 f  sequence_state/m_axi_wdata[921]_i_107/O
+                         net (fo=1, unplaced)         0.185     4.854    sequence_state/m_axi_wdata[921]_i_107_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     4.892 r  sequence_state/m_axi_wdata[921]_i_104/O
+                         net (fo=1, unplaced)         0.185     5.077    sequence_state/beat_data265_in[921]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.115 f  sequence_state/m_axi_wdata[921]_i_98/O
+                         net (fo=1, unplaced)         0.185     5.300    sequence_state/m_axi_wdata[921]_i_98_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.338 r  sequence_state/m_axi_wdata[921]_i_96/O
+                         net (fo=1, unplaced)         0.185     5.523    sequence_state/beat_data247_in[921]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.561 r  sequence_state/m_axi_wdata[921]_i_92/O
+                         net (fo=1, unplaced)         0.185     5.746    sequence_state/m_axi_wdata[921]_i_92_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.784 r  sequence_state/m_axi_wdata[921]_i_89/O
+                         net (fo=1, unplaced)         0.185     5.969    sequence_state/m_axi_wdata[921]_i_89_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.007 f  sequence_state/m_axi_wdata[921]_i_84/O
+                         net (fo=1, unplaced)         0.185     6.192    sequence_state/m_axi_wdata[921]_i_84_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.230 f  sequence_state/m_axi_wdata[921]_i_78/O
+                         net (fo=1, unplaced)         0.185     6.415    sequence_state/m_axi_wdata[921]_i_78_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.453 f  sequence_state/m_axi_wdata[921]_i_75/O
+                         net (fo=1, unplaced)         0.185     6.638    sequence_state/m_axi_wdata[921]_i_75_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.676 r  sequence_state/m_axi_wdata[921]_i_72/O
+                         net (fo=1, unplaced)         0.185     6.861    sequence_state/beat_data185_in[921]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.899 r  sequence_state/m_axi_wdata[921]_i_69/O
+                         net (fo=1, unplaced)         0.185     7.084    sequence_state/beat_data176_in[921]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.122 r  sequence_state/m_axi_wdata[921]_i_65/O
+                         net (fo=1, unplaced)         0.185     7.307    sequence_state/m_axi_wdata[921]_i_65_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.345 r  sequence_state/m_axi_wdata[921]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.530    sequence_state/m_axi_wdata[921]_i_60_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.568 f  sequence_state/m_axi_wdata[921]_i_57/O
+                         net (fo=1, unplaced)         0.185     7.753    sequence_state/m_axi_wdata[921]_i_57_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.791 r  sequence_state/m_axi_wdata[921]_i_52/O
+                         net (fo=1, unplaced)         0.185     7.976    sequence_state/m_axi_wdata[921]_i_52_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.014 r  sequence_state/m_axi_wdata[921]_i_51/O
+                         net (fo=1, unplaced)         0.185     8.199    sequence_state/m_axi_wdata[921]_i_51_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.237 r  sequence_state/m_axi_wdata[921]_i_48/O
+                         net (fo=1, unplaced)         0.185     8.422    sequence_state/m_axi_wdata[921]_i_48_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.460 r  sequence_state/m_axi_wdata[921]_i_44/O
+                         net (fo=1, unplaced)         0.185     8.645    sequence_state/beat_data113_in[921]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.683 r  sequence_state/m_axi_wdata[921]_i_38/O
+                         net (fo=1, unplaced)         0.185     8.868    sequence_state/m_axi_wdata[921]_i_38_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.906 r  sequence_state/m_axi_wdata[921]_i_34/O
+                         net (fo=1, unplaced)         0.185     9.091    sequence_state/m_axi_wdata[921]_i_34_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     9.129 f  sequence_state/m_axi_wdata[921]_i_32/O
+                         net (fo=1, unplaced)         0.185     9.314    sequence_state/m_axi_wdata[921]_i_32_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.352 f  sequence_state/m_axi_wdata[921]_i_28/O
+                         net (fo=1, unplaced)         0.185     9.537    sequence_state/m_axi_wdata[921]_i_28_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.575 r  sequence_state/m_axi_wdata[921]_i_26/O
+                         net (fo=1, unplaced)         0.185     9.760    sequence_state/beat_data71_in[921]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.798 r  sequence_state/m_axi_wdata[921]_i_23/O
+                         net (fo=1, unplaced)         0.185     9.983    sequence_state/m_axi_wdata[921]_i_23_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.021 f  sequence_state/m_axi_wdata[921]_i_18/O
+                         net (fo=1, unplaced)         0.185    10.206    sequence_state/m_axi_wdata[921]_i_18_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.244 f  sequence_state/m_axi_wdata[921]_i_14/O
+                         net (fo=1, unplaced)         0.185    10.429    sequence_state/m_axi_wdata[921]_i_14_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.467 r  sequence_state/m_axi_wdata[921]_i_11/O
+                         net (fo=1, unplaced)         0.185    10.652    sequence_state/beat_data32_in[921]
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.690 r  sequence_state/m_axi_wdata[921]_i_8/O
+                         net (fo=1, unplaced)         0.185    10.875    sequence_state/m_axi_wdata[921]_i_8_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.913 f  sequence_state/m_axi_wdata[921]_i_6/O
+                         net (fo=1, unplaced)         0.185    11.098    sequence_state/m_axi_wdata[921]_i_6_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038    11.136 f  sequence_state/m_axi_wdata[921]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.321    sequence_state/m_axi_wdata[921]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.359 r  sequence_state/m_axi_wdata[921]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.544    sequence_state/beat_data[921]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.582 r  sequence_state/m_axi_wdata[921]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.630    sequence_state/m_axi_wdata[921]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[921]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[921]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[921]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.630    
+  -------------------------------------------------------------------
+                         slack                                 -7.620    
+
+Slack (VIOLATED) :        -7.619ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[628]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.601ns  (logic 2.549ns (21.972%)  route 9.052ns (78.028%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[638]_i_151/O
+                         net (fo=48, unplaced)        0.210     2.331    sequence_state/m_axi_wdata[638]_i_151_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.431 r  sequence_state/m_axi_wdata[628]_i_142/O
+                         net (fo=1, unplaced)         0.140     2.571    sequence_state/m_axi_wdata[628]_i_142_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.661 f  sequence_state/m_axi_wdata[628]_i_139/O
+                         net (fo=1, unplaced)         0.185     2.846    sequence_state/m_axi_wdata[628]_i_139_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.884 r  sequence_state/m_axi_wdata[628]_i_135/O
+                         net (fo=1, unplaced)         0.185     3.069    sequence_state/m_axi_wdata[628]_i_135_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.107 f  sequence_state/m_axi_wdata[628]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.292    sequence_state/m_axi_wdata[628]_i_131_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.330 r  sequence_state/m_axi_wdata[628]_i_128/O
+                         net (fo=1, unplaced)         0.185     3.515    sequence_state/beat_data321_in[628]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.553 r  sequence_state/m_axi_wdata[628]_i_124/O
+                         net (fo=1, unplaced)         0.185     3.738    sequence_state/m_axi_wdata[628]_i_124_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.776 r  sequence_state/m_axi_wdata[628]_i_123/O
+                         net (fo=1, unplaced)         0.185     3.961    sequence_state/beat_data306_in[628]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.999 r  sequence_state/m_axi_wdata[628]_i_119/O
+                         net (fo=1, unplaced)         0.185     4.184    sequence_state/m_axi_wdata[628]_i_119_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.222 r  sequence_state/m_axi_wdata[628]_i_115/O
+                         net (fo=1, unplaced)         0.185     4.407    sequence_state/m_axi_wdata[628]_i_115_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.445 r  sequence_state/m_axi_wdata[628]_i_113/O
+                         net (fo=1, unplaced)         0.185     4.630    sequence_state/beat_data280_in[628]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.668 f  sequence_state/m_axi_wdata[628]_i_109/O
+                         net (fo=1, unplaced)         0.185     4.853    sequence_state/m_axi_wdata[628]_i_109_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.891 f  sequence_state/m_axi_wdata[628]_i_104/O
+                         net (fo=1, unplaced)         0.185     5.076    sequence_state/m_axi_wdata[628]_i_104_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.114 f  sequence_state/m_axi_wdata[628]_i_102/O
+                         net (fo=1, unplaced)         0.185     5.299    sequence_state/m_axi_wdata[628]_i_102_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.337 f  sequence_state/m_axi_wdata[628]_i_96/O
+                         net (fo=1, unplaced)         0.185     5.522    sequence_state/m_axi_wdata[628]_i_96_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.560 f  sequence_state/m_axi_wdata[628]_i_94/O
+                         net (fo=1, unplaced)         0.185     5.745    sequence_state/m_axi_wdata[628]_i_94_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.783 f  sequence_state/m_axi_wdata[628]_i_89/O
+                         net (fo=1, unplaced)         0.185     5.968    sequence_state/m_axi_wdata[628]_i_89_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     6.006 f  sequence_state/m_axi_wdata[628]_i_86/O
+                         net (fo=1, unplaced)         0.185     6.191    sequence_state/m_axi_wdata[628]_i_86_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.229 f  sequence_state/m_axi_wdata[628]_i_80/O
+                         net (fo=1, unplaced)         0.185     6.414    sequence_state/m_axi_wdata[628]_i_80_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.452 f  sequence_state/m_axi_wdata[628]_i_77/O
+                         net (fo=1, unplaced)         0.185     6.637    sequence_state/m_axi_wdata[628]_i_77_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.675 r  sequence_state/m_axi_wdata[628]_i_74/O
+                         net (fo=1, unplaced)         0.185     6.860    sequence_state/beat_data185_in[628]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.898 r  sequence_state/m_axi_wdata[628]_i_71/O
+                         net (fo=1, unplaced)         0.185     7.083    sequence_state/beat_data176_in[628]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.121 r  sequence_state/m_axi_wdata[628]_i_67/O
+                         net (fo=1, unplaced)         0.185     7.306    sequence_state/m_axi_wdata[628]_i_67_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.344 r  sequence_state/m_axi_wdata[628]_i_62/O
+                         net (fo=1, unplaced)         0.185     7.529    sequence_state/m_axi_wdata[628]_i_62_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.567 f  sequence_state/m_axi_wdata[628]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.752    sequence_state/m_axi_wdata[628]_i_60_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.790 r  sequence_state/m_axi_wdata[628]_i_54/O
+                         net (fo=1, unplaced)         0.185     7.975    sequence_state/m_axi_wdata[628]_i_54_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.013 r  sequence_state/m_axi_wdata[628]_i_52/O
+                         net (fo=1, unplaced)         0.185     8.198    sequence_state/m_axi_wdata[628]_i_52_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     8.236 f  sequence_state/m_axi_wdata[628]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.421    sequence_state/m_axi_wdata[628]_i_49_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.459 r  sequence_state/m_axi_wdata[628]_i_44/O
+                         net (fo=1, unplaced)         0.185     8.644    sequence_state/m_axi_wdata[628]_i_44_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.682 r  sequence_state/m_axi_wdata[628]_i_41/O
+                         net (fo=1, unplaced)         0.185     8.867    sequence_state/m_axi_wdata[628]_i_41_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.905 r  sequence_state/m_axi_wdata[628]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.090    sequence_state/m_axi_wdata[628]_i_38_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.128 f  sequence_state/m_axi_wdata[628]_i_34/O
+                         net (fo=1, unplaced)         0.185     9.313    sequence_state/m_axi_wdata[628]_i_34_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.351 f  sequence_state/m_axi_wdata[628]_i_29/O
+                         net (fo=1, unplaced)         0.185     9.536    sequence_state/m_axi_wdata[628]_i_29_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.574 r  sequence_state/m_axi_wdata[628]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.759    sequence_state/beat_data71_in[628]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.797 f  sequence_state/m_axi_wdata[628]_i_23/O
+                         net (fo=1, unplaced)         0.185     9.982    sequence_state/m_axi_wdata[628]_i_23_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.020 f  sequence_state/m_axi_wdata[628]_i_19/O
+                         net (fo=1, unplaced)         0.185    10.205    sequence_state/m_axi_wdata[628]_i_19_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.243 f  sequence_state/m_axi_wdata[628]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.428    sequence_state/m_axi_wdata[628]_i_15_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.466 r  sequence_state/m_axi_wdata[628]_i_12/O
+                         net (fo=1, unplaced)         0.185    10.651    sequence_state/beat_data32_in[628]
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.689 r  sequence_state/m_axi_wdata[628]_i_9/O
+                         net (fo=1, unplaced)         0.185    10.874    sequence_state/m_axi_wdata[628]_i_9_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.912 f  sequence_state/m_axi_wdata[628]_i_7/O
+                         net (fo=1, unplaced)         0.185    11.097    sequence_state/m_axi_wdata[628]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038    11.135 f  sequence_state/m_axi_wdata[628]_i_5/O
+                         net (fo=1, unplaced)         0.185    11.320    sequence_state/m_axi_wdata[628]_i_5_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.358 r  sequence_state/m_axi_wdata[628]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.543    sequence_state/beat_data[628]
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.581 r  sequence_state/m_axi_wdata[628]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.629    sequence_state/m_axi_wdata[628]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[628]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[628]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[628]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.629    
+  -------------------------------------------------------------------
+                         slack                                 -7.619    
+
+Slack (VIOLATED) :        -7.618ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[654]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.600ns  (logic 2.549ns (21.974%)  route 9.051ns (78.026%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[671]_i_240/O
+                         net (fo=46, unplaced)        0.209     2.330    sequence_state/m_axi_wdata[671]_i_240_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.430 r  sequence_state/m_axi_wdata[654]_i_143/O
+                         net (fo=1, unplaced)         0.140     2.570    sequence_state/m_axi_wdata[654]_i_143_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.660 f  sequence_state/m_axi_wdata[654]_i_138/O
+                         net (fo=1, unplaced)         0.185     2.845    sequence_state/m_axi_wdata[654]_i_138_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.883 r  sequence_state/m_axi_wdata[654]_i_135/O
+                         net (fo=1, unplaced)         0.185     3.068    sequence_state/m_axi_wdata[654]_i_135_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.106 f  sequence_state/m_axi_wdata[654]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.291    sequence_state/m_axi_wdata[654]_i_131_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.329 r  sequence_state/m_axi_wdata[654]_i_128/O
+                         net (fo=1, unplaced)         0.185     3.514    sequence_state/beat_data321_in[654]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.552 r  sequence_state/m_axi_wdata[654]_i_124/O
+                         net (fo=1, unplaced)         0.185     3.737    sequence_state/m_axi_wdata[654]_i_124_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.775 r  sequence_state/m_axi_wdata[654]_i_123/O
+                         net (fo=1, unplaced)         0.185     3.960    sequence_state/beat_data306_in[654]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.998 r  sequence_state/m_axi_wdata[654]_i_119/O
+                         net (fo=1, unplaced)         0.185     4.183    sequence_state/m_axi_wdata[654]_i_119_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.221 r  sequence_state/m_axi_wdata[654]_i_115/O
+                         net (fo=1, unplaced)         0.185     4.406    sequence_state/m_axi_wdata[654]_i_115_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.444 r  sequence_state/m_axi_wdata[654]_i_113/O
+                         net (fo=1, unplaced)         0.185     4.629    sequence_state/beat_data280_in[654]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.667 f  sequence_state/m_axi_wdata[654]_i_111/O
+                         net (fo=1, unplaced)         0.185     4.852    sequence_state/m_axi_wdata[654]_i_111_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.890 r  sequence_state/m_axi_wdata[654]_i_108/O
+                         net (fo=1, unplaced)         0.185     5.075    sequence_state/beat_data265_in[654]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.113 f  sequence_state/m_axi_wdata[654]_i_102/O
+                         net (fo=1, unplaced)         0.185     5.298    sequence_state/m_axi_wdata[654]_i_102_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.336 r  sequence_state/m_axi_wdata[654]_i_100/O
+                         net (fo=1, unplaced)         0.185     5.521    sequence_state/beat_data247_in[654]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.559 r  sequence_state/m_axi_wdata[654]_i_96/O
+                         net (fo=1, unplaced)         0.185     5.744    sequence_state/m_axi_wdata[654]_i_96_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.782 r  sequence_state/m_axi_wdata[654]_i_93/O
+                         net (fo=1, unplaced)         0.185     5.967    sequence_state/m_axi_wdata[654]_i_93_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.005 f  sequence_state/m_axi_wdata[654]_i_88/O
+                         net (fo=1, unplaced)         0.185     6.190    sequence_state/m_axi_wdata[654]_i_88_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.228 f  sequence_state/m_axi_wdata[654]_i_82/O
+                         net (fo=1, unplaced)         0.185     6.413    sequence_state/m_axi_wdata[654]_i_82_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.451 f  sequence_state/m_axi_wdata[654]_i_78/O
+                         net (fo=1, unplaced)         0.185     6.636    sequence_state/m_axi_wdata[654]_i_78_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.674 r  sequence_state/m_axi_wdata[654]_i_75/O
+                         net (fo=1, unplaced)         0.185     6.859    sequence_state/beat_data185_in[654]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.897 r  sequence_state/m_axi_wdata[654]_i_72/O
+                         net (fo=1, unplaced)         0.185     7.082    sequence_state/beat_data176_in[654]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.120 r  sequence_state/m_axi_wdata[654]_i_68/O
+                         net (fo=1, unplaced)         0.185     7.305    sequence_state/m_axi_wdata[654]_i_68_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.343 r  sequence_state/m_axi_wdata[654]_i_63/O
+                         net (fo=1, unplaced)         0.185     7.528    sequence_state/m_axi_wdata[654]_i_63_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.566 f  sequence_state/m_axi_wdata[654]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.751    sequence_state/m_axi_wdata[654]_i_60_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.789 r  sequence_state/m_axi_wdata[654]_i_56/O
+                         net (fo=1, unplaced)         0.185     7.974    sequence_state/m_axi_wdata[654]_i_56_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     8.012 f  sequence_state/m_axi_wdata[654]_i_54/O
+                         net (fo=1, unplaced)         0.185     8.197    sequence_state/m_axi_wdata[654]_i_54_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     8.235 r  sequence_state/m_axi_wdata[654]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.420    sequence_state/m_axi_wdata[654]_i_49_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.458 r  sequence_state/m_axi_wdata[654]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.643    sequence_state/beat_data113_in[654]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.681 r  sequence_state/m_axi_wdata[654]_i_41/O
+                         net (fo=1, unplaced)         0.185     8.866    sequence_state/m_axi_wdata[654]_i_41_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.904 r  sequence_state/m_axi_wdata[654]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.089    sequence_state/m_axi_wdata[654]_i_38_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.127 f  sequence_state/m_axi_wdata[654]_i_33/O
+                         net (fo=1, unplaced)         0.185     9.312    sequence_state/m_axi_wdata[654]_i_33_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.350 f  sequence_state/m_axi_wdata[654]_i_28/O
+                         net (fo=1, unplaced)         0.185     9.535    sequence_state/m_axi_wdata[654]_i_28_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.573 r  sequence_state/m_axi_wdata[654]_i_26/O
+                         net (fo=1, unplaced)         0.185     9.758    sequence_state/beat_data71_in[654]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.796 r  sequence_state/m_axi_wdata[654]_i_22/O
+                         net (fo=1, unplaced)         0.185     9.981    sequence_state/m_axi_wdata[654]_i_22_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.019 r  sequence_state/m_axi_wdata[654]_i_17/O
+                         net (fo=1, unplaced)         0.185    10.204    sequence_state/m_axi_wdata[654]_i_17_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.242 r  sequence_state/m_axi_wdata[654]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.427    sequence_state/beat_data38_in[654]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    10.465 f  sequence_state/m_axi_wdata[654]_i_9/O
+                         net (fo=1, unplaced)         0.185    10.650    sequence_state/m_axi_wdata[654]_i_9_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.688 r  sequence_state/m_axi_wdata[654]_i_7/O
+                         net (fo=1, unplaced)         0.185    10.873    sequence_state/m_axi_wdata[654]_i_7_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.911 f  sequence_state/m_axi_wdata[654]_i_5/O
+                         net (fo=1, unplaced)         0.185    11.096    sequence_state/m_axi_wdata[654]_i_5_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    11.134 f  sequence_state/m_axi_wdata[654]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.319    sequence_state/m_axi_wdata[654]_i_4_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.357 r  sequence_state/m_axi_wdata[654]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.542    sequence_state/beat_data[654]
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.580 r  sequence_state/m_axi_wdata[654]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.628    sequence_state/m_axi_wdata[654]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[654]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[654]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[654]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.628    
+  -------------------------------------------------------------------
+                         slack                                 -7.618    
+
+Slack (VIOLATED) :        -7.618ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[677]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.600ns  (logic 2.549ns (21.974%)  route 9.051ns (78.026%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT2=1 LUT5=1 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[67]_i_93/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[67]_i_93_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[67]_i_37/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[67]_i_37_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[67]_i_225/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[67]_i_225_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[67]_i_224/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[67]_i_224_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[67]_i_201/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[67]_i_201_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[67]_i_172/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[67]_i_172_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[67]_i_152/CO[0]
+                         net (fo=2, unplaced)         0.185     1.526    sequence_state/beat_data210_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.564 f  sequence_state/m_axi_wstrb[67]_i_91/O
+                         net (fo=8, unplaced)         0.213     1.777    sequence_state/beat_data188_out
+                         LUT2 (Prop_LUT2_I0_O)        0.038     1.815 f  sequence_state/m_axi_wstrb[103]_i_125/O
+                         net (fo=91, unplaced)        0.268     2.083    sequence_state/m_axi_wstrb[103]_i_125_n_0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     2.121 f  sequence_state/m_axi_wdata[702]_i_185/O
+                         net (fo=47, unplaced)        0.209     2.330    sequence_state/m_axi_wdata[702]_i_185_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     2.430 r  sequence_state/m_axi_wdata[677]_i_142/O
+                         net (fo=1, unplaced)         0.140     2.570    sequence_state/m_axi_wdata[677]_i_142_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.660 f  sequence_state/m_axi_wdata[677]_i_137/O
+                         net (fo=1, unplaced)         0.185     2.845    sequence_state/m_axi_wdata[677]_i_137_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.883 r  sequence_state/m_axi_wdata[677]_i_134/O
+                         net (fo=1, unplaced)         0.185     3.068    sequence_state/m_axi_wdata[677]_i_134_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.106 f  sequence_state/m_axi_wdata[677]_i_130/O
+                         net (fo=1, unplaced)         0.185     3.291    sequence_state/m_axi_wdata[677]_i_130_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.329 r  sequence_state/m_axi_wdata[677]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.514    sequence_state/beat_data321_in[677]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.552 r  sequence_state/m_axi_wdata[677]_i_123/O
+                         net (fo=1, unplaced)         0.185     3.737    sequence_state/m_axi_wdata[677]_i_123_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.775 r  sequence_state/m_axi_wdata[677]_i_122/O
+                         net (fo=1, unplaced)         0.185     3.960    sequence_state/beat_data306_in[677]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.998 r  sequence_state/m_axi_wdata[677]_i_118/O
+                         net (fo=1, unplaced)         0.185     4.183    sequence_state/m_axi_wdata[677]_i_118_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.221 r  sequence_state/m_axi_wdata[677]_i_114/O
+                         net (fo=1, unplaced)         0.185     4.406    sequence_state/m_axi_wdata[677]_i_114_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.444 r  sequence_state/m_axi_wdata[677]_i_112/O
+                         net (fo=1, unplaced)         0.185     4.629    sequence_state/beat_data280_in[677]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.667 f  sequence_state/m_axi_wdata[677]_i_108/O
+                         net (fo=1, unplaced)         0.185     4.852    sequence_state/m_axi_wdata[677]_i_108_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.890 f  sequence_state/m_axi_wdata[677]_i_103/O
+                         net (fo=1, unplaced)         0.185     5.075    sequence_state/m_axi_wdata[677]_i_103_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.113 f  sequence_state/m_axi_wdata[677]_i_101/O
+                         net (fo=1, unplaced)         0.185     5.298    sequence_state/m_axi_wdata[677]_i_101_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.336 f  sequence_state/m_axi_wdata[677]_i_95/O
+                         net (fo=1, unplaced)         0.185     5.521    sequence_state/m_axi_wdata[677]_i_95_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.559 f  sequence_state/m_axi_wdata[677]_i_93/O
+                         net (fo=1, unplaced)         0.185     5.744    sequence_state/m_axi_wdata[677]_i_93_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.782 f  sequence_state/m_axi_wdata[677]_i_88/O
+                         net (fo=1, unplaced)         0.185     5.967    sequence_state/m_axi_wdata[677]_i_88_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     6.005 f  sequence_state/m_axi_wdata[677]_i_85/O
+                         net (fo=1, unplaced)         0.185     6.190    sequence_state/m_axi_wdata[677]_i_85_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.228 f  sequence_state/m_axi_wdata[677]_i_79/O
+                         net (fo=1, unplaced)         0.185     6.413    sequence_state/m_axi_wdata[677]_i_79_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.451 f  sequence_state/m_axi_wdata[677]_i_76/O
+                         net (fo=1, unplaced)         0.185     6.636    sequence_state/m_axi_wdata[677]_i_76_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.674 r  sequence_state/m_axi_wdata[677]_i_73/O
+                         net (fo=1, unplaced)         0.185     6.859    sequence_state/beat_data185_in[677]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.897 r  sequence_state/m_axi_wdata[677]_i_70/O
+                         net (fo=1, unplaced)         0.185     7.082    sequence_state/beat_data176_in[677]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.120 r  sequence_state/m_axi_wdata[677]_i_66/O
+                         net (fo=1, unplaced)         0.185     7.305    sequence_state/m_axi_wdata[677]_i_66_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.343 r  sequence_state/m_axi_wdata[677]_i_61/O
+                         net (fo=1, unplaced)         0.185     7.528    sequence_state/m_axi_wdata[677]_i_61_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.566 f  sequence_state/m_axi_wdata[677]_i_58/O
+                         net (fo=1, unplaced)         0.185     7.751    sequence_state/m_axi_wdata[677]_i_58_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.789 r  sequence_state/m_axi_wdata[677]_i_54/O
+                         net (fo=1, unplaced)         0.185     7.974    sequence_state/m_axi_wdata[677]_i_54_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.012 r  sequence_state/m_axi_wdata[677]_i_52/O
+                         net (fo=1, unplaced)         0.185     8.197    sequence_state/m_axi_wdata[677]_i_52_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     8.235 f  sequence_state/m_axi_wdata[677]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.420    sequence_state/m_axi_wdata[677]_i_49_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.458 r  sequence_state/m_axi_wdata[677]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.643    sequence_state/m_axi_wdata[677]_i_45_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     8.681 f  sequence_state/m_axi_wdata[677]_i_42/O
+                         net (fo=1, unplaced)         0.185     8.866    sequence_state/m_axi_wdata[677]_i_42_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.904 f  sequence_state/m_axi_wdata[677]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.089    sequence_state/m_axi_wdata[677]_i_38_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.127 r  sequence_state/m_axi_wdata[677]_i_35/O
+                         net (fo=1, unplaced)         0.185     9.312    sequence_state/beat_data89_in[677]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.350 r  sequence_state/m_axi_wdata[677]_i_32/O
+                         net (fo=1, unplaced)         0.185     9.535    sequence_state/beat_data80_in[677]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.573 r  sequence_state/m_axi_wdata[677]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.758    sequence_state/m_axi_wdata[677]_i_27_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     9.796 r  sequence_state/m_axi_wdata[677]_i_25/O
+                         net (fo=1, unplaced)         0.185     9.981    sequence_state/m_axi_wdata[677]_i_25_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.019 f  sequence_state/m_axi_wdata[677]_i_20/O
+                         net (fo=1, unplaced)         0.185    10.204    sequence_state/m_axi_wdata[677]_i_20_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.242 f  sequence_state/m_axi_wdata[677]_i_17/O
+                         net (fo=1, unplaced)         0.185    10.427    sequence_state/m_axi_wdata[677]_i_17_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.465 f  sequence_state/m_axi_wdata[677]_i_14/O
+                         net (fo=1, unplaced)         0.185    10.650    sequence_state/m_axi_wdata[677]_i_14_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.688 f  sequence_state/m_axi_wdata[677]_i_9/O
+                         net (fo=1, unplaced)         0.185    10.873    sequence_state/m_axi_wdata[677]_i_9_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.911 f  sequence_state/m_axi_wdata[677]_i_6/O
+                         net (fo=1, unplaced)         0.185    11.096    sequence_state/m_axi_wdata[677]_i_6_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.134 f  sequence_state/m_axi_wdata[677]_i_4/O
+                         net (fo=1, unplaced)         0.185    11.319    sequence_state/m_axi_wdata[677]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.357 r  sequence_state/m_axi_wdata[677]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.542    sequence_state/beat_data[677]
+                         LUT6 (Prop_LUT6_I5_O)        0.038    11.580 r  sequence_state/m_axi_wdata[677]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.628    sequence_state/m_axi_wdata[677]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[677]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[677]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[677]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.628    
+  -------------------------------------------------------------------
+                         slack                                 -7.618    
+
+Slack (VIOLATED) :        -7.611ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[2]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[166]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        11.593ns  (logic 2.487ns (21.453%)  route 9.106ns (78.547%))
+  Logic Levels:           52  (CARRY8=5 LUT1=1 LUT4=2 LUT6=44)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201740, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[2]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[2]/Q
+                         net (fo=23402, unplaced)     0.346     0.451    sequence_state/entry_address[2]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.488 r  sequence_state/m_axi_wstrb[103]_i_127/O
+                         net (fo=1, unplaced)         0.023     0.511    sequence_state/m_axi_wstrb[103]_i_127_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.708 r  sequence_state/m_axi_wstrb_reg[103]_i_54/CO[7]
+                         net (fo=1, unplaced)         0.005     0.713    sequence_state/m_axi_wstrb_reg[103]_i_54_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     0.735 r  sequence_state/m_axi_wstrb_reg[103]_i_432/CO[7]
+                         net (fo=1, unplaced)         0.005     0.740    sequence_state/m_axi_wstrb_reg[103]_i_432_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[4])
+                                                      0.086     0.826 r  sequence_state/m_axi_wstrb_reg[103]_i_431/O[4]
+                         net (fo=1, unplaced)         0.183     1.009    sequence_state/m_axi_wstrb_reg[103]_i_431_n_11
+                         LUT6 (Prop_LUT6_I0_O)        0.091     1.100 r  sequence_state/m_axi_wstrb[103]_i_342/O
+                         net (fo=1, unplaced)         0.021     1.121    sequence_state/m_axi_wstrb[103]_i_342_n_0
+                         CARRY8 (Prop_CARRY8_S[4]_CO[7])
+                                                      0.163     1.284 f  sequence_state/m_axi_wstrb_reg[103]_i_292/CO[7]
+                         net (fo=1, unplaced)         0.005     1.289    sequence_state/m_axi_wstrb_reg[103]_i_292_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.341 f  sequence_state/m_axi_wstrb_reg[103]_i_216/CO[0]
+                         net (fo=11, unplaced)        0.220     1.561    sequence_state/beat_data22_out
+                         LUT4 (Prop_LUT4_I2_O)        0.038     1.599 f  sequence_state/m_axi_wdata[351]_i_204/O
+                         net (fo=158, unplaced)       0.281     1.880    sequence_state/m_axi_wdata[351]_i_204_n_0
+                         LUT4 (Prop_LUT4_I3_O)        0.038     1.918 f  sequence_state/m_axi_wdata[191]_i_267/O
+                         net (fo=31, unplaced)        0.244     2.162    sequence_state/m_axi_wdata[191]_i_267_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.200 r  sequence_state/m_axi_wdata[166]_i_141/O
+                         net (fo=1, unplaced)         0.140     2.340    sequence_state/m_axi_wdata[166]_i_141_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     2.430 r  sequence_state/m_axi_wdata[166]_i_137/O
+                         net (fo=1, unplaced)         0.185     2.615    sequence_state/m_axi_wdata[166]_i_137_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     2.653 f  sequence_state/m_axi_wdata[166]_i_135/O
+                         net (fo=1, unplaced)         0.185     2.838    sequence_state/m_axi_wdata[166]_i_135_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.876 r  sequence_state/m_axi_wdata[166]_i_131/O
+                         net (fo=1, unplaced)         0.185     3.061    sequence_state/m_axi_wdata[166]_i_131_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.099 r  sequence_state/m_axi_wdata[166]_i_127/O
+                         net (fo=1, unplaced)         0.185     3.284    sequence_state/m_axi_wdata[166]_i_127_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.322 r  sequence_state/m_axi_wdata[166]_i_125/O
+                         net (fo=1, unplaced)         0.185     3.507    sequence_state/beat_data321_in[166]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.545 r  sequence_state/m_axi_wdata[166]_i_121/O
+                         net (fo=1, unplaced)         0.185     3.730    sequence_state/m_axi_wdata[166]_i_121_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     3.768 r  sequence_state/m_axi_wdata[166]_i_120/O
+                         net (fo=1, unplaced)         0.185     3.953    sequence_state/beat_data306_in[166]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.991 r  sequence_state/m_axi_wdata[166]_i_116/O
+                         net (fo=1, unplaced)         0.185     4.176    sequence_state/m_axi_wdata[166]_i_116_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.214 r  sequence_state/m_axi_wdata[166]_i_112/O
+                         net (fo=1, unplaced)         0.185     4.399    sequence_state/m_axi_wdata[166]_i_112_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.437 r  sequence_state/m_axi_wdata[166]_i_110/O
+                         net (fo=1, unplaced)         0.185     4.622    sequence_state/beat_data280_in[166]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.660 f  sequence_state/m_axi_wdata[166]_i_108/O
+                         net (fo=1, unplaced)         0.185     4.845    sequence_state/m_axi_wdata[166]_i_108_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.883 r  sequence_state/m_axi_wdata[166]_i_105/O
+                         net (fo=1, unplaced)         0.185     5.068    sequence_state/beat_data265_in[166]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.106 f  sequence_state/m_axi_wdata[166]_i_99/O
+                         net (fo=1, unplaced)         0.185     5.291    sequence_state/m_axi_wdata[166]_i_99_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.329 r  sequence_state/m_axi_wdata[166]_i_97/O
+                         net (fo=1, unplaced)         0.185     5.514    sequence_state/beat_data247_in[166]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.552 r  sequence_state/m_axi_wdata[166]_i_94/O
+                         net (fo=1, unplaced)         0.185     5.737    sequence_state/m_axi_wdata[166]_i_94_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     5.775 f  sequence_state/m_axi_wdata[166]_i_91/O
+                         net (fo=1, unplaced)         0.185     5.960    sequence_state/m_axi_wdata[166]_i_91_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.998 r  sequence_state/m_axi_wdata[166]_i_86/O
+                         net (fo=1, unplaced)         0.185     6.183    sequence_state/m_axi_wdata[166]_i_86_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.221 r  sequence_state/m_axi_wdata[166]_i_82/O
+                         net (fo=1, unplaced)         0.185     6.406    sequence_state/m_axi_wdata[166]_i_82_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.444 f  sequence_state/m_axi_wdata[166]_i_79/O
+                         net (fo=1, unplaced)         0.185     6.629    sequence_state/m_axi_wdata[166]_i_79_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.667 r  sequence_state/m_axi_wdata[166]_i_76/O
+                         net (fo=1, unplaced)         0.185     6.852    sequence_state/beat_data188_in[166]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     6.890 r  sequence_state/m_axi_wdata[166]_i_73/O
+                         net (fo=1, unplaced)         0.185     7.075    sequence_state/m_axi_wdata[166]_i_73_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     7.113 r  sequence_state/m_axi_wdata[166]_i_70/O
+                         net (fo=1, unplaced)         0.185     7.298    sequence_state/beat_data173_in[166]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.336 r  sequence_state/m_axi_wdata[166]_i_67/O
+                         net (fo=1, unplaced)         0.185     7.521    sequence_state/beat_data164_in[166]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     7.559 r  sequence_state/m_axi_wdata[166]_i_62/O
+                         net (fo=1, unplaced)         0.185     7.744    sequence_state/m_axi_wdata[166]_i_62_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     7.782 r  sequence_state/m_axi_wdata[166]_i_58/O
+                         net (fo=1, unplaced)         0.185     7.967    sequence_state/m_axi_wdata[166]_i_58_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.005 r  sequence_state/m_axi_wdata[166]_i_54/O
+                         net (fo=1, unplaced)         0.185     8.190    sequence_state/beat_data134_in[166]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.228 f  sequence_state/m_axi_wdata[166]_i_50/O
+                         net (fo=1, unplaced)         0.185     8.413    sequence_state/m_axi_wdata[166]_i_50_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.451 r  sequence_state/m_axi_wdata[166]_i_49/O
+                         net (fo=1, unplaced)         0.185     8.636    sequence_state/beat_data116_in[166]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.674 r  sequence_state/m_axi_wdata[166]_i_45/O
+                         net (fo=1, unplaced)         0.185     8.859    sequence_state/m_axi_wdata[166]_i_45_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.897 r  sequence_state/m_axi_wdata[166]_i_41/O
+                         net (fo=1, unplaced)         0.185     9.082    sequence_state/beat_data101_in[166]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.120 r  sequence_state/m_axi_wdata[166]_i_38/O
+                         net (fo=1, unplaced)         0.185     9.305    sequence_state/beat_data92_in[166]
+                         LUT6 (Prop_LUT6_I5_O)        0.038     9.343 r  sequence_state/m_axi_wdata[166]_i_35/O
+                         net (fo=1, unplaced)         0.185     9.528    sequence_state/m_axi_wdata[166]_i_35_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     9.566 r  sequence_state/m_axi_wdata[166]_i_30/O
+                         net (fo=1, unplaced)         0.185     9.751    sequence_state/m_axi_wdata[166]_i_30_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.789 f  sequence_state/m_axi_wdata[166]_i_27/O
+                         net (fo=1, unplaced)         0.185     9.974    sequence_state/m_axi_wdata[166]_i_27_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.012 r  sequence_state/m_axi_wdata[166]_i_21/O
+                         net (fo=1, unplaced)         0.185    10.197    sequence_state/beat_data56_in[166]
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.235 r  sequence_state/m_axi_wdata[166]_i_16/O
+                         net (fo=1, unplaced)         0.185    10.420    sequence_state/m_axi_wdata[166]_i_16_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.458 f  sequence_state/m_axi_wdata[166]_i_15/O
+                         net (fo=1, unplaced)         0.185    10.643    sequence_state/m_axi_wdata[166]_i_15_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.681 r  sequence_state/m_axi_wdata[166]_i_11/O
+                         net (fo=1, unplaced)         0.185    10.866    sequence_state/m_axi_wdata[166]_i_11_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.904 f  sequence_state/m_axi_wdata[166]_i_7/O
+                         net (fo=1, unplaced)         0.185    11.089    sequence_state/m_axi_wdata[166]_i_7_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.127 f  sequence_state/m_axi_wdata[166]_i_5/O
+                         net (fo=1, unplaced)         0.185    11.312    sequence_state/m_axi_wdata[166]_i_5_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.350 r  sequence_state/m_axi_wdata[166]_i_2/O
+                         net (fo=1, unplaced)         0.185    11.535    sequence_state/beat_data[166]
+                         LUT6 (Prop_LUT6_I4_O)        0.038    11.573 r  sequence_state/m_axi_wdata[166]_i_1/O
+                         net (fo=1, unplaced)         0.048    11.621    sequence_state/m_axi_wdata[166]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[166]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201740, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[166]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[166]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -11.621    
+  -------------------------------------------------------------------
+                         slack                                 -7.611    
+
+
+
+

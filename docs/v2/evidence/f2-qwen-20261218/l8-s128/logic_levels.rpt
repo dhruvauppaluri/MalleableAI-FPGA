@@ -1,0 +1,29 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Fri Dec 18 22:57:12 2026
+| Host         : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command      : report_design_analysis -logic_level_distribution -logic_level_dist_paths 5000 -file logic_levels.rpt
+| Design       : v2_axi_top
+| Device       : xcvu47p
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Report Design Analysis
+
+Table of Contents
+-----------------
+1. Logic Level Distribution
+
+1. Logic Level Distribution
+---------------------------
+
++-----------------+-------------+-----+------+----+----+----+----+-----+-----+----+----+-----+-----+
+| End Point Clock | Requirement |  36 |  37  | 38 | 40 | 42 | 43 |  44 |  45 | 46 | 50 |  51 |  52 |
++-----------------+-------------+-----+------+----+----+----+----+-----+-----+----+----+-----+-----+
+| clk             | 4.000ns     | 839 | 2034 | 98 |  3 |  1 | 64 | 235 | 642 | 60 |  8 | 598 | 418 |
++-----------------+-------------+-----+------+----+----+----+----+-----+-----+----+----+-----+-----+
+* Columns represent the logic levels per end point clock
+** Distribution is for top worst 5000 paths
+
+

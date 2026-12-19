@@ -1,5 +1,143 @@
 # V2 project state
 
+## 2026-12-19 · F2 Stage 1 synthesis and timing
+
+Vivado 2025.2 OOC on the F2 instance (VU47P, 4 ns). Post-synthesis WNS at the
+decoder size went from -7.20 ns to -4.70 ns: [pipelined vector RoPE](handoffs/30-timing-rope.md),
+[region bounds at config time](handoffs/31-timing-region.md),
+[pipelined attention scores](handoffs/32-timing-score.md) and
+[a registered borrowed span](handoffs/33-timing-borrowed.md). All bit-exact
+(`make test-rtl` 213 PASS each). The [Qwen3-size build](evidence/f2-qwen-20261218/README.md)
+uses 40% of LUTs and 67% of block RAM before the shell. Remaining blockers:
+[pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md). No place and route,
+shell or board run yet.
+
+## 2026-12-17 · Local verification
+
+[Full handoff](handoffs/29-validation.md) and [plan audit](LOCAL_PLAN_AUDIT.md).
+The independent precision experiment passed at 95.97% agreement.
+Production retains Q16. The [28-layer comparison](handoffs/26-traffic.md)
+measured 18,748,377 simulated decode cycles with corrected projections.
+
+## 2026-12-17 · Simulator transport
+
+[Load, execute, poll and collect](handoffs/20-transport.md) work with the
+direct and ring front ends. Both return results without reference inputs.
+
+## 2026-12-17 · Command overlap
+
+[Two outstanding tags](handoffs/19-ring.md) preserve prefetch overlap
+when the command ring drives the decoder.
+
+## 2026-12-17 · Host migration layout
+
+[SequenceImage](handoffs/17-image.md) plans disjoint layer images for
+the 37-bit memory model and validates restore geometry.
+
+## 2026-12-17 · Grouped query reuse
+
+[Up to eight queries](handoffs/16-grouped.md) now consume one KV history.
+Both registered score banks share the original two query read ports.
+
+## 2026-12-17 · Sequence migration
+
+[Spill and restore](handoffs/15-migration.md) move committed KV histories
+between paged HBM and a simulated DDR window in a 37-bit build.
+
+## 2026-12-17 · Direct snapshots
+
+[STATE copies](handoffs/14-snapshot.md) can run without scratch space.
+A failed transfer leaves both committed banks unchanged.
+
+## 2026-12-17 · Shared histories
+
+[SEQ_COPY](handoffs/13-prefix.md) aliases committed KV prefixes and routes
+private suffixes to the child reservation.
+
+## 2026-12-17 · Paged prefetch
+
+[Mapped key hints](handoffs/12-paged-hints.md) are opt-in for FULL layers.
+The small synthetic schedule saved about 0.24% of simulated cycles.
+
+## 2026-12-17 · Speculative history
+
+[Eight draft positions](handoffs/11-tail.md) can be read, committed or
+discarded independently per layer. The compiler exposes explicit commands.
+Automatic draft generation and acceptance remain outside the decoder.
+
+## 2026-12-17 · Paged attention
+
+[The block table](handoffs/10-paged-attention.md) now serves interleaved
+FULL and WINDOW sequences through the decoder command port. The latest
+[28-layer counters](handoffs/09-qwen-vector.md) use contiguous storage.
+
+## 2026-12-17 · Vector arithmetic
+
+[Vector outputs](handoffs/08-vector.md) extend the [reciprocal pipeline](handoffs/07-reciprocal.md)
+to adjacent elements. The older restoring divider and single-element
+retirement descriptions below are historical.
+
+## 2026-12-17 · Qwen3 prefetch
+
+[Full comparison](handoffs/06-qwen-prefetch.md) shows 517 fewer wait cycles and unchanged decode cycles. Hints remain opt-in.
+
+## 2026-12-16 · Lane ordering
+
+[Bounded proofs and delayed write responses](handoffs/05-lane-ordering.md) cover the standalone width adapter and multi-burst reader.
+
+## 2026-12-16 · Page storage
+
+[Page AXI simulation](handoffs/04-page-axi.md) covers two independent memory ports and fault recovery. Decoder translation remains open.
+
+## 2026-12-16 · Sequence prefetch
+
+[Opt-in prefetch](handoffs/03-prefetch.md) reduces simulated attention waits at equal traffic in two configurations.
+
+## 2026-12-16 · STATE transport
+
+[Whole-slot transfers and snapshots](handoffs/02-state.md) now run through
+the command port. The top validates slot capacity and both external copies.
+The compiler can preserve a committed snapshot in an independent descriptor.
+
+## 2026-12-16 · Four-token corrected prefill
+
+[Local expansion evidence](evidence/local-expansion/README.md) covers
+the full 28-layer checkpoint with lossless compact tied lookup and
+128-byte streams. All 5,288,030 expected words matched. Separate
+attention fixtures reached 32K. The command ring drives the same decoder
+in simulation. Paging, reciprocal arithmetic, routing and STATE candidates
+have standalone tests and await product integration.
+
+## 2026-12-16 · Qwen3 scaled decoder
+
+The scaled path supports independent attention width, per-head half-split
+RoPE conversion, tied checkpoint import, and tiled vocabulary projection
+with 32-bit feedback. The [corrected projection](evidence/qwen3-correction/README.md) passed the
+fresh host gate with 1,203 of 1,245 predictions matching. It trades extra
+weight storage and projection passes for quality. See [baseline evidence](evidence/qwen3-q16/README.md)
+and [current limitations](KNOWN_ISSUES.md).
+
+## 2026-12-15, sequence state engine and HBM lanes
+
+- **The KV cache has left scratch.** `seq_state_engine` keeps it in external
+  memory with per-layer descriptors and streams one KV head's history into
+  the attention unit, which now stalls on an empty stream without changing
+  state. Bit-exact everywhere the staged path was, plus attention up to 4,096
+  positions. Decode at 48 positions: 7,058 → 4,266 cycles per token nominal,
+  13,896 → 4,743 congested; narrow-port reads 12,704 → 416 bytes per token,
+  no longer growing with context.
+- **Sliding windows** (`layer_types`, `sliding_window`) through WINDOW rings
+  sized for batched prefill; local/global decoders verified.
+- **STATE slots** (two copies, commit, rollback) in the engine; compute
+  engines wait for ADR-0015.
+- **HBM lanes:** weights and state striped over 1–32 AXI ports
+  (`HBM_LANES`, `LANE_STRIPE`, `LANE_MAX_BURST`, local addressing), the lane
+  fabric, the 512-bit AXI4 → 256-bit AXI3 adapter, and `hbm_bench`.
+  Bit-identical for 1–32 lanes.
+- **Wider heads:** HEAD_DIM 4–128 (score scale round(2^30/sqrt(d))), and
+  Qwen3-style QK-norm lowered to per-head scaled RMSNorm.
+- Evidence: `evidence/seq-engine-20261215/`. No Vivado run, no F2.
+
 ## Current — 2026-12-03, banked scratch and the product build (M3)
 
 - **Scratch is a banked memory** (`rtl/memory/scratch_mem.sv`): 8 banks, one write

@@ -1,3 +1,4 @@
+// Regression only. The V2 product top does not instantiate this module.
 `timescale 1ns/1ps
 
 // Integer RMSNorm floors x * gain / isqrt(mean(x^2)). gain is Q8 (256=1.0).
