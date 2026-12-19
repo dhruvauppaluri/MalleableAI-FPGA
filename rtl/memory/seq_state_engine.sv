@@ -370,7 +370,26 @@ module seq_state_engine #(
                                             mode[layer], window_log2[layer]);
     wire [PID-1:0] physical_id;
     wire [31:0] active_row=owner*LAYERS+32'(layer);
-    wire shared_run=(state==MOVE_ENTRY && position<borrowed[active_row]) || (state==S_ISSUE || state==S_RUN) && page_cursor<borrowed[active_row];
+    // The borrowed span and parent of the running history. owner and layer are
+    // loaded from query_id and ql when a paged command leaves IDLE, and borrowed
+    // and parent_id are written only in IDLE, so copies captured from src_row
+    // in IDLE equal borrowed[active_row] and parent_id[active_row] for the whole
+    // command. This keeps the history-table read out of the block-table lookup.
+    reg [POS_BITS-1:0] active_borrowed;
+    reg [SID-1:0] active_parent;
+    always @(posedge clk)
+        if (state==IDLE) begin
+            active_borrowed <= borrowed[src_row];
+            active_parent <= parent_id[src_row];
+        end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && paged && (state==MOVE_ENTRY || state==S_ISSUE || state==S_RUN) &&
+            (active_borrowed !== borrowed[active_row] || active_parent !== parent_id[active_row]))
+            $fatal(1, "registered borrowed span %0d/%0d differs from history row %0d (%0d/%0d)",
+                   active_borrowed, active_parent, active_row, borrowed[active_row], parent_id[active_row]);
+`endif
+    wire shared_run=(state==MOVE_ENTRY && position<active_borrowed) || (state==S_ISSUE || state==S_RUN) && page_cursor<active_borrowed;
     wire [SID-1:0] hint_owner=borrowed[src_row]!=0 ? parent_id[src_row] : query_id;
     seq_block_table #(.SID(SID),.PID(PID)) blocks(
         .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op && !migrating_op),.command(page_command),
@@ -378,7 +397,7 @@ module seq_state_engine #(
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
         .destination_live(destination_live),.destination_length(destination_length),
         .destination_extent(destination_extent),
-        .lookup(state==IDLE ? hint_owner : shared_run ? parent_id[active_row] : owner),
+        .lookup(state==IDLE ? hint_owner : shared_run ? active_parent : owner),
         .logical_block(state==IDLE ? {PID{1'b0}} : logical_slot[OFFSET +: PID]),.physical_block(physical_id));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
@@ -434,8 +453,8 @@ module seq_state_engine #(
                                   att_window-logical_slot : page_left;
     reg [POS_BITS-1:0] committed_end;
     wire [POS_BITS-1:0] local_end=position<committed_end ? position : committed_end;
-    wire [POS_BITS-1:0] memory_end=shared_run && borrowed[active_row]<local_end ?
-        borrowed[active_row] : local_end;
+    wire [POS_BITS-1:0] memory_end=shared_run && active_borrowed<local_end ?
+        active_borrowed : local_end;
     wire [POS_BITS-1:0] run_count=memory_end-page_cursor<run_left ? memory_end-page_cursor : run_left;
     wire [31:0] dim32 = {23'd0, head_dim[layer]};
 
