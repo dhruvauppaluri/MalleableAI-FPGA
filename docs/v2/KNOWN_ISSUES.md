@@ -25,8 +25,15 @@
 
 ## Hardware evidence
 
-The last Vivado estimate predates registered scratch reads, the sequence
-engine, HBM lanes and the large vocabulary path. See [timing history](NEXT_STEPS.md).
+Vivado 2025.2 OOC synthesis on F2 (2026-12-19) covers the current top at the
+decoder size and at Qwen3 size (65,536 words, 128-component heads, 28 layers,
+1 and 8 HBM lanes). Post-synthesis WNS at 4 ns is -4.70 ns (about 115 MHz);
+250 MHz needs the structural cuts in
+[the pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md). At Qwen3 size
+block RAM is 67% before the shell, URAM is unused, and the attention `weighted`
+accumulator (76,800 bits) sits in flip-flops and needs a Vivado dissolve setting
+to elaborate. Out-of-context runs do not time the `command` port, so legality
+paths are optimistic.
 Yosys structural checks do not establish device mapping or frequency.
 The simulation model uses synthetic stalls. No F2 shell integration,
 post-route timing or board throughput has been verified. The HBM clock

@@ -1,4 +1,16 @@
-# V2 next steps · 2026-12-17
+# V2 next steps · 2026-12-19
+
+## F2 Stage 1 timing (2026-12-19, branch claude/f2-stage1-timing)
+
+Vivado OOC on the F2 instance, VU47P, 4 ns. Post-synthesis estimates only.
+Baseline-config WNS went from -7.20 ns to -4.70 ns in three iterations
+([handoffs 30-33](handoffs/33-timing-borrowed.md)). The Qwen3-size build fits
+logic (40% LUTs) but uses 67% of block RAM before the shell
+([evidence](evidence/f2-qwen-20261218/README.md)). Items 1 and 2 below are
+done. Work from [the pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md):
+registered command decode, registered scaled write port, gather and QMAX stages,
+then the Qwen-size write-data assembly and a banked `weighted` accumulator,
+then input delays and a relaxed-clock OOC place and route.
 
 See the [local plan audit](LOCAL_PLAN_AUDIT.md) for current evidence and open hardware gates.
 

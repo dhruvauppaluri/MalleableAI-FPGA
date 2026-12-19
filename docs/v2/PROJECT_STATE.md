@@ -1,5 +1,17 @@
 # V2 project state
 
+## 2026-12-19 · F2 Stage 1 synthesis and timing
+
+Vivado 2025.2 OOC on the F2 instance (VU47P, 4 ns). Post-synthesis WNS at the
+decoder size went from -7.20 ns to -4.70 ns: [pipelined vector RoPE](handoffs/30-timing-rope.md),
+[region bounds at config time](handoffs/31-timing-region.md),
+[pipelined attention scores](handoffs/32-timing-score.md) and
+[a registered borrowed span](handoffs/33-timing-borrowed.md). All bit-exact
+(`make test-rtl` 213 PASS each). The [Qwen3-size build](evidence/f2-qwen-20261218/README.md)
+uses 40% of LUTs and 67% of block RAM before the shell. Remaining blockers:
+[pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md). No place and route,
+shell or board run yet.
+
 ## 2026-12-17 · Local verification
 
 [Full handoff](handoffs/29-validation.md) and [plan audit](LOCAL_PLAN_AUDIT.md).

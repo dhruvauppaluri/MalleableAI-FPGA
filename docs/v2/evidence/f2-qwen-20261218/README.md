@@ -74,7 +74,14 @@ listed once, with their combined endpoint count.
 | Iteration 1: vector RoPE in three stages | -5.041 ns | -103,347 ns | 83,549 | [iter1-rope](iter1-rope/), [handoff 30](../../handoffs/30-timing-rope.md) |
 | Iteration 1, `-flatten none` | -6.160 ns | -104,178 ns | | [iter1-hier](iter1-hier/) |
 | Iteration 2: region bounds at config time | -4.846 ns | -85,031 ns | 73,885 | [iter2-region](iter2-region/), [handoff 31](../../handoffs/31-timing-region.md) |
+| Iteration 2, `-flatten none` | -5.748 ns | -86,157 ns | | [iter2-hier](iter2-hier/) |
+| Iteration 3b: attention score pipelined | -4.277 ns | -71,378 ns | | [iter3b-score](iter3b-score/), [handoff 32](../../handoffs/32-timing-score.md) |
+| Iteration 3a alone (on iteration 2) | -4.769 ns | -78,388 ns | | [iter3a-borrowed](iter3a-borrowed/) |
+| Iterations 3a + 3b (current) | -4.703 ns | -78,427 ns | 73,763 | [iter3-combined](iter3-combined/), [handoff 33](../../handoffs/33-timing-borrowed.md) |
+| Iterations 3a + 3b, `-flatten none` | -4.761 ns | -78,486 ns | | [iter3-combined-hier](iter3-combined-hier/) |
 
-A -4.85 ns slack at a 4 ns constraint is an 8.85 ns path, about **113 MHz
-post-synthesis**. Routing will lower that. Reaching 250 MHz needs the structural
-cuts in the table, not more single-multiply trims.
+The current RTL closes at about 8.7 ns post-synthesis (about 115 MHz). Routing will
+lower that. Estimates of unchanged logic move by about 0.5 ns between runs
+(see handoff 33). Reaching 250 MHz needs the structural cuts listed in
+[the pre-place-and-route bottlenecks](../../F2_PRE_PNR_BOTTLENECKS.md).
+Raw path dumps for every run are under [paths/](paths/).
