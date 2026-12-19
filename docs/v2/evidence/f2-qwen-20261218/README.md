@@ -16,6 +16,7 @@ with `HBM_LANES`/`STREAM_BYTES` as listed.
 | [l1-s32](l1-s32/): lanes=1, 32 B streams | e5c8634 | 260,358 (20.0%) | 104,045 (4.0%) | 1,304.5 (64.7%) | 0 | 572 (6.3%) | -8.232 ns |
 | [l8-s128](l8-s128/): lanes=8, 128 B streams | e5c8634 | 523,058 (40.1%) | 113,783 (4.4%) | 1,352.5 (67.1%) | 0 | 956 (10.6%) | -7.862 ns |
 | [l8-s128-hier](l8-s128-hier/), `-flatten none` | e5c8634 + iteration 1 | 522,739 (40.1%) | 114,657 (4.4%) | 1,352.5 (67.1%) | 0 | 964 (10.7%) | -7.623 ns |
+| [l8-s128-iter3](l8-s128-iter3/): lanes=8, 128 B streams | f5397c9 (iterations 1-3) | 538,642 (41.3%) | 114,442 (4.4%) | 1,354.5 (67.2%) | 0 | 964 (10.7%) | **-6.856 ns** |
 
 For scale, the decoder-sized baseline (`LOCAL_WORDS=12288`, `HEAD_DIM=8`) is 73,876 LUTs,
 792.5 BRAM tiles and 572 DSP ([f2-baseline-20261218](../f2-baseline-20261218/)).

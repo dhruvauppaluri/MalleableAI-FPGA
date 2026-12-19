@@ -1,0 +1,121 @@
+#1 slack -6.856 ns  levels 48  datapath 10.84 ns  endpoints 1024
+   sequence_state/entry_address_reg[*]  ->  sequence_state/m_axi_wdata_reg[*]
+   via: 
+#2 slack -5.470 ns  levels 33  datapath 9.09 ns  endpoints 9984
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].bank[*].block.memory_reg
+   via: 
+#3 slack -5.317 ns  levels 37  datapath 9.27 ns  endpoints 12
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#4 slack -4.618 ns  levels 34  datapath 8.57 ns  endpoints 384
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.forward_q_reg[*]
+   via: 
+#5 slack -4.401 ns  levels 35  datapath 8.28 ns  endpoints 45
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_strobe_reg[*]
+   via: 
+#6 slack -4.238 ns  levels 32  datapath 8.19 ns  endpoints 34
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.select_q_reg[*]
+   via: 
+#7 slack -4.175 ns  levels 34  datapath 8.07 ns  endpoints 1024
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_beat_reg[*]
+   via: 
+#8 slack -4.108 ns  levels 28  datapath 8.12 ns  endpoints 527
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_wa_reg[*]
+   via: 
+#9 slack -3.959 ns  levels 27  datapath 7.88 ns  endpoints 32
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/address_reg[*]
+   via: 
+#10 slack -3.959 ns  levels 27  datapath 7.88 ns  endpoints 16
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/remaining_reg[*]
+   via: 
+#11 slack -3.885 ns  levels 27  datapath 7.89 ns  endpoints 256
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_wd_reg[*]
+   via: 
+#12 slack -3.884 ns  levels 27  datapath 7.81 ns  endpoints 3
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/FSM_sequential_state_reg[*]
+   via: 
+#13 slack -3.836 ns  levels 31  datapath 7.76 ns  endpoints 62
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/maximum_reg[*]
+   via: 
+#14 slack -3.754 ns  levels 32  datapath 7.59 ns  endpoints 1
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/att_head_offset/DSP_A_B_DATA_INST
+   via: 
+#15 slack -3.754 ns  levels 32  datapath 7.59 ns  endpoints 1
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/att_head_offset__0/DSP_A_B_DATA_INST
+   via: 
+#16 slack -3.744 ns  levels 27  datapath 7.75 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/completion_error_reg
+   via: 
+#17 slack -3.744 ns  levels 27  datapath 7.75 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/completion_valid_reg
+   via: 
+#18 slack -3.707 ns  levels 26  datapath 7.63 ns  endpoints 16
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/local_address_reg[*]
+   via: 
+#19 slack -3.698 ns  levels 26  datapath 7.62 ns  endpoints 9
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/beats_left_reg[*]
+   via: 
+#20 slack -3.668 ns  levels 33  datapath 7.65 ns  endpoints 28
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_dirty_reg[*]
+   via: 
+#21 slack -3.649 ns  levels 32  datapath 7.54 ns  endpoints 24
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/position_reg[*]
+   via: 
+#22 slack -3.623 ns  levels 32  datapath 7.52 ns  endpoints 8
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/head_reg[*]
+   via: 
+#23 slack -3.570 ns  levels 26  datapath 7.58 ns  endpoints 80
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_we_reg[*]
+   via: 
+#24 slack -3.557 ns  levels 33  datapath 7.54 ns  endpoints 115
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_reg[*]
+   via: 
+#25 slack -3.538 ns  levels 25  datapath 7.46 ns  endpoints 64
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  counter_reg[*][*]
+   via: 
+#26 slack -3.530 ns  levels 31  datapath 7.30 ns  endpoints 2
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/p_0_out/DSP_OUTPUT_INST
+   via: 
+#27 slack -3.530 ns  levels 31  datapath 7.30 ns  endpoints 2
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/p_0_out__0/DSP_OUTPUT_INST
+   via: 
+#28 slack -3.527 ns  levels 32  datapath 7.42 ns  endpoints 11
+   sequence_state/borrowed_reg[*][*]  ->  state_reg[*]
+   via: 
+#29 slack -3.518 ns  levels 26  datapath 7.53 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/direction_write_reg
+   via: 
+#30 slack -3.489 ns  levels 26  datapath 7.50 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/read_error_reg
+   via: 
+#31 slack -3.434 ns  levels 32  datapath 7.42 ns  endpoints 64
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/gear_take_reg[*]
+   via: 
+#32 slack -3.431 ns  levels 32  datapath 7.41 ns  endpoints 7
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/gear_count_reg[*]
+   via: 
+#33 slack -3.429 ns  levels 26  datapath 7.44 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  foreground_error_reg
+   via: 
+#34 slack -3.414 ns  levels 31  datapath 7.31 ns  endpoints 32
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_left_reg[*]
+   via: 
+#35 slack -3.412 ns  levels 32  datapath 7.39 ns  endpoints 1
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/value_pass_reg
+   via: 
+#36 slack -3.397 ns  levels 31  datapath 7.29 ns  endpoints 24
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/page_cursor_reg[*]
+   via: 
+#37 slack -3.396 ns  levels 26  datapath 7.41 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  foreground_valid_reg
+   via: 
+#38 slack -3.391 ns  levels 32  datapath 7.37 ns  endpoints 28
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_copy_reg[*]
+   via: 
+#39 slack -3.382 ns  levels 31  datapath 7.26 ns  endpoints 40
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/seg_words_reg[*][*]
+   via: 
+#40 slack -3.376 ns  levels 28  datapath 7.33 ns  endpoints 1
+   sequence_state/head_dim_reg  ->  scaled_transform/done_reg
+   via: 
+families in worst 3000: 92  slack of path 3000: -2.739

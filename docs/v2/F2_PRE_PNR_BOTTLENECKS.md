@@ -80,7 +80,7 @@ borrowed span (3a). None of those families appears among the current worst paths
 | URAM | 0 | 0% | unused |
 | DSP | 956 | 10.6% | |
 
-(e5c8634 numbers; [the current-RTL Qwen run](#current-qwen3-size-run) is below.)
+(e5c8634 numbers; the current RTL is within 3% on every resource, see [the current Qwen3-size run](#current-qwen3-size-run).)
 
 - **Block RAM is the binding resource.** 67% before the F2 shell, whose footprint has not
   been measured here. If the shell takes more than about a third of the remaining block
@@ -135,4 +135,35 @@ borrowed span (3a). None of those families appears among the current worst paths
 
 ## Current Qwen3-size run
 
-Pending: filled in when `qwen-l8-s128-iter3` finishes.
+`tools/f2/qwen_ooc.tcl 8 128 4096` on f5397c9 (all three iterations),
+[l8-s128-iter3](evidence/f2-qwen-20261218/l8-s128-iter3/), flattened, post-synthesis:
+
+| | e5c8634 | f5397c9 |
+|---|---:|---:|
+| WNS @ 4 ns | -7.862 ns | **-6.856 ns** |
+| Total violation | -735,140 ns | -425,979 ns |
+| Failing endpoints | 203,471 | 199,917 |
+| LUTs | 523,058 (40.1%) | 538,642 (41.3%) |
+| Flip-flops | 113,783 | 114,442 |
+| Block RAM tiles | 1,352.5 (67.1%) | 1,354.5 (67.2%) |
+| URAM | 0 | 0 |
+| DSP | 956 | 964 |
+
+Worst families from 30,000 paths ([path_families.txt](evidence/f2-qwen-20261218/l8-s128-iter3/path_families.txt)):
+
+| WNS | Endpoints | Family | Bottleneck |
+|---:|---:|---|---|
+| -6.856 | 1,024 | `entry_address` → `m_axi_wdata` | 5 |
+| -5.470 | ~10,400 | descriptor LUTRAM → `physical_bytes` → legality → scratch address | 1 |
+| -4.401 | ~1,100 | `borrowed` → `state_strobe`/`state_beat` | 7 (below) |
+| -4.108 | ~830 | scratch read → `invalid` → write stage and DMA | 2 |
+| -3.836 | 62 | scratch read → `maximum` | 4 |
+
+7. **A second `borrowed` path at Qwen size.** Iteration 3a registered the history-table
+   read for commands in flight, but in IDLE `hint_owner` still reads `borrowed[src_row]`
+   combinationally to pick the block-table owner for prefetch hints and dispatch-time
+   addresses. That is the likely source of this family; it has not been traced yet. Fix:
+   take it into the registered decode stage (1).
+
+The Qwen-size worst path is set by bottleneck 5, which does not exist at the decoder
+size. Fix it before judging the Qwen-size clock.
