@@ -305,7 +305,8 @@ module v2_axi_top #(
                                     (opcode == GEMV && !prefetch_conflicts) ||
                                     (is_stream && !stream_conflicts);
     wire stream_reader_ready;
-    assign command_ready = state == IDLE && !completion_valid && !halted &&
+    wire seq_cfg_settling;
+    assign command_ready = state == IDLE && !completion_valid && !halted && !seq_cfg_settling &&
                            prefetch_allows_dispatch && (!is_dma || dma_ready) &&
                            (!is_stream || stream_reader_ready);
     wire dispatch = command_valid && command_ready;
@@ -674,6 +675,7 @@ module v2_axi_top #(
         .clk(clk), .reset(reset),
         .cfg_write(dispatch && is_seq_cfg && command[127:96] == 0), .cfg_layer(command[23:16]),
         .cfg_field(command[31:24]), .cfg_value(command[95:32]), .cfg_legal(seq_cfg_legal),
+        .cfg_settling(seq_cfg_settling),
         .page_command(command), .page_start(dispatch && page_op && page_legal), .page_legal(page_legal),
         .query_sequence(opcode==SEQ_PREFETCH ? command[39:32] : (migration_op || tail_op || opcode==SEQ_COPY) ? command[31:24] : is_seq_append ? command[87:80] : command[111:104]),
         .query_layer(command[23:16]), .query_head(command[31:24]), .query_position(seq_position),

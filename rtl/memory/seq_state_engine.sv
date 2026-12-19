@@ -58,6 +58,7 @@ module seq_state_engine #(
     input wire [7:0] cfg_field,
     input wire [63:0] cfg_value,
     output wire cfg_legal,
+    output wire cfg_settling,                     // a SEQ_CFG write is still being applied
 
     // Queries used by the top level to validate SEQ_APPEND / SEQ_ATTEND.
     input wire [127:0] page_command,
@@ -210,13 +211,36 @@ module seq_state_engine #(
     wire [POS_BITS:0] mapped_slots=(POS_BITS+1)'(reserved)<<OFFSET;
     wire [POS_BITS:0] q_required=q_window ? ring_size : {1'b0,capacity[ql]};
     wire [63:0] physical_bytes=64'(extent)*BLOCK_TOKENS*head_dim[ql]*4;
-    wire [63:0] region_bytes=64'(head_stride[ql])*kv_heads[ql];
-    wire [63:0] key_end=64'(key_base[ql])+region_bytes;
-    wire [63:0] value_end=64'(value_base[ql])+region_bytes;
+    // Key and value regions of a layer: base + head_stride * kv_heads. They
+    // depend only on that layer's descriptors, so the bounds are evaluated in
+    // the cycle after each SEQ_CFG write (derive_pending) and kept per layer,
+    // which keeps the multiply out of the dispatch-cycle legality checks.
+    // The top holds command_ready low while derive_pending is set.
+    reg derive_pending;
+    reg [$clog2(LAYERS)-1:0] derive_layer;
+    reg [LAYERS-1:0] region_fits;   // both regions end within the address space and do not overlap
+    reg [LAYERS-1:0] region_low;    // both regions end at or below 16 GiB (migration)
+    wire [63:0] region_bytes=64'(head_stride[derive_layer])*kv_heads[derive_layer];
+    wire [63:0] key_end=64'(key_base[derive_layer])+region_bytes;
+    wire [63:0] value_end=64'(value_base[derive_layer])+region_bytes;
+    always @(posedge clk) begin
+        if (reset) begin
+            derive_pending <= 0;
+            derive_layer <= 0;
+        end else begin
+            derive_pending <= cfg_write && cfg_legal;
+            if (cfg_write && cfg_legal) derive_layer <= cfg_index;
+        end
+        if (derive_pending) begin
+            region_fits[derive_layer] <= key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
+                (key_end<=64'(value_base[derive_layer]) || value_end<=64'(key_base[derive_layer]));
+            region_low[derive_layer] <= key_end<=(64'd16<<30) && value_end<=(64'd16<<30);
+        end
+    end
+    assign cfg_settling = derive_pending;
     wire pool_ok=opened && have_base[ql] && have_value[ql] && have_stride[ql] &&
         have_capacity[ql] && q_required<=mapped_slots && physical_bytes<=64'(head_stride[ql]) &&
-        key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
-        (key_end<=64'(value_base[ql]) || value_end<=64'(key_base[ql]));
+        region_fits[ql];
     // One speculative workspace per layer. Other sequences retain independent
     // committed histories. No tentative write touches a live ring entry.
     reg [3:0] pending [0:LAYERS-1];
@@ -239,7 +263,7 @@ module seq_state_engine #(
     wire migration_ok=ADDR_BITS>=37 && q_layer_ok && !q_state && pool_ok && !owns_tail &&
         page_command[127:93]==0 && image_length!=0 && 24'(image_length)==page_command[55:32] &&
         image_base>=(64'd16<<30) && image_base+image_bytes<=(64'd80<<30) &&
-        key_end<=(64'd16<<30) && value_end<=(64'd16<<30) &&
+        region_low[ql] &&
         image_base[SIZE-1:0]==0 && head_dim[ql]%BW==0 &&
         key_base[ql][SIZE-1:0]==0 && value_base[ql][SIZE-1:0]==0 && head_stride[ql][SIZE-1:0]==0 &&
         (q_window ? {1'b0,capacity[ql]}<=ring_size : image_length<=capacity[ql]) &&

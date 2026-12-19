@@ -1,0 +1,8 @@
+part xcvu47p-fsvh2892-2-e
+clock_ns 4.0
+flatten none
+timing_driven 1
+generics LANES=16 MATRIX_COLUMNS=8 LOCAL_WORDS=65536 HEAD_DIM=128 SCORE_WORDS=4096 SEQ_LAYERS=28 STREAM_BYTES=128 STREAM_TOKENS=4 VECTOR_LANES=4 LEGACY_OPS=0 HBM_LANES=8
+sources rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv  	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv  	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv  	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
+vivado 2025.2
+commit b9442a726ff4f271ff639af93a57d9d99f0f66b0 plus rtl-at-run.patch (timing iteration 1)

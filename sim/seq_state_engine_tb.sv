@@ -29,6 +29,7 @@ module seq_state_engine_tb #(
     wire [7:0] query_sequence=0;
     wire page_start=0;
     wire page_legal;
+    wire cfg_settling;
     wire append_legal, attend_legal;
     wire [POS_BITS-1:0] attend_positions;
     wire [15:0] layer_kv_words;
@@ -163,6 +164,8 @@ module seq_state_engine_tb #(
             cfg_write = 1;
             @(negedge clk);
             cfg_write = 0;
+            // The top holds command_ready low while a write is being applied.
+            while (cfg_settling) @(negedge clk);
         end
     endtask
 
