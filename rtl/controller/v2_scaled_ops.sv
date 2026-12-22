@@ -120,7 +120,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [95:0] dot_sum [0:7], peak [0:7];
     reg [MASS_BITS-1:0] mass [0:7];
     reg [31:0] prob [0:7];
-    reg signed [VALUE_BITS-1:0] weighted [0:8*HEAD_DIM-1];
     localparam integer SCORE_BITS = $clog2(SCORE_WORDS);
     localparam integer BANK_DEPTH=4*(1<<SCORE_BITS);
     (* ram_style="block" *) reg signed [71:0] score_even [0:BANK_DEPTH-1];
@@ -162,7 +161,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // ----- Per-lane views for the vectorised states -----
     integer vl;
-    integer add_lane, accum_lane;
+    integer add_lane;
     reg [VLANES-1:0] lane_valid;
     reg [31:0] lane_abs_max;
     reg signed [95:0] lane_square_sum, lane_dot, lane_dot2;
@@ -484,17 +483,68 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         end
     end endgenerate
 
+    // ----- Weighted value sums -----
+    // One bank per value lane and query parity, WROWS rows of {pair, group},
+    // each with one registered read and one write port. ATT_ACCUM registers the
+    // products and reads the old sums; the next cycle writes the new ones. The
+    // same row returns only after ATT_LOAD, ATT_EXP and ATT_PROB for the next
+    // key, so no forwarding is needed. ATT_WRITE waits for the last write
+    // (accum_busy), then reads one group per cycle for the divider.
+    localparam integer GROUPS = HEAD_DIM / ATT_LANES;
+    localparam integer WROWS = 4 * GROUPS;
+    localparam integer WROW_BITS = $clog2(WROWS);
+    initial if (GROUPS * ATT_LANES != HEAD_DIM)
+        $fatal(1, "the vector lanes must divide HEAD_DIM");
+    reg accum_busy, accum_first, accum_odd;
+    reg [WROW_BITS-1:0] accum_row;
+    wire accum_issue = state == ATT_ACCUM && !stall;
+    wire [WROW_BITS-1:0] weighted_row = state == ATT_WRITE ?
+        WROW_BITS'(32'(q_cursor[2:1]) * GROUPS + 32'(index) / ATT_LANES) :
+        WROW_BITS'(32'(pair_index) * GROUPS + 32'(lane_offset) / ATT_LANES);
+    wire [VALUE_BITS*ATT_LANES-1:0] weighted_even, weighted_odd;
+    always @(posedge clk) begin
+        accum_busy <= !reset && !abort && !invalid && accum_issue;
+        accum_first <= index == 0;
+        accum_odd <= odd_q <= last_q;
+        accum_row <= weighted_row;
+    end
+    generate for (v=0; v<ATT_LANES; v=v+1) begin: weighted_bank
+        (* ram_style = "distributed" *) reg [VALUE_BITS-1:0] even [0:WROWS-1];
+        (* ram_style = "distributed" *) reg [VALUE_BITS-1:0] odd [0:WROWS-1];
+        reg signed [VALUE_BITS-1:0] even_q_sum, odd_q_sum, even_term, odd_term;
+        wire signed [31:0] value = b_lanes[32*v +: 32];
+        always @(posedge clk) begin
+            even_q_sum <= even[weighted_row];
+            odd_q_sum <= odd[weighted_row];
+            even_term <= VALUE_BITS'(value * $signed({1'b0,prob[even_q]}));
+            odd_term <= VALUE_BITS'(value * $signed({1'b0,prob[odd_q]}));
+            if (accum_busy)
+                even[accum_row] <= (accum_first ? VALUE_BITS'(0) : even_q_sum) + even_term;
+            if (accum_busy && accum_odd)
+                odd[accum_row] <= (accum_first ? VALUE_BITS'(0) : odd_q_sum) + odd_term;
+        end
+        assign weighted_even[VALUE_BITS*v +: VALUE_BITS] = even_q_sum;
+        assign weighted_odd[VALUE_BITS*v +: VALUE_BITS] = odd_q_sum;
+    end endgenerate
+
     // Share one reciprocal across all output components of the current beat.
     wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
     wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
-    wire ad_valid = state == ATT_WRITE && !issue_done;
+    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy;
+    reg ad_valid;       // the sums read for ad_issue are at the divider input
+    always @(posedge clk) ad_valid <= !reset && !flush && ad_issue;
     wire ad_out_valid;
     wire [VLANES-1:0] ad_ovf, ad_side, ad_negative;
     wire [33*VLANES-1:0] ad_q;
     wire [(VALUE_BITS+1)*VLANES-1:0] ad_num;
     generate for (v=0; v<VLANES; v=v+1) begin: attention_inputs
-        wire [LANE_BITS-1:0] component=index[LANE_BITS-1:0]+LANE_BITS'(v);
-        wire signed [VALUE_BITS-1:0] weight=weighted[32'(q_cursor)*HEAD_DIM+32'(component)];
+        wire signed [VALUE_BITS-1:0] weight;
+        if (v < ATT_LANES) begin: used
+            assign weight = q_cursor[0] ? weighted_odd[VALUE_BITS*v +: VALUE_BITS] :
+                                          weighted_even[VALUE_BITS*v +: VALUE_BITS];
+        end else begin: unused
+            assign weight = 0;
+        end
         wire [VALUE_BITS-1:0] magnitude=weight[VALUE_BITS-1] ? -weight : weight;
         assign ad_negative[v]=weight[VALUE_BITS-1];
         assign ad_num[(VALUE_BITS+1)*v +: VALUE_BITS+1]={1'b0,magnitude}+{33'd0,ad_divisor>>1};
@@ -639,7 +689,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end else
                 n_lane = lane + LANE_BITS'(ATT_LANES);
             ATT_WRITE: begin
-                if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
+                if (ad_issue) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
                 if (output_fire && out_last) begin
                     n_index = 0;
                     if (q_cursor==last_q) n_state = IDLE;
@@ -887,15 +937,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     end
                     ATT_ACCUM: begin
                         pair_index<=next_pair;
-                        for (accum_lane=0;accum_lane<ATT_LANES;accum_lane=accum_lane+1) begin
-                            weighted[32'(even_q)*HEAD_DIM+32'(lane_offset)+accum_lane] <=
-                                (index==0 ? 0 : weighted[32'(even_q)*HEAD_DIM+32'(lane_offset)+accum_lane]) +
-                                VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0,prob[even_q]}));
-                            if (odd_q<=last_q)
-                                weighted[32'(odd_q)*HEAD_DIM+32'(lane_offset)+accum_lane] <=
-                                    (index==0 ? 0 : weighted[32'(odd_q)*HEAD_DIM+32'(lane_offset)+accum_lane]) +
-                                    VALUE_BITS'($signed(b_lanes[32*accum_lane +: 32]) * $signed({1'b0,prob[odd_q]}));
-                        end
                         if (final_pair && attention_last_lane && last) begin
                             out_index <= 0;
                             elem_count <= HEAD_DIM[15:0];

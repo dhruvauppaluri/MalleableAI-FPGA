@@ -1,5 +1,13 @@
 # V2 project state
 
+## 2026-12-22 · Stage 1b structural cuts (simulation only)
+
+[Registered command decode, gather and scaled write port](handoffs/34-registered-decode.md),
+[append beats built from lines](handoffs/35-append-beats.md), and
+[attention sums in LUTRAM with an optional UltraRAM scratch](handoffs/36-qwen-memories.md).
+Bit-exact, at +1.46% decode cycles on the Stories260K shape and +0.03% at Qwen3 shape.
+No Vivado run yet.
+
 ## 2026-12-19 · F2 Stage 1 synthesis and timing
 
 Vivado 2025.2 OOC on the F2 instance (VU47P, 4 ns). Post-synthesis WNS at the

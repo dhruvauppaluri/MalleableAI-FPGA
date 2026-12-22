@@ -10,6 +10,7 @@ module v2_axi_top_tb #(
     parameter integer WATCHDOG_NS = 2000000,
     parameter integer VECTOR_LANES = 4,
     parameter integer LEGACY_OPS = 1,
+    parameter integer SCRATCH_ULTRA = 0,
     parameter integer HBM_LANES = 1,
     parameter integer LANE_STRIPE = 4096,
     parameter integer LANE_MAX_BURST = 128,
@@ -67,7 +68,7 @@ module v2_axi_top_tb #(
 `endif
     v2_axi_top #(.ADDR_BITS(LA), .SCORE_WORDS(SCORE_WORDS), .LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
-                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS),
+                 .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS), .SCRATCH_ULTRA(SCRATCH_ULTRA),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(LANE_STRIPE), .LANE_MAX_BURST(LANE_MAX_BURST),
                  .LANE_LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) dut (
 `ifdef RING_TEST

@@ -26,6 +26,8 @@ module v2_axi_top #(
     // weight streaming, gather, scaled vector operations and telemetry only.
     parameter integer LEGACY_OPS = 0,
     parameter integer SCRATCH_BANKS = 8,
+    // 1 maps the product scratch to UltraRAM instead of block RAM.
+    parameter integer SCRATCH_ULTRA = 0,
     // Sequence state engine: address width of the s_axi port, layers with a
     // descriptor, position width of SEQ commands, attention score buffer.
     parameter integer ADDR_BITS = 34,
@@ -1107,7 +1109,7 @@ module v2_axi_top #(
     end endgenerate
 
     scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
-                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1)) scratch_ram (
+                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1), .ULTRA(SCRATCH_ULTRA)) scratch_ram (
         .clk(clk), .write_enable(bank_we), .write_address(bank_waddr), .write_data(bank_wdata),
         .read_address(scratch_raddr), .read_data(scratch_rdata));
 

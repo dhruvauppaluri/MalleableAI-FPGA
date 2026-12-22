@@ -12,6 +12,9 @@
 // SYNC_READ = 0: combinational reads (distributed RAM / LUTRAM).
 // SYNC_READ = 1: registered reads (block RAM): an address presented in cycle
 //   t returns its data in cycle t+1.
+// ULTRA = 1 (with SYNC_READ and WRITE_STAGE) stores two words per 64-bit row so
+//   each 4096 x 72 UltraRAM holds 8192 words. The staged-write forwarding covers
+//   a read of the word being written, so the RAM's collision behaviour is unused.
 // WRITE_STAGE = 1 registers the write port for timing; a forwarding path
 //   keeps the stage invisible to readers.
 // In every configuration a write presented in cycle t is visible to any read
@@ -25,7 +28,8 @@ module scratch_mem #(
     parameter integer BANKS = 8,
     parameter integer RPORTS = 4,
     parameter integer SYNC_READ = 0,
-    parameter integer WRITE_STAGE = 0
+    parameter integer WRITE_STAGE = 0,
+    parameter integer ULTRA = 0
 ) (
     input wire clk,
     input wire [BANKS-1:0] write_enable,
@@ -42,6 +46,8 @@ module scratch_mem #(
             $fatal(1, "scratch_mem BANKS must be a power of two");
         if (WORDS % BANKS != 0 || WORDS > 65536)
             $fatal(1, "scratch_mem WORDS must be a multiple of BANKS and at most 65536");
+        if (ULTRA != 0 && (SYNC_READ == 0 || WRITE_STAGE == 0 || DEPTH % 2 != 0))
+            $fatal(1, "scratch_mem ULTRA needs SYNC_READ, WRITE_STAGE and an even bank depth");
     end
 
     function automatic integer bank_of(input [15:0] address);
@@ -77,7 +83,22 @@ module scratch_mem #(
         wire [32*BANKS-1:0] bank_word;
         for (b = 0; b < BANKS; b = b + 1) begin : bank
             wire [15:0] wa = mem_wa[16*b +: 16];
-            if (SYNC_READ != 0) begin : block
+            if (SYNC_READ != 0 && ULTRA != 0) begin : ultra
+                (* ram_style = "ultra" *) reg [63:0] memory [0:DEPTH/2-1];
+                reg [63:0] q;
+                reg half;
+                wire [15:0] wi = wa >> BB;
+                wire [15:0] ri = address >> BB;
+                always @(posedge clk) begin
+                    if (mem_we[b] && !wi[0]) memory[wi >> 1][31:0] <= mem_wd[32*b +: 32];
+                    if (mem_we[b] && wi[0]) memory[wi >> 1][63:32] <= mem_wd[32*b +: 32];
+                end
+                always @(posedge clk) begin
+                    q <= memory[ri >> 1];
+                    half <= ri[0];
+                end
+                assign bank_word[32*b +: 32] = half ? q[63:32] : q[31:0];
+            end else if (SYNC_READ != 0) begin : block
                 (* ram_style = "block" *) reg [31:0] memory [0:DEPTH-1];
                 reg [31:0] q;
                 always @(posedge clk)

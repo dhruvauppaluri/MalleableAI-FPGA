@@ -27,7 +27,7 @@ test: test-rtl test-host
 test-host:
 	$(PYTHON) -m unittest discover -s tests -v
 
-test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-seq-state test-v2-seq test-v2-hbm test-v2-wide-heads \
+test-rtl: test-v2-axi test-v2-decoder test-v2-scaled-requantize test-v2-scaled-decoder test-v2-arith test-v2-product test-scratch-mem test-v2-ultra test-seq-state test-v2-seq test-v2-hbm test-v2-wide-heads \
 	$(BUILD_DIR)/int8_mac_tb.out \
 	$(BUILD_DIR)/int8_dot_product_tb.out \
 	$(BUILD_DIR)/int8_tiled_accumulator_tb.out \
@@ -273,15 +273,28 @@ test-v2-product: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb
 		echo 'FAIL: product build accepted a legacy-opcode program'; exit 1; \
 	else echo 'PASS: product build rejects legacy opcodes (staged GEMV, requantise)'; fi
 
-SCRATCH_MODES := 00 01 10 11
+# The product build with its scratch in UltraRAM form (SCRATCH_ULTRA=1).
+.PHONY: test-v2-ultra
+test-v2-ultra: $(BUILD_DIR)/scaled_ultra/Vv2_axi_top_tb
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/ultra_stream8 --head-dim 8 --stream-bytes 32 --telemetry
+	@for mode in 0 3; do \
+		$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/ultra_stream8 +stall_mode=$$mode > $(BUILD_DIR)/ultra_check.log 2>&1 || { cat $(BUILD_DIR)/ultra_check.log; exit 1; }; \
+		grep -E '^PASS' $(BUILD_DIR)/ultra_check.log || { tail -4 $(BUILD_DIR)/ultra_check.log; echo "FAIL: UltraRAM scratch stall $$mode"; exit 1; }; \
+	done
+
+$(BUILD_DIR)/scaled_ultra/Vv2_axi_top_tb: $(V2_AXI_RTL) sim/v2_axi_top_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module v2_axi_top_tb -GHEAD_DIM=8 -GSCRATCH_WORDS=65536 -GAXI_WORDS=262144 -GPROGRAM_WORDS=8192 -GCHECK_WORDS=131072 -GWATCHDOG_NS=200000000 -GLEGACY_OPS=0 -GSCRATCH_ULTRA=1 --Mdir $(BUILD_DIR)/scaled_ultra $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
+
+SCRATCH_MODES := 000 010 100 110 111
 test-scratch-mem: $(foreach m,$(SCRATCH_MODES),$(BUILD_DIR)/scratch_mem_tb_$(m).out)
 	@for m in $(SCRATCH_MODES); do $(VVP) $(BUILD_DIR)/scratch_mem_tb_$$m.out | tee $(BUILD_DIR)/scratch_mem_$$m.log; \
 		grep -q '^PASS' $(BUILD_DIR)/scratch_mem_$$m.log || exit 1; done
 
-# Suffix: SYNC_READ then WRITE_STAGE.
+# Suffix: SYNC_READ, WRITE_STAGE, ULTRA.
 $(BUILD_DIR)/scratch_mem_tb_%.out: rtl/memory/scratch_mem.sv sim/scratch_mem_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -Wall -s scratch_mem_tb -P scratch_mem_tb.SYNC_READ=$(word 1,$(subst _, ,$(shell echo $* | sed 's/./& /g'))) \
-		-P scratch_mem_tb.WRITE_STAGE=$(word 2,$(shell echo $* | sed 's/./& /g')) -o $@ $^
+		-P scratch_mem_tb.WRITE_STAGE=$(word 2,$(shell echo $* | sed 's/./& /g')) \
+		-P scratch_mem_tb.ULTRA=$(word 3,$(shell echo $* | sed 's/./& /g')) -o $@ $^
 
 # The F2 synthesis scripts, tested against stubs (needs tclsh; Vivado itself is not exercised).
 .PHONY: test-f2-tools
@@ -291,7 +304,8 @@ test-f2-tools:
 
 # Sequence state engine unit test: FULL and WINDOW modes, unaligned bases,
 # error injection; head sizes 4/8, attention lanes 1/4/8, with and without stalls.
-SEQ_STATE_CONFIGS := 8_4 4_4 8_8 8_1 4_1
+# Head dimension, vector lanes, bus bytes.
+SEQ_STATE_CONFIGS := 8_4_32 4_4_32 8_8_32 8_1_32 4_1_32 8_4_64 8_4_128 4_4_128
 .PHONY: test-seq-state
 test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_tb_$(c).out)
 	@for c in $(SEQ_STATE_CONFIGS); do for m in 0 1; do \
@@ -301,7 +315,8 @@ test-seq-state: $(foreach c,$(SEQ_STATE_CONFIGS),$(BUILD_DIR)/seq_state_engine_t
 
 $(BUILD_DIR)/seq_state_engine_tb_%.out: rtl/memory/hbm_striped_reader.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv sim/seq_state_engine_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s seq_state_engine_tb -P seq_state_engine_tb.HEAD_DIM=$(word 1,$(subst _, ,$*)) \
-		-P seq_state_engine_tb.VLANES=$(word 2,$(subst _, ,$*)) -o $@ $^
+		-P seq_state_engine_tb.VLANES=$(word 2,$(subst _, ,$*)) \
+		-P seq_state_engine_tb.DATA_BYTES=$(word 3,$(subst _, ,$*)) -o $@ $^
 
 # The KV cache through the sequence state engine (SEQ_CFG / SEQ_APPEND /
 # SEQ_ATTEND): directed fail-closed checks, whole decoders (head 4/8, one and
