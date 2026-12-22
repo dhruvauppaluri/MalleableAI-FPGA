@@ -74,7 +74,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
-                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22;
+                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22,
+                     QMAX_DRAIN = 23, UNPACK_DRAIN = 24, ADD_DRAIN = 25;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
@@ -168,13 +169,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [95:0] lane_sum [0:VLANES-1];
     reg signed [63:0] lane_product;
     reg signed [31:0] lane_a, lane_b;
-    reg lane_overflow;
     always @* begin
         lane_abs_max = 0;
         lane_square_sum = 0;
         lane_dot = 0;
         lane_dot2 = 0;
-        lane_overflow = 0;
         lane_product = 0;
         lane_a = 0;
         lane_b = 0;
@@ -188,8 +187,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     lane_abs_max = lane_a[31] ? -lane_a : lane_a;
                 lane_product = lane_a * lane_a;
                 lane_square_sum = lane_square_sum + {{32{lane_product[63]}}, lane_product};
-                if (lane_sum[vl] > 96'sd2147483647 || lane_sum[vl] < -96'sd2147483648)
-                    lane_overflow = 1;
             end
             if (vl < ATT_LANES) begin
                 lane_product = lane_a * lane_b;
@@ -297,6 +294,43 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // ----- Pipelined dividers (one per divisor kind) -----
     reg flush;
     reg invalid;
+
+    // One register stage after the scratch read for the operations that would
+    // otherwise chain it into wide arithmetic and the fault check:
+    //   QMAX    lane maximum, then the running maximum;
+    //   UNPACK  value * scale, then the residual and the range check;
+    //   ADD     lane sums, then the range check.
+    // The *_DRAIN states empty the stage. A fault still writes every element
+    // (UNPACK) or group (ADD) before the failing one and nothing after it.
+    reg late_valid;
+    reg [15:0] late_address;
+    reg [31:0] lane_max_q;
+    reg signed [40:0] unpack_product;
+    reg signed [7:0] unpack_residual;
+    reg unpack_negative;
+    reg [VLANES-1:0] add_mask;
+    reg signed [32:0] add_sum [0:VLANES-1];
+    integer al;
+    always @(posedge clk) begin
+        late_valid <= !reset && !invalid && !abort &&
+                      (state == QMAX || state == UNPACK || state == ADD_WRITE);
+        late_address <= dst + index;
+        lane_max_q <= lane_abs_max;
+        unpack_product <= $signed(data_a[8*index[1:0] +: 8]) * $signed({1'b0, data_c});
+        unpack_residual <= data_b[8*index[1:0] +: 8];
+        unpack_negative <= data_c[31];
+        add_mask <= lane_valid;
+        for (al = 0; al < VLANES; al = al + 1)
+            add_sum[al] <= lane_sum[al][32:0];
+    end
+    reg add_overflow;
+    integer ao;
+    always @* begin
+        add_overflow = 0;
+        for (ao = 0; ao < VLANES; ao = ao + 1)
+            if (add_mask[ao] && add_sum[ao][32] != add_sum[ao][31])
+                add_overflow = 1;
+    end
 
     // Quantise: round(|a| / step), quotient 0..127.
     wire qd_valid = state == QPACK && !issue_done;
@@ -534,9 +568,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             QMAX: if (vector_last) begin
                 n_index = 0;
-                n_state = QSTEP;
+                n_state = QMAX_DRAIN;
             end else
                 n_index = index + VLANES[15:0];
+            QMAX_DRAIN: n_state = QSTEP;
             QSTEP: n_state = QPACK;
             QPACK: begin
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
@@ -560,9 +595,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     n_index = index + 1'b1;
                     n_state = ROPE_FIRST;
                 end
-            UNPACK: if (last) n_state = IDLE;
+            UNPACK: if (last) n_state = UNPACK_DRAIN;
                     else n_index = index + 1'b1;
-            ADD_WRITE: if (vector_last) n_state = IDLE;
+            UNPACK_DRAIN, ADD_DRAIN: n_state = IDLE;
+            ADD_WRITE: if (vector_last) n_state = ADD_DRAIN;
                 else n_index = index + VLANES[15:0];
             RMS_WRITE, GLU_WRITE: begin
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
@@ -690,30 +726,29 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     write_mask=1;
                 end
             end
-            UNPACK: begin
-                write_address = dst + index;
-                result = $signed(data_a[8*index[1:0] +: 8]) * $signed(data_c) +
-                         96'($signed(data_b[8*index[1:0] +: 8]));
-                invalid = data_c[31];
-                write_enable = 1;
+            UNPACK, UNPACK_DRAIN: begin
+                write_address = late_address;
+                result = 96'(unpack_product) + 96'(unpack_residual);
+                invalid = late_valid && unpack_negative;
+                write_enable = late_valid;
             end
-            ADD_WRITE: begin
-                write_address = dst + index;
-                write_enable = 1;
-                write_mask = lane_valid;
-                invalid = lane_overflow;
+            ADD_WRITE, ADD_DRAIN: begin
+                write_address = late_address;
+                write_enable = late_valid;
+                write_mask = add_mask;
+                invalid = late_valid && add_overflow;
             end
             ATT_PROB: invalid = data_c == 0 || data_c > Q30_U;
             default: begin end
         endcase
         write_data = result[31:0];
-        if (write_enable && state != ADD_WRITE &&
+        if (write_enable && state != ADD_WRITE && state != ADD_DRAIN &&
             (result > 96'sd2147483647 || result < -96'sd2147483648))
             invalid = 1;
         add_lane = 0;
-        if (state == ADD_WRITE)
+        if (state == ADD_WRITE || state == ADD_DRAIN)
             for (add_lane = 0; add_lane < VLANES; add_lane = add_lane + 1)
-                write_data_lanes[32*add_lane +: 32] = lane_sum[add_lane][31:0];
+                write_data_lanes[32*add_lane +: 32] = add_sum[add_lane][31:0];
         else if (!vector_output)
             write_data_lanes[31:0] = write_data;
         if (invalid && !vector_output)
@@ -798,9 +833,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                             end
                         endcase
                     end
-                    QMAX: begin
-                        if (lane_abs_max > maximum)
-                            maximum <= lane_abs_max;
+                    QMAX, QMAX_DRAIN: begin
+                        if (late_valid && lane_max_q > maximum)
+                            maximum <= lane_max_q;
                     end
                     QSTEP: step_size <= next_step == 0 ? 32'd1 : next_step;
                     QPACK: begin
@@ -826,8 +861,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
                     end
                     ROPE_WRITE, ROPE_DRAIN: if (n_state==IDLE) done<=1;
-                    UNPACK: if (last) done<=1;
-                    ADD_WRITE: if (vector_last) done <= 1;
+                    UNPACK_DRAIN, ADD_DRAIN: done <= 1;
                     RMS_WRITE, GLU_WRITE: begin
                         if (output_fire) begin
                             out_index <= out_index + stride;
