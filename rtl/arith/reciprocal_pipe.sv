@@ -17,7 +17,7 @@ module reciprocal_pipe #(
 );
     localparam integer F=QB+4, W=F+1, B=$clog2(DW+1);
     localparam integer ITER=QB<=7 ? 0 : QB<=17 ? 2 : 3;
-    localparam integer LAST=1+2*ITER, END_STAGE=LAST+4;
+    localparam integer LAST=1+3*ITER, END_STAGE=LAST+4;
     initial if (DW<9 || QB<7 || QB>33 || NW<=QB || NW>DW+QB)
         $fatal(1,"unsupported reciprocal geometry");
 
@@ -59,14 +59,17 @@ module reciprocal_pipe #(
         for (k=1;k<=LAST+1;k=k+1) shift[k]<=shift[k-1];
         for (k=1;k<=LAST;k=k+1) normalized[k]<=normalized[k-1];
     end
-    generate for (g=1;g<LAST;g=g+2) begin: refine
+    // Three stages per iteration: D*x, the factor 2 - D*x, then the update.
+    generate for (g=1;g<LAST;g=g+3) begin: refine
         reg [W+DW-1:0] dx;
-        wire [W-1:0] factor = -dx[DW +: W] - W'(|dx[DW-1:0]);
-        wire [2*W-1:0] updated=x[g+1]*factor;
+        reg [W-1:0] factor;
+        wire [2*W-1:0] updated=x[g+2]*factor;
         always @(posedge clk) begin
             dx<=normalized[g]*x[g];
+            factor<= -dx[DW +: W] - W'(|dx[DW-1:0]);
             x[g+1]<=x[g];
-            x[g+2]<=updated[F +: W];
+            x[g+2]<=x[g+1];
+            x[g+3]<=updated[F +: W];
         end
     end endgenerate
 

@@ -16,7 +16,10 @@ module seq_block_table #(
     output wire [PID:0] destination_length, destination_extent,
     input wire [SID-1:0] lookup,
     input wire [PID-1:0] logical_block,
-    output wire [PID-1:0] physical_block
+    output wire [PID-1:0] physical_block,
+    // First block of a sequence, for prefetch hints.
+    input wire [SID-1:0] first_lookup,
+    output wire [PID-1:0] first_block
 );
     localparam integer S=1<<SID, P=1<<PID;
     localparam [7:0] SEED=25, OPEN=26, CLOSE=27;
@@ -49,6 +52,7 @@ module seq_block_table #(
     assign extent=span[query];
     assign active=|live || left!=0;
     assign physical_block=physical[{lookup,logical_block}];
+    assign first_block=physical[{first_lookup,{PID{1'b0}}}];
 
     always @(posedge clk) begin
         if (reset) begin

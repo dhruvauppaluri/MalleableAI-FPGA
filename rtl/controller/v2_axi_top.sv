@@ -142,6 +142,10 @@ module v2_axi_top #(
     // low then, which discards the evaluation, so a stale one cannot dispatch.
     reg [127:0] cmd;
     reg cmd_held, decoded;
+    // A SEQ_PREFETCH hint resolves its address in three more stages inside the
+    // sequence engine, so its evaluation is taken three cycles later.
+    reg [1:0] hint_age;
+    wire hint_settled = cmd[7:0] != SEQ_PREFETCH || hint_age == 2'd3;
     wire decode_open;
     wire dispatch;
     always @(posedge clk) begin
@@ -149,10 +153,13 @@ module v2_axi_top #(
             cmd <= 128'd0;
             cmd_held <= 1'b0;
             decoded <= 1'b0;
+            hint_age <= 2'd0;
         end else begin
             if (command_valid) cmd <= command;
             cmd_held <= command_valid && !dispatch;
-            decoded <= command_valid && cmd_held && decode_open && !dispatch;
+            decoded <= command_valid && cmd_held && decode_open && !dispatch && hint_settled;
+            hint_age <= !(command_valid && cmd_held && decode_open && !dispatch) ? 2'd0 :
+                        hint_age == 2'd3 ? 2'd3 : hint_age + 1'b1;
         end
     end
 `ifndef SYNTHESIS
@@ -801,7 +808,7 @@ module v2_axi_top #(
 
     v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
         .clk(clk), .reset(reset), .start(scaled_start),
-        .last_query(seq_attend_start ? cmd[114:112] : 3'd0), .stream_mode(seq_attend_start), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
+        .last_query(is_seq_attend ? cmd[114:112] : 3'd0), .stream_mode(is_seq_attend), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
         .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
         .stalled(scaled_stalled),
         .operation(is_seq_attend ? SCALED_ATTEND : transform_op),

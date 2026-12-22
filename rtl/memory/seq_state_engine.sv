@@ -399,14 +399,17 @@ module seq_state_engine #(
 `endif
     wire shared_run=(state==MOVE_ENTRY && position<active_borrowed) || (state==S_ISSUE || state==S_RUN) && page_cursor<active_borrowed;
     wire [SID-1:0] hint_owner=borrowed[src_row]!=0 ? parent_id[src_row] : query_id;
+    reg [SID-1:0] hint_owner_q;
+    wire [PID-1:0] hint_block;
     seq_block_table #(.SID(SID),.PID(PID)) blocks(
         .clk(clk),.reset(reset),.start(page_start && !tail_op && !copy_op && !migrating_op),.command(page_command),
         .legal(table_legal),.active(tables_live),.done(table_done),
         .query_sequence(query_sequence),.opened(opened),.reserved(reserved),.extent(extent),
         .destination_live(destination_live),.destination_length(destination_length),
         .destination_extent(destination_extent),
-        .lookup(state==IDLE ? hint_owner : shared_run ? active_parent : owner),
-        .logical_block(state==IDLE ? {PID{1'b0}} : logical_slot[OFFSET +: PID]),.physical_block(physical_id));
+        .lookup(shared_run ? active_parent : owner),
+        .logical_block(logical_slot[OFFSET +: PID]),.physical_block(physical_id),
+        .first_lookup(hint_owner_q),.first_block(hint_block));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
     wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
     wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
@@ -437,7 +440,10 @@ module seq_state_engine #(
     end
     // ----- Attend: up to four contiguous segments (K window parts, V parts) -----
     reg [1:0] segment;
-    reg filled;
+    // The segment table takes two cycles per fill: counts and slots, then the
+    // products (`filling` marks the second).
+    reg filled, filling;
+    reg [POS_BITS-1:0] fill_count, fill_rest, fill_slot;
     reg [ADDR_BITS-1:0] seg_address [0:3];
     reg [31:0] seg_words [0:3];
     wire [ADDR_BITS-1:0] att_head_offset = head * head_stride[layer];
@@ -480,9 +486,18 @@ module seq_state_engine #(
     reg prefix_valid;
     wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
     wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
-    // Sample logical block zero at dispatch, before the next FIFO command.
-    wire [ADDR_BITS-1:0] hint_base=key_base[ql]+(query_sequence==0 ? 0 :
-        ADDR_BITS'(physical_id)*BLOCK_TOKENS*head_dim[ql]*4);
+    // Address of logical block zero, in three stages from a command held
+    // still: the owning sequence, its first physical block, then the address.
+    // prefetch_legal is valid HINT_STAGES cycles after the query settles; the
+    // top holds a SEQ_PREFETCH that long before it samples it.
+    reg [PID-1:0] hint_block_q;
+    reg [ADDR_BITS-1:0] hint_base;
+    always @(posedge clk) begin
+        hint_owner_q <= hint_owner;
+        hint_block_q <= hint_block;
+        hint_base <= key_base[ql]+(query_sequence==0 ? 0 :
+            ADDR_BITS'(hint_block_q)*BLOCK_TOKENS*head_dim[ql]*4);
+    end
     wire hint_source_ok=query_sequence==0 ? !tables_live :
         pool_ok && (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
         query_head*BW<=64'(published)*head_dim[ql] &&
@@ -565,8 +580,17 @@ module seq_state_engine #(
         end
     end
 
-    wire [31:0] beat_available = BW - {{(31-WORD_SEL){1'b0}}, gear_skip};
-    wire [31:0] beat_kept = gear_take < beat_available ? gear_take : beat_available;
+    // min(gear_take, BW - gear_skip), updated wherever either changes.
+    reg [WORD_SEL:0] beat_kept;
+    function automatic [WORD_SEL:0] keep_of(input [31:0] take, input [WORD_SEL-1:0] skip);
+        keep_of = take < 32'(BW) - 32'(skip) ? take[WORD_SEL:0] : (WORD_SEL+1)'(BW) - {1'b0,skip};
+    endfunction
+    wire [31:0] take_left = gear_take - 32'(beat_kept);
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && gear_accept && beat_kept !== keep_of(gear_take, gear_skip[WORD_SEL-1:0]))
+            $fatal(1, "registered beat count %0d differs from take %0d skip %0d", beat_kept, gear_take, gear_skip);
+`endif
     reg [31:0] gear_next [0:GW-1];
     integer gi;
     reg [$clog2(GW+1)-1:0] base_count;
@@ -583,7 +607,7 @@ module seq_state_engine #(
             gear_next[base_count]=tail_word;
         if (gear_accept)
             for (gi = 0; gi < BW; gi = gi + 1)
-                if (gi < beat_kept)
+                if (gi < 32'(beat_kept))
                     gear_next[base_count + gi] = incoming[32 * (gi + gear_skip) +: 32];
     end
 
@@ -667,6 +691,7 @@ module seq_state_engine #(
             gear_take <= 0;
             segment <= 0;
             filled <= 0;
+            filling <= 0;
         end else begin
             done <= 0;
             if (page_start || cfg_write || state_write_start ||
@@ -700,11 +725,12 @@ module seq_state_engine #(
             for (gi = 0; gi < GW; gi = gi + 1)
                 gear[gi] <= gear_next[gi];
             gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
-                          (gear_accept ? beat_kept[$clog2(GW+1)-1:0] : 0) + tail_push;
+                          (gear_accept ? ($clog2(GW+1))'(beat_kept) : 0) + tail_push;
             if (gear_accept && replay != 0) replay <= replay - 1'b1;
             if (gear_accept) begin
                 gear_skip <= 0;
-                gear_take <= gear_take - beat_kept;
+                gear_take <= take_left;
+                beat_kept <= keep_of(take_left, {WORD_SEL{1'b0}});
             end
 
             case (state)
@@ -965,29 +991,36 @@ module seq_state_engine #(
                     end
                 end
                 S_ISSUE: begin
-                    if (!filled && paged && page_cursor>=committed_end) begin
+                    if (!filled && !filling && paged && page_cursor>=committed_end) begin
                         tail_index<=3'(page_cursor-committed_end);
                         component<=0;
                         tail_valid<=0;
                         state<=T_READ;
+                    end else if (!filled && !filling) begin
+                        fill_count<=paged ? run_count : part_one;
+                        fill_rest<=part_two;
+                        fill_slot<=paged ? physical_slot : att_first_slot;
+                        filling<=1;
                     end else if (!filled && paged) begin
-                        seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(physical_slot)*entry_bytes;
-                        seg_words[0]<=32'(run_count)*dim32;
+                        seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(fill_slot)*entry_bytes;
+                        seg_words[0]<=32'(fill_count)*dim32;
                         segment<=0;
                         filled<=1;
+                        filling<=0;
                     end else if (!filled) begin
                         // Keys: one or two parts; then values likewise.
                         seg_address[0] <= key_base[layer] + att_head_offset +
-                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
-                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, fill_slot} * entry_bytes;
+                        seg_words[0] <= {{(32-POS_BITS){1'b0}}, fill_count} * dim32;
                         seg_address[1] <= key_base[layer] + att_head_offset;
-                        seg_words[1] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        seg_words[1] <= {{(32-POS_BITS){1'b0}}, fill_rest} * dim32;
                         seg_address[2] <= value_base[layer] + att_head_offset +
-                            {{(ADDR_BITS-POS_BITS){1'b0}}, att_first_slot} * entry_bytes;
-                        seg_words[2] <= {{(32-POS_BITS){1'b0}}, part_one} * dim32;
+                            {{(ADDR_BITS-POS_BITS){1'b0}}, fill_slot} * entry_bytes;
+                        seg_words[2] <= {{(32-POS_BITS){1'b0}}, fill_count} * dim32;
                         seg_address[3] <= value_base[layer] + att_head_offset;
-                        seg_words[3] <= {{(32-POS_BITS){1'b0}}, part_two} * dim32;
+                        seg_words[3] <= {{(32-POS_BITS){1'b0}}, fill_rest} * dim32;
                         filled <= 1;
+                        filling <= 0;
                         segment <= 0;
                     end else if (seg_words[segment] == 0) begin
                         // Empty second part (no wrap): skip it.
@@ -1000,6 +1033,7 @@ module seq_state_engine #(
                         if (hit) prefix_valid <= 0;
                         gear_skip <= seg_address[segment][SIZE-1:2];
                         gear_take <= seg_words[segment];
+                        beat_kept <= keep_of(seg_words[segment], seg_address[segment][SIZE-1:2]);
                         state <= S_RUN;
                     end
                 end
@@ -1014,8 +1048,8 @@ module seq_state_engine #(
                             state <= IDLE;
                         end else if (paged) begin
                             filled<=0;
-                            if (page_cursor+run_count<position) begin
-                                page_cursor<=page_cursor+run_count;
+                            if (page_cursor+fill_count<position) begin
+                                page_cursor<=page_cursor+fill_count;
                                 state<=S_ISSUE;
                             end else if (!value_pass) begin
                                 page_cursor<=att_first;
