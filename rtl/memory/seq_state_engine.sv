@@ -359,10 +359,18 @@ module seq_state_engine #(
     wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-9){1'b0}}, head_dim[layer]} << 2;
 
     // ----- Append: read one head's words, then write the beats they touch -----
-    reg [31:0] words [0:MAX_HEAD_DIM-1];
+    // Words are stored where the bus needs them: line r, lane j holds the word
+    // for lane j of the entry's r-th beat. Writing a beat then selects one of
+    // LINES lines instead of routing every word to every lane.
+    localparam integer LINES = (MAX_HEAD_DIM + 2*BW - 2) / BW;
+    localparam integer LINE_BITS = $clog2(LINES);
+    reg [31:0] line_word [0:LINES*BW-1];
+    reg [LINES*BW-1:0] line_valid;
+    reg [WORD_SEL-1:0] entry_offset;      // word offset of the entry in its first beat
+    reg [LINE_BITS-1:0] beat_line;
     reg [8:0] read_issue, read_capture;
     reg capture_pending;
-    reg [ADDR_BITS-1:0] entry_address, beat_address, last_beat_address;
+    reg [ADDR_BITS-1:0] beat_address, last_beat_address;
     reg paged;
     reg [SID-1:0] owner;
     reg [POS_BITS-1:0] page_cursor;
@@ -418,20 +426,15 @@ module seq_state_engine #(
     reg [8*DATA_BYTES-1:0] beat_data;
     reg [DATA_BYTES-1:0] beat_strobe;
     integer wi;
-    reg [ADDR_BITS-1:0] word_address;
     always @* begin
         beat_data = 0;
         beat_strobe = 0;
-        for (wi = 0; wi < MAX_HEAD_DIM; wi = wi + 1) begin
-            word_address = entry_address + wi * 4;
-            if (wi < head_dim[layer] &&
-                (word_address >> SIZE) == (beat_address >> SIZE)) begin
-                beat_data[32 * word_address[SIZE-1:2] +: 32] = words[wi];
-                beat_strobe[4 * word_address[SIZE-1:2] +: 4] = 4'hf;
+        for (wi = 0; wi < BW; wi = wi + 1)
+            if (line_valid[32'(beat_line)*BW + wi]) begin
+                beat_data[32*wi +: 32] = line_word[32'(beat_line)*BW + wi];
+                beat_strobe[4*wi +: 4] = 4'hf;
             end
-        end
     end
-
     // ----- Attend: up to four contiguous segments (K window parts, V parts) -----
     reg [1:0] segment;
     reg filled;
@@ -546,6 +549,20 @@ module seq_state_engine #(
             tail_ram[tail_base+TAW'(read_capture)]<=scratch_data;
         if (tail_fetch || (publishing && state==A_READ && read_issue<head_dim[layer]))
             tail_word<=tail_ram[tail_base+TAW'(state==T_READ ? component : read_issue)];
+    end
+
+    // read_capture + entry_offset is {line, lane} of the captured word.
+    wire [31:0] line_slot = 32'(read_capture) + 32'(entry_offset);
+    always @(posedge clk) begin
+        // append_address depends only on registers that hold still for all of
+        // A_READ. Its first cycle captures nothing, so the offset is ready.
+        if (state == A_READ && !capture_pending) begin
+            entry_offset <= append_address[SIZE-1:2];
+            line_valid <= 0;
+        end else if (state == A_READ) begin
+            line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_data;
+            line_valid[line_slot[LINE_BITS+WORD_SEL-1:0]] <= 1'b1;
+        end
     end
 
     wire [31:0] beat_available = BW - {{(31-WORD_SEL){1'b0}}, gear_skip};
@@ -840,7 +857,6 @@ module seq_state_engine #(
                 // Present read addresses source..source+dim-1; capture one cycle later.
                 A_READ: begin
                     if (capture_pending) begin
-                        words[read_capture] <= publishing ? tail_word : scratch_data;
                         read_capture <= read_capture + 1'b1;
                     end
                     if (read_issue < head_dim[layer]) begin
@@ -865,7 +881,7 @@ module seq_state_engine #(
                                 state<=IDLE;
                             end
                         end else begin
-                            entry_address <= append_address;
+                            beat_line <= 0;
                             beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                             last_beat_address <= (append_address + entry_bytes - 1'b1) &
                                                  ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
@@ -898,6 +914,7 @@ module seq_state_engine #(
                         state <= IDLE;
                     end else if (beat_address != last_beat_address) begin
                         beat_address <= beat_address + DATA_BYTES;
+                        beat_line <= beat_line + 1'b1;
                         state <= A_BEAT;
                     end else if (!value_pass) begin
                         value_pass <= 1;

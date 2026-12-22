@@ -453,8 +453,8 @@ module seq_state_engine_tb #(
         do_append(2, 20, 0);
         do_attend(2, 0, 21, 0);
 
-        $display("PASS: seq_state_engine %0d commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=%0d lanes=%0d stall_mode=%0d",
-                 ops + 4, HEAD_DIM, ATT_LANES, stall_mode);
+        $display("PASS: seq_state_engine %0d commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=%0d lanes=%0d bus_bytes=%0d stall_mode=%0d",
+                 ops + 4, HEAD_DIM, ATT_LANES, DATA_BYTES, stall_mode);
         $finish;
     end
 endmodule
