@@ -1,4 +1,17 @@
-# V2 next steps · 2026-12-19
+# V2 next steps · 2026-12-22
+
+## Measure Stage 1b in Vivado
+
+The structural cuts are written and bit-exact in simulation
+([34](handoffs/34-registered-decode.md), [35](handoffs/35-append-beats.md),
+[36](handoffs/36-qwen-memories.md)). Their timing and area are unknown.
+
+1. Run `tools/f2/run_synth.sh stage1b` and `tools/f2/run_synth.sh stage1b-hier -flatten none`.
+2. Run `qwen_ooc.tcl` with 8 lanes and 128-byte streams, once with block RAM scratch and
+   once with UltraRAM (commands in handoff 36). Pick one from slack and block RAM use.
+3. Check that the attention sums map to LUTRAM and `sequence_state` LUTs fall.
+4. Rank the path families again. Then add input delays and `HD.CLK_SRC`, and try a
+   first out-of-context place and route at 5 ns.
 
 ## F2 Stage 1 timing (2026-12-19, branch claude/f2-stage1-timing)
 

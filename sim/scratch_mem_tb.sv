@@ -4,7 +4,8 @@
 // single-word writes, many simultaneous reads, out-of-range reads.
 // Stimulus changes just after the rising edge; reads are checked mid-cycle
 // against the state committed by earlier edges.
-module scratch_mem_tb #(parameter integer SYNC_READ = 0, parameter integer WRITE_STAGE = 0);
+module scratch_mem_tb #(parameter integer SYNC_READ = 0, parameter integer WRITE_STAGE = 0,
+                         parameter integer ULTRA = 0);
     localparam integer WORDS = 1024, BANKS = 8, RPORTS = 5;
     reg clk = 0;
     always #5 clk = !clk;
@@ -14,7 +15,7 @@ module scratch_mem_tb #(parameter integer SYNC_READ = 0, parameter integer WRITE
     reg [16*RPORTS-1:0] ra = 0;
     wire [32*RPORTS-1:0] rd;
     scratch_mem #(.WORDS(WORDS), .BANKS(BANKS), .RPORTS(RPORTS), .SYNC_READ(SYNC_READ),
-                  .WRITE_STAGE(WRITE_STAGE)) dut (
+                  .WRITE_STAGE(WRITE_STAGE), .ULTRA(ULTRA)) dut (
         .clk(clk), .write_enable(we), .write_address(wa), .write_data(wd),
         .read_address(ra), .read_data(rd));
 
@@ -97,7 +98,7 @@ module scratch_mem_tb #(parameter integer SYNC_READ = 0, parameter integer WRITE
         we = 0;
         @(negedge clk);
         if (errors == 0 && reads_checked > 10000)
-            $display("PASS: scratch_mem (sync_read=%0d write_stage=%0d) banked writes and %0d replicated read ports match the reference (%0d reads)", SYNC_READ, WRITE_STAGE, RPORTS, reads_checked);
+            $display("PASS: scratch_mem (sync_read=%0d write_stage=%0d ultra=%0d) banked writes and %0d replicated read ports match the reference (%0d reads)", SYNC_READ, WRITE_STAGE, ULTRA, RPORTS, reads_checked);
         else
             $fatal(1, "scratch_mem mismatches: %0d (reads checked %0d)", errors, reads_checked);
         $finish;
