@@ -1,5 +1,30 @@
 # V2 next steps · 2026-12-22
 
+## Agreed order (owner, 2026-12-22)
+
+1. **Core timing.** Repeat place, rank, fix and re-test until the Qwen3-size core meets
+   5 ns after routing, then 4 ns (250 MHz).
+2. **F2 shell.** HBM, host control, command ring and clock crossings; time the whole design.
+3. **Card.** Build the image (AFI), load it, check output tokens against the bit-exact
+   reference, then measure time to first token, inter-token latency and tokens/s.
+   Creating the AFI and any new paid resource still needs the owner's yes.
+4. **Learned scheduler (SSM) study.** A small host-side model reads the
+   [hardware counters](TELEMETRY.md) as a sequence and predicts the cost of each legal
+   runtime setting. The scheduler picks the cheapest, including switching cost. Metrics:
+   latency, time to first token, inter-token latency, tokens/s, utilisation, memory
+   stalls and scheduling overhead, on held-out workloads.
+
+Conditions for step 4:
+
+- Compare with static, analytical, linear, MLP and GRU predictors
+  (`optimizer/temporal.py`), not only with the SSM.
+- An earlier decoder experiment found equal cycles for the fixed eight-column and SSM
+  policies ([PROJECT_STATE](PROJECT_STATE.md)), because one setting always won. First
+  sweep the runtime settings on the card (prefetch, batch, block layout, placement) and
+  measure how far the best setting per workload beats the best fixed one. If that gap is
+  small, no predictor can help, and new runtime settings come first.
+- The gap on the card, not simulated cycles, decides whether the SSM is worth training.
+
 ## F2 timing after Stage 1c
 
 Qwen3-size WNS is -1.466 ns at 4 ns after synthesis, with UltraRAM scratch
