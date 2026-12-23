@@ -51,6 +51,27 @@ card](evidence/f2-wide-20261223/card/README.md), bit for bit.
 3. **An image from the c8 source**, which holds the reset fix
    ([handoff 40](handoffs/40-wide-engine-timing.md)).
 
+## Direction under discussion: a small model inside the accelerator (2026-12-23)
+
+The study so far put small models where little could be won (scheduling, 2.2%) or where their time
+cost more than they won (guesses on the host). Two better places, neither built nor tested here:
+
+| | Read fewer past tokens | Guess several tokens ahead |
+| --- | --- | --- |
+| Estimate | About 2.1x at 700 tokens if 75% of the past is skipped (from the measured step line, picker's cost not included) | (1 + p) / cost of a pair: at p = 0.6, 1.03x at today's 1.56, 1.14x at 1.4, 1.33x at 1.2 (guesser's cost not included) |
+| Output | No longer exact; needs a quality gate | Exact |
+| Hardware | A picker, and a reader that skips cache entries | Guesser on the card, and a second position that costs less |
+| Known work | [KVpop](https://arxiv.org/abs/2607.05061) (learned eviction, first shown with an xLSTM scorer; Qwen3-4B keeps 98% of its score on two maths benchmarks at 75% compression), [TokenButler](https://arxiv.org/abs/2503.07518); hardware: [Titanus](https://arxiv.org/abs/2505.17787), [FAST-Prefill](https://arxiv.org/abs/2602.20515) (prompt only) | [H-Spec](https://arxiv.org/abs/2609.24197) (Mamba from the target's last hidden state, block of drafts), [Mamba Drafters](https://arxiv.org/abs/2506.01206); hardware: [SPECTRA](https://arxiv.org/abs/2609.24847), [SpecMamba](https://arxiv.org/abs/2509.19873) (Mamba target) |
+
+Neither idea is new. A short search found no FPGA design that puts such an SSM beside a transformer it
+serves; search further before claiming that. What could be new is the measured worth on a card, with
+all costs counted.
+
+First step, on the laptop only: skip past tokens in Qwen3-0.6B with simple rules (recent window, first
+tokens, attention sums), then with a small model with and without memory, and measure agreement with the
+full model. Fix the texts, the measure and the lowest acceptable quality before looking at results. Stop if the rules
+already reach what a model could, or if quality fails at every useful level.
+
 ## F2 timing after Stage 1c (superseded by handoff 38)
 
 Qwen3-size WNS is -1.466 ns at 4 ns after synthesis, with UltraRAM scratch
