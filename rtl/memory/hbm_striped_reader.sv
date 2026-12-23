@@ -21,6 +21,11 @@
 // ((chunk / LANES) * STRIPE_BYTES + offset), as a pseudo-channel port without
 // the HBM switch expects; 0 presents the global address.
 //
+// The merged beat is registered before it leaves the module: the lane FIFOs of a
+// wide build spread over a large area, so their read and the lane select take a
+// cycle of their own. A two-beat output slice keeps out_ready out of the FIFO
+// read and still sustains one beat per cycle. `done` follows the last beat taken.
+//
 // Errors are sticky: no new bursts, outstanding beats are drained and dropped,
 // and completion reports the error once every lane is quiet.
 module hbm_striped_reader #(
@@ -30,7 +35,7 @@ module hbm_striped_reader #(
     parameter integer STRIPE_BYTES = 4096,
     parameter integer MAX_BURST = 16,
     parameter integer OUTSTANDING = 4,
-    parameter integer LANE_FIFO = 64,
+    parameter integer LANE_FIFO = 64,             // most beats buffered per lane
     parameter integer ORDER_DEPTH = 64,
     parameter integer LOCAL_ADDRESSING = 0
 ) (
@@ -63,9 +68,16 @@ module hbm_striped_reader #(
     localparam integer SIZE = $clog2(DATA_BYTES);
     localparam integer STRIPE_BITS = $clog2(STRIPE_BYTES);
     localparam integer LANE_BITS = LANES > 1 ? $clog2(LANES) : 1;
-    localparam integer FIFO_PTR = $clog2(LANE_FIFO);
     localparam integer ORDER_PTR = $clog2(ORDER_DEPTH);
     localparam integer CHUNK_BEATS = STRIPE_BYTES / DATA_BYTES;
+    // A burst never leaves its chunk, so wide beats need fewer entries than
+    // LANE_FIFO allows: every outstanding burst for one or two lanes, two bursts
+    // with four or more, where the other lanes cover the latency.
+    localparam integer BURST_BEATS = CHUNK_BEATS < MAX_BURST ? CHUNK_BEATS : MAX_BURST;
+    localparam integer WANTED = (LANES >= 4 ? 2 : OUTSTANDING) * BURST_BEATS;
+    localparam integer USEFUL = WANTED < 64 ? 64 : 1 << $clog2(WANTED);
+    localparam integer DEPTH = USEFUL < LANE_FIFO ? USEFUL : LANE_FIFO;
+    localparam integer FIFO_PTR = $clog2(DEPTH);
 
     initial begin
         if ((LANES & (LANES - 1)) != 0 || LANES < 1)
@@ -74,7 +86,7 @@ module hbm_striped_reader #(
             $fatal(1, "STRIPE_BYTES must be a power of two from DATA_BYTES to 4096");
         if (MAX_BURST < 1 || MAX_BURST > 256)
             $fatal(1, "MAX_BURST must be 1 to 256 beats");
-        if ((LANE_FIFO & (LANE_FIFO - 1)) != 0 || LANE_FIFO < MAX_BURST)
+        if ((LANE_FIFO & (LANE_FIFO - 1)) != 0 || LANE_FIFO < BURST_BEATS)
             $fatal(1, "LANE_FIFO must be a power of two holding one burst");
         if ((ORDER_DEPTH & (ORDER_DEPTH - 1)) != 0)
             $fatal(1, "ORDER_DEPTH must be a power of two");
@@ -114,7 +126,7 @@ module hbm_striped_reader #(
     reg [ORDER_PTR:0] order_count;
     reg [8:0] head_left;          // beats still to deliver of the head burst
 
-    wire [31:0] lane_free = LANE_FIFO - {{(31-FIFO_PTR){1'b0}}, fifo_count[burst_lane]} -
+    wire [31:0] lane_free = DEPTH - {{(31-FIFO_PTR){1'b0}}, fifo_count[burst_lane]} -
                             {16'd0, in_flight[burst_lane]};
     wire reserve = active && !failed && issue_left != 0 && !ar_pending[burst_lane] &&
                    outstanding[burst_lane] < OUTSTANDING && lane_free >= burst &&
@@ -124,15 +136,37 @@ module hbm_striped_reader #(
     wire [LANE_BITS-1:0] merge_lane = order_lane[order_head];
     wire merge_has_burst = order_count != 0;
     wire merge_data_ready = merge_has_burst && fifo_count[merge_lane] != 0;
-    assign out_valid = merge_data_ready && !failed;
-    wire pop = out_valid && out_ready;
+    reg [8*DATA_BYTES-1:0] merged_data, out_beat, spare_beat;
+    reg merged_valid, out_full, spare_valid;
+    wire merged_go = merged_valid && !spare_valid;
+    wire drained = !merged_valid && !out_full && !spare_valid;
+    assign out_valid = out_full && !failed;
+    assign out_data = out_beat;
+    wire pop = merge_data_ready && !failed && (!merged_valid || !spare_valid);
     wire [8:0] merge_left = head_left == 0 ? order_beats[order_head] : head_left;
 
     reg [8*DATA_BYTES-1:0] lane_head_data [0:LANES-1];
-    assign out_data = lane_head_data[merge_lane];
-
+    wire finishing;
     reg [LANES-1:0] beat_now, last_now, error_now;
     wire any_error = |error_now;
+    always @(posedge clk) begin
+        if (pop) merged_data <= lane_head_data[merge_lane];
+        if (out_ready || !out_full) out_beat <= spare_valid ? spare_beat : merged_data;
+        else if (merged_go) spare_beat <= merged_data;
+        if (reset || (finishing && (failed || any_error))) begin
+            merged_valid <= 0;
+            out_full <= 0;
+            spare_valid <= 0;
+        end else begin
+            if (pop) merged_valid <= 1;
+            else if (merged_go) merged_valid <= 0;
+            if (out_ready || !out_full) begin
+                out_full <= spare_valid || merged_go;
+                spare_valid <= 0;
+            end else if (merged_go) spare_valid <= 1;
+        end
+    end
+
     integer l;
     always @* begin
         for (l = 0; l < LANES; l = l + 1) begin
@@ -150,12 +184,12 @@ module hbm_striped_reader #(
                 quiet = 0;
     end
     assign request_ready = !active;
-    wire finishing = active && quiet &&
-                     ((failed || any_error) || (issue_left == 0 && order_count == 0));
+    assign finishing = active && quiet &&
+                     ((failed || any_error) || (issue_left == 0 && order_count == 0 && drained));
 
     genvar g;
     generate for (g = 0; g < LANES; g = g + 1) begin : lane
-        reg [8*DATA_BYTES-1:0] fifo [0:LANE_FIFO-1];
+        reg [8*DATA_BYTES-1:0] fifo [0:DEPTH-1];
         assign m_axi_araddr[g*ADDR_BITS +: ADDR_BITS] = ar_address[g];
         assign m_axi_arlen[8*g +: 8] = ar_length[g];
         assign m_axi_arsize[3*g +: 3] = SIZE[2:0];
@@ -275,7 +309,7 @@ module hbm_striped_reader #(
                 if (done) assert (error);
             end
             if (done) begin
-                assert (!active && order_count == 0);
+                assert (!active && order_count == 0 && drained);
                 if (!error) assert (remaining == 0);
                 saw_bus_error <= 0;
             end
@@ -283,7 +317,7 @@ module hbm_striped_reader #(
                 expected_address <= request_address;
                 remaining <= request_beats;
             end
-            if (pop) begin
+            if (out_valid && out_ready) begin
                 assert (remaining != 0);
                 assert (out_data[ADDR_BITS-1:0] == expected_address);
                 expected_address <= expected_address + DATA_BYTES;
@@ -316,7 +350,7 @@ module hbm_striped_reader #(
                 offset <= 0;
             end else begin
                 assert (m_axi_rready[g]);
-                assert (fifo_count[g] + in_flight[g] <= LANE_FIFO);
+                assert (fifo_count[g] + in_flight[g] <= DEPTH);
                 assert (queued + ar_pending[g] == outstanding[g]);
                 assert (queued <= OUTSTANDING);
                 if (done)

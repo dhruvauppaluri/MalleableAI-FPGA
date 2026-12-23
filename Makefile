@@ -370,7 +370,7 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 # addressing). Results must be bit-identical to one lane.
 .PHONY: test-v2-hbm
 HBM_TB_RTL = $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
-HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0
+HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0 1_128_128_4096_0 8_128_128_4096_0
 test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(BUILD_DIR)/axi_lane_adapter_tb.out \
 		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm_bench_tb.out test-v2-seq
 	@for c in $(HBM_READER_CONFIGS); do $(VVP) $(BUILD_DIR)/hbm_reader_$$c.out +stall_mode=1 | grep -E '^PASS' || exit 1; done
@@ -716,7 +716,9 @@ test-v2-vector-outputs: $(foreach n,1 2 4 8,$(BUILD_DIR)/scaled_vl$(n)/Vv2_axi_t
 	done
 
 .PHONY: test-v2-paged-attention
-test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb
+# scaled_ultra covers the staged tail in UltraRAM.
+test-v2-paged-attention: $(BUILD_DIR)/scaled_checkpoint/Vv2_axi_top_tb $(BUILD_DIR)/hbm32/Vv2_axi_top_tb \
+		$(BUILD_DIR)/scaled_ultra/Vv2_axi_top_tb
 	$(PYTHON) -m sim.paged_attention $(BUILD_DIR)/paged
 	$(PYTHON) -m sim.sequence_tail $(BUILD_DIR)/paged_tail
 	@set -e; for tb in $^; do \

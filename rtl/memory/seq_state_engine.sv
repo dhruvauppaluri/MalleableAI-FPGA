@@ -37,6 +37,7 @@ module seq_state_engine #(
     parameter integer POS_BITS = 24,
     parameter integer LAYERS = 32,
     parameter integer TAIL_WORDS=1024,
+    parameter integer TAIL_ULTRA=0,               // staged tail in UltraRAM
     parameter integer BLOCK_TOKENS=32, PID=7, SID=2,
     parameter integer MAX_HEAD_DIM = 8,
     parameter integer VLANES = 4,
@@ -476,12 +477,15 @@ module seq_state_engine #(
     wire [8*DATA_BYTES-1:0] reader_data;
     // ----- Gearbox: beats of BW words -> ATT_LANES-word stream -----
     // gear_skip leading words of the next beat belong to the previous region,
-    // gear_take words of the request remain to be kept.
+    // gear_take words of the request remain to be kept. A beat is first shifted
+    // to word 0 (align_*), then inserted behind the words already queued.
     localparam integer GW = 2 * BW;
     reg [31:0] gear [0:GW-1];
     reg [$clog2(GW+1)-1:0] gear_count;
     reg [WORD_SEL:0] gear_skip;
     reg [31:0] gear_take;
+    reg [8*DATA_BYTES-1:0] align_data;
+    reg [WORD_SEL:0] align_count;                 // 0: empty
     wire gear_pop = att_valid && att_ready;
     // Store complete beats. Replay them through the same gearbox while
     // the striped reader is fetching the rest of the first K segment.
@@ -519,7 +523,8 @@ module seq_state_engine #(
         hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
         hint_capacity;
     wire warming = state == P_READ;
-    wire gear_accept = (replay != 0 || reader_valid) && gear_count <= BW && gear_take != 0;
+    wire align_take = align_count != 0 && gear_count <= BW;
+    wire gear_accept = (replay != 0 || reader_valid) && (align_count == 0 || gear_count <= BW) && gear_take != 0;
     wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;
     wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
     wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
@@ -560,32 +565,83 @@ module seq_state_engine #(
     // use the same synchronous scratch capture as the ordinary append.
     localparam integer TAIL_DEPTH=LAYERS*16*TAIL_WORDS;
     localparam integer TAW=$clog2(TAIL_DEPTH);
-    (* ram_style = "block" *) reg [31:0] tail_ram [0:TAIL_DEPTH-1];
-    reg [31:0] tail_word;
-    reg staging, publishing;
+    // The RAM is large (448 block RAM tiles for 28 layers), so a read takes
+    // TAIL_LATENCY cycles: registered address, RAM, then pipeline registers
+    // that the RAM cascade can absorb. Writes are registered too.
+    localparam integer TAIL_LATENCY=5;
     reg [2:0] tail_index;
-    reg [8:0] component;
-    reg tail_valid;
+    reg [8:0] component, pushed;
+    reg [TAIL_LATENCY-1:0] tail_live;             // reads in flight, newest first
+    reg [2:0] tail_flight;                        // number of them
+    reg [TAW-1:0] tail_ra, tail_wa;
+    reg tail_we;
+    reg [31:0] tail_wd;
+    // tail_word holds the read whose tail_live bit is the last one.
+    wire [31:0] tail_word;
+    reg staging, publishing;
     wire [TAW-1:0] tail_base=TAW'(((32'(layer)*8+32'(tail_index))*2+32'(value_pass))*TAIL_WORDS+
                                      32'(head)*32'(head_dim[layer]));
-    wire tail_push=state==T_READ && tail_valid && gear_count<GW;
-    wire tail_fetch=state==T_READ && (!tail_valid || tail_push) && component<head_dim[layer];
+    // Every read in flight already has a free gearbox word.
+    wire tail_push=state==T_READ && tail_live[TAIL_LATENCY-1];
+    wire tail_fetch=state==T_READ && align_count==0 && component<head_dim[layer] &&
+                    32'(gear_count)+32'(tail_flight)<GW;
+    wire tail_publish=publishing && state==A_READ && read_issue<head_dim[layer];
+    // A word reaches the append line one cycle after its scratch read, or
+    // TAIL_LATENCY cycles after its tail read.
+    wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_pending;
     always @(posedge clk) begin
-        if (state==A_READ && staging && capture_pending)
-            tail_ram[tail_base+TAW'(read_capture)]<=scratch_data;
-        if (tail_fetch || (publishing && state==A_READ && read_issue<head_dim[layer]))
-            tail_word<=tail_ram[tail_base+TAW'(state==T_READ ? component : read_issue)];
+        tail_we<=state==A_READ && staging && capture_pending;
+        tail_wa<=tail_base+TAW'(read_capture);
+        tail_wd<=scratch_data;
+        tail_ra<=tail_base+TAW'(state==T_READ ? component : read_issue);
+        if (reset) begin
+            tail_live<=0;
+            tail_flight<=0;
+        end else begin
+            tail_live<={tail_live[TAIL_LATENCY-2:0],tail_fetch || tail_publish};
+            tail_flight<=tail_flight+3'(tail_fetch || tail_publish)-3'(tail_live[TAIL_LATENCY-1]);
+        end
     end
+    genvar ts;
+    generate if (TAIL_ULTRA!=0) begin : tail_ultra
+        // Two words per 64-bit row; the word is selected in the last stage.
+        (* ram_style = "ultra" *) reg [63:0] tail_ram [0:TAIL_DEPTH/2-1];
+        reg [63:0] row [0:TAIL_LATENCY-3];
+        reg [TAIL_LATENCY-3:0] upper;
+        reg [31:0] word;
+        always @(posedge clk) begin
+            if (tail_we && !tail_wa[0]) tail_ram[tail_wa[TAW-1:1]][31:0]<=tail_wd;
+            if (tail_we && tail_wa[0]) tail_ram[tail_wa[TAW-1:1]][63:32]<=tail_wd;
+        end
+        always @(posedge clk) begin
+            row[0]<=tail_ram[tail_ra[TAW-1:1]];
+            upper<={upper[TAIL_LATENCY-4:0],tail_ra[0]};
+            word<=upper[TAIL_LATENCY-3] ? row[TAIL_LATENCY-3][63:32] : row[TAIL_LATENCY-3][31:0];
+        end
+        for (ts=1;ts<=TAIL_LATENCY-3;ts=ts+1) begin : pipe
+            always @(posedge clk) row[ts]<=row[ts-1];
+        end
+        assign tail_word=word;
+    end else begin : tail_block
+        (* ram_style = "block" *) reg [31:0] tail_ram [0:TAIL_DEPTH-1];
+        reg [31:0] word [0:TAIL_LATENCY-2];
+        always @(posedge clk) if (tail_we) tail_ram[tail_wa]<=tail_wd;
+        always @(posedge clk) word[0]<=tail_ram[tail_ra];
+        for (ts=1;ts<=TAIL_LATENCY-2;ts=ts+1) begin : pipe
+            always @(posedge clk) word[ts]<=word[ts-1];
+        end
+        assign tail_word=word[TAIL_LATENCY-2];
+    end endgenerate
 
     // read_capture + entry_offset is {line, lane} of the captured word.
     wire [31:0] line_slot = 32'(read_capture) + 32'(entry_offset);
     always @(posedge clk) begin
         // append_address depends only on registers that hold still for all of
         // A_READ. Its first cycle captures nothing, so the offset is ready.
-        if (state == A_READ && !capture_pending) begin
+        if (state == A_READ && !capture) begin
             entry_offset <= append_address[SIZE-1:2];
             line_valid <= 0;
-        end else if (state == A_READ) begin
+        end else if (state == A_READ && capture) begin
             line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_data;
             line_valid[line_slot[LINE_BITS+WORD_SEL-1:0]] <= 1'b1;
         end
@@ -616,10 +672,10 @@ module seq_state_engine #(
         end
         if (tail_push)
             gear_next[base_count]=tail_word;
-        if (gear_accept)
+        if (align_take)
             for (gi = 0; gi < BW; gi = gi + 1)
-                if (gi < 32'(beat_kept))
-                    gear_next[base_count + gi] = incoming[32 * (gi + gear_skip) +: 32];
+                if (gi < 32'(align_count))
+                    gear_next[base_count + gi] = align_data[32 * gi +: 32];
     end
 
     // ----- STATE write: ATT_LANES-word chunks into aligned beats -----
@@ -656,8 +712,8 @@ module seq_state_engine #(
                 borrowed[clear_layer]<=0;
             staging<=0;
             publishing<=0;
-            tail_valid<=0;
             component<=0;
+            pushed<=0;
             tail_index<=0;
             committed_end<=0;
             paged<=0;
@@ -698,6 +754,7 @@ module seq_state_engine #(
             m_axi_wdata <= 0;
             m_axi_wstrb <= 0;
             gear_count <= 0;
+            align_count <= 0;
             gear_skip <= 0;
             gear_take <= 0;
             segment <= 0;
@@ -736,7 +793,10 @@ module seq_state_engine #(
             for (gi = 0; gi < GW; gi = gi + 1)
                 gear[gi] <= gear_next[gi];
             gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
-                          (gear_accept ? ($clog2(GW+1))'(beat_kept) : 0) + tail_push;
+                          (align_take ? ($clog2(GW+1))'(align_count) : 0) + tail_push;
+            if (gear_accept) align_count <= beat_kept;
+            else if (align_take) align_count <= 0;
+            if (gear_accept) align_data <= incoming >> (32 * gear_skip[WORD_SEL-1:0]);
             if (gear_accept && replay != 0) replay <= replay - 1'b1;
             if (gear_accept) begin
                 gear_skip <= 0;
@@ -850,6 +910,7 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        align_count <= 0;
                         gear_skip <= 0;
                         gear_take <= 0;
                         state <= S_ISSUE;
@@ -883,6 +944,7 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        align_count <= 0;
                         gear_skip <= 0;
                         gear_take <= 0;
                         state <= S_ISSUE;
@@ -893,7 +955,7 @@ module seq_state_engine #(
                 end
                 // Present read addresses source..source+dim-1; capture one cycle later.
                 A_READ: begin
-                    if (capture_pending) begin
+                    if (capture) begin
                         read_capture <= read_capture + 1'b1;
                     end
                     if (read_issue < head_dim[layer]) begin
@@ -901,7 +963,7 @@ module seq_state_engine #(
                         capture_pending <= 1;
                     end else
                         capture_pending <= 0;
-                    if (capture_pending && read_capture + 1'b1 == head_dim[layer]) begin
+                    if (capture && read_capture + 1'b1 == head_dim[layer]) begin
                         if (staging) begin
                             read_capture<=0;
                             read_issue<=0;
@@ -1005,7 +1067,7 @@ module seq_state_engine #(
                     if (!filled && !filling && paged && page_cursor>=committed_end) begin
                         tail_index<=3'(page_cursor-committed_end);
                         component<=0;
-                        tail_valid<=0;
+                        pushed<=0;
                         state<=T_READ;
                     end else if (!filled && !filling) begin
                         fill_count<=paged ? run_count : part_one;
@@ -1055,6 +1117,7 @@ module seq_state_engine #(
                             done <= 1;
                             busy <= 0;
                             gear_count <= 0;
+                            align_count <= 0;
                             gear_take <= 0;
                             state <= IDLE;
                         end else if (paged) begin
@@ -1076,11 +1139,9 @@ module seq_state_engine #(
                     end
                 end
                 T_READ: begin
-                    if (tail_fetch) begin
-                        component<=component+1'b1;
-                        tail_valid<=1;
-                    end else if (tail_push) begin
-                        tail_valid<=0;
+                    if (tail_fetch) component<=component+1'b1;
+                    if (tail_push) pushed<=pushed+1'b1;
+                    if (tail_push && pushed+1'b1==head_dim[layer]) begin
                         if (page_cursor+1'b1<position) begin
                             page_cursor<=page_cursor+1'b1;
                             state<=S_ISSUE;
@@ -1092,7 +1153,7 @@ module seq_state_engine #(
                     end
                 end
                 // All requests read; finish when the consumer has taken every word.
-                S_DRAIN: if (gear_count == 0 || (gear_count == ATT_LANES && gear_pop)) begin
+                S_DRAIN: if (align_count == 0 && (gear_count == 0 || (gear_count == ATT_LANES && gear_pop))) begin
                     done <= 1;
                     busy <= 0;
                     state <= IDLE;

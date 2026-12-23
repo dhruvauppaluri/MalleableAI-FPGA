@@ -734,7 +734,7 @@ module v2_axi_top #(
     assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 : !seq_paged_query || seq_age != 2'd0;
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
-                       .TAIL_WORDS(SEQ_TAIL_WORDS), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
+                       .TAIL_WORDS(SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
                        .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
                        .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),

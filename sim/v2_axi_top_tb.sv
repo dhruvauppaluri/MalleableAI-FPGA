@@ -134,7 +134,9 @@ module v2_axi_top_tb #(
     // multi-beat writes with per-word strobes, checks burst legality and that
     // every burst lies in a chunk owned by its lane, and maps local addresses
     // back to the shared memory. w_beats / s_beats count every lane's read beats,
-    // s_write_beats every write beat. A fault index makes that read beat SLVERR.
+    // s_write_beats every write beat. A fault index makes exactly that read beat
+    // SLVERR: beats taken in the same cycle count in lane order, so an index cannot
+    // be stepped over when several lanes deliver at once.
     localparam integer W_QUEUE = 8;
     localparam integer STRIPE_BITS = $clog2(LANE_STRIPE);
     integer w_latency = 12;
@@ -189,20 +191,27 @@ module v2_axi_top_tb #(
     endfunction
 
     integer ml, mw;
-    wire lane_fault = w_beats == w_fault_beat || w_beats == s_fault_beat;
     always_comb begin
         for (ml = 0; ml < L; ml = ml + 1) begin
             hbm_arready[ml] = q_count[ml] < W_QUEUE && (stall_mode == 0 || lane_entropy[ml][0]);
             hbm_rvalid[ml] = r_left[ml] != 0 && cycle % lane_rate == 0 &&
                              !(stall_mode != 0 && !lane_entropy[ml][3] && (stall_mode != 3 || congested));
             hbm_rlast[ml] = r_left[ml] == 1;
-            hbm_rresp[2*ml +: 2] = lane_fault ? 2'b10 : 2'b00;
             for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
                 hbm_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = read_word((r_address[ml] >> 2) + mw);
             hbm_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
             hbm_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
             hbm_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
             hbm_bresp[2*ml +: 2] = snapshot_write_fault ? 2'b10 : 2'b00;
+        end
+    end
+
+    integer fl, fault_ordinal;
+    always_comb begin
+        fault_ordinal = w_beats;
+        for (fl = 0; fl < L; fl = fl + 1) begin
+            hbm_rresp[2*fl +: 2] = fault_ordinal == w_fault_beat || fault_ordinal == s_fault_beat ? 2'b10 : 2'b00;
+            if (hbm_rvalid[fl] && hbm_rready[fl]) fault_ordinal = fault_ordinal + 1;
         end
     end
 

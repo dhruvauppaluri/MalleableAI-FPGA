@@ -142,7 +142,9 @@ module stream_gemv #(
                           n_load_row_base + n_load_word;
 
     // ----- Stream pipeline -----
-    // a0 accept -> a1 products -> a2 group sums -> a3 row dot -> accumulate -> queue.
+    // accept -> s1 activation read -> w registered operands -> m products ->
+    // h sums of four -> g sums of eight -> r sums of 32 -> s2 row dot ->
+    // accumulate -> queue. One beat per cycle throughout.
     reg [15:0] beat_index, row_index;
     reg [31:0] beats_left;
     reg s1_valid, s1_last;
@@ -153,6 +155,15 @@ module stream_gemv #(
     reg [31:0] group_scale [0:GROUP-1];
     reg [8*DATA_BYTES-1:0] s1_weights;
     wire [8*DATA_BYTES*MAX_TOKENS-1:0] s1_act_bus;
+
+    reg w_valid, w_last, h_valid, h_last, r_valid, r_last;
+    reg [15:0] w_row, h_row, r_row;
+    reg [31:0] w_scale, h_scale, r_scale;
+    reg [8*DATA_BYTES-1:0] w_weights;
+    reg [8*DATA_BYTES*MAX_TOKENS-1:0] w_act_bus;
+    reg signed [17:0] half_sum [0:MAX_TOKENS-1][0:2*PARTS-1];
+    localparam integer QUADS = (PARTS + 3) / 4;
+    reg signed [20:0] quad_sum [0:MAX_TOKENS-1][0:QUADS-1];
 
     reg m_valid, m_last;
     reg [15:0] m_row;
@@ -178,8 +189,11 @@ module stream_gemv #(
     reg [RP-1:0] result_head, result_tail;
     reg [7:0] drain_token;
     wire [2:0] lasts_in_flight = (s1_valid && s1_last ? 3'd1 : 3'd0) +
+                                 (w_valid && w_last ? 3'd1 : 3'd0) +
                                  (m_valid && m_last ? 3'd1 : 3'd0) +
+                                 (h_valid && h_last ? 3'd1 : 3'd0) +
                                  (g_valid && g_last ? 3'd1 : 3'd0) +
+                                 (r_valid && r_last ? 3'd1 : 3'd0) +
                                  (s2_valid && s2_last ? 3'd1 : 3'd0);
     wire accept_is_last = beat_index + 16'd1 == row_beats;
     wire queue_room = {1'b0, result_count} + lasts_in_flight < RESULT_DEPTH;
@@ -237,60 +251,75 @@ module stream_gemv #(
         for (gl = 0; gl < DATA_BYTES; gl = gl + 1) begin : lane
             (* use_dsp = "yes" *) reg signed [15:0] product;
             always @(posedge clk)
-                product <= $signed(s1_weights[8*gl +: 8]) *
-                           $signed(s1_act_bus[gt*8*DATA_BYTES + 8*gl +: 8]);
+                product <= $signed(w_weights[8*gl +: 8]) *
+                           $signed(w_act_bus[gt*8*DATA_BYTES + 8*gl +: 8]);
             assign product_bus[16*(gt*DATA_BYTES + gl) +: 16] = product;
         end
     end endgenerate
 
-    // Group sums: eight products per group.
+    // Sums of four products, of eight, of 32, then the row dot.
     integer t, p, l;
-    reg signed [18:0] group_value;
+    reg signed [17:0] half_value;
+    reg signed [20:0] quad_value;
     reg signed [15:0] product_value;
     always @(posedge clk) begin
-        for (t = 0; t < MAX_TOKENS; t = t + 1)
-            for (p = 0; p < PARTS; p = p + 1) begin
-                group_value = 0;
-                for (l = 0; l < 8; l = l + 1) begin
-                    product_value = product_bus[16*(t*DATA_BYTES + 8*p + l) +: 16];
-                    group_value = group_value + product_value;
+        w_weights <= s1_weights;
+        w_act_bus <= s1_act_bus;
+        for (t = 0; t < MAX_TOKENS; t = t + 1) begin
+            for (p = 0; p < 2*PARTS; p = p + 1) begin
+                half_value = 0;
+                for (l = 0; l < 4; l = l + 1) begin
+                    product_value = product_bus[16*(t*DATA_BYTES + 4*p + l) +: 16];
+                    half_value = half_value + product_value;
                 end
-                group_sum[t][p] <= group_value;
+                half_sum[t][p] <= half_value;
             end
+            for (p = 0; p < PARTS; p = p + 1)
+                group_sum[t][p] <= half_sum[t][2*p] + half_sum[t][2*p+1];
+            for (p = 0; p < QUADS; p = p + 1) begin
+                quad_value = 0;
+                for (l = 0; l < 4; l = l + 1)
+                    if (4*p + l < PARTS)
+                        quad_value = quad_value + group_sum[t][4*p + l];
+                quad_sum[t][p] <= quad_value;
+            end
+        end
     end
 
-    // Row dot: sum of the group sums.
     reg signed [31:0] dot_total [0:MAX_TOKENS-1];
     always @* begin
         for (t = 0; t < MAX_TOKENS; t = t + 1) begin
             dot_total[t] = 0;
-            for (p = 0; p < PARTS; p = p + 1)
-                dot_total[t] = dot_total[t] + group_sum[t][p];
+            for (p = 0; p < QUADS; p = p + 1)
+                dot_total[t] = dot_total[t] + quad_sum[t][p];
         end
     end
 
     always @(posedge clk) begin
         if (reset || abort || start) begin
             s1_valid <= 0;
+            w_valid <= 0;
             m_valid <= 0;
+            h_valid <= 0;
             g_valid <= 0;
+            r_valid <= 0;
             s2_valid <= 0;
         end else if (state == STREAM) begin
             s1_valid <= accept_row;
-            m_valid <= s1_valid;
-            g_valid <= m_valid;
-            s2_valid <= g_valid;
+            w_valid <= s1_valid;
+            m_valid <= w_valid;
+            h_valid <= m_valid;
+            g_valid <= h_valid;
+            r_valid <= g_valid;
+            s2_valid <= r_valid;
         end
         if (state == STREAM) begin
-            m_last <= s1_last;
-            m_row <= s1_row;
-            m_scale <= s1_scale;
-            g_last <= m_last;
-            g_row <= m_row;
-            g_scale <= m_scale;
-            s2_last <= g_last;
-            s2_row <= g_row;
-            s2_scale <= g_scale;
+            {w_last, w_row, w_scale} <= {s1_last, s1_row, s1_scale};
+            {m_last, m_row, m_scale} <= {w_last, w_row, w_scale};
+            {h_last, h_row, h_scale} <= {m_last, m_row, m_scale};
+            {g_last, g_row, g_scale} <= {h_last, h_row, h_scale};
+            {r_last, r_row, r_scale} <= {g_last, g_row, g_scale};
+            {s2_last, s2_row, s2_scale} <= {r_last, r_row, r_scale};
             for (t = 0; t < MAX_TOKENS; t = t + 1)
                 s2_dot[t] <= dot_total[t];
         end
