@@ -142,10 +142,11 @@ module v2_axi_top #(
     // low then, which discards the evaluation, so a stale one cannot dispatch.
     reg [127:0] cmd;
     reg cmd_held, decoded;
-    // A SEQ_PREFETCH hint resolves its address in three more stages inside the
-    // sequence engine, so its evaluation is taken three cycles later.
-    reg [1:0] hint_age;
-    wire hint_settled = cmd[7:0] != SEQ_PREFETCH || hint_age == 2'd3;
+    // Some sequence legality takes more stages inside the sequence engine: a
+    // paged query one more cycle, a SEQ_PREFETCH hint three. seq_age counts the
+    // evaluation cycles of the waiting command and seq_settled gates `decoded`.
+    reg [1:0] seq_age;
+    wire seq_settled;
     wire decode_open;
     wire dispatch;
     always @(posedge clk) begin
@@ -153,13 +154,13 @@ module v2_axi_top #(
             cmd <= 128'd0;
             cmd_held <= 1'b0;
             decoded <= 1'b0;
-            hint_age <= 2'd0;
+            seq_age <= 2'd0;
         end else begin
             if (command_valid) cmd <= command;
             cmd_held <= command_valid && !dispatch;
-            decoded <= command_valid && cmd_held && decode_open && !dispatch && hint_settled;
-            hint_age <= !(command_valid && cmd_held && decode_open && !dispatch) ? 2'd0 :
-                        hint_age == 2'd3 ? 2'd3 : hint_age + 1'b1;
+            decoded <= command_valid && cmd_held && decode_open && !dispatch && seq_settled;
+            seq_age <= !(command_valid && cmd_held && decode_open && !dispatch) ? 2'd0 :
+                        seq_age == 2'd3 ? 2'd3 : seq_age + 1'b1;
         end
     end
 `ifndef SYNTHESIS
@@ -726,6 +727,12 @@ module v2_axi_top #(
     wire scaled_stalled;
     reg seq_attending, seq_engine_finished, seq_unit_finished, seq_failed;
 
+    wire [7:0] seq_query_id = opcode==SEQ_PREFETCH ? cmd[39:32] :
+        (migration_op || tail_op || opcode==SEQ_COPY) ? cmd[31:24] : is_seq_append ? cmd[87:80] : cmd[111:104];
+    wire seq_paged_query = (migration_op || tail_op || opcode==SEQ_COPY || is_seq_append || is_seq_attend) &&
+                           seq_query_id != 0;
+    assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 : !seq_paged_query || seq_age != 2'd0;
+
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
                        .TAIL_WORDS(SEQ_TAIL_WORDS), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
@@ -737,7 +744,7 @@ module v2_axi_top #(
         .cfg_field(cmd[31:24]), .cfg_value(cmd[95:32]), .cfg_legal(seq_cfg_legal),
         .cfg_settling(seq_cfg_settling),
         .page_command(cmd), .page_start(dispatch && page_op && page_ok_q), .page_legal(page_legal),
-        .query_sequence(opcode==SEQ_PREFETCH ? cmd[39:32] : (migration_op || tail_op || opcode==SEQ_COPY) ? cmd[31:24] : is_seq_append ? cmd[87:80] : cmd[111:104]),
+        .query_sequence(seq_query_id),
         .query_layer(cmd[23:16]), .query_head(cmd[31:24]), .query_position(seq_position),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),

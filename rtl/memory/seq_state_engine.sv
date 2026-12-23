@@ -238,8 +238,13 @@ module seq_state_engine #(
         end
     end
     assign cfg_settling = derive_pending;
+    // Reservation of the queried sequence against the head stride. Registered:
+    // legality of a paged query (sequence != 0) is valid from the second cycle
+    // the query is held still, and the top waits that long before sampling it.
+    reg span_fits;
+    always @(posedge clk) span_fits <= physical_bytes<=64'(head_stride[ql]);
     wire pool_ok=opened && have_base[ql] && have_value[ql] && have_stride[ql] &&
-        have_capacity[ql] && q_required<=mapped_slots && physical_bytes<=64'(head_stride[ql]) &&
+        have_capacity[ql] && q_required<=mapped_slots && span_fits &&
         region_fits[ql];
     // One speculative workspace per layer. Other sequences retain independent
     // committed histories. No tentative write touches a live ring entry.
@@ -488,8 +493,8 @@ module seq_state_engine #(
     wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
     // Address of logical block zero, in three stages from a command held
     // still: the owning sequence, its first physical block, then the address.
-    // prefetch_legal is valid HINT_STAGES cycles after the query settles; the
-    // top holds a SEQ_PREFETCH that long before it samples it.
+    // prefetch_legal is valid three cycles after the query settles; the top
+    // holds a SEQ_PREFETCH that long before it samples it.
     reg [PID-1:0] hint_block_q;
     reg [ADDR_BITS-1:0] hint_base;
     always @(posedge clk) begin
@@ -498,15 +503,21 @@ module seq_state_engine #(
         hint_base <= key_base[ql]+(query_sequence==0 ? 0 :
             ADDR_BITS'(hint_block_q)*BLOCK_TOKENS*head_dim[ql]*4);
     end
+    // The hinted words lie inside the borrowed, published and mapped spans.
+    reg hint_spans, hint_capacity;
+    always @(posedge clk) begin
+        hint_spans <= (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
+            query_head*BW<=64'(published)*head_dim[ql] &&
+            query_head*BW<=BLOCK_TOKENS*head_dim[ql];
+        hint_capacity <= query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
+    end
     wire hint_source_ok=query_sequence==0 ? !tables_live :
-        pool_ok && (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
-        query_head*BW<=64'(published)*head_dim[ql] &&
-        query_head*BW<=BLOCK_TOKENS*head_dim[ql];
+        pool_ok && hint_spans;
     wire [ADDR_BITS:0] hint_end = {1'b0,hint_base} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
     assign prefetch_legal = hint_source_ok && q_layer_ok && have_base[ql] && have_capacity[ql] &&
         mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
         hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
-        query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
+        hint_capacity;
     wire warming = state == P_READ;
     wire gear_accept = (replay != 0 || reader_valid) && gear_count <= BW && gear_take != 0;
     wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;

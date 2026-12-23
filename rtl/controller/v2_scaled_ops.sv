@@ -433,8 +433,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         wire bad=exponent>Q30_U;
         wire [31:0] divisor=bad ? Q30_U : Q30_U+exponent;
         reg [15:0] lookup;
-        reg [63:0] inputs1, inputs2;
-        reg v1,v2,p1,p2,p3,p4;
+        reg [63:0] inputs1, inputs2, inputs3;
+        reg [31:0] divisor_q;
+        reg bad_q;
+        reg v1,v2,v3,p1,p2,p3,p4;
         wire dv,ovf;
         wire [64:0] side;
         wire [16:0] q;
@@ -449,14 +451,17 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         reg bad4;
         assign read_c_lanes[16*v +: 16]=state==GLU_WRITE ? lookup : base_read_c+16'(v);
         reciprocal_pipe #(.NW(48),.DW(32),.QB(17),.SIDE(65)) divide (
-            .clk(clk),.reset(reset),.flush(flush),.in_valid(v2),
-            .num(48'd70368744177664+{16'd0,divisor>>1}),.den(divisor),
-            .in_side({bad,inputs2}),.out_valid(dv),.quotient(q),
+            .clk(clk),.reset(reset),.flush(flush),.in_valid(v3),
+            .num(48'd70368744177664+{16'd0,divisor_q>>1}),.den(divisor_q),
+            .in_side({bad_q,inputs3}),.out_valid(dv),.quotient(q),
             .overflow(ovf),.out_side(side));
         always @(posedge clk) begin
             lookup<=spare+exponential_index({64'd0,absolute});
             inputs1<={a,data_b_lanes[32*v +: 32]};
             inputs2<=inputs1;
+            inputs3<=inputs2;
+            divisor_q<=divisor;
+            bad_q<=bad;
             product<=$signed(side[63:32])*factor;
             up1<=side[31:0];
             gated<=34'(rshift_round72({{22{product[49]}},product},16));
@@ -468,9 +473,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             rounded_q<=rounded[31:0];
             bad4<=bad3 || rounded>72'sd2147483647 || rounded< -72'sd2147483648;
             if (reset || flush) begin
-                v1<=0; v2<=0; p1<=0; p2<=0; p3<=0; p4<=0;
+                v1<=0; v2<=0; v3<=0; p1<=0; p2<=0; p3<=0; p4<=0;
             end else begin
-                v1<=c_glu; v2<=v1; p1<=dv; p2<=p1; p3<=p2; p4<=p3;
+                v1<=c_glu; v2<=v1; v3<=v2; p1<=dv; p2<=p1; p3<=p2; p4<=p3;
             end
         end
         assign glu_done[v]=p4;
@@ -987,7 +992,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     ROPE_FIRST: begin
                         // The first product is held while the next cycle
                         // consumes the other coefficient of the interleaved pair.
-                        sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
+                        // Vector builds never enter this state.
+                        if (ROT == 1) sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
                     end
                     ROPE_WRITE, ROPE_DRAIN: if (n_state==IDLE) done<=1;
                     UNPACK_DRAIN, ADD_DRAIN: done <= 1;
