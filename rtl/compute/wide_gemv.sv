@@ -18,6 +18,13 @@
 // scratch write everything has a fixed latency and nothing can block: a row a
 // cycle at most enters the restoration units, and each input writes four words
 // every fourth row, on its own cycle.
+//
+// With two sides (ADR-0021) `twin` takes the first half of the inputs from read_data and
+// the second half from read_data_b, both from the same addresses, and write_second
+// marks the results of the second half. `second` takes everything from read_data_b.
+//
+// `merge` (ADR-0022) adds the results of inputs 0 and 1, and of 2 and 3, and writes the sum where
+// the even input's results would go. A sum outside signed INT32 is a failure too.
 module wide_gemv #(
     parameter integer PORTS = 32,                  // a power of two, at least 8
     parameter integer INPUTS = 2,                  // activation vectors per pass, 2 or 4
@@ -37,6 +44,7 @@ module wide_gemv #(
     input wire [15:0] columns,
     input wire [7:0] inputs,
     input wire [15:0] step_base,
+    input wire twin, second, merge,
     output reg done,
     output reg error,
     output wire busy,
@@ -45,12 +53,13 @@ module wide_gemv #(
 
     // Scratch reads: data is valid READ_LATENCY cycles after the address.
     output reg [16*READ_WORDS-1:0] read_address,
-    input wire [32*READ_WORDS-1:0] read_data,
+    input wire [32*READ_WORDS-1:0] read_data, read_data_b,
     // Up to four consecutive words a cycle.
     output reg write_enable,
     output reg [15:0] write_address,
     output reg [3:0] write_mask,
     output reg [127:0] write_data,
+    output reg write_second,
 
     // Weight ports: 32-byte beats, bursts of at most 16 inside 512 bytes.
     // Read data is always taken.
@@ -89,10 +98,11 @@ module wide_gemv #(
     reg [28:0] address_q;
     reg [15:0] activation_q, output_q, rows_q, columns_q, step_q;
     reg [7:0] inputs_q;
+    reg twin_q, second_q, merge_q;
     always @(posedge clk) begin
         start_q <= start && !reset;
-        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q} <=
-            {address, activation, output_base, rows, columns, step_base, inputs};
+        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q, twin_q, second_q, merge_q} <=
+            {address, activation, output_base, rows, columns, step_base, inputs, twin, second, merge};
     end
     assign busy = state != IDLE || start_q;
     integer i, p, n;
@@ -100,7 +110,8 @@ module wide_gemv #(
     // ----- Request -----
     reg [15:0] row_count, stride, row_beats, act_base, step_addr;
     reg [15:0] first [0:INPUTS-1];                 // output address of each input's row 0
-    reg [IB:0] input_count;
+    reg [IB:0] input_count, half;                  // half: first input of side B, or none
+    reg all_second, merging;
     reg [31:0] beats;
     reg [28:0] base;
     reg [3:0] sizing;
@@ -116,12 +127,15 @@ module wide_gemv #(
     reg [IB:0] tag_input [0:SEEN];
     reg [15:0] tag_word [0:SEEN];
     reg [31:0] step [0:INPUTS-1];
-    reg [32*READ_WORDS-1:0] words;
+    reg [32*READ_WORDS-1:0] words, step_words;     // step_words: side B's steps
+    reg word_second;
     wire load_row_end = load_word + 16'(READ_WORDS) >= stride;
     always @(posedge clk) begin
         for (i = 0; i < READ_WORDS; i = i + 1)
             read_address[16*i +: 16] <= (state == STEP ? step_addr : load_base + load_word) + 16'(i);
-        words <= read_data;
+        word_second <= all_second || tag_input[SEEN-2] >= half;
+        words <= word_second ? read_data_b : read_data;
+        step_words <= all_second ? read_data : read_data_b;
         issue_valid <= reset ? '0 : {issue_valid[SEEN-1:0], state == LOAD};
         step_seen <= reset ? '0 : {step_seen[SEEN-1:0], state == STEP};
         tag_input[0] <= load_input;
@@ -131,7 +145,8 @@ module wide_gemv #(
             tag_word[i] <= tag_word[i-1];
         end
         if (step_seen[SEEN])
-            for (i = 0; i < INPUTS; i = i + 1) step[i] <= words[32*i +: 32];
+            for (i = 0; i < INPUTS; i = i + 1)
+                step[i] <= i < 32'(half) ? words[32*i +: 32] : step_words[32*(i - 32'(half)) % (32*INPUTS) +: 32];
     end
 
     // ----- Beat start -----
@@ -278,12 +293,21 @@ module wide_gemv #(
     end
 
     // ----- Restore, one unit per input -----
-    localparam integer RESTORE = 8;
-    wire [31:0] value [0:INPUTS-1];
-    wire [INPUTS-1:0] invalid;
+    localparam integer RESTORE = 9;                // eight in the unit, one for the merge
+    wire [31:0] restored [0:INPUTS-1];
+    wire [INPUTS-1:0] restore_invalid;
+    reg [31:0] value [0:INPUTS-1];
+    reg [INPUTS-1:0] invalid;
+    reg signed [32:0] merged;
+    always @(posedge clk)
+        for (i = 0; i < INPUTS; i = i + 1) begin
+            merged = 33'($signed(restored[i])) + (merging && i % 2 == 0 ? 33'($signed(restored[i | 1])) : 33'sd0);
+            value[i] <= merged[31:0];
+            invalid[i] <= restore_invalid[i] || (merging && restore_invalid[i ^ 1]) || merged[32] != merged[31];
+        end
     generate for (g = 0; g < INPUTS; g = g + 1) begin : restore
         q30_restore unit (.clk(clk), .raw(total[g]), .scale(total_scale), .step(step[g]),
-                          .value(value[g]), .invalid(invalid[g]));
+                          .value(restored[g]), .invalid(restore_invalid[g]));
     end endgenerate
     reg [RESTORE-1:0] value_valid;
     reg [15:0] value_row [0:RESTORE-1];
@@ -322,7 +346,7 @@ module wide_gemv #(
             fill_group <= at[15:2];
         end
         for (i = 0; i < INPUTS; i = i + 1) begin
-            used[i] <= i < 32'(input_count);
+            used[i] <= i < 32'(input_count) && !(merging && i % 2 != 0);
             if (row_valid && at[1:0] == 2'd0) kept[i][31:0] <= value[i];
             if (row_valid && at[1:0] == 2'd1) kept[i][63:32] <= value[i];
             if (row_valid && at[1:0] == 2'd2) kept[i][95:64] <= value[i];
@@ -343,6 +367,7 @@ module wide_gemv #(
             if (turn[i]) begin
                 write_address <= first[i] + full_row;
                 write_data <= full[i];
+                write_second <= i >= 32'(half);
             end
         late <= reset || clear ? '0 : turn & {INPUTS{finishing}};
         if (reset || clear) bad <= 0;
@@ -382,6 +407,9 @@ module wide_gemv #(
                     stride <= (columns_q + 16'd3) >> 2;
                     row_beats <= 16'((17'(columns_q) + 17'(32*PORTS - 1)) >> (PB + 5));
                     input_count <= inputs_q[IB:0];
+                    half <= twin_q ? inputs_q[IB:0] >> 1 : (IB+1)'(INPUTS);
+                    all_second <= second_q;
+                    merging <= merge_q;
                     act_base <= activation_q;
                     step_addr <= step_q;
                     base <= address_q;
@@ -404,7 +432,7 @@ module wide_gemv #(
                 load_word <= load_word + 16'(READ_WORDS);
                 if (load_row_end) begin
                     load_word <= 0;
-                    load_base <= load_base + stride;
+                    load_base <= load_input + 1'b1 == half ? act_base : load_base + stride;
                     load_input <= load_input + 1'b1;
                     if (load_input + 1'b1 == input_count) begin
                         settle <= 0;
@@ -449,7 +477,7 @@ module wide_gemv #(
             default: state <= IDLE;
         endcase
         for (i = 1; i < INPUTS; i = i + 1)
-            if (sizing[0]) first[i] <= first[0] + 16'(i * row_count);
+            if (sizing[0]) first[i] <= first[0] + 16'((i >= 32'(half) ? i - 32'(half) : i) * row_count);
     end
 endmodule
 

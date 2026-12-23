@@ -29,6 +29,7 @@ module kv8_unit #(
     // shifts the value shifts lie.
     input wire [15:0] source, destination, shifts, count, value_offset,
     input wire pair,                               // attend: two queries
+    input wire skip_last,                          // attend: take the last position's beats but leave it out
     input wire cancel,
     output wire done, error,
     output wire stalled,
@@ -54,8 +55,8 @@ module kv8_unit #(
     initial if (HEAD_DIM < 16 || HEAD_DIM > 256 || (HEAD_DIM & (HEAD_DIM-1)) != 0 || HEAD_DIM % LANES != 0 ||
                 LANES % 4 != 0 || SCRATCH_LATENCY > 2)
         $fatal(1, "kv8_unit: unsupported shape");
-    // exp(-i / 256) = COARSE[i >> 6] * FINE[i & 63], 16 fractional bits.
-    localparam [16:0] COARSE [0:63] = '{
+    // exp(-i / 256) = COARSE[i >> 6] * FINE[i & 63], 16 fractional bits; entry 0 comes first.
+    localparam [64*17-1:0] COARSE = {
         17'd65536, 17'd51039, 17'd39750, 17'd30957, 17'd24109, 17'd18776, 17'd14623, 17'd11388,
         17'd8869, 17'd6907, 17'd5380, 17'd4190, 17'd3263, 17'd2541, 17'd1979, 17'd1541,
         17'd1200, 17'd935, 17'd728, 17'd567, 17'd442, 17'd344, 17'd268, 17'd209,
@@ -64,7 +65,7 @@ module kv8_unit #(
         17'd3, 17'd2, 17'd2, 17'd1, 17'd1, 17'd1, 17'd1, 17'd1,
         17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0,
         17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0, 17'd0};
-    localparam [16:0] FINE [0:63] = '{
+    localparam [64*17-1:0] FINE = {
         17'd65536, 17'd65280, 17'd65026, 17'd64772, 17'd64520, 17'd64268, 17'd64018, 17'd63768,
         17'd63520, 17'd63272, 17'd63025, 17'd62780, 17'd62535, 17'd62291, 17'd62048, 17'd61806,
         17'd61565, 17'd61325, 17'd61086, 17'd60848, 17'd60611, 17'd60375, 17'd60139, 17'd59905,
@@ -78,7 +79,7 @@ module kv8_unit #(
                      KEYS = 7, KEY_DRAIN = 8, VALUES = 9, VALUE_DRAIN = 10, DIVIDE = 11, WRITE = 12, WRITE_DRAIN = 13;
     reg [3:0] state;
     reg [15:0] src, dst, table_base, value_base, length, index;
-    reg two;
+    reg two, skip;
     reg [4:0] wait_count;
     reg done_q, error_q;
     assign done = done_q;
@@ -90,6 +91,7 @@ module kv8_unit #(
     assign beat_ready = state == KEYS || state == VALUES;
     assign stalled = beat_ready && !beat_valid;
     wire take = beat_ready && beat_valid;
+    wire use_beat = take && !(skip && beat_last);
     reg [4:0] divide_step;
 
     // Cycles from the last issue or beat of a phase until its results are settled.
@@ -117,6 +119,7 @@ module kv8_unit #(
                 value_base <= shifts + value_offset;
                 length <= count;
                 two <= pair;
+                skip <= skip_last;
                 index <= 0;
                 if (pack_start) state <= PACK;
                 else if (attend_start) state <= SCAN;
@@ -273,7 +276,7 @@ module kv8_unit #(
     reg [PB-1:0] value_index;
     integer kp;
     always @(posedge clk) begin
-        key_beat <= !reset && !cancel && take && state == KEYS;
+        key_beat <= !reset && !cancel && use_beat && state == KEYS;
         key_first <= index == 0;
         key_q <= beat;
         key_index <= index[PB-1:0];
@@ -281,7 +284,7 @@ module kv8_unit #(
         k_valid <= reset || cancel ? '0 : KEY_STAGES'({k_valid, key_beat});
         k_first <= KEY_STAGES'({k_first, key_first});
         for (kp = 1; kp <= KEY_STAGES; kp = kp + 1) k_index[kp] <= kp == 1 ? key_index : k_index[kp-1];
-        v_valid <= reset || cancel ? '0 : WEIGHT_STAGES'({v_valid, take && state == VALUES});
+        v_valid <= reset || cancel ? '0 : WEIGHT_STAGES'({v_valid, use_beat && state == VALUES});
         v_first <= WEIGHT_STAGES'({v_first, index == 0});
         for (kp = 1; kp <= WEIGHT_STAGES; kp = kp + 1) v_beat[kp] <= kp == 1 ? beat : v_beat[kp-1];
     end
@@ -411,8 +414,8 @@ module kv8_unit #(
             scaled_q <= scaled;                    // stage 7
             coarse_shift <= scaled_q >> {right[5:3], 3'd0};                      // stage 8
             entry <= {fine_shift[52:12] != 0, fine_shift[11:0]};                 // stage 9
-            factor_a <= COARSE[entry[11:6]];       // stage 10
-            factor_b <= FINE[entry[5:0]];
+            factor_a <= COARSE[17*(63-entry[11:6]) +: 17];       // stage 10
+            factor_b <= FINE[17*(63-entry[5:0]) +: 17];
             beyond_a <= entry[12];
             weight_p <= factor_a * factor_b;       // stage 11
             beyond_b <= beyond_a;

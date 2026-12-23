@@ -19,7 +19,7 @@ from .command_ring import publish
 from .decoder import DecoderProgram
 from .transport import Result
 
-IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3)      # 3: byte key and value cache (ADR-0019)
+IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3, 4)   # 3: byte key and value cache (ADR-0019); 4: two lanes, batched commands (ADR-0021, 0022)
 CLOCK_HZ = 250_000_000
 HBM_BYTES = 1 << 34
 PAGE = 4096
@@ -100,7 +100,7 @@ class Card:
         self._clock = clock
         self._state = 'empty'
         read = windows.register_read
-        version = read(VERSION)
+        self.version = version = read(VERSION)
         if read(ID) != IDENTITY or version not in INTERFACE_VERSIONS:
             raise CardError(f'not this design: identity {read(ID):#x}, version {version}')
         for pattern in (0xA5A55A5A, 0x5A5AA5A5):

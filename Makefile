@@ -15,7 +15,7 @@ ACCELERATOR_RTL := \
 
 V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/axi_slice.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/compute/wide_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
-	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/kv8_unit.sv rtl/attention/streaming_attention.sv \
+	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/kv8_unit.sv rtl/controller/vector_side.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
 .PHONY: all test test-rtl test-v2-arith test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
@@ -837,7 +837,42 @@ $(BUILD_DIR)/f2_kv8_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Mak
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_kv8_$* $(filter %.sv,$^)
 
-test-rtl: test-kv8-unit test-f2-kv8
+# Two position lanes and the batched commands (ADR-0021, ADR-0022): the vector unit against
+# the commands it replaces, then decoders with prompt pairs, right and wrong guesses and two
+# requests at once, with stalls, resets and bus faults.
+.PHONY: test-batched-ops test-f2-lanes test-f2-lanes-qwen
+test-batched-ops: $(BUILD_DIR)/batched_128_16/Vbatched_ops_tb $(BUILD_DIR)/batched_32_4/Vbatched_ops_tb
+	@set -e; for b in $^; do $(CHECK_RTL) $$b; done
+
+$(BUILD_DIR)/batched_%/Vbatched_ops_tb: rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/controller/v2_scaled_ops.sv sim/batched_ops_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module batched_ops_tb -GHEAD_DIM=$(word 1,$(subst _, ,$*)) \
+		-GVLANES=$(word 2,$(subst _, ,$*)) -GSCRATCH_LATENCY=$(if $(filter 32_4,$*),1,2) --Mdir $(BUILD_DIR)/batched_$* $^
+
+F2_LANES := --head-dim 32 --qk-norm --stream-bytes 1024 --seq-engine --telemetry --byte-cache --pass-inputs 4 --sides 2
+test-f2-lanes: $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/lanes_guess $(F2_LANES) --corrected --plain-weights \
+		--batched --kv-heads 1 --decode-steps 9 --turns guesses
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/lanes_pair $(F2_LANES) --corrected --plain-weights \
+		--batched --kv-heads 1 --decode-steps 12
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/lanes_requests $(F2_LANES) --corrected --plain-weights \
+		--batched --kv-heads 2 --decode-steps 5 --turns requests
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/lanes_plain $(F2_LANES) --corrected --kv-heads 2 --decode-steps 3
+	@set -e; for f in guess pair requests plain; do $(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_$$f +stall=0; done
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_guess +stall=1 +aborts=20
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_requests +stall=2 +aborts=8
+	@set -e; for p in 0 2 5; do \
+		$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_guess +stall=1 +hbm_fault_port=$$p +hbm_fault_after=30; done
+
+test-f2-lanes-qwen: $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/lanes_qwen --corrected --plain-weights --stream-bytes 1024 \
+		--byte-cache --pass-inputs 4 --sides 2 --batched
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_qwen +stall=0
+
+$(BUILD_DIR)/f2_lanes_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
+		-GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_lanes_$* $(filter %.sv,$^)
+
+test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.

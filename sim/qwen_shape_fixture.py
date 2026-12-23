@@ -9,7 +9,7 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 
 
 def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_bytes=32, compact=False,
-             packed=False, weight_correction=True, pass_inputs=None):
+             packed=False, weight_correction=True, pass_inputs=None, sides=1, batched=False):
     if large_vocab:
         spec = _spec(d_model=4, head_dim=8, n_heads=2, vocab=large_vocab, seq=5)
         prompt = [large_vocab - 1, 1, 2, 3]
@@ -34,7 +34,7 @@ def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_byt
     if packed:
         byte_cache(spec, weights, prompt, 1)
     make_fixture(prefix, spec, weights, prompt, 1, stream_bytes=stream_bytes, seq_engine=True,
-                 pass_inputs=pass_inputs)
+                 pass_inputs=pass_inputs, sides=sides, batched=batched)
 
 
 if __name__ == '__main__':
@@ -48,6 +48,8 @@ if __name__ == '__main__':
     parser.add_argument('--byte-cache', action='store_true')
     parser.add_argument('--plain-weights', action='store_true', help='no weight correction (ADR-0020)')
     parser.add_argument('--pass-inputs', type=int, choices=(2, 4))
+    parser.add_argument('--batched', action='store_true')
+    parser.add_argument('--sides', type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
     generate(args.prefix, args.large_vocab, args.corrected, not args.single_query, args.stream_bytes, args.compact_tied,
-             args.byte_cache, not args.plain_weights, args.pass_inputs)
+             args.byte_cache, not args.plain_weights, args.pass_inputs, args.sides, args.batched)

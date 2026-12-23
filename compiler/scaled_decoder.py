@@ -4,7 +4,7 @@ from array import array
 
 import numpy as np
 
-from .codegen import COUNTER_NAMES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
+from .codegen import COUNTER_NAMES, LANE_MODES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
 from .decoder import DecoderProgram
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
@@ -56,7 +56,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
                            fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True,
-                           turns=None, pass_inputs=None):
+                           turns=None, pass_inputs=None, sides=1, batched=False):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -107,6 +107,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     the one after it, whose token is taken to be ``guess``. Two positions keep both: the
     guess must equal the token the first position picks, which the caller checks. One
     position discards the second, whose cache entry the next turn overwrites.
+
+    With ``sides=2`` (ADR-0021) the two positions of a batch have the same scratch addresses on
+    two scratch memories, and each command serves both. ``batched`` uses the commands of ADR-0022.
+    Observations are unchanged by either.
     """
     streaming = stream_bytes is not None
     wide = stream_bytes == WIDE_STREAM_BYTES
@@ -116,6 +120,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     pass_tokens = pass_inputs or stream_tokens(stream_bytes)
     if pass_tokens not in (2, 4):
         raise ValueError('a weight pass serves two or four inputs')
+    if sides not in (1, 2) or (sides == 2 and (not wide or spec.get('kv_shifts') is None)):
+        raise ValueError('a second side needs wide streams and the byte cache')
+    if batched and not (wide and pass_tokens == 4):
+        raise ValueError('batched commands need wide streams and four inputs a pass')
     prefill_batch = min(prefill_batch, stream_tokens(stream_bytes))
     sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
@@ -215,14 +223,35 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def load(target, address, base, words):
         emit('DMA_LOAD', target, address=address, local=base, words=words)
 
+    selected = 'both'
+    twin, each = False, 0                          # the running batch: on two sides, positions a side
+
+    def lane_mode(name):
+        nonlocal selected
+        if sides > 1 and selected != name:
+            selected = name
+            emit('LANE_MODE', name, mode=LANE_MODES[name])
+
     def store(target, address, base, words):
         emit('DMA_STORE', target, address=address, local=base, words=words)
 
-    def observe(name, base, words, *, required=False):
+    def observe(name, base, words, *, required=False, second=False):
         if (required and (capture_logits or not name.endswith('lm_head.weight'))) or capture_intermediates:
             address = external([0] * words)
+            before = selected
+            if second:
+                lane_mode('b')
             store(name, address, base, words)
+            lane_mode(before)
             observations[name] = (address // 4, words)
+
+    def observe_each(names, bases, words, **fields):
+        """The same region of every position: bases of one side, positions of both."""
+        for i, name in enumerate(names):
+            observe(name, bases[i % each], words, second=i >= each, **fields)
+
+    def strided(base, words):
+        return [base + b * words for b in range(each)]
 
     def vector(name, op, source, output, count, **fields):
         emit('VECTOR_OP', name, op=op, source=source, output=output, count=count, **fields)
@@ -295,8 +324,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if type(batch) is not int or not 1 <= batch <= 4:
         raise ValueError('prefill batch must be 1 to 4 tokens')
 
+    if sides == 2 and batch != 2:
+        raise ValueError('two sides hold a batch of two')
+    held = batch // sides                          # positions with a scratch region of their own
+
     def per_token(words):
-        return [scratch(words) for _ in range(batch)]
+        return [scratch(words) for _ in range(held)]
 
     table = scratch(4097)
     gate_table = table if packed.activation == 'swiglu' else scratch(4097)
@@ -311,11 +344,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     telemetry_addresses = []
     scales = None if fused else scratch(max(d, attention_width, ff, vocab))
     accumulators = None if fused else scratch(max(d, attention_width, ff, vocab))
-    packed_input = scratch(batch * ((max(d, attention_width, ff) + 3) // 4))
+    packed_input = scratch(held * ((max(d, attention_width, ff) + 3) // 4))
     if corrected:
         # Next to the high parts, so one weight pass can serve both.
         widest = max(d, attention_width, ff)
-        low_input = scratch(batch * ((widest + 3) // 4))
+        low_input = scratch(held * ((widest + 3) // 4))
     step = scratch(batch)
     if corrected:
         low_step = scratch(batch)
@@ -333,18 +366,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # Commands retire in order. Attention, MLP and the output head can
     # reuse a single workspace, with residuals kept live across phases.
     workspace = scratch_size
-    q, k, v = scratch(batch * attention_width), scratch(batch * kv_width), scratch(batch * kv_width)
+    q, k, v = scratch(held * attention_width), scratch(held * kv_width), scratch(held * kv_width)
     if qk_norm:
         qn, kn = per_token(attention_width), per_token(kv_width)
         if not wide:
             head_gains = scratch(2 * hd)
         # All heads have been normalized before rotation starts.
-        qr = [q + b * attention_width for b in range(batch)]
-        kr = [k + b * kv_width for b in range(batch)]
+        qr = [q + b * attention_width for b in range(held)]
+        kr = [k + b * kv_width for b in range(held)]
         context = qn
     else:
         qr, kr = per_token(attention_width), per_token(kv_width)
-        context = [q + b * attention_width for b in range(batch)]
+        context = [q + b * attention_width for b in range(held)]
     if shifts is not None:
         # The normalized keys are dead once rotated.
         packed_keys = kn if qk_norm else per_token(2 * entry_words)
@@ -352,16 +385,16 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         history_keys, history_values = scratch(steps * hd), scratch(steps * hd)
     peak = scratch_size
     scratch_size = workspace
-    projected = scratch(batch * d)
+    projected = scratch(held * d)
     peak = max(peak, scratch_size)
     scratch_size = workspace
-    gate, up = scratch(batch * ff), scratch(batch * ff)
+    gate, up = scratch(held * ff), scratch(held * ff)
     if corrected:
         # Shared with the normalized/rotary phase and the gated result.
         # During a projection only raw Q/K/V or gate/up are still live.
-        scratch_size = workspace + batch * max(d, attention_width + 2 * kv_width, 2 * ff)
-        term = scratch((2 if 2 * batch <= pass_tokens else 1) * max(batch, 2) * widest)
-        gated = [term + b * ff for b in range(batch)]
+        scratch_size = workspace + held * max(d, attention_width + 2 * kv_width, 2 * ff)
+        term = scratch(2 * widest if sides > 1 else (2 if 2 * batch <= pass_tokens else 1) * max(batch, 2) * widest)
+        gated = [term + b * ff for b in range(held)]
     else:
         gated = per_token(ff)
     peak = max(peak, scratch_size)
@@ -370,12 +403,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     tile_rows = vocab
     if fused:
         group = stream_bytes // 4
-        available = min(65535, (65536 - scratch_size) // batch)
+        available = min(65535, (65536 - scratch_size) // held)
         if vocab > available:
             tile_rows = available // group * group
             if not tile_rows:
                 raise ValueError('no scratch space for a vocabulary scale group')
-    logits = scratch(batch * tile_rows)
+    logits = scratch(held * tile_rows)
     scratch_size = max(peak, scratch_size)
 
     def background(target, address, base, words):
@@ -386,22 +419,26 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def normalize(names, sources, address, count, *, loaded=False):
         if not loaded:
             load(names[0] + '.gain', address, gains, d)
-        for b in range(count):
+        for b in range(each):
             vector(names[b], 'scaled_rmsnorm', sources[b], norm[b], d, auxiliary=gains, extra=epsilon)
-            observe(names[b], norm[b], d)
+        observe_each(names, norm, d)
 
     def low_parts(count, stride):
         """Where the low parts of a batch live: directly after its high parts when
         both fit in one weight pass, else in their own region."""
         if 2 * count <= pass_tokens:
-            return packed_input + count * stride, step + count
+            return packed_input + each * stride, step + each
         return low_input, low_step
 
     def quantize(names, sources, count, width, *, correct=True):
         stride = (width + 3) // 4
         if corrected and correct:
             low_packed, low_scale = low_parts(count, stride)
-        for b in range(count):
+        for b in range(each):
+            if batched and corrected and correct:
+                vector(names[b], 'scaled_highlow', sources[b], packed_input + b * stride, width, auxiliary=step + b,
+                       extra=low_packed + b * stride, table=low_scale + b)
+                continue
             vector(names[b], 'scaled_quantize', sources[b], packed_input + b * stride, width,
                    auxiliary=step + b)
             if corrected and correct:
@@ -415,18 +452,20 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def projection(names, descriptor, output, count, *, warm_layer=None):
         address, scale_address, rows, columns, weight_words = descriptor
         stride = (columns + 3) // 4
-        for b in range(count):
-            observe(names[b] + '.packed_input', packed_input + b * stride, stride)
-            observe(names[b] + '.activation_step', step + b, 1)
+        observe_each([n + '.packed_input' for n in names], strided(packed_input, stride), stride)
+        observe_each([n + '.activation_step' for n in names], strided(step, 1), 1)
         if fused:
+            size = each * rows                     # results behind each other on a side
             if warm_layer is not None and turns is None:
                 beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * 4 * entry_words // kv_heads // sequence_bytes)
                 if beats and cache[warm_layer][0] % sequence_bytes == 0:
                     emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
             if corrected and address not in corrections and not names[0].endswith('lm_head.weight'):
                 # One weight image for the high and low input parts (ADR-0020).
-                size = count * rows
-                if 2 * count <= pass_tokens:
+                if batched and each == 1:
+                    emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
+                         output=output, rows=rows, columns=columns, step=step, tokens=2 * count, merge=True)
+                elif 2 * count <= pass_tokens:
                     emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                          output=term, rows=rows, columns=columns, step=step, tokens=2 * count)
                     vector(names[0] + '.corrected', 'scaled_residual', term, output, size, auxiliary=term + size)
@@ -436,33 +475,29 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                     emit('STREAM_GEMV_Q16', names[0] + '.dx', address=address, activation=low_input,
                          output=term, rows=rows, columns=columns, step=low_step, tokens=count)
                     vector(names[0] + '.corrected', 'scaled_residual', output, output, size, auxiliary=term)
-                for b in range(count):
-                    observe(names[b], output + b * rows, rows)
+                observe_each(names, strided(output, rows), rows)
                 return
             if address in corrections and 2 * count <= pass_tokens:
                 # W0 is read once for both input parts. The sums keep the contract's
                 # order: (W0 X0 + W1 X0) + W0 X1.
-                size = count * rows
                 emit('STREAM_GEMV_Q16', names[0] + '.dw', address=corrections[address],
                      activation=packed_input, output=output, rows=rows, columns=columns, step=step, tokens=count)
                 emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                      output=term, rows=rows, columns=columns, step=step, tokens=2 * count)
                 vector(names[0] + '.partial', 'scaled_residual', output, output, size, auxiliary=term)
                 vector(names[0] + '.corrected', 'scaled_residual', output, output, size, auxiliary=term + size)
-                for b in range(count):
-                    observe(names[b], output + b * rows, rows, required=names[b].endswith('lm_head.weight'))
+                observe_each(names, strided(output, rows), rows, required=names[0].endswith('lm_head.weight'))
                 return
             emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                  output=output, rows=rows, columns=columns, step=step, tokens=count)
             if address in corrections:
                 emit('STREAM_GEMV_Q16', names[0] + '.dw', address=corrections[address],
                      activation=packed_input, output=term, rows=rows, columns=columns, step=step, tokens=count)
-                vector(names[0] + '.partial', 'scaled_residual', output, output, count * rows, auxiliary=term)
+                vector(names[0] + '.partial', 'scaled_residual', output, output, size, auxiliary=term)
                 emit('STREAM_GEMV_Q16', names[0] + '.dx', address=address, activation=low_input,
                      output=term, rows=rows, columns=columns, step=low_step, tokens=count)
-                vector(names[0] + '.corrected', 'scaled_residual', output, output, count * rows, auxiliary=term)
-            for b in range(count):
-                observe(names[b], output + b * rows, rows, required=names[b].endswith('lm_head.weight'))
+                vector(names[0] + '.corrected', 'scaled_residual', output, output, size, auxiliary=term)
+            observe_each(names, strided(output, rows), rows, required=names[0].endswith('lm_head.weight'))
             return
         if count != 1:
             raise AssertionError('only fused streaming batches projections')
@@ -568,6 +603,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         count = len(group)
         owners, positions = [r for r, _ in group], [position for _, position in group]
         shared = len(set(owners)) > 1
+        twin = sides == 2 and count == 2
+        each = count // 2 if twin else count       # positions one side holds
+        together = 'twin' if twin else 'both'
+        lane_mode(together)
         prefixes = [('' if turns is None else f'r{r}.') + f't{position}.' for r, position in group]
         if guess is not None:
             load(prefixes[1] + 'guess', external([guess[0]]), guessed, 1)
@@ -581,6 +620,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             token = next_tokens[owners[b]] if generated else first_token[owners[b]] + position
             if b and guess is not None:
                 token = guessed
+            if twin:
+                lane_mode('b' if b else 'a')
+            home = hidden[0][b % each]
             if compact:
                 # The projection workspace is dead until all tokens are embedded.
                 packed_row = workspace
@@ -593,21 +635,30 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          local=packed_row, words=d // 4, index=token, limit=vocab)
                     emit('DMA_GATHER', prefixes[b] + 'correction', address=embedding_address,
                          local=correction, words=d // 4 + 1, index=token, limit=vocab)
-                vector(prefixes[b] + 'embedding', 'restore_embedding', packed_row, hidden[0][b], d,
-                       auxiliary=correction + 1, extra=correction)
+                if not twin or b:
+                    lane_mode(together)
+                    vector(prefixes[b] + 'embedding', 'restore_embedding', packed_row, home, d,
+                           auxiliary=correction + 1, extra=correction)
             elif streaming:
                 emit('DMA_GATHER', prefixes[b] + 'embedding', address=embedding_address,
-                     local=hidden[0][b], words=d, index=token, limit=vocab)
+                     local=home, words=d, index=token, limit=vocab)
             else:
                 vector(prefixes[b] + 'embedding', 'embed', embedding, hidden[0][b], d,
                        auxiliary=token, extra=vocab)
-            observe(prefixes[b] + 'embedding', hidden[0][b], d)
+            if not twin:
+                observe(prefixes[b] + 'embedding', hidden[0][b], d)
+        lane_mode(together)
+        if twin:
+            observe_each([p + 'embedding' for p in prefixes], hidden[0], d)
         for layer in range(layers):
             if layer == 0 or packed.rotary[layer] is not packed.rotary[layer - 1]:
                 cosine, sine = packed.rotary[layer]
                 for b, position in enumerate(positions):
                     rope_address = external([*cosine[position], *sine[position]])
-                    load(prefixes[b] + 'rope_coefficients', rope_address, coefficients[b], hd)
+                    if twin:
+                        lane_mode('b' if b else 'a')
+                    load(prefixes[b] + 'rope_coefficients', rope_address, coefficients[b % each], hd)
+                lane_mode(together)
             names = [prefix + f'model.layers.{layer}.' for prefix in prefixes]
             descriptors = matrices[layer]
             inputs, outputs = hidden[layer % 2], hidden[(layer + 1) % 2]
@@ -621,53 +672,67 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 if axis == 'k' and shifts is not None:
                     background(names[0] + 'cache_shifts', shift_tables[layer], shift_table, 2 * entry_words)
                 projection([n + kind + '.weight' for n in names], descriptors[kind], output, count)
-            q_in, k_in = [q + b * attention_width for b in range(count)], [k + b * kv_width for b in range(count)]
+            q_in, k_in = strided(q, attention_width), strided(k, kv_width)
             if qk_norm:
                 # One scaled RMSNorm per head, with the layer's shared q / k gain.
                 if not wide:
                     load(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
-                for b in range(count):
+                for b in range(each if batched else 0):
+                    vector(names[b] + 'query_norm', 'scaled_head_rmsnorm', q_in[b], qn[b], attention_width,
+                           auxiliary=head_gains, extra=epsilon)
+                    vector(names[b] + 'key_norm', 'scaled_head_rmsnorm', k_in[b], kn[b], kv_width,
+                           auxiliary=head_gains + hd, extra=epsilon)
+                for b in range(0 if batched else each):
                     for h in range(heads):
                         vector(names[b] + f'query_norm.{h}', 'scaled_rmsnorm', q_in[b] + h * hd,
                                qn[b] + h * hd, hd, auxiliary=head_gains, extra=epsilon)
                     for h in range(kv_heads):
                         vector(names[b] + f'key_norm.{h}', 'scaled_rmsnorm', k_in[b] + h * hd,
                                kn[b] + h * hd, hd, auxiliary=head_gains + hd, extra=epsilon)
-                    observe(names[b] + 'query_norm', qn[b], attention_width)
-                    observe(names[b] + 'key_norm', kn[b], kv_width)
+                observe_each([n + 'query_norm' for n in names], qn, attention_width)
+                observe_each([n + 'key_norm' for n in names], kn, kv_width)
                 q_in, k_in = qn, kn
-            for b in range(count):
+            for b in range(each):
                 vector(names[b] + 'query_rotary', 'scaled_rope', q_in[b], qr[b], attention_width,
                        auxiliary=coefficients[b])
                 vector(names[b] + 'key_rotary', 'scaled_rope', k_in[b], kr[b], kv_width,
                        auxiliary=coefficients[b])
-                observe(names[b] + 'query_rotary', qr[b], attention_width)
-                observe(names[b] + 'key_rotary', kr[b], kv_width)
+            observe_each([n + 'query_rotary' for n in names], qr, attention_width)
+            observe_each([n + 'key_rotary' for n in names], kr, kv_width)
 
             key_address, value_address = cache[layer]
             queries = heads // kv_heads
-            for b in range(count if shifts is not None else 0):
+            for b in range(each if shifts is not None else 0):
                 for source, name in ((kr[b], 'packed_keys'), (v + b * kv_width, 'packed_values')):
                     offset = entry_words * (name == 'packed_values')
                     vector(names[b] + name, 'kv_pack', source, packed_keys[b] + offset, kv_width,
                            auxiliary=shift_table + offset)
             if seq_engine:
-                def append(b, position):
-                    serve(layer, owners[b])
-                    emit('SEQ_APPEND', names[b] + 'kv', layer=layer, sequence=sequence, position=position,
+                def append(i, position):
+                    serve(layer, owners[i])
+                    b = i % each
+                    emit('SEQ_APPEND', names[i] + 'kv', layer=layer, sequence=sequence, position=position,
                          words=entry_words, key=kr[b] if shifts is None else packed_keys[b],
                          value=v + b * kv_width if shifts is None else packed_keys[b] + entry_words)
 
-                for b, position in enumerate(positions if not shared else ()):
-                    append(b, position)
-                for b, position in enumerate(positions):
+                for i, position in enumerate(positions if not shared else ()):
+                    if i >= each:
+                        lane_mode('b')
+                    append(i, position)
+                lane_mode(together)
+                for i, position in enumerate(positions):
+                    if twin and not shared and i == 0:
+                        continue                   # attends with the second, over one position fewer
                     if shared:                     # one request at a time
-                        append(b, position)
+                        if twin:
+                            lane_mode('b' if i else 'a')
+                        append(i, position)
+                    b = i % each
                     for kv_head in range(kv_heads):
                         stride = 1 if not spec.get('pair_queries', True) else 8 if shifts is None else 2
                         stop = (kv_head + 1) * queries
                         for head in range(kv_head * queries, stop, stride):
-                            emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer, sequence=sequence,
+                            emit('SEQ_ATTEND', names[i] + 'attention_context', layer=layer, sequence=sequence,
                                  head=kv_head, query=qr[b] + head * hd, queries=min(stride, stop - head),
                                  output=context[b] + head * hd, positions=position + 1,
                                  **(dict(table=table) if shifts is None else
@@ -689,16 +754,16 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                              source=qr[b] + head * hd, output=context[b] + head * hd,
                              count=position + 1, auxiliary=history_keys, extra=history_values,
                              table=table)
-            for b in range(count):
-                observe(names[b] + 'attention_context', context[b], attention_width)
+            lane_mode(together)
+            observe_each([n + 'attention_context' for n in names], context, attention_width)
             quantize([n + 'attention_input' for n in names], context, count, attention_width)
             background(names[0] + 'post_attention_layernorm.gain', norms[layer][1], gains, d)
             projection([n + 'self_attn.o_proj.weight' for n in names],
                        descriptors['self_attn.o_proj'], projected, count)
-            for b in range(count):
+            for b in range(each):
                 vector(names[b] + 'attention_residual', 'scaled_residual', inputs[b], residual[b], d,
                        auxiliary=projected + b * d)
-                observe(names[b] + 'attention_residual', residual[b], d)
+            observe_each([n + 'attention_residual' for n in names], residual, d)
             normalize([n + 'post_attention_layernorm.weight' for n in names], residual,
                       norms[layer][1], count, loaded=wide)
             quantize([n + 'gate_up_input' for n in names], norm, count, d)
@@ -708,18 +773,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            and windows[layer + 1] is None) else None)
             projection([n + 'mlp.up_proj.weight' for n in names], descriptors['mlp.up_proj'],
                        up, count)
-            for b in range(count):
+            for b in range(each):
                 vector(names[b] + packed.activation, 'scaled_swiglu', gate + b * ff, gated[b], ff,
                        auxiliary=up + b * ff, extra=gate_table)
-                observe(names[b] + packed.activation, gated[b], ff)
+            observe_each([n + packed.activation for n in names], gated, ff)
             quantize([n + 'down_input' for n in names], gated, count, ff)
             background(names[0] + 'next.gain', norms[layer + 1][0] if layer + 1 < layers else gain_final, gains, d)
             projection([n + 'mlp.down_proj.weight' for n in names], descriptors['mlp.down_proj'],
                        projected, count)
-            for b in range(count):
+            for b in range(each):
                 vector(names[b] + 'output', 'scaled_residual', residual[b], outputs[b], d,
                        auxiliary=projected + b * d)
-                observe(names[b] + 'output', outputs[b], d)
+            observe_each([n + 'output' for n in names], outputs, d)
 
         normalize([p + 'model.norm.weight' for p in prefixes], hidden[layers % 2], gain_final, count,
                   loaded=wide)
@@ -731,9 +796,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             # Preserve the untiled observation ABI even for a short last tile.
             bases = []
             stride = (d + 3) // 4
-            for b, name in enumerate(names):
-                observe(name + '.packed_input', packed_input + b * stride, stride)
-                observe(name + '.activation_step', step + b, 1)
+            observe_each([n + '.packed_input' for n in names], strided(packed_input, stride), stride)
+            observe_each([n + '.activation_step' for n in names], strided(step, 1), 1)
+            for name in names:
                 if capture_logits:
                     bases.append(external([0] * vocab))
                     observations[name] = (bases[-1] // 4, vocab)
@@ -744,7 +809,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 emit('STREAM_GEMV_Q16', names[0], address=vocabulary[0] + beats * stream_bytes,
                      activation=packed_input, output=logits, rows=rows, columns=d, step=step, tokens=count)
             for b in range(count):
-                source = logits + b * rows
+                source = logits + b % each * rows
+                if twin:
+                    lane_mode('b' if b else 'twin')
                 if tile_rows != vocab and capture_logits:
                     store(names[b], bases[b] + first * 4, source, rows)
                 last = b == count - 1 or owners[b + 1] != owners[b]
@@ -755,6 +822,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                        offset=first, slot=b if tile_rows != vocab else 0)
                 if first + rows == vocab:
                     observe(prefixes[b] + 'token', destination, 1, required=True)
+            lane_mode(together)
         if telemetry:
             emit('COUNTER_SNAPSHOT', prefixes[-1] + 'counters', local=counters)
             address = external([0] * (2 * len(COUNTER_NAMES)))

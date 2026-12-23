@@ -63,11 +63,16 @@ def prepare(args):
     config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, args.decode_steps, config, telemetry=True,
                                      stream_bytes=args.stream_bytes, seq_engine=True, capture_intermediates=False, capture_logits=not args.tokens_only,
-                                     pass_inputs=args.pass_inputs)
+                                     pass_inputs=args.pass_inputs, sides=args.sides, batched=args.batched)
     expected = apply_rings(reference_with_state(spec, weights, prompt, args.decode_steps), program.observations, spec)
     expected = {name: tuple(int(word) & 0xffffffff for word in expected[name]) for name in program.observations}
     program = replace(program, memory=bytes(memoryview(array('I', program.memory)).cast('B')))
-    return dict(program=program, expected=expected, stream_bytes=args.stream_bytes, prompt=prompt, source=source, decode_steps=args.decode_steps)
+    return dict(program=program, expected=expected, stream_bytes=args.stream_bytes, prompt=prompt, source=source, decode_steps=args.decode_steps, version=interface(args))
+
+
+def interface(args):
+    """The first image version that has every command of the program."""
+    return 4 if args.sides > 1 or args.batched else 3 if args.shifts or getattr(args, 'byte_cache', False) else 1
 
 
 def run_once(card, program, timeout):
@@ -103,6 +108,8 @@ def main():
     parser.add_argument('--plain-weights', action='store_true', help='no weight correction pass (ADR-0020)')
     parser.add_argument('--byte-cache', action='store_true', help='the same for synthetic weights')
     parser.add_argument('--pass-inputs', type=int, choices=(2, 4), help='vectors a weight pass of the image serves')
+    parser.add_argument('--sides', type=int, choices=(1, 2), default=1, help='position lanes to use (ADR-0021)')
+    parser.add_argument('--batched', action='store_true', help='batched vector commands (ADR-0022)')
     parser.add_argument('--shifts', type=Path, help='byte key and value cache with these shifts (ADR-0019)')
     parser.add_argument('--layers', type=int, default=28)
     parser.add_argument('--prompt-tokens', type=int, default=4)
@@ -136,6 +143,8 @@ def main():
             wanted = work.get('stream_bytes', 128)       # runs prepared before ADR-0018
             if card.stream_bytes != wanted:
                 raise SystemExit(f'the card streams {card.stream_bytes} bytes a beat, the run needs {wanted}')
+            if card.version < work.get('version', 1):
+                raise SystemExit(f"the image has interface {card.version}, the run needs {work['version']}")
             runs, words = [], 0
             gc.collect()                       # a collection of these large objects during a run
             gc.freeze()                        # stops the refill of the ring for about 150 ms

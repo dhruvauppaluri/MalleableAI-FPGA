@@ -79,16 +79,25 @@ def apply_rings(state, observations, spec, *, batch=4):
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
                  config=None, step_configs=None, stream_bytes=None, telemetry=False,
-                 fuse_scales=True, seq_engine=False, pass_inputs=None):
+                 fuse_scales=True, seq_engine=False, pass_inputs=None, sides=1, turns=None, batched=False):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
                                      telemetry=telemetry, fuse_scales=fuse_scales,
-                                     seq_engine=seq_engine, pass_inputs=pass_inputs)
-    expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
-                           program.observations, spec, batch=stream_tokens(stream_bytes) if stream_bytes and fuse_scales and step_configs is None else 1)
+                                     seq_engine=seq_engine, pass_inputs=pass_inputs, sides=sides, turns=turns, batched=batched)
+    batch = stream_tokens(stream_bytes) if stream_bytes and fuse_scales and step_configs is None else 1
+    if turns is None:
+        expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
+                               program.observations, spec, batch=batch)
+    else:                                          # every request gives what it gives alone
+        expected = {}
+        for r, (tokens, steps) in enumerate(zip(prompt, decode_steps, strict=True)):
+            own = {name.partition('.')[2]: region for name, region in program.observations.items()
+                   if name.startswith(f'r{r}.')}
+            state = apply_rings(reference_with_state(spec, weights, tokens, steps), own, spec, batch=batch)
+            expected.update({f'r{r}.{name}': words for name, words in state.items()})
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}
@@ -97,6 +106,27 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
         unexpected = sorted(set(program.observations).difference(expected))
         raise ValueError(f'reference and lowering disagree on observations: {missing=}, {unexpected=}')
     return write_fixture(prefix, program, expected)
+
+
+def guessed_turns(spec, weights, prompt, decode_steps):
+    """Prompt pairs, then steps with a right guess, a wrong one and none, in turn."""
+    model = ScaledIntegerDecoder(spec, weights)
+    text = list(prompt)
+    for position in range(len(prompt) + decode_steps):
+        logits, _ = model.step(text[position])
+        if position + 1 >= len(prompt):
+            text.append(int(np.argmax(logits)))
+    turns = [[(0, min(2, len(prompt) - p))] for p in range(0, len(prompt), 2)]
+    position, kind = len(prompt), 0
+    while position < len(prompt) + decode_steps:
+        if position + 2 > len(prompt) + decode_steps or kind % 3 == 2:
+            turns.append([(0, 1)])
+        else:
+            guess = text[position + 1]
+            turns.append([(0, 1, (guess + 1) % spec['vocab'])] if kind % 3 else [(0, 2, guess)])
+        position += turns[-1][0][1]
+        kind += 1
+    return turns
 
 
 def byte_cache(spec, weights, prompt, decode_steps):
@@ -140,6 +170,12 @@ def main():
     parser.add_argument('--unfused', action='store_true',
                         help='with --stream-bytes, keep scale DMA and the separate requantise pass')
     parser.add_argument('--pass-inputs', type=int, choices=(2, 4), help='vectors one weight pass serves')
+    parser.add_argument('--sides', type=int, choices=(1, 2), default=1, help='position lanes (ADR-0021)')
+    parser.add_argument('--batched', action='store_true', help='batched vector commands (ADR-0022)')
+    parser.add_argument('--turns', choices=('guesses', 'requests'),
+                        help='guess next tokens, or run the prompt and its reverse as two requests')
+    parser.add_argument('--corrected', action='store_true', help='residual projections')
+    parser.add_argument('--plain-weights', action='store_true', help='no weight correction (ADR-0020)')
     args = parser.parse_args()
     try:
         prompt = tuple(int(token) for token in args.prompt.split(','))
@@ -162,6 +198,7 @@ def main():
         spec = dict(spec, sliding_window=args.window,
                     layer_types=[{'full': 'full_attention', 'sliding': 'sliding_attention'}[t]
                                  for t in args.layer_types.split(',')])
+    spec = dict(spec, residual_projection=args.corrected, weight_correction=not args.plain_weights)
     if args.byte_cache:
         byte_cache(spec, weights, prompt, args.decode_steps)
     step_configs = None
@@ -170,10 +207,18 @@ def main():
                  for columns, lanes in ((8, 16), (4, 8), (2, 16), (8, 8))]
         step_configs = [cycle[position % len(cycle)]
                         for position in range(len(prompt) + args.decode_steps)]
-    make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
+    turns, steps = None, args.decode_steps
+    if args.turns == 'guesses':
+        turns = guessed_turns(spec, weights, prompt, steps)
+        prompt, steps = [prompt], [steps]
+    elif args.turns == 'requests':
+        turns = [[(0, 1), (1, 1)]] * (len(prompt) + steps)
+        prompt, steps = [prompt, prompt[::-1]], [steps, steps]
+    make_fixture(args.prefix, spec, weights, prompt, steps,
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
                  stream_bytes=args.stream_bytes, telemetry=args.telemetry,
-                 fuse_scales=not args.unfused, seq_engine=args.seq_engine, pass_inputs=args.pass_inputs)
+                 fuse_scales=not args.unfused, seq_engine=args.seq_engine, pass_inputs=args.pass_inputs,
+                 sides=args.sides, turns=turns, batched=args.batched)
 
 
 if __name__ == '__main__':

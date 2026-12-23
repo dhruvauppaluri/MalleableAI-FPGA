@@ -23,8 +23,10 @@ _HARDWARE_OPCODES = {
     'STREAM_GEMV': 12, 'DMA_GATHER': 13, 'COUNTER_SNAPSHOT': 14, 'STREAM_GEMV_Q16': 15,
     'SEQ_CFG': 16, 'SEQ_ATTEND': 17, 'SEQ_APPEND': 18, 'HEAD_GATHER': 19,
     'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23, 'SEQ_PREFETCH': 24,
-    'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27, 'SEQ_COPY': 28, 'SEQ_SPILL': 29, 'SEQ_RESTORE': 30,
+    'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27, 'SEQ_COPY': 28, 'SEQ_SPILL': 29, 'SEQ_RESTORE': 30, 'LANE_MODE': 31,
 }
+# LANE_MODE (ADR-0021): which scratch sides the following commands use.
+LANE_MODES = {'both': 0, 'a': 1, 'b': 2, 'twin': 3}
 # SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
 SEQ_FIELDS = {'key_base': 0, 'value_base': 1, 'head_stride': 2, 'geometry': 3, 'capacity': 4}
@@ -67,7 +69,8 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
         raise ValueError('invalid hardware column capacity')
     if type(local_words) is not int or not 1 <= local_words <= 65536:
         raise ValueError('invalid scratchpad capacity')
-    initialized = set()
+    initialized = set()                            # on either side
+    twin = False
     program = []
     for index, instr in enumerate(schedule):
         op = instr.op
@@ -84,6 +87,10 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                     or config.tile_log2 != 0 or config.precision != 'int8'):
                 raise ValueError('configuration is unsupported by hardware v1')
             word |= kind7_word(config, max_columns=matrix_columns) << 16
+        elif op == 'LANE_MODE':
+            mode, = _hardware_fields(meta, ('mode',), (2,))
+            twin = mode == LANE_MODES['twin']
+            word |= mode << 16
         elif op in ('DMA_LOAD', 'DMA_STORE', 'PREFETCH'):
             address, base, count = _hardware_fields(meta, ('address', 'local', 'words'),
                                                    (32, 16, 16))
@@ -115,6 +122,8 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             word |= (rows << 80) | (columns << 96) | (tokens << 112)
         elif op == 'STREAM_GEMV_Q16':
             fields = ('address', 'activation', 'output', 'rows', 'columns', 'step', 'tokens')
+            merge = meta.get('merge', False)       # inputs 0 and 1, 2 and 3 leave their sum (ADR-0022)
+            meta = {name: value for name, value in meta.items() if name != 'merge'}
             address, activation, output, rows, columns, step, tokens = _hardware_fields(
                 meta, fields, (32, 16, 16, 16, 16, 16, 8))
             if (not rows or not columns or columns > STREAM_MAX_COLUMNS
@@ -125,13 +134,18 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if address + beats * stream_bytes > 2**32:
                 raise ValueError('streamed weights exceed the AXI address space')
             stride = (columns + 3) // 4
-            inputs = set(_hardware_region(activation, tokens * stride, local_words))
-            inputs.update(_hardware_region(step, tokens, local_words))
-            outputs = _hardware_region(output, tokens * rows, local_words)
+            if twin and tokens % 2:
+                raise ValueError('two sides need an even number of inputs')
+            behind = tokens // 2 if twin else tokens   # inputs behind each other on a side
+            if merge and (behind != 2 or stream_bytes < 1024):
+                raise ValueError('a merging pass takes two inputs a side')
+            inputs = set(_hardware_region(activation, behind * stride, local_words))
+            inputs.update(_hardware_region(step, behind, local_words))
+            outputs = _hardware_region(output, (1 if merge else behind) * rows, local_words)
             if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
                 raise ValueError('invalid fused streamed matrix scratchpad dependencies')
             initialized.update(outputs)
-            word |= ((address | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
+            word |= ((address | bool(merge) << 3 | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
             word |= (rows << 80) | (columns << 96) | (step << 112)
         elif op in ('DMA_GATHER', 'HEAD_GATHER'):
             address, base, count, index, limit = _hardware_fields(
@@ -322,7 +336,7 @@ _TRANSFORMERS = {
     'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7,
     'scaled_requantize': 10, 'scaled_quantize': 11, 'scaled_rmsnorm': 12,
     'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15, 'scaled_remainder': 17, 'restore_embedding': 18,
-    'kv_pack': 19,
+    'kv_pack': 19, 'scaled_head_rmsnorm': 20, 'scaled_highlow': 21,
 }
 
 
@@ -337,9 +351,9 @@ def _transform_payload(op, meta, capacity, head_dim):
     else:
         subtype = 8
     names = ('source', 'output', 'count', 'auxiliary', 'extra', 'table')
-    if subtype == 16:
+    if subtype in (16, 21):
         expected = names
-    elif subtype in (3, 9, 10, 12, 15, 18):
+    elif subtype in (3, 9, 10, 12, 15, 18, 20):
         expected = names[:5]
     else:
         expected = names[:4] if vector and subtype != 17 else names[:3]
@@ -349,7 +363,9 @@ def _transform_payload(op, meta, capacity, head_dim):
     if (not count or (subtype == 3 and not extra)
             or (subtype in (9, 16) and count > 4096)
             or (subtype == 5 and count % head_words)
-            or (subtype == 13 and count % head_dim)):
+            or (subtype == 13 and count % head_dim)
+            or (subtype == 20 and (count % head_dim or count > 16 * head_dim))
+            or (subtype == 21 and count > 4096)):
         raise ValueError('invalid transformer shape')
     inputs = []
     additional_outputs = []
@@ -364,6 +380,16 @@ def _transform_payload(op, meta, capacity, head_dim):
         additional_outputs.append(_hardware_region(auxiliary, 1, capacity))
     elif subtype == 12:
         inputs = [(source, count), (auxiliary, count), (extra, 1)]
+    elif subtype == 20:
+        inputs = [(source, count), (auxiliary, head_dim), (extra, 1)]
+    elif subtype == 21:                            # high parts and step, low parts and step
+        inputs = [(source, count)]
+        output_count = (count + 3) // 4
+        additional_outputs += [_hardware_region(auxiliary, 1, capacity), _hardware_region(extra, output_count, capacity),
+                               _hardware_region(table, 1, capacity)]
+        written = sorted([(output, output_count), (auxiliary, 1), (extra, output_count), (table, 1)])
+        if any(first + words > second for (first, words), (second, _) in zip(written, written[1:])):
+            raise ValueError('high and low parts overlap')
     elif subtype == 13:
         inputs = [(source, count), (auxiliary, head_dim)]
     elif subtype == 18:

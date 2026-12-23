@@ -17,7 +17,9 @@ module f2_core_tb #(
     parameter integer CHECK_WORDS = 131072,
     parameter integer RING_LG = 6,
     parameter integer KV8 = 0,
-    parameter integer INPUTS = 2
+    parameter integer INPUTS = 2,
+    parameter integer SIDES = 1,
+    parameter integer BATCHED = 0
 );
     localparam integer PORTS = 32, SLOTS = 1 << RING_LG;
     reg clk = 0;
@@ -51,7 +53,7 @@ module f2_core_tb #(
     wire [PORTS*2-1:0] hbm_rresp, hbm_bresp;
 
     f2_core #(.HEAD_DIM(HEAD_DIM), .STREAM_BYTES(STREAM_BYTES), .LOCAL_WORDS(SCRATCH_WORDS),
-              .RING_LG(RING_LG), .KV8(KV8), .INPUTS(INPUTS)) dut (.*);
+              .RING_LG(RING_LG), .KV8(KV8), .INPUTS(INPUTS), .SIDES(SIDES), .BATCHED(BATCHED)) dut (.*);
     hbm_axi3_model #(.PORTS(PORTS), .WORDS(WORDS), .LANE_SPACING(4)) hbm (
         .clk(clk), .reset(reset || !hbm_ready), .stall(stall),
         .arid(hbm_arid), .rid(hbm_rid), .araddr(hbm_araddr), .arlen(hbm_arlen), .arvalid(hbm_arvalid), .arready(hbm_arready), .rdata(hbm_rdata),

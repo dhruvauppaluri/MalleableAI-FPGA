@@ -75,6 +75,7 @@ def program(args):
     from compiler.fabric import FabricConfig
     from compiler.scaled_decoder import compile_scaled_decoder
     from sim.scaled_decoder_fixture import apply_rings
+    from tools.f2.run_card import interface
     data = np.load(args.reference)
     args.plain_weights = bool(data['plain'])
     if bool(data['bytes']) != (args.shifts is not None):
@@ -86,7 +87,7 @@ def program(args):
     turns, kinds = turns_of(text, len(prompt), count, json.loads(args.guesses.read_text())[args.policy] if args.guesses else None)
     built = compile_scaled_decoder(spec, weights, [prompt], [steps], FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
                                    telemetry=True, stream_bytes=1024, seq_engine=True, capture_logits=False, turns=turns,
-                                   pass_inputs=args.pass_inputs)
+                                   pass_inputs=args.pass_inputs, sides=args.sides, batched=args.batched)
     expected = {f't{i}.token': (token,) for i, token in enumerate(picked)}
     for layer, entries in enumerate(data['cache']):
         for name, rows in zip(('keys', 'values'), entries):
@@ -100,7 +101,7 @@ def program(args):
     if built.observations.keys() != expected.keys():
         raise SystemExit('the program does not report every token and cache')
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds,
+        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds, version=interface(args),
                          source=f'Qwen3 checkpoint, {args.reference.stem}, {args.policy or "no guesses"}'), file, protocol=5)
     print(args.output, 'tokens', steps, 'decode steps', len(kinds), 'right', kinds.count(2), 'wrong', kinds.count(1))
 
@@ -120,6 +121,8 @@ def main():
     second.add_argument('--guesses', type=Path)
     second.add_argument('--policy')
     second.add_argument('--pass-inputs', type=int, choices=(2, 4))
+    second.add_argument('--sides', type=int, choices=(1, 2), default=1)
+    second.add_argument('--batched', action='store_true')
     for each in (first, second):
         each.add_argument('output', type=Path)
         each.add_argument('--checkpoint', type=Path, required=True)

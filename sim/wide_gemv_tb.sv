@@ -2,7 +2,8 @@
 
 // wide_gemv on its own against exact arithmetic: random shapes, extreme bytes,
 // scales and steps, ports that answer independently, overflow, bad metadata and
-// bad reads. After every failure the next command must be right.
+// bad reads. After every failure the next command must be right. A third of the runs
+// with an even number of inputs take half of them from a second scratch.
 module wide_gemv_tb;
     parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400, READ_LATENCY = 1;
     localparam integer GROUP = 8 * PORTS, SCRATCH = 65536, BEATS = 8192;
@@ -14,8 +15,13 @@ module wide_gemv_tb;
     reg [7:0] inputs = 0;
     wire done, error, busy, stalled, beat, write_enable;
     wire [16*READ_WORDS-1:0] read_address;
-    reg [32*READ_WORDS-1:0] read_data, read_now, read_late;
-    always @* for (int rn = 0; rn < READ_WORDS; rn++) read_now[32*rn +: 32] = scratch[read_address[16*rn +: 16]];
+    reg twin = 0, second = 0, merge = 0;
+    wire write_second;
+    reg [32*READ_WORDS-1:0] read_data, read_now, read_late, read_data_b, read_now_b, read_late_b;
+    always @* for (int rn = 0; rn < READ_WORDS; rn++) begin
+        read_now[32*rn +: 32] = scratch[0][read_address[16*rn +: 16]];
+        read_now_b[32*rn +: 32] = scratch[1][read_address[16*rn +: 16]];
+    end
     wire [15:0] write_address;
     wire [3:0] write_mask;
     wire [127:0] write_data;
@@ -26,15 +32,18 @@ module wide_gemv_tb;
     reg [PORTS*256-1:0] rdata = 0;
     wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS), .READ_LATENCY(READ_LATENCY)) dut (.*);
 
-    reg [31:0] scratch [0:SCRATCH-1];
+    reg [31:0] scratch [0:1][0:SCRATCH-1];
     integer w, writes = 0;
     always @(posedge clk) begin
         read_data <= READ_LATENCY == 1 ? read_now : read_late;
         read_late <= read_now;
+        read_data_b <= READ_LATENCY == 1 ? read_now_b : read_late_b;
+        read_late_b <= read_now_b;
+        if (write_enable && !twin && write_second) $fatal(1, "a result for the second side without twin");
         if (write_enable) begin
             for (w = 0; w < 4; w = w + 1)
                 if (write_mask[w]) begin
-                    scratch[16'(write_address + w)] <= write_data[32*w +: 32];
+                    scratch[twin ? write_second : second][16'(write_address + w)] <= write_data[32*w +: 32];
                     writes = writes + 1;
                 end
         end
@@ -89,7 +98,7 @@ module wide_gemv_tb;
         endcase
     endfunction
 
-    integer run, i, r, c, b, k, stride, row_beats, kind, beat_index, group_beat, failures, faults, words, cycles, best;
+    integer merges = 0, twins = 0, s, h, half, run, i, r, c, b, k, stride, row_beats, kind, beat_index, group_beat, failures, faults, words, cycles, best;
     reg [31:0] scale, step;
     reg signed [31:0] dot;
     reg signed [127:0] exact, magnitude;
@@ -118,6 +127,10 @@ module wide_gemv_tb;
             columns = run % 7 == 0 ? 4096 : run % 7 == 1 ? 32 * PORTS : 1 + $urandom % 4096;
             if (run % 13 == 5) columns = 1 + $urandom % 40;
             inputs = 1 + $urandom % INPUTS;
+            twin = inputs % 2 == 0 && $urandom % 3 == 0;
+            second = !twin && $urandom % 4 == 0;
+            merge = (inputs == 2 && !twin || inputs == 4 && twin) && $urandom % 2 == 0;
+            half = twin ? int'(inputs) / 2 : INPUTS;
             stride = (int'(columns) + 3) / 4;
             row_beats = (int'(columns) + 32*PORTS - 1) / (32*PORTS);
             address = $urandom % 512;
@@ -129,9 +142,14 @@ module wide_gemv_tb;
             for (i = 0; i < INPUTS; i = i + 1) begin
                 step = run % 5 == 4 ? 32'd1 + $urandom % 3 : 1 + ($urandom % (1 << (4 + $urandom % 8)));
                 if (run % 29 == 7 && i == 0) step = $urandom % 2 ? 0 : 32'h80000001;
-                scratch[step_base + i] = step;
-                for (c = 0; c < stride; c = c + 1) begin
-                    for (b = 0; b < 4; b = b + 1) scratch[activation + i*stride + c][8*b +: 8] = weight_byte(kind);
+                s = twin ? int'(i >= half) : second;
+                h = i % half;
+                if (i < inputs) begin
+                scratch[s][step_base + h] = step;
+                scratch[!s][step_base + h] = twin ? scratch[!s][step_base + h] : $urandom;
+                end
+                if (i < inputs) for (c = 0; c < stride; c = c + 1) begin
+                    for (b = 0; b < 4; b = b + 1) scratch[s][activation + h*stride + c][8*b +: 8] = weight_byte(kind);
                 end
             end
             for (r = 0; r < rows; r = r + 1) begin
@@ -147,37 +165,53 @@ module wide_gemv_tb;
                     store[(beat_index + c / (32*PORTS)) % BEATS][8*(c % (32*PORTS)) +: 8] = weight_byte(kind);
                 for (i = 0; i < inputs; i = i + 1) begin
                     dot = 0;
+                    s = twin ? int'(i >= half) : second;
+                    h = i % half;
                     for (c = 0; c < columns; c = c + 1)
                         dot = dot + $signed(store[(beat_index + c / (32*PORTS)) % BEATS][8*(c % (32*PORTS)) +: 8]) *
-                                    $signed(scratch[activation + i*stride + c/4][8*(c%4) +: 8]);
-                    step = scratch[step_base + i];
+                                    $signed(scratch[s][activation + h*stride + c/4][8*(c%4) +: 8]);
+                    step = scratch[s][step_base + h];
                     exact = 128'(dot) * $signed({96'd0, scale}) * $signed({96'd0, step});
                     magnitude = ((exact < 0 ? -exact : exact) + (128'sd1 << 29)) >>> 30;
                     exact = exact < 0 ? -magnitude : magnitude;
                     expected[i][r] = exact[31:0];
+                    // Inputs 2k and 2k + 1 leave their sum in the place of 2k.
+                    if (merge && i % 2 == 1) begin
+                        exact = 128'($signed(expected[i-1][r])) + 128'($signed(exact[31:0]));
+                        expected[i-1][r] = exact[31:0];
+                        if (exact > 128'sd2147483647 || exact < -128'sd2147483648) fails = 1;
+                    end
                     if (exact > 128'sd2147483647 || exact < -128'sd2147483648 || scale[31] || step[31] || step == 0) fails = 1;
                 end
             end
             bad_port = run % 17 == 3 ? $urandom % PORTS : -1;
             bad_beat = $urandom % (rows * row_beats + (rows + GROUP - 1) / GROUP);
-            for (i = 0; i < inputs * rows; i = i + 1) scratch[output_base + i] = 32'hdeadbeef;
-            scratch[output_base - 16'd1] = 32'h600dcafe;
-            scratch[output_base + inputs * rows] = 32'h600dcafe;
+            for (s = 0; s < 2; s = s + 1) begin
+                for (i = 0; i < INPUTS * rows; i = i + 1) scratch[s][output_base + i] = 32'hdeadbeef;
+                scratch[s][output_base - 16'd1] = 32'h600dcafe;
+            end
             // Full speed: a wide beat a cycle after a fixed start.
             command(speed == 0 && !fails && bad_port < 0
                     ? rows * row_beats + (rows + GROUP - 1) / GROUP + inputs * (stride / READ_WORDS + 1) + 150 : 0);
             if (error !== (fails || bad_port >= 0))
                 $fatal(1, "run %0d: error %0d, expected %0d (bad port %0d)", run, error, fails, bad_port);
-            for (i = 0; i < inputs; i = i + 1)
+            for (i = 0; i < inputs; i = i + 1 + 32'(merge))
                 for (r = 0; r < rows; r = r + 1) begin
-                    if (scratch[output_base + i*rows + r] !== expected[i][r] &&
-                        !(error && scratch[output_base + i*rows + r] === 32'hdeadbeef))
+                    s = twin ? int'(i >= half) : second;
+                    h = i % half;
+                    if (scratch[s][output_base + h*rows + r] !== expected[i][r] &&
+                        !(error && scratch[s][output_base + h*rows + r] === 32'hdeadbeef))
                         $fatal(1, "run %0d, %0dx%0d, input %0d of %0d, row %0d: %h, expected %h", run, rows, columns, i,
-                               inputs, r, scratch[output_base + i*rows + r], expected[i][r]);
+                               inputs, r, scratch[s][output_base + h*rows + r], expected[i][r]);
                     words = words + (error ? 0 : 1);
                 end
-            if (scratch[output_base - 16'd1] !== 32'h600dcafe || scratch[output_base + inputs * rows] !== 32'h600dcafe)
-                $fatal(1, "run %0d wrote outside its output", run);
+            for (s = 0; s < 2; s = s + 1) begin
+                if (scratch[s][output_base - 16'd1] !== 32'h600dcafe) $fatal(1, "run %0d wrote outside its output", run);
+                for (i = merge ? (twin || s == int'(second) ? rows : 0) : twin ? half * rows : s == int'(second) ? inputs * rows : 0; i < INPUTS * rows; i = i + 1)
+                    if (scratch[s][output_base + i] !== 32'hdeadbeef) $fatal(1, "run %0d wrote outside its output", run);
+            end
+            if (twin) twins = twins + 1;
+            if (merge) merges = merges + 1;
             if (busy !== 0) $fatal(1, "busy after done");
             if (bad_port >= 0) faults = faults + 1;
             else if (error) failures = failures + 1;
@@ -187,8 +221,8 @@ module wide_gemv_tb;
         command(0);
         if (error) $fatal(1, "empty command failed");
         if (failures == 0 || faults == 0) $fatal(1, "no failing case was drawn");
-        $display("PASS: wide_gemv, %0d ports, %0d inputs, %0d read words: %0d commands, %0d exact words, %0d arithmetic failures, %0d bus errors",
-                 PORTS, INPUTS, READ_WORDS, RUNS, words, failures, faults);
+        $display("PASS: wide_gemv, %0d ports, %0d inputs, %0d read words: %0d commands, %0d exact words, %0d arithmetic failures, %0d bus errors, %0d on two sides, %0d merged",
+                 PORTS, INPUTS, READ_WORDS, RUNS, words, failures, faults, twins, merges);
         $finish;
     end
 endmodule

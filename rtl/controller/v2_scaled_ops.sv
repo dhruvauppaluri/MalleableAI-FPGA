@@ -37,9 +37,17 @@
 // read for it. Every attention sum is an exact integer sum, so results
 // are bit-identical to the scratch-fed path. abort ends a stalled command with
 // an error (the stream failed).
+//
+// With BATCHED (ADR-0022) two commands do the work of several:
+//   HEAD_RMS   RMS of count / HEAD_DIM vectors of HEAD_DIM words behind each other, all with
+//              the gains at `auxiliary`. The sums of squares follow each other without a
+//              gap, every vector has a root unit of its own, and the results follow.
+//   HIGHLOW    QUANTIZE of the source to `destination` and `auxiliary`, REMAINDER, and
+//              QUANTIZE of that to `extra` and `table_base`. The remainder stays in a buffer here.
 module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1,
                        parameter integer SCORE_WORDS = 4096,
                        parameter integer ATTENTION = 1,    // 0 leaves attention to kv8_unit
+                       parameter integer BATCHED = 0,      // HEAD_RMS and HIGHLOW
                        parameter integer SCRATCH_LATENCY = 1) (
     input wire clk, reset, start,
     input wire stream_mode,
@@ -65,11 +73,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     localparam integer GLU_LANES = VLANES > 8 ? 8 : VLANES;
     // More than eight lanes: one more stage in the lane sums and maxima.
     localparam integer SPLIT = VLANES > 8;
+    wire low_pass;                                 // HIGHLOW works on its remainder
+    wire [32*VLANES-1:0] low_words;
     // Kept in fabric: absorbed into the multipliers' input registers, they would
     // leave one path from the scratch memory all the way to a DSP.
     (* keep = "true" *) reg [32*VLANES-1:0] data_a_lanes, data_b_lanes, data_c_lanes;
     always @(posedge clk) begin
-        data_a_lanes <= data_a_in;
+        data_a_lanes <= low_pass ? low_words : data_a_in;
         data_b_lanes <= data_b_in;
         data_c_lanes <= data_c_in;
     end
@@ -77,7 +87,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [31:0] data_c = data_c_lanes[31:0];
     wire [31:0] data_b = data_b_lanes[31:0];
     reg [31:0] write_data;
-    localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15, REMAINDER = 17, RESTORE = 18;
+    localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15, REMAINDER = 17, RESTORE = 18,
+                     HEAD_RMS = 20, HIGHLOW = 21;
     // QPACK, RMS_WRITE, GLU_WRITE and ATT_WRITE are pipelined "run" states:
     // issue one masked group per clock and retire in lane order.
     // ATT_LOAD issues one query's table lookup per cycle; ATT_EXP waits until the
@@ -89,7 +100,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
                      UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22,
                      QMAX_DRAIN = 23, UNPACK_DRAIN = 24, ADD_DRAIN = 25,
-                     RMS_DRAIN = 26;
+                     RMS_DRAIN = 26, QLOW = 27;
     localparam signed [95:0] Q16 = 96'sd65536;
     localparam [31:0] Q30_U = 32'd1073741824;
     // round(2^30 / sqrt(HEAD_DIM)), as the reference computes it.
@@ -271,6 +282,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             assign e_half[he] = m2_half[he];
         end
     end endgenerate
+    // HEAD_RMS: the last beat of a vector, alongside its products.
+    reg heads_mode, m1_end, m2_end, mh_end, m3_end;
+    always @(posedge clk) begin
+        m1_end <= (32'(c_index) % HEAD_DIM) + VLANES >= HEAD_DIM;
+        {m2_end, mh_end} <= {m1_end, m2_end};
+        m3_end <= heads_mode && (SPLIT != 0 ? mh_end : m2_end);
+    end
     // Work in the stages between m1 and m3.
     wire late_max = m2_max || (SPLIT != 0 && mh_max);
     wire late_rms = m2_rms || (SPLIT != 0 && mh_rms);
@@ -540,10 +558,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [64*VLANES-1:0] rd_num;
     // The root is final at least READ_LATENCY cycles before its first division.
     reg [31:0] rd_divisor;
-    always @(posedge clk) rd_divisor <= root == 0 ? 32'd1 : root;
+    wire [31:0] head_divisor;
+    always @(posedge clk) rd_divisor <= heads_mode ? head_divisor : root == 0 ? 32'd1 : root;
 `ifndef SYNTHESIS
     always @(posedge clk)
-        if (!reset && rd_valid && rd_divisor !== (root == 0 ? 32'd1 : root))
+        if (!reset && !heads_mode && rd_valid && rd_divisor !== (root == 0 ? 32'd1 : root))
             $fatal(1, "RMS divisor changed at its first division");
 `endif
     genvar v;
@@ -869,6 +888,72 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         .clk(clk), .reset(reset), .start(state == RMS_MEAN && !mean_shift), .num(sum[79:0]), .den(length),
         .busy(ds_busy), .done(ds_done), .quotient(ds_quotient), .overflow(ds_overflow));
 
+    // ----- HEAD_RMS: mean, epsilon and root of each vector, in a unit a vector -----
+    wire head_hold;                                // the root of the next vector to scale is not ready
+    generate if (BATCHED != 0) begin : head_roots
+        localparam integer UNITS = 16;
+        reg sum_valid, mean_valid;
+        reg [79:0] sum_q;
+        reg [63:0] mean_q;
+        reg [4:0] next_unit;
+        reg [UNITS-1:0] ready;
+        reg [3:0] scaled_unit;
+        wire [31:0] unit_root [0:UNITS-1];
+        wire [UNITS-1:0] unit_zero;
+        always @(posedge clk) begin
+            sum_valid <= !pipe_kill && m3_rms && m3_end;
+            sum_q <= 80'(sum + m3_sum);
+            mean_valid <= !pipe_kill && sum_valid;
+            mean_q <= 64'(sum_q >> LANE_BITS) + {32'd0, data_c};
+            if (state == IDLE) next_unit <= 0;
+            else if (mean_valid) next_unit <= next_unit + 1'b1;
+            scaled_unit <= 4'(c_index >> LANE_BITS);
+        end
+        genvar hu;
+        for (hu = 0; hu < UNITS; hu = hu + 1) begin : unit
+            reg [63:0] left, part, step;
+            reg [31:0] value;
+            reg busy, finished, zero;
+            wire [63:0] trial = part | step;
+            wire fits = left >= trial;
+            always @(posedge clk) begin
+                if (pipe_kill || state == IDLE) begin
+                    busy <= 0;
+                    finished <= 0;
+                    ready[hu] <= 0;
+                end else if (mean_valid && next_unit == 5'(hu)) begin
+                    busy <= 1;
+                end else begin
+                    if (busy && step[0]) begin
+                        busy <= 0;
+                        finished <= 1;
+                    end
+                    if (finished) ready[hu] <= 1;
+                end
+                zero <= value == 0;
+                if (mean_valid && next_unit == 5'(hu)) begin
+                    left <= mean_q;
+                    part <= 0;
+                    step <= 64'd1 << 62;
+                    value <= 0;
+                end else if (busy) begin
+                    // As RMS_ROOT: one result bit a cycle, from the top.
+                    left <= fits ? left - trial : left;
+                    part <= (part >> 1) | (fits ? step : 64'd0);
+                    step <= step >> 2;
+                    value <= {value[30:0], fits};
+                end
+            end
+            assign unit_root[hu] = value;
+            assign unit_zero[hu] = zero;
+        end
+        assign head_divisor = unit_zero[scaled_unit] ? 32'd1 : unit_root[scaled_unit];
+        assign head_hold = heads_mode && !ready[4'(index >> LANE_BITS)];
+    end else begin : no_head_roots
+        assign head_divisor = 32'd1;
+        assign head_hold = 1'b0;
+    end endgenerate
+
     // ----- Quantised output packing -----
     wire vector_output = state==QPACK || state==RMS_WRITE || state==ATT_WRITE || state==GLU_WRITE || rotate_group;
     // A beat must end on a packed word boundary or fit within one word.
@@ -900,6 +985,59 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     integer wlane;
     reg signed [95:0] result;
 
+    // ----- HIGHLOW: the remainder of the first pass and its largest magnitude -----
+    reg split_mode, second_pass;
+    assign low_pass = BATCHED != 0 && second_pass;
+    wire low_settled;
+    wire [31:0] low_maximum;
+    generate if (BATCHED != 0) begin : low_part
+        localparam integer ROWS = 4096 / VLANES, LB = $clog2(ROWS), VB = $clog2(VLANES);
+        initial if (VLANES < 4 || VLANES % 4 != 0 || VLANES > HEAD_DIM)
+            $fatal(1, "batched commands need a multiple of four lanes, no more than a head");
+        (* ram_style = "block" *) reg [32*VLANES-1:0] buffer [0:ROWS-1];
+        reg put;
+        reg [LB-1:0] put_row, get_row;
+        reg [32*VLANES-1:0] put_words, got, got_late;
+        reg [2:0] settling;
+        reg [31:0] magnitude [0:VLANES-1], quarter [0:3], best, highest;
+        reg [31:0] largest;
+        integer lw, lq;
+        always @(posedge clk) begin
+            put <= !pipe_kill && state == QPACK && split_mode && !second_pass && qd_out_valid;
+            put_row <= LB'(out_index >> VB);
+            for (lw = 0; lw < VLANES; lw = lw + 1) begin
+                put_words[32*lw +: 32] <= active_result[lw] ? result_vector[32*lw +: 32] : 32'd0;
+                magnitude[lw] <= put_words[32*lw+31] ? -put_words[32*lw +: 32] : put_words[32*lw +: 32];
+            end
+            if (put) buffer[put_row] <= put_words;
+            get_row <= LB'(index >> VB);
+            got <= buffer[get_row];
+            got_late <= got;
+            settling <= pipe_kill ? 3'd0 : {settling[1:0], put};
+            for (lq = 0; lq < 4; lq = lq + 1) begin
+                largest = 0;
+                for (lw = 0; lw < VLANES / 4; lw = lw + 1)
+                    if (magnitude[lq*(VLANES/4) + lw] > largest) largest = magnitude[lq*(VLANES/4) + lw];
+                quarter[lq] <= largest;
+            end
+            largest = 0;
+            for (lq = 0; lq < 4; lq = lq + 1) if (quarter[lq] > largest) largest = quarter[lq];
+            best <= largest;
+            if (state == IDLE) highest <= 0;
+            else if (settling[2] && best > highest) highest <= best;
+        end
+        // put, magnitude, quarter, best: `highest` holds everything one cycle later.
+        reg settled_q;
+        always @(posedge clk) settled_q <= state == QLOW && !put && settling == 0;
+        assign low_settled = settled_q;
+        assign low_maximum = highest;
+        assign low_words = SCRATCH_LATENCY == 1 ? got : got_late;
+    end else begin : no_low_part
+        assign low_settled = 1'b1;
+        assign low_maximum = 32'd0;
+        assign low_words = '0;
+    end endgenerate
+
     // ----- Next state (ignores `invalid`) -----
     // The state, index and lane name the element whose reads are issued.
     wire output_fire = rotate_group || (state == QPACK && qd_out_valid) || (state == RMS_WRITE && div_out_valid) ||
@@ -914,7 +1052,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_lane = 0;
                 case (operation)
                     QUANTIZE, REMAINDER: n_state = QMAX;
+                    HIGHLOW: n_state = BATCHED != 0 ? QMAX : IDLE;
                     RMS: n_state = RMS_SUM;
+                    HEAD_RMS: n_state = BATCHED != 0 ? RMS_SUM : IDLE;
                     ROPE: n_state = ROT>1 ? ROPE_WRITE : ROPE_FIRST;
                     RESTORE: n_state = UNPACK;
                     RESIDUAL: n_state = ADD_WRITE;
@@ -931,14 +1071,18 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             QSTEP: if (step_ready) n_state = QPACK;
             QPACK: begin
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
-                if (qd_out_valid && out_last) n_state = IDLE;
+                if (qd_out_valid && out_last) begin
+                    n_state = split_mode && !second_pass ? QLOW : IDLE;
+                    n_index = 0;
+                end
             end
+            QLOW: if (low_settled) n_state = QSTEP;
             RMS_SUM: if (vector_last) begin
                 n_index = 0;
                 n_state = RMS_DRAIN;
             end else
                 n_index = index + VLANES[15:0];
-            RMS_DRAIN: if (!pending[K_RMS] && !m1_rms && !late_rms) n_state = RMS_MEAN;
+            RMS_DRAIN: if (!pending[K_RMS] && !m1_rms && !late_rms) n_state = heads_mode ? RMS_WRITE : RMS_MEAN;
             RMS_MEAN: n_state = RMS_MEAN_WAIT;
             RMS_MEAN_WAIT: if (mean_done) n_state = RMS_ROOT;
             RMS_ROOT: if (root_bit == 1) n_state = RMS_WRITE;
@@ -958,7 +1102,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ADD_WRITE: if (vector_last) n_state = ADD_DRAIN;
                 else n_index = index + VLANES[15:0];
             RMS_WRITE, GLU_WRITE: begin
-                if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
+                if (!issue_done && !head_hold) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
                 if (output_fire && out_last) n_state = IDLE;
             end
             ATT_DOT: if (!final_pair) n_lane=lane;
@@ -1016,7 +1160,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     assign issue_kind[K_DOT] = ATTENTION != 0 && state == ATT_DOT && !stall;
     assign issue_kind[K_SCORE] = ATTENTION != 0 && state == ATT_SCORE;
     assign issue_kind[K_PACK] = state == QPACK && !issue_done;
-    assign issue_kind[K_SCALE] = state == RMS_WRITE && !issue_done;
+    assign issue_kind[K_SCALE] = state == RMS_WRITE && !issue_done && !head_hold;
     assign issue_kind[K_GLU] = state == GLU_WRITE && !issue_done;
     assign issue_kind[K_ROPE] = ROT > 1 && state == ROPE_WRITE;
     assign issue_kind[K_UNPACK] = state == UNPACK;
@@ -1055,6 +1199,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 request_b = last_q!=0 ? request_a + HEAD_SIZE :
                             aux + index * HEAD_SIZE + lane_offset;
             end
+            RMS_WRITE: if (heads_mode) request_b = aux + index % HEAD_SIZE;
             ATT_ACCUM: request_b = spare + index * HEAD_SIZE + lane_offset;
             default: begin end
         endcase
@@ -1163,6 +1308,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             q_cursor<=0;
             pair_index<=0;
             emit_remainder <= 0;
+            heads_mode <= 0;
+            split_mode <= 0;
+            second_pass <= 0;
             packed_word <= 0;
             root <= 0;
             root_bit <= 0;
@@ -1199,6 +1347,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     IDLE: if (start) begin
                         error_q <= 0;
                         emit_remainder <= operation == REMAINDER;
+                        heads_mode <= BATCHED != 0 && operation == HEAD_RMS;
+                        split_mode <= BATCHED != 0 && operation == HIGHLOW;
+                        second_pass <= 0;
                         src <= source;
                         dst <= destination;
                         aux <= auxiliary;
@@ -1215,11 +1366,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         root <= 0;
                         root_bit <= 0;
                         case (operation)
-                            QUANTIZE, REMAINDER: begin
+                            QUANTIZE, REMAINDER, HIGHLOW: begin
                                 maximum <= 0;
                                 packed_word <= 0;
                             end
-                            RMS, ROPE, RESIDUAL, SWIGLU, RESTORE: begin end
+                            RMS, HEAD_RMS, ROPE, RESIDUAL, SWIGLU, RESTORE: begin end
                             default: begin
                                 attention_second_pass <= 0;
                                 for (q=0;q<8;q=q+1)
@@ -1236,11 +1387,20 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         if (qd_out_valid) begin
                             packed_word <= write_enable ? 32'd0 : packed_next;
                             out_index <= out_index + stride;
-                            if (out_last)
-                                done_q <= 1;
+                            if (out_last) begin
+                                if (split_mode && !second_pass) begin
+                                    second_pass <= 1;
+                                    dst <= spare;
+                                    aux <= table_addr;
+                                    out_index <= 0;
+                                    packed_word <= 0;
+                                end else
+                                    done_q <= 1;
+                            end
                         end
                     end
-                    RMS_SUM, RMS_DRAIN: if (m3_rms) sum <= sum + m3_sum;
+                    QLOW: maximum <= low_maximum;
+                    RMS_SUM, RMS_DRAIN: if (m3_rms) sum <= m3_end ? 96'sd0 : sum + m3_sum;
                     RMS_MEAN_WAIT: if (mean_done) begin
                         root_left <= mean_square + {32'd0, data_c};
                         root_part <= 0;
