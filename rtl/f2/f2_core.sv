@@ -250,14 +250,23 @@ module f2_core #(
 
     // ----- Command ring -----
     wire [7:0] ring_arlen;
+    wire [127:0] ring_command;
+    wire ring_command_valid, ring_command_ready;
     command_ring #(.LG(RING_LG)) ring (
         .clk(clk), .reset(core_reset), .base(ring_base), .producer(producer), .consumer(consumer),
         .araddr(p_araddr[RING]), .arlen(ring_arlen), .arsize(), .arburst(), .arvalid(p_arvalid[RING]),
         .arready(p_arready[RING]), .rdata(p_rdata[RING]), .rresp(p_rresp[RING]), .rlast(p_rlast[RING]),
-        .rvalid(p_rvalid[RING]), .rready(p_rready[RING]), .command(command), .command_valid(command_valid),
-        .command_ready(command_ready), .completion_valid(completion_valid), .completion_error(completion_error),
+        .rvalid(p_rvalid[RING]), .rready(p_rready[RING]), .command(ring_command), .command_valid(ring_command_valid),
+        .command_ready(ring_command_ready), .completion_valid(completion_valid), .completion_error(completion_error),
         .completion_tag(completion_tag), .completion_ready(completion_ready), .sync_pulse(sync_pulse),
         .fault(ring_fault));
+    // The ring reads its FIFO and checks tags in one cycle and the core decodes in
+    // the next. A command counts as issued once it enters this slice, so after a
+    // ring fault one that is already here still runs.
+    axi_slice #(.W(128)) command_slice (
+        .clk(clk), .reset(core_reset),
+        .s_valid(ring_command_valid), .s_ready(ring_command_ready), .s_data(ring_command),
+        .m_valid(command_valid), .m_ready(command_ready), .m_data(command));
     assign p_arlen[RING] = ring_arlen[3:0];
     assign p_awaddr[RING] = 34'd0;
     assign p_awlen[RING] = 4'd0;
