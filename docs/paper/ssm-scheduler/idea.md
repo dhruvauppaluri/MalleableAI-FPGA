@@ -1,0 +1,49 @@
+# Idea summary: a small state-space model as the run-time scheduler of an LLM accelerator
+
+Input for the PaperOrchestra pipeline (COLM 2026). By that method this file holds no results.
+Numbers live only in [experimental_log.md](experimental_log.md).
+
+## Problem
+
+An FPGA accelerator for transformer inference has settings that can change between
+commands. The best value may depend on hidden, slowly changing conditions: how bursty the
+requests are, how full the KV cache is, how congested memory is. A fixed setting cannot
+follow them, and a rule that sees only the last observation reacts late.
+
+## Method
+
+A diagonal linear state-space model on the host reads one observation per scheduling step,
+from the accelerator's hardware counters and the request queue:
+
+    h[t] = a * h[t-1] + (1 - a) * (B x[t])      a in (0,1)^n, elementwise, n = 8 to 32
+    cost(u) = w . [1, s(u), x[t], h[t]]          for each legal setting u
+
+`x` holds counters of finished work only, `s(u)` describes a candidate setting. The scheduler
+runs the cheapest legal setting, counting the cost of switching. An update is a few dozen
+multiply-adds. The model never changes a numeric result: every legal setting yields the same
+tokens, bit for bit.
+
+## Hypotheses, fixed on 2026-12-23 before the new experiments
+
+- **H1, there is something to win.** The best setting per step beats the best fixed setting
+  by at least 5% on held-out workloads. If not, no scheduler can help.
+- **H2, memory helps.** The SSM recovers more of that gap than models without memory
+  (linear, MLP) with the same inputs.
+- **H3, small is enough.** The SSM matches a GRU at lower decision cost.
+
+## Decisions to study
+
+1. Per-decoder settings: prompt batch (1 or 2) and the attention prefetch hint.
+2. Serving several requests: after each step, continue decoding or process a chunk of a
+   waiting prompt, and how large a chunk. Large chunks shorten the wait for a first token and
+   stall running streams. The right size depends on arrivals to come, which is where a
+   memory of past arrivals could matter.
+
+Decision 2 needs work that is not built: the sequence engine holds several sequences, but
+the compiler emits one request at a time.
+
+## Claims this paper may make
+
+Only those the log supports. If H1 fails for a decision, the paper says so. If the SSM ties a
+simpler model, the paper reports the tie. "Useful" means a measured gain on held-out
+workloads over the best fixed setting and over the best model without memory.
