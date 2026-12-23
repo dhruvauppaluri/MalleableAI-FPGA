@@ -6,11 +6,11 @@ The 32-port engine of ADR-0018 with 16 vector lanes, in AWS's small shell.
 
 | Build | Difference | After placement | Worst seen in routing | Latest |
 |---|---|---:|---:|---:|
-| c5 | first with estimated setup met before routing | +0.023 (after physical optimisation) | -0.868 | -0.017, routing |
+| c5 | first with estimated setup met before routing | +0.023 (after physical optimisation) | -0.868 | stopped at about -0.015 |
 | c6 | timing fixes on the scaled unit | +0.015 (after physical optimisation) | -0.834 | stopped at -0.608 |
-| c6b | c6, placed with `ExtraNetDelay_high` | +0.020 (after physical optimisation) | -0.595 | -0.028, routing |
+| **c6b** | c6, placed with `ExtraNetDelay_high` | +0.020 (after physical optimisation) | -0.595 | **+0.035, met; [on the card](../evidence/f2-wide-20261223/card/README.md)** |
 | c7 | each divider lane holds its own reciprocal | -0.405 | | stopped |
-| c8 | the changes below | | | in synthesis |
+| c8 | the changes below | +0.007 (after physical optimisation) | -0.409 | routing |
 
 An estimate that meets timing before routing says little here. Once the router removed the
 overlaps, c5 fell to -0.868 ns and needed two hours to come back. The bottom die was only 41%

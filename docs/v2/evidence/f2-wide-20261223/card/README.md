@@ -57,6 +57,21 @@ Qwen shape, made-up weights, four layers, 128 prompt and 32 generated tokens, fi
 
 A batch of two always wins, by 15%. The hint changes nothing (0.02%).
 
+## Guesses of the next token, eight unseen prompts (`n-*.json`, `card_table.py`)
+
+160 generated tokens each, three runs, 1,839,914,325 checked words, all equal. The guesses were computed
+in advance (`card_guess2.py`), so **the host's 0.95 ms a guess is not in these speeds**.
+
+| Policy | Tokens/s | Gain | 95% interval over prompts |
+|---|---:|---:|---|
+| No guesses | 107.1 | | |
+| Copied guesses | 107.0 | -0.07% | -0.68 to 0.55 |
+| Head without memory, with copies | 110.4 | +3.09% | 0.75 to 5.87 |
+| GRU, with copies | 110.5 | +3.20% | 1.05 to 5.38 |
+| SSM, with copies | 110.5 | +3.17% | 1.04 to 5.74 |
+
+The lines above predict the decode time of all 40 programs within 0.3%.
+
 ## Pauses
 
 Eight of 39 early runs contain one step that took 126 to 242 ms longer, at a random place. It
