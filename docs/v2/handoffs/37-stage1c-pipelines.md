@@ -35,7 +35,10 @@ UltraRAM scratch from 67% to 29%. The attention sums map to LUTRAM. UltraRAM cos
 | Estimated clock | 131 MHz | 183 MHz |
 | LUTs | 221,384 | 220,231 |
 
-Worst remaining groups: `index` → scratch read address (-1.47, 1,144 endpoints), hint
+At the baseline size (block RAM scratch) the WNS went from -3.057 ns to -1.676 ns; the
+worst path is `out_index` → scratch read address.
+
+Worst remaining groups at Qwen3 size: `index` → scratch read address (-1.47, 1,144 endpoints), hint
 spans and attend legality (-1.33, -1.19, one endpoint each), layer → segment, copy and
 beat addresses (about -1.07), `weight_stream` group sums (about -0.98, most endpoints).
 

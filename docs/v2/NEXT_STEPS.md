@@ -8,8 +8,7 @@ Qwen3-size WNS is -1.466 ns at 4 ns after synthesis, with UltraRAM scratch
 1. Read the first out-of-context place and route at 5 ns (`tools/f2/pnr_ooc.tcl`).
 2. Fix the paths it ranks worst. The post-synthesis candidates are the scratch read
    address, the segment, copy and beat addresses, and the `weight_stream` group sums.
-3. Synthesise the baseline size on the Stage 1c RTL; it was last measured at Stage 1b.
-4. Shell integration. Any paid AWS step needs the owner's approval.
+3. Shell integration. Any paid AWS step needs the owner's approval.
 
 ## F2 Stage 1 timing (2026-12-19, branch claude/f2-stage1-timing)
 
