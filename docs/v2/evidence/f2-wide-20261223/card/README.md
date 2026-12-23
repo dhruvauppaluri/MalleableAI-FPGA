@@ -19,12 +19,17 @@ the second row: 5.7 times as fast. The first row is ordinary use: nothing reads 
 **The speed depends on the context.** A step costs 5.671 + 0.01973 n ms with n tokens of
 context (`serve-256.json`, largest error 0.052 ms):
 
-| Context | 32 | 64 | 128 | 256 | 512 |
-|---|---:|---:|---:|---:|---:|
-| Tokens/s | 158.7 | 144.2 | 122.0 | 93.3 | 63.4 (extrapolated) |
+| Context | 32 | 64 | 128 | 256 | 512 | 704 |
+|---|---:|---:|---:|---:|---:|---:|
+| Tokens/s | 158.7 | 144.2 | 122.0 | 93.3 | 63.4 | 51.1 |
 
 The line also predicts 2,485 steps of the `g-*` runs, on other texts and up to 331 tokens of
 context, within 1%.
+
+**Long context** (`n-long-never.json`: 672 prompt and 64 generated tokens, three runs, 126,617,760
+checked words, all equal). The decode runs at 51.2 tokens/s and the first token takes 7.42 s. The line
+fitted on contexts up to 255 predicts every one of the 64 steps at 672 to 735 tokens within 0.06%, and
+the line for two positions predicts the 336 prompt steps from 0 to 670 within 0.8%.
 
 ## Where a step goes
 
@@ -71,6 +76,21 @@ in advance (`card_guess2.py`), so **the host's 0.95 ms a guess is not in these s
 | SSM, with copies | 110.5 | +3.17% | 1.04 to 5.74 |
 
 The lines above predict the decode time of all 40 programs within 0.3%.
+
+## Core power (`power*.json`, `power.py`)
+
+AWS's `fpga-describe-local-image -M` reports the core supply (Vccint) in whole watts. It leaves out HBM and
+the other supplies, and its averaging is not documented: the reading climbs for minutes under a constant
+load and its history restarts now and then. Four samplings with the card busy 100% of the time, for 76 to
+243 s each:
+
+| State | Core supply |
+|---|---:|
+| Model loaded, idle | 12 W |
+| Decoding without a break, last average shown | 16 to 20 W |
+| Highest value shown | 21 W |
+
+This is not the power of the card, so no energy for each token is given.
 
 ## Pauses
 

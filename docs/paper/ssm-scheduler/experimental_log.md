@@ -400,3 +400,8 @@ advance, so the host's time is not included. Decode speed in tokens/s:
 95% intervals over the eight prompts: copies [-0.68, 0.55], head [0.75, 5.87], GRU [1.05, 5.38], SSM [1.04,
 5.74]. The fitted lines predict the decode time of each of the 40 programs within 0.3%. The card
 confirms the trace-driven gain at host time 0 (3.1 to 3.4%) and the tie between the kinds.
+
+Long run on the card, the same day: 672 prompt and 64 generated tokens, three runs, 126,617,760 checked words
+equal. The lines fitted on contexts up to 255 predict the 64 one-position steps at 672 to 735 within 0.06% and the
+336 two-position steps from 0 to 670 within 0.8%. The final test used the lines up to 743 tokens; about 30% of its
+tokens lie beyond 331. This run supports the costs used there.

@@ -4,7 +4,8 @@
 
 [Wide engine on the card](evidence/f2-wide-20261223/card/README.md): Qwen3-0.6B, 28 layers, 32
 prompt and 32 generated tokens, 151.3 tokens/s, first token 151.3 ms, every checked word equal to
-the integer reference. The speed falls with the context: 122 tokens/s at 128 tokens, 93 at 256.
+the integer reference. The speed falls with the context: 122 tokens/s at 128 tokens, 93 at 256
+and 51 at 700, the last from a run of 672 prompt and 64 generated tokens.
 Matrix work is now 65% of a step, so attention is the next limit. The design
 [meets 250 MHz after routing](evidence/f2-wide-20261223/README.md) in AWS's shell.
 
@@ -14,7 +15,9 @@ Matrix work is now 65% of a step, so attention is the next limit. The design
 learned model beats a simple rule at scheduling requests, and at most 2.2% was available. Learned
 guesses of the next token would add 3.1 to 3.4%, 2.1% more than copied guesses, if they cost no
 time; at the host's measured 0.95 ms they lose 3 to 4%. The SSM ties the GRU and is 0.1% ahead
-of a head without memory.
+of a head without memory. Eight unseen prompts on the card confirm the gain without host time:
++3.2% for the SSM and the GRU, +3.1% for the head. A queue rule saves 8.5% against the best fixed
+setting on bursty traffic, and nothing on long or steady traffic.
 
 ## 2026-12-23 · Qwen3-0.6B runs on the F2 card
 

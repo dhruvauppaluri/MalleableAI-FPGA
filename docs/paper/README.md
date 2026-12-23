@@ -13,6 +13,17 @@ each call for papers for its rules on overlap, deadline and page limit before su
 | Depends on | The wide image running on the card | The hardware paper's measured costs, and a gap worth winning |
 | Inputs | [hardware/](hardware/idea.md) | [ssm-scheduler/](ssm-scheduler/idea.md) |
 
+## State on 2026-12-23
+
+Both have a complete, compiled first draft: hardware about 6 pages and scheduler about 7.5 pages without
+references. The manuscripts are not in this repository, because it is public and both venues review
+double-blind. They are on the owner's computer in `build/papers/`, which git ignores. The logs here hold
+every number they use.
+
+The scheduler result is a tie: no learned model beats a one-line rule at scheduling, and the SSM ties a GRU
+and a model without memory at guessing tokens. The paper's subject is therefore where a small model could
+help, how much there is to win, and why simpler choices reach it.
+
 ## Venue facts, read on the official pages on 2026-12-23
 
 | | [FCCM 2027](https://www.fccm.org/call-for-papers-2027/) | [MLSys 2027](https://mlsys.org/2027/calls/papers) |

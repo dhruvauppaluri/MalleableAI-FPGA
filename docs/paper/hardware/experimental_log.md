@@ -43,6 +43,14 @@ A step takes 5.671 + 0.01973 n ms with n tokens of context (184 steps, largest e
 158.7 tokens/s at 32, 144.2 at 64, 122.0 at 128, 93.3 at 256. The line predicts 2,485 steps of
 other texts, up to 331 tokens, within 1%.
 
+Long run: 672 prompt and 64 generated tokens, three runs, 126,617,760 checked words equal. Decode 51.2
+tokens/s at contexts 672 to 735; first token 7.42 s (336 steps of two positions). The line fitted on
+contexts up to 255 predicts each of these 64 steps within 0.06%. Over all 2,176 one-position steps
+collected for the context plot (0 to 402 and 672 to 735) its largest error is 0.92%.
+
+Core supply (Vccint only, whole watts, averaging undocumented, HBM not included): 12 W with the model loaded and
+idle; 16 to 20 W on the meter's average and at most 21 W while decoding without a break. No energy claim.
+
 Mean of 32 decode steps, 1,652,328 cycles: matrix 65.2%, vector and attention 33.0%, stream
 starved 1.1%. One layer: attention 7,982 cycles at 33 tokens and 41,758 at 225; matrix work
 33,145 and 33,119. The limit has moved from the matrix engine to attention.
