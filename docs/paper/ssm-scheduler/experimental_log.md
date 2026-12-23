@@ -158,3 +158,65 @@ After every step the host knows whether the guess would have been right, even if
 - **G3** The SSM beats a single running average, which is the one-state case of the same model.
 
 Baselines: always, never, match-length rule, running average with a threshold, linear, MLP, GRU.
+
+### Cost of a guess (simulation, 2026-12-23)
+
+Qwen shape, synthetic weights, one layer, fast memory; right, wrong and repeated wrong guesses.
+All 22,891 checked words equal ordinary decoding. A generated position alone takes 47,473 and
+48,343 cycles, a turn with a guess 77,775 to 80,165, right or wrong. Ratio about 1.63.
+
+### Round 1 on real text (2026-12-23, cost ratio 1.63 from simulation)
+
+297 prompts of eight kinds (code, documentation, tables, questions, stories) from Python's own
+library and short topics; greedy output of Qwen3-0.6B in 16-bit floating point, up to 320
+tokens, 65,839 in all. Split by source: 143 training, 70 validation, 84 held-out texts.
+`python -m optimizer.serving.guess_study`, five seeds, 95% intervals over resampled texts.
+
+| Policy | Speed over never guessing |
+| --- | ---: |
+| Always | 0.847 [0.815, 0.879] |
+| Match length at least 5 | 1.045 [1.035, 1.056] |
+| Running average | 1.045 [1.035, 1.056] |
+| Running average and match length | 1.042 [1.032, 1.053] |
+| Linear, last outcome and match | 1.051 [1.040, 1.062] |
+| MLP | 1.041 [1.031, 1.052] |
+| SSM, 16 states | 1.049 [1.038, 1.060] |
+| GRU, 16 states | 1.058 [1.046, 1.070] |
+| Hindsight | 1.114 [1.101, 1.126] |
+
+SSM over running average +0.40% [0.15, 0.64], over MLP +0.76% [0.40, 1.17], over GRU
+-0.86% [-1.13, -0.62]. G1 holds (11.4%). G2 holds for the GRU. G3 holds by 0.4%, which is
+small, and a linear model without memory does as well as the SSM.
+
+These held-out texts are now used up. Round 2 may use them only for development.
+
+### Round 2, fixed before its held-out text exists
+
+Reason: a GRU can drop its memory at once after a miss, a plain SSM can only let it fade.
+Added on the strength of training and validation text only: match lengths up to 32 instead of
+6, a rule on the number of right guesses in a row, and a selective SSM whose decay depends on
+the input (the central element of Mamba). The final comparison runs once, on new prompts from
+sources not used in round 1. Claim to test: the selective SSM beats the best rule and the best
+model without memory, and matches the GRU at fewer operations.
+
+Development on validation text (70 texts, three seeds; not evidence for the paper): match
+length 1.037, right guesses in a row 1.029, running average 1.035, linear 1.041, MLP 1.037,
+SSM 1.041, selective SSM 1.042, GRU 1.050, hindsight 1.106. The selective SSM adds almost
+nothing to the plain one, and neither beats the linear model by more than the noise.
+
+## E6. The SSM makes the guesses (fixed on 2026-12-23 before its data exists)
+
+Copied guesses are right 41% of the time. With perfect guesses a turn of cost 1.63 would give
+1.227 times the speed; choosing better when to use the copies gives about 1.05. So the larger
+gain is in the guess. A small SSM language model on the host can read the text as it is
+produced and propose the next token while the card computes the current one. Output stays exact.
+
+- **D1** A copy-or-SSM guess, used only when its confidence is high, beats the best policy with
+  copied guesses alone by at least 2% on the final texts.
+- **D2** At equal parameters the SSM guesser is at least as good as a GRU guesser.
+- **D3** One guess takes less host time than the card's step.
+
+Baselines: copied guesses with every rule of E5, a table of the most frequent next token given
+the last one or two tokens (same training text), a GRU of equal size. Training text: greedy
+Qwen3-0.6B output on prompts from the standard library, PyTorch and general topics. Final
+texts: prompts from NumPy and other topics, used once, after all choices are made.

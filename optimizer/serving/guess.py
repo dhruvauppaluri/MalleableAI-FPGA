@@ -6,7 +6,7 @@ never changes and one pass over it scores any policy exactly.
 """
 import numpy as np
 
-LONGEST = 6
+LONGEST = 32
 
 
 def guesses(prompt, output):
@@ -52,6 +52,15 @@ def elapsed(hit, use, c):
     return time
 
 
+def run_length(hit):
+    """Right guesses in a row before each turn."""
+    out, n = np.empty(len(hit), int), 0
+    for t, x in enumerate(hit):
+        out[t] = n
+        n = n + 1 if x else 0
+    return out
+
+
 def running_average(hit, decay, start):
     """The estimate before each turn; every guess is checked afterwards, even an unused one."""
     out, h = np.empty(len(hit)), start
@@ -61,10 +70,10 @@ def running_average(hit, decay, start):
     return out
 
 
-INPUTS = 4
+INPUTS = 5
 
 
 def features(rows):
     """What is known before each turn: the last outcome, and the present guess's match."""
     hit, match, seen = rows[:, 0], rows[:, 1], rows[:, 2]
-    return np.stack([np.r_[0, hit[:-1]] * 2.0 - 1, match / LONGEST, seen / 4, match == LONGEST], 1).astype(np.float32)
+    return np.stack([np.r_[0, hit[:-1]] * 2.0 - 1, np.log2(1 + match) / 5, seen / 4, match == 0, match == 1], 1).astype(np.float32)

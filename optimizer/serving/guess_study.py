@@ -15,9 +15,9 @@ import json
 
 import numpy as np
 
-from optimizer.serving.guess import INPUTS, elapsed, features, guesses, hindsight, running_average
+from optimizer.serving.guess import INPUTS, elapsed, features, guesses, hindsight, run_length, running_average
 
-KINDS = ('linear', 'mlp', 'gru', 'ssm')
+KINDS = ('linear', 'mlp', 'gru', 'ssm', 'selective')
 THRESHOLDS = np.round(np.arange(0.2, 0.96, 0.05), 2)
 
 
@@ -33,22 +33,24 @@ def network(kind, states):
     class Net(nn.Module):
         def __init__(self):
             super().__init__()
-            width = INPUTS + (states if kind in ('gru', 'ssm') else 0)
-            self.out = nn.Linear(width, 1) if kind in ('linear', 'ssm-linear') else nn.Sequential(
+            width = INPUTS + (states if kind in ('gru', 'ssm', 'selective') else 0)
+            self.out = nn.Linear(width, 1) if kind == 'linear' else nn.Sequential(
                 nn.Linear(width, 16), nn.Tanh(), nn.Linear(16, 1))
             if kind == 'gru':
                 self.memory = nn.GRU(INPUTS, states, batch_first=True)
-            if kind == 'ssm':
+            if kind in ('ssm', 'selective'):
                 self.input = nn.Linear(INPUTS, states, bias=False)
                 self.pole = nn.Parameter(torch.linspace(0.0, 4.0, states))     # 2 to 55 turns
+            if kind == 'selective':
+                self.decay = nn.Linear(INPUTS, states, bias=False)            # the input moves the pole
 
         def forward(self, x):
             if kind == 'gru':
                 x = torch.cat((x, self.memory(x)[0]), -1)
-            if kind == 'ssm':
-                a, u, h, hs = torch.sigmoid(self.pole), self.input(x), 0, []
+            if kind in ('ssm', 'selective'):
+                a, u, h, hs = torch.sigmoid(self.pole + (self.decay(x) if kind == 'selective' else 0 * x[..., :1])), self.input(x), 0, []
                 for t in range(x.shape[1]):
-                    h = a * h + (1 - a) * u[:, t]
+                    h = a[:, t] * h + (1 - a[:, t]) * u[:, t]
                     hs.append(h)
                 x = torch.cat((x, torch.stack(hs, 1)), -1)
             return self.out(x)[..., 0]
@@ -98,6 +100,7 @@ def main():
     parser.add_argument('--states', type=int, default=16)
     parser.add_argument('--steps', type=int, default=600)
     parser.add_argument('--workers', type=int, default=8)
+    parser.add_argument('--evaluate', default='held-out', choices=('validation', 'held-out'), help='validation while developing')
     args = parser.parse_args()
     raw = [r for r in json.load(open(args.texts)) if len(r['output']) >= 16]
     texts = [(split_of(r['source']), guesses(r['prompt'], r['output'])) for r in raw]
@@ -112,19 +115,22 @@ def main():
         """The candidate that is fastest on training text."""
         return max(candidates, key=lambda use: speed(use[1], where['train']))
     policies = {'never': ('', [np.zeros(len(h), bool) for h in hits]), 'always': ('', [np.ones(len(h), bool) for h in hits]),
-                'match length': tuned([(k, [r[:, 1] >= k for _, r in texts]) for k in range(1, 7)])}
+                'match length': tuned([(k, [r[:, 1] >= k for _, r in texts]) for k in (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32)]),
+                'right in a row': tuned([(k, [run_length(h) >= k for h in hits]) for k in range(1, 13)]),
+                'row or match': tuned([((k, m), [(run_length(h) >= k) | (r[:, 1] >= m) for h, (_, r) in zip(hits, texts)])
+                                       for k in range(1, 9) for m in (4, 6, 8, 12, 16, 32)])}
     averages = {d: [running_average(h, d, 0.3) for h in hits] for d in (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)}
     policies['running average'] = tuned([((d, t), [a > t for a in averages[d]]) for d in averages for t in THRESHOLDS])
     policies['average and match'] = tuned([((d, t, k), [(a > t) & (r[:, 1] >= k) for a, (_, r) in zip(averages[d], texts)])
-                                           for d in averages for t in THRESHOLDS for k in (2, 3, 4, 6)])
+                                           for d in averages for t in THRESHOLDS for k in (2, 3, 4, 6, 8, 12)])
     with ProcessPoolExecutor(args.workers) as pool:
         fits = list(pool.map(fit, [(k, s, texts, args.states, args.steps) for k in KINDS for s in range(args.seeds)]))
     for kind, seed, _, p, _ in fits:
         policies[f'{kind} {seed}'] = tuned([(t, [q > t for q in p]) for t in THRESHOLDS])
 
-    held, g, report = where['held-out'], np.random.default_rng(0), {}
+    held, g, report = where[args.evaluate], np.random.default_rng(0), {}
     draws = [g.choice(held, len(held)) for _ in range(1000)]              # texts, resampled
-    groups = {n: [n] for n in list(policies)[:5]} | {k: [f'{k} {s}' for s in range(args.seeds)] for k in KINDS}
+    groups = {n: [n] for n in policies if n.split(' ')[0] not in KINDS} | {k: [f'{k} {s}' for s in range(args.seeds)] for k in KINDS}
     n = np.array([len(h) for h in hits])
     time = {name: np.array([elapsed(h, u, c) for h, u in zip(hits, use)]) for name, (_, use) in policies.items()}
     time['hindsight'] = np.array([hindsight(h, c) for h in hits])
@@ -137,12 +143,12 @@ def main():
         report[name] = {'speed': value(held), 'interval': [low, high], 'seeds': [n[held].sum() / time[m][held].sum() for m in members],
                         'chosen': [str(policies[m][0]) for m in members if m in policies]}
         print(f'{name:18s} {value(held):.4f} [{low:.4f}, {high:.4f}]', report[name]['chosen'])
-    for a, b in (('ssm', 'running average'), ('ssm', 'average and match'), ('ssm', 'mlp'), ('ssm', 'gru')):
+    for a, b in [(a, b) for a in ('ssm', 'selective') for b in ('match length', 'right in a row', 'row or match', 'average and match', 'linear', 'mlp', 'gru')]:
         gap = 100 * (base[a] / base[b] - 1)
         report[f'{a} over {b}'] = [gap.mean(), *np.percentile(gap, [2.5, 97.5])]
         print(f'{a} over {b}: {gap.mean():+.2f}% [{np.percentile(gap, 2.5):+.2f}, {np.percentile(gap, 97.5):+.2f}]')
     print('parameters', {k: p for k, _, _, _, p in fits}, 'validation loss', {k: round(float(np.mean([v for q, _, v, _, _ in fits if q == k])), 4) for k in KINDS})
-    json.dump({'cost': c, 'texts': {s: len(v) for s, v in where.items()}, 'policies': report}, open(args.output, 'w'))
+    json.dump({'cost': c, 'evaluated_on': args.evaluate, 'texts': {s: len(v) for s, v in where.items()}, 'policies': report}, open(args.output, 'w'))
 
 
 if __name__ == '__main__':
