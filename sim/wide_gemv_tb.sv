@@ -1,0 +1,192 @@
+`timescale 1ns/1ps
+
+// wide_gemv on its own against exact arithmetic: random shapes, extreme bytes,
+// scales and steps, ports that answer independently, overflow, bad metadata and
+// bad reads. After every failure the next command must be right.
+module wide_gemv_tb;
+    parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400;
+    localparam integer GROUP = 8 * PORTS, SCRATCH = 65536, BEATS = 8192;
+    reg clk = 0;
+    always #2 clk = !clk;
+    reg reset = 1, start = 0;
+    reg [28:0] address = 0;
+    reg [15:0] activation = 0, output_base = 0, rows = 0, columns = 0, step_base = 0;
+    reg [7:0] inputs = 0;
+    wire done, error, busy, stalled, beat, write_enable;
+    wire [16*READ_WORDS-1:0] read_address;
+    reg [32*READ_WORDS-1:0] read_data;
+    wire [15:0] write_address;
+    wire [3:0] write_mask;
+    wire [127:0] write_data;
+    wire [PORTS*29-1:0] araddr;
+    wire [PORTS*4-1:0] arlen;
+    wire [PORTS-1:0] arvalid;
+    reg [PORTS-1:0] arready = 0, rerror = 0, rlast = 0, rvalid = 0;
+    reg [PORTS*256-1:0] rdata = 0;
+    wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS)) dut (.*);
+
+    reg [31:0] scratch [0:SCRATCH-1];
+    integer w, writes = 0;
+    always @(posedge clk) begin
+        for (w = 0; w < READ_WORDS; w = w + 1) read_data[32*w +: 32] <= scratch[read_address[16*w +: 16]];
+        if (write_enable) begin
+            for (w = 0; w < 4; w = w + 1)
+                if (write_mask[w]) begin
+                    scratch[16'(write_address + w)] <= write_data[32*w +: 32];
+                    writes = writes + 1;
+                end
+        end
+    end
+
+    // Ports: a queue of bursts each, answered in order at their own pace.
+    reg [32*PORTS*8-1:0] store [0:BEATS-1];
+    integer speed = 0, bad_port = -1, bad_beat = 0;
+    genvar g;
+    generate for (g = 0; g < PORTS; g = g + 1) begin : port
+        reg [28:0] queue [0:63];
+        integer size [0:63], due [0:63], head = 0, tail = 0, at = 0, now = 0, seen = 0;
+        always @(posedge clk) begin
+            now = now + 1;
+            if (reset) begin
+                rvalid[g] <= 0;
+                arready[g] <= 0;
+            end else begin
+                if (start) seen = 0;
+                if (arvalid[g] && arready[g]) begin
+                    if (araddr[29*g +: 4] + arlen[4*g +: 4] > 15) $fatal(1, "burst crosses 512 bytes");
+                    if (tail - head >= 64) $fatal(1, "too many bursts");
+                    queue[tail % 64] = araddr[29*g +: 29];
+                    size[tail % 64] = int'(arlen[4*g +: 4]) + 1;
+                    due[tail % 64] = now + 20 + (speed == 0 ? 0 : $urandom % 40);
+                    tail = tail + 1;
+                end
+                arready[g] <= speed == 0 || $urandom % 4 != 0;
+                rvalid[g] <= 0;
+                if (head != tail && now >= due[head % 64] && (speed == 0 || $urandom % (speed + 1) == 0)) begin
+                    rvalid[g] <= 1;
+                    rdata[256*g +: 256] <= store[(queue[head % 64] + at) % BEATS][256*g +: 256];
+                    rerror[g] <= g == bad_port && seen == bad_beat;
+                    seen = seen + 1;
+                    at = at + 1;
+                    rlast[g] <= at == size[head % 64];
+                    if (at == size[head % 64]) begin
+                        at = 0;
+                        head = head + 1;
+                    end
+                end
+            end
+        end
+    end endgenerate
+
+    function automatic [7:0] weight_byte(input integer kind);
+        case (kind)
+            0: weight_byte = 8'($urandom);
+            1: weight_byte = $urandom % 2 ? 8'h80 : 8'h7f;
+            2: weight_byte = 8'h80;
+            default: weight_byte = 8'($urandom % 5 - 2);
+        endcase
+    endfunction
+
+    integer run, i, r, c, b, k, stride, row_beats, kind, beat_index, group_beat, failures, faults, words, cycles, best;
+    reg [31:0] scale, step;
+    reg signed [31:0] dot;
+    reg signed [127:0] exact, magnitude;
+    reg signed [31:0] expected [0:INPUTS-1][0:4095];
+    reg fails;
+    task automatic command(input integer check_speed);
+        begin
+            @(negedge clk) start = 1;
+            @(negedge clk) start = 0;
+            cycles = 1;
+            while (!done) begin
+                @(negedge clk) cycles = cycles + 1;
+                if (cycles > 2000000) $fatal(1, "run %0d hangs", run);
+            end
+            if (check_speed != 0 && cycles > check_speed) $fatal(1, "run %0d took %0d cycles, limit %0d", run, cycles, check_speed);
+        end
+    endtask
+    initial begin
+        failures = 0; faults = 0; words = 0; best = 0;
+        repeat (5) @(negedge clk);
+        reset = 0;
+        repeat (5) @(negedge clk);
+        for (run = 0; run < RUNS; run = run + 1) begin
+            speed = run % 3;
+            rows = run < 40 ? run + 1 : run % 10 == 0 ? 1000 + $urandom % 1000 : 1 + $urandom % 600;
+            columns = run % 7 == 0 ? 4096 : run % 7 == 1 ? 32 * PORTS : 1 + $urandom % 4096;
+            if (run % 13 == 5) columns = 1 + $urandom % 40;
+            inputs = 1 + $urandom % INPUTS;
+            stride = (int'(columns) + 3) / 4;
+            row_beats = (int'(columns) + 32*PORTS - 1) / (32*PORTS);
+            address = $urandom % 512;
+            step_base = $urandom % 64;
+            activation = 100 + $urandom % 64;
+            output_base = 100 + 64 + INPUTS * 1024 + $urandom % 64;
+            kind = run % 5 == 4 ? 1 + $urandom % 2 : run % 5 == 3 ? 3 : 0;
+            fails = 0;
+            for (i = 0; i < INPUTS; i = i + 1) begin
+                step = run % 5 == 4 ? 32'd1 + $urandom % 3 : 1 + ($urandom % (1 << (4 + $urandom % 8)));
+                if (run % 29 == 7 && i == 0) step = $urandom % 2 ? 0 : 32'h80000001;
+                scratch[step_base + i] = step;
+                for (c = 0; c < stride; c = c + 1) begin
+                    for (b = 0; b < 4; b = b + 1) scratch[activation + i*stride + c][8*b +: 8] = weight_byte(kind);
+                end
+            end
+            for (r = 0; r < rows; r = r + 1) begin
+                group_beat = address + (r / GROUP) * (1 + GROUP * row_beats);
+                beat_index = group_beat + 1 + (r % GROUP) * row_beats;
+                if (r % GROUP == 0) store[group_beat % BEATS] = 0;
+                scale = 1 + $urandom % (1 << (10 + $urandom % 20));
+                if (run % 5 != 4) scale = scale >> 4;
+                if (run % 31 == 9 && r == rows / 2) scale[31] = 1;
+                store[group_beat % BEATS][32*(r % GROUP) +: 32] = scale;
+                for (k = 0; k < row_beats; k = k + 1) store[(beat_index + k) % BEATS] = 0;
+                for (c = 0; c < columns; c = c + 1)
+                    store[(beat_index + c / (32*PORTS)) % BEATS][8*(c % (32*PORTS)) +: 8] = weight_byte(kind);
+                for (i = 0; i < inputs; i = i + 1) begin
+                    dot = 0;
+                    for (c = 0; c < columns; c = c + 1)
+                        dot = dot + $signed(store[(beat_index + c / (32*PORTS)) % BEATS][8*(c % (32*PORTS)) +: 8]) *
+                                    $signed(scratch[activation + i*stride + c/4][8*(c%4) +: 8]);
+                    step = scratch[step_base + i];
+                    exact = 128'(dot) * $signed({96'd0, scale}) * $signed({96'd0, step});
+                    magnitude = ((exact < 0 ? -exact : exact) + (128'sd1 << 29)) >>> 30;
+                    exact = exact < 0 ? -magnitude : magnitude;
+                    expected[i][r] = exact[31:0];
+                    if (exact > 128'sd2147483647 || exact < -128'sd2147483648 || scale[31] || step[31] || step == 0) fails = 1;
+                end
+            end
+            bad_port = run % 17 == 3 ? $urandom % PORTS : -1;
+            bad_beat = $urandom % (rows * row_beats + (rows + GROUP - 1) / GROUP);
+            for (i = 0; i < inputs * rows; i = i + 1) scratch[output_base + i] = 32'hdeadbeef;
+            scratch[output_base - 16'd1] = 32'h600dcafe;
+            scratch[output_base + inputs * rows] = 32'h600dcafe;
+            // Full speed: a wide beat a cycle after a fixed start.
+            command(speed == 0 && !fails && bad_port < 0
+                    ? rows * row_beats + (rows + GROUP - 1) / GROUP + inputs * (stride / READ_WORDS + 1) + 150 : 0);
+            if (error !== (fails || bad_port >= 0))
+                $fatal(1, "run %0d: error %0d, expected %0d (bad port %0d)", run, error, fails, bad_port);
+            for (i = 0; i < inputs; i = i + 1)
+                for (r = 0; r < rows; r = r + 1) begin
+                    if (scratch[output_base + i*rows + r] !== expected[i][r] &&
+                        !(error && scratch[output_base + i*rows + r] === 32'hdeadbeef))
+                        $fatal(1, "run %0d, %0dx%0d, input %0d of %0d, row %0d: %h, expected %h", run, rows, columns, i,
+                               inputs, r, scratch[output_base + i*rows + r], expected[i][r]);
+                    words = words + (error ? 0 : 1);
+                end
+            if (scratch[output_base - 16'd1] !== 32'h600dcafe || scratch[output_base + inputs * rows] !== 32'h600dcafe)
+                $fatal(1, "run %0d wrote outside its output", run);
+            if (busy !== 0) $fatal(1, "busy after done");
+            if (bad_port >= 0) faults = faults + 1;
+            else if (error) failures = failures + 1;
+        end
+        // Nothing to do is a success.
+        rows = 0;
+        command(0);
+        if (error) $fatal(1, "empty command failed");
+        if (failures == 0 || faults == 0) $fatal(1, "no failing case was drawn");
+        $display("PASS: wide_gemv, %0d ports, %0d inputs, %0d read words: %0d commands, %0d exact words, %0d arithmetic failures, %0d bus errors",
+                 PORTS, INPUTS, READ_WORDS, RUNS, words, failures, faults);
+        $finish;
+    end
+endmodule

@@ -12,7 +12,7 @@ module f2_bridges_tb;
     reg [1:0] stall = 1;
     integer seed = 1;
 
-    // Port 0 host, port 1 words. LANES=0: neither is tied to a 2 GB region.
+    // Port 0 host, port 1 words. Neither is tied to a 2 GB region.
     wire [67:0] l_araddr, l_awaddr;
     wire [7:0] arlen, awlen;
     wire [1:0] arvalid, arready, rlast, rvalid, rready, awvalid, awready, wlast, wvalid, wready, bvalid, bready;
@@ -20,9 +20,9 @@ module f2_bridges_tb;
     wire [63:0] wstrb;
     wire [3:0] rresp, bresp;
     `include "f2_address_map.svh"
-    hbm_axi3_model #(.PORTS(2), .WORDS(WORDS), .LANES(0)) hbm (
+    hbm_axi3_model #(.PORTS(2), .WORDS(WORDS)) hbm (
         .clk(clk), .reset(reset), .stall(stall),
-        .araddr({f2_physical(l_araddr[67:34]), f2_physical(l_araddr[33:0])}), .arlen(arlen), .arvalid(arvalid),
+        .araddr({f2_physical(l_araddr[67:34]), f2_physical(l_araddr[33:0])}), .arlen(arlen), .arid(2'b00), .rid(), .arvalid(arvalid),
         .arready(arready), .rdata(rdata), .rresp(rresp), .rlast(rlast), .rvalid(rvalid), .rready(rready),
         .awaddr({f2_physical(l_awaddr[67:34]), f2_physical(l_awaddr[33:0])}), .awlen(awlen), .awvalid(awvalid),
         .awready(awready), .wdata(wdata), .wstrb(wstrb), .wlast(wlast), .wvalid(wvalid), .wready(wready),

@@ -7,7 +7,7 @@ import numpy as np
 
 from compiler.decoder import pack_i8
 from compiler.fabric import FabricConfig
-from compiler.scaled_decoder import compile_scaled_decoder
+from compiler.scaled_decoder import compile_scaled_decoder, stream_tokens
 from compiler.scaled_integer import ScaledIntegerDecoder
 from sim.v2_decoder_fixture import write_fixture
 from tests.test_fabric_decode import _spec, synthetic_weights
@@ -78,7 +78,7 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
                                      telemetry=telemetry, fuse_scales=fuse_scales,
                                      seq_engine=seq_engine)
     expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
-                           program.observations, spec, batch=4 if stream_bytes and fuse_scales and step_configs is None else 1)
+                           program.observations, spec, batch=stream_tokens(stream_bytes) if stream_bytes and fuse_scales and step_configs is None else 1)
     if stream_bytes and fuse_scales:
         # Fused projections never materialise INT32 accumulators.
         expected = {k: v for k, v in expected.items() if not k.endswith('.accumulator')}

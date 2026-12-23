@@ -24,7 +24,7 @@ from compiler.scaled_decoder import compile_scaled_decoder
 from sim.scaled_decoder_fixture import apply_rings, reference_with_state
 from tests.test_fabric_decode import _spec, synthetic_weights
 
-STREAM_BYTES = 128
+STREAM_BYTES = 1024                                # the current image; 128 for images before ADR-0018
 
 
 def workload(args):
@@ -53,11 +53,11 @@ def prepare(args):
     spec, weights, prompt, source = workload(args)
     config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, args.decode_steps, config, telemetry=True,
-                                     stream_bytes=STREAM_BYTES, seq_engine=True, capture_intermediates=False)
+                                     stream_bytes=args.stream_bytes, seq_engine=True, capture_intermediates=False, capture_logits=not args.tokens_only)
     expected = apply_rings(reference_with_state(spec, weights, prompt, args.decode_steps), program.observations, spec)
     expected = {name: tuple(int(word) & 0xffffffff for word in expected[name]) for name in program.observations}
     program = replace(program, memory=bytes(memoryview(array('I', program.memory)).cast('B')))
-    return dict(program=program, expected=expected, prompt=prompt, source=source, decode_steps=args.decode_steps)
+    return dict(program=program, expected=expected, stream_bytes=args.stream_bytes, prompt=prompt, source=source, decode_steps=args.decode_steps)
 
 
 def run_once(card, program, timeout):
@@ -87,6 +87,9 @@ def main():
     parser.add_argument('--shape', choices=('tiny', 'stories', 'qwen'), default='tiny')
     parser.add_argument('--checkpoint', type=Path, help='local Qwen3 directory; replaces --shape')
     parser.add_argument('--run', type=Path, help='a file this tool wrote with --prepare; replaces the workload options')
+    parser.add_argument('--stream-bytes', type=int, choices=(128, 1024), default=STREAM_BYTES)
+    parser.add_argument('--tokens-only', action='store_true',
+                        help='check tokens and KV state but do not store the logits, which takes card time')
     parser.add_argument('--layers', type=int, default=28)
     parser.add_argument('--prompt-tokens', type=int, default=4)
     parser.add_argument('--decode-steps', type=int, default=4)
@@ -116,8 +119,9 @@ def main():
         windows = SimulatedWindows(args.simulator, '+stall=1')
     try:
         with Card(windows, timeout=60 if args.simulator else 10) as card:
-            if card.stream_bytes != STREAM_BYTES:
-                raise SystemExit(f'the card streams {card.stream_bytes} bytes a beat, expected {STREAM_BYTES}')
+            wanted = work.get('stream_bytes', 128)       # runs prepared before ADR-0018
+            if card.stream_bytes != wanted:
+                raise SystemExit(f'the card streams {card.stream_bytes} bytes a beat, the run needs {wanted}')
             runs, words = [], 0
             for _ in range(args.repeat):
                 result = run_once(card, program, args.timeout)

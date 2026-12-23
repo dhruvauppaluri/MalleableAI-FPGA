@@ -59,9 +59,15 @@ module f2_word_bridge (
     endfunction
 
     // ----- Read -----
+    // The port is shared with the weight engine, so a whole burst (33 beats at
+    // most) is buffered: the port never waits for the words to be taken.
     reg r_busy, held_valid;
     reg [255:0] held;
     reg [1:0] held_resp;
+    (* ram_style = "distributed" *) reg [257:0] buffer [0:63];
+    reg [5:0] buffer_in, buffer_out;
+    reg buffer_some;
+    wire buffer_take;
     reg [2:0] r_select;
     reg [8:0] r_words;                             // words still to deliver
     reg [5:0] r_beats;                             // beats without an address yet
@@ -74,13 +80,12 @@ module f2_word_bridge (
     assign s_rlast = r_words == 9'd1;
     wire r_word = s_rvalid && s_rready;
     wire r_used = r_word && (r_select == 3'd7 || s_rlast);
-    assign m_rready = !held_valid || r_used;
+    assign m_rready = 1'b1;
+    assign buffer_take = buffer_some && (!held_valid || r_used);
     wire ar_go = r_beats != 0 && (!m_arvalid || m_arready);
     always @(posedge clk) begin
-        if (m_rvalid && m_rready) begin
-            held <= m_rdata;
-            held_resp <= m_rresp;
-        end
+        if (m_rvalid) buffer[buffer_in] <= {m_rresp, m_rdata};
+        if (buffer_take) {held_resp, held} <= buffer[buffer_out];
         if (ar_go) begin
             m_araddr <= r_address;
             m_arlen <= 4'(r_piece - 6'd1);
@@ -88,11 +93,17 @@ module f2_word_bridge (
         if (reset) begin
             r_busy <= 0;
             held_valid <= 0;
+            buffer_in <= 0;
+            buffer_out <= 0;
+            buffer_some <= 0;
             r_beats <= 0;
             r_words <= 0;
             m_arvalid <= 0;
         end else begin
-            if (m_rvalid && m_rready) held_valid <= 1;
+            buffer_in <= buffer_in + 6'(m_rvalid);
+            buffer_out <= buffer_out + 6'(buffer_take);
+            buffer_some <= m_rvalid || buffer_in != 6'(buffer_out + 6'(buffer_take));
+            if (buffer_take) held_valid <= 1;
             else if (r_used) held_valid <= 0;
             if (ar_go) m_arvalid <= 1;
             else if (m_arready) m_arvalid <= 0;

@@ -13,7 +13,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/axi_slice.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/axi_slice.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/compute/wide_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -773,7 +773,7 @@ formal-v2-reader-witness formal-v2-reader-safety: | $(BUILD_DIR)
 
 # ----- F2 shell (ADR-0017): host bridges, registers, ring and HBM ports -----
 F2_BRIDGE_RTL := rtl/f2/f2_host_bridge.sv rtl/f2/f2_word_bridge.sv rtl/memory/axi_lane_adapter.sv
-F2_CORE_RTL := $(V2_AXI_RTL) rtl/controller/command_ring.sv $(F2_BRIDGE_RTL) rtl/f2/f2_regs.sv rtl/f2/f2_core.sv
+F2_CORE_RTL := $(V2_AXI_RTL) rtl/controller/command_ring.sv $(F2_BRIDGE_RTL) rtl/f2/f2_regs.sv rtl/f2/hbm_port_share.sv rtl/f2/f2_core.sv
 F2_TB := rtl/f2/f2_address_map.svh sim/hbm_axi3_model.sv
 
 .PHONY: test-f2-bridges test-f2-core test-f2-core-qwen
@@ -786,11 +786,12 @@ $(BUILD_DIR)/f2_bridges/Vf2_bridges_tb: $(F2_BRIDGE_RTL) $(F2_TB) sim/f2_bridges
 
 test-f2-core: $(BUILD_DIR)/f2_core8/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/f2_seq --head-dim 8 --kv-heads 2 \
-		--stream-bytes 128 --seq-engine --telemetry --decode-steps 3
+		--stream-bytes 1024 --seq-engine --telemetry --decode-steps 3
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=0
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=1 +aborts=40
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=2 +aborts=10
-	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=1 +hbm_fault_port=3 +hbm_fault_after=100
+	@set -e; for p in 3 4 15 18; do \
+		$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=1 +hbm_fault_port=$$p +hbm_fault_after=30; done
 
 $(BUILD_DIR)/f2_core8/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb \
@@ -798,19 +799,28 @@ $(BUILD_DIR)/f2_core8/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Mak
 
 # The product configuration: 128-wide heads, 1,024-slot ring.
 test-f2-core-qwen: $(BUILD_DIR)/f2_core128/Vf2_core_tb
-	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/f2_qwen --corrected --stream-bytes 128
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/f2_qwen --corrected --stream-bytes 1024
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_qwen +stall=0
 
 $(BUILD_DIR)/f2_core128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_core128 $(filter %.sv,$^)
 
+# The weight engine alone, against exact arithmetic (ADR-0018).
+.PHONY: test-wide-gemv
+test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb
+	@set -e; for x in $^; do $(CHECK_RTL) $$x; done
+
+$(BUILD_DIR)/wide_gemv_%/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=$* \
+		--Mdir $(BUILD_DIR)/wide_gemv_$* $^
+
 # The card driver itself, operating the simulated design over a pipe.
 .PHONY: test-f2-driver
 test-f2-driver: $(BUILD_DIR)/f2_core8/Vf2_core_tb
 	$(PYTHON) -m sim.f2_cosim $<
 
-test-rtl: test-f2-bridges test-f2-core test-f2-driver
+test-rtl: test-f2-bridges test-f2-core test-f2-driver test-wide-gemv
 
 # Sources of the F2 build, for f2/cl/setup_cl.sh.
 .PHONY: print-f2-rtl

@@ -19,7 +19,7 @@ from .command_ring import publish
 from .decoder import DecoderProgram
 from .transport import Result
 
-IDENTITY, INTERFACE_VERSION = 0x4D4C4132, 1
+IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2)
 CLOCK_HZ = 250_000_000
 HBM_BYTES = 1 << 34
 PAGE = 4096
@@ -100,14 +100,17 @@ class Card:
         self._clock = clock
         self._state = 'empty'
         read = windows.register_read
-        if read(ID) != IDENTITY or read(VERSION) != INTERFACE_VERSION:
-            raise CardError(f'not this design: identity {read(ID):#x}, version {read(VERSION)}')
+        version = read(VERSION)
+        if read(ID) != IDENTITY or version not in INTERFACE_VERSIONS:
+            raise CardError(f'not this design: identity {read(ID):#x}, version {version}')
         for pattern in (0xA5A55A5A, 0x5A5AA5A5):
             windows.register_write(LINK_TEST, pattern)
             if read(LINK_TEST) != pattern:
                 raise CardError('register link test failed')
         shape = read(SHAPE)
         self.lanes, self.stream_bytes, self.slots = shape & 0xffff, shape >> 16 & 0xff, 1 << (shape >> 24)
+        if version > 1:
+            self.stream_bytes = 1 << self.stream_bytes     # weight bytes a cycle, as a logarithm (ADR-0018)
         self.scratch_words = read(SCRATCH_WORDS)
         self._wait(lambda: read(STATUS) & HBM_READY, 'HBM did not become ready')
 

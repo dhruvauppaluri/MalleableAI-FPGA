@@ -39,7 +39,7 @@ if __name__ == '__main__':
     parser.add_argument('--large-vocab', type=int, nargs='?', const=65539, choices=(65539, 262144))
     parser.add_argument('--corrected', action='store_true')
     parser.add_argument('--single-query', action='store_true')
-    parser.add_argument("--stream-bytes", type=int, choices=(32, 64, 128), default=32)
+    parser.add_argument("--stream-bytes", type=int, choices=(32, 64, 128, 1024), default=32)
     parser.add_argument('--compact-tied', action='store_true')
     args = parser.parse_args()
     generate(args.prefix, args.large_vocab, args.corrected, not args.single_query, args.stream_bytes, args.compact_tied)

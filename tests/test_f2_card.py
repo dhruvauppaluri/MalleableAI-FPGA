@@ -9,7 +9,7 @@ from compiler.decoder import DecoderProgram
 class FakeCard:
     """Registers, memory and a ring that completes commands without computing."""
     def __init__(self, memory=1 << 20, slots_log2=2, speed=3):
-        self.regs = {f2.ID: f2.IDENTITY, f2.VERSION: 1, f2.SHAPE: slots_log2 << 24 | 128 << 16 | 8,
+        self.regs = {f2.ID: f2.IDENTITY, f2.VERSION: 2, f2.SHAPE: slots_log2 << 24 | 10 << 16 | 8,
                      f2.SCRATCH_WORDS: 64, f2.STATUS: f2.HBM_READY | f2.IN_RESET}
         self.memory = bytearray(memory)
         self.slots, self.speed = 1 << slots_log2, speed

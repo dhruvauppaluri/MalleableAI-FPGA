@@ -12,12 +12,12 @@ module f2_core_tb #(
     parameter integer HEAD_DIM = 8,
     parameter integer STREAM_BYTES = 128,
     parameter integer SCRATCH_WORDS = 65536,
-    parameter integer WORDS = 1 << 19,
+    parameter integer WORDS = 1 << 20,
     parameter integer PROGRAM_WORDS = 8192,
     parameter integer CHECK_WORDS = 131072,
     parameter integer RING_LG = 6
 );
-    localparam integer PORTS = 11, SLOTS = 1 << RING_LG;
+    localparam integer PORTS = 32, SLOTS = 1 << RING_LG;
     reg clk = 0;
     always #2 clk = !clk;
     reg reset = 1, hbm_ready = 0;
@@ -42,7 +42,7 @@ module f2_core_tb #(
     wire [511:0] pcis_rdata;
     wire [PORTS*34-1:0] hbm_araddr, hbm_awaddr;
     wire [PORTS*4-1:0] hbm_arlen, hbm_awlen;
-    wire [PORTS-1:0] hbm_arvalid, hbm_arready, hbm_rlast, hbm_rvalid, hbm_rready;
+    wire [PORTS-1:0] hbm_arid, hbm_rid, hbm_arvalid, hbm_arready, hbm_rlast, hbm_rvalid, hbm_rready;
     wire [PORTS-1:0] hbm_awvalid, hbm_awready, hbm_wlast, hbm_wvalid, hbm_wready, hbm_bvalid, hbm_bready;
     wire [PORTS*256-1:0] hbm_rdata, hbm_wdata;
     wire [PORTS*32-1:0] hbm_wstrb;
@@ -50,9 +50,9 @@ module f2_core_tb #(
 
     f2_core #(.HEAD_DIM(HEAD_DIM), .STREAM_BYTES(STREAM_BYTES), .LOCAL_WORDS(SCRATCH_WORDS),
               .RING_LG(RING_LG)) dut (.*);
-    hbm_axi3_model #(.PORTS(PORTS), .WORDS(WORDS)) hbm (
+    hbm_axi3_model #(.PORTS(PORTS), .WORDS(WORDS), .LANE_SPACING(4)) hbm (
         .clk(clk), .reset(reset || !hbm_ready), .stall(stall),
-        .araddr(hbm_araddr), .arlen(hbm_arlen), .arvalid(hbm_arvalid), .arready(hbm_arready), .rdata(hbm_rdata),
+        .arid(hbm_arid), .rid(hbm_rid), .araddr(hbm_araddr), .arlen(hbm_arlen), .arvalid(hbm_arvalid), .arready(hbm_arready), .rdata(hbm_rdata),
         .rresp(hbm_rresp), .rlast(hbm_rlast), .rvalid(hbm_rvalid), .rready(hbm_rready), .awaddr(hbm_awaddr),
         .awlen(hbm_awlen), .awvalid(hbm_awvalid), .awready(hbm_awready), .wdata(hbm_wdata), .wstrb(hbm_wstrb),
         .wlast(hbm_wlast), .wvalid(hbm_wvalid), .wready(hbm_wready), .bresp(hbm_bresp), .bvalid(hbm_bvalid),
@@ -262,7 +262,7 @@ module f2_core_tb #(
         end
     endtask
 
-    integer i, j, k, aborts, fault, begin_cycle, abort_at, page;
+    integer i, j, k, unit, aborts, fault, begin_cycle, abort_at, page;
     reg [63:0] stamp, doorbell, previous;
     reg [511:0] pattern;
     initial #2000000000 $fatal(1, "f2_core timeout: status %h, %0d of %0d commands issued", value, issued, commands);
@@ -296,8 +296,8 @@ module f2_core_tb #(
         repeat (5) @(negedge clk);
         reset = 0;
         ocl_read(32'h000, value); if (value !== 32'h4d4c4132) $fatal(1, "identity %h", value);
-        ocl_read(32'h004, value); if (value !== 1) $fatal(1, "version %h", value);
-        ocl_read(32'h008, value); if (value !== {8'(RING_LG), 8'(STREAM_BYTES), 16'd8}) $fatal(1, "shape %h", value);
+        ocl_read(32'h004, value); if (value !== 2) $fatal(1, "version %h", value);
+        ocl_read(32'h008, value); if (value !== {8'(RING_LG), 8'd10, 16'd8}) $fatal(1, "shape %h", value);
         ocl_read(32'h00c, value); if (value !== SCRATCH_WORDS) $fatal(1, "scratch size %h", value);
         ocl_write(32'h010, 32'hc001d00d);
         ocl_read(32'h010, value); if (value !== 32'hc001d00d) $fatal(1, "link test %h", value);
@@ -336,7 +336,15 @@ module f2_core_tb #(
                 ocl_read(32'h018, value);
                 if (!value[6]) $fatal(1, "HBM fault not reported, status %h", value);
                 ocl_read(32'h038, value);
-                if (value !== 1 << hbm.fault_port) $fatal(1, "fault on wrong port %h", value);
+                // Bit 11 is any weight read; units have the bits below it. A port
+                // shared with a unit may meet the bad beat on either side.
+                case (hbm.fault_port)
+                    14: unit = 8;
+                    15: unit = 9;
+                    18: unit = 10;
+                    default: unit = hbm.fault_port % 4 == 0 ? hbm.fault_port / 4 : 11;
+                endcase
+                if (value !== 1 << 11 && value !== 1 << unit) $fatal(1, "fault on wrong port %h", value);
                 $display("FAULT reported by port mask %h", value);
             end
             if (j < aborts + fault) stop_core();
@@ -364,7 +372,7 @@ module f2_core_tb #(
         for (i = 0; i < check_count; i = i + 1)
             if (image[checks[i][63:32]] !== checks[i][31:0])
                 $fatal(1, "word %0d: %h, expected %h", checks[i][63:32], image[checks[i][63:32]], checks[i][31:0]);
-        $display("PASS: F2 core, %0d-byte streams, %0d-slot ring, stall %0d: %0d commands, %0d tokens, %0d checked words, %0d aborted runs%s",
+        $display("PASS: F2 core, 32 weight ports, %0d-byte lanes, %0d-slot ring, stall %0d: %0d commands, %0d tokens, %0d checked words, %0d aborted runs%s",
                  STREAM_BYTES, SLOTS, stall, commands, syncs, check_count, aborts, fault ? ", 1 HBM fault" : "");
         $finish;
     end

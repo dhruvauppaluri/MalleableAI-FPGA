@@ -40,3 +40,15 @@ later step, not part of this one.
   command still fails and halts the core.
 - The register block's version is 2 and its shape field holds the logarithm of the beat size.
 - Programs compiled for the old image do not run on the new one. The driver refuses them.
+
+## Around the engine
+
+With the matrix work shorter, these cost a large part of a step, so the build changes them too:
+
+- `PREFETCH` (opcode 6) copies normalization gains into the scratch while a matrix command
+  runs. The data port has a 64-beat read buffer, so its traffic never holds up the weights
+  on the port they share.
+- The KV append reads eight words a cycle and writes a 512-byte burst for each head entry.
+  Caches start on 4 KB boundaries.
+- `HEAD_GATHER` is illegal in this build. One ordinary gather reads a packed embedding row
+  and its correction from the second copy.

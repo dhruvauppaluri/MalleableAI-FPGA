@@ -8,7 +8,7 @@
 module hbm_axi3_model #(
     parameter integer PORTS = 11,
     parameter integer WORDS = 1 << 16,
-    parameter integer LANES = 8,                   // ports 0..LANES-1 must stay in their own 2 GB
+    parameter integer LANE_SPACING = 0,            // every port with a multiple of this must stay in its own 2 GB
     parameter integer LATENCY = 40
 ) (
     input wire clk,
@@ -16,10 +16,12 @@ module hbm_axi3_model #(
     input wire [1:0] stall,                        // 0 none, 1 light, 2 heavy
     input wire [PORTS*34-1:0] araddr,
     input wire [PORTS*4-1:0] arlen,
+    input wire [PORTS-1:0] arid,
     input wire [PORTS-1:0] arvalid,
     output reg [PORTS-1:0] arready,
     output reg [PORTS*256-1:0] rdata,
     output reg [PORTS*2-1:0] rresp,
+    output reg [PORTS-1:0] rid,
     output reg [PORTS-1:0] rlast,
     output reg [PORTS-1:0] rvalid,
     input wire [PORTS-1:0] rready,
@@ -49,13 +51,14 @@ module hbm_axi3_model #(
     end
 
     function automatic [33:0] logical(input [33:0] physical);
-        logical = {physical[30:12], physical[33:31], physical[11:0]};
+        logical = {physical[28:12], physical[30:29], physical[33:31], physical[11:0]};
     endfunction
 
     genvar p;
     generate for (p = 0; p < PORTS; p = p + 1) begin : port
         localparam integer Q = 16;
         reg [33:0] rq_address [0:Q-1];
+        reg rq_id [0:Q-1];
         integer rq_beats [0:Q-1], rq_time [0:Q-1];
         reg [33:0] wq_address [0:Q-1];
         integer wq_beats [0:Q-1];
@@ -73,11 +76,13 @@ module hbm_axi3_model #(
         function automatic pass(input [1:0] bits);
             pass = calm || (stall == 1 ? bits != 0 : bits == 0);
         endfunction
-        task automatic check(input [33:0] physical, input integer beats, input is_write);
+        // Reads with ID 1 are weights and stay in the port's own pseudo-channel.
+        task automatic check(input [33:0] physical, input integer beats, input is_write, input id);
             begin
                 a = logical(physical);
                 if (physical[4:0] != 0 || physical[11:0] + 32 * beats > 4096 || a / 4 + 8 * beats > WORDS ||
-                    (p < LANES && physical[33:31] != p))
+                    (id && physical[33:29] != p) ||
+                    (!id && LANE_SPACING != 0 && p % LANE_SPACING == 0 && physical[33:31] != p / LANE_SPACING))
                     $fatal(1, "HBM port %0d: illegal %s burst at %h, %0d beats", p,
                            is_write ? "write" : "read", physical, beats);
             end
@@ -107,7 +112,8 @@ module hbm_axi3_model #(
                 if (aw_waiting && (!awvalid[p] || awaddr[34*p +: 34] !== held_aw)) $fatal(1, "HBM port %0d: AW changed", p);
 
                 if (arvalid[p] && arready[p]) begin
-                    check(araddr[34*p +: 34], int'(arlen[4*p +: 4]) + 1, 0);
+                    check(araddr[34*p +: 34], int'(arlen[4*p +: 4]) + 1, 0, arid[p]);
+                    rq_id[rq_in % Q] = arid[p];
                     rq_address[rq_in % Q] = a;
                     rq_beats[rq_in % Q] = int'(arlen[4*p +: 4]) + 1;
                     rq_time[rq_in % Q] = now + LATENCY + (calm ? 0 : int'(noise[9:5]));
@@ -123,6 +129,7 @@ module hbm_axi3_model #(
                     for (i = 0; i < 8; i = i + 1)
                         rdata[256*p + 32*i +: 32] <= memory[rq_address[rq_out % Q] / 4 + 8 * r_beat + i];
                     rresp[2*p +: 2] <= p == fault_port && read_beats[p] == fault_after ? 2'b10 : 2'b00;
+                    rid[p] <= rq_id[rq_out % Q];
                     rlast[p] <= r_beat + 1 == rq_beats[rq_out % Q];
                     rvalid[p] <= 1;
                     r_beat = r_beat + 1;
@@ -147,7 +154,7 @@ module hbm_axi3_model #(
                     end
                 end
                 if (awvalid[p] && awready[p]) begin
-                    check(awaddr[34*p +: 34], int'(awlen[4*p +: 4]) + 1, 1);
+                    check(awaddr[34*p +: 34], int'(awlen[4*p +: 4]) + 1, 1, 0);
                     wq_address[wq_in % Q] = a;
                     wq_beats[wq_in % Q] = int'(awlen[4*p +: 4]) + 1;
                     wq_in = wq_in + 1;

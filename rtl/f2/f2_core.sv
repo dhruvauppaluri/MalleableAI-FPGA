@@ -1,26 +1,27 @@
 `timescale 1ns/1ps
 
 // Everything between the AWS shell and the HBM ports (ADR-0017), with no vendor
-// primitive so that it simulates as is. One 250 MHz clock. HBM ports, 256-bit
-// AXI3 with physical addresses:
-//   0 .. LANES-1   the core's weight and sequence-state lanes
+// primitive so that it simulates as is. One 250 MHz clock and all 32 HBM ports,
+// 256-bit AXI3 with physical addresses. Every port feeds the weight engine from its
+// own pseudo-channel (ADR-0018). Eleven of them also serve a unit:
+//   0 .. LANES-1   the core's sequence-state lanes
 //   LANES          host memory access (PCIS)
 //   LANES+1        the core's 32-bit data port
 //   LANES+2        command ring fetch
-// HBM's switch lets every port reach the whole memory, so no arbitration is
-// needed here. The host may use memory while the core is held in reset.
+// HBM's switch lets every unit reach the memory it needs. The host may use
+// memory while the core is held in reset.
 module f2_core #(
     parameter integer HBM_LANES = 8,
-    parameter integer STREAM_BYTES = 128,
+    parameter integer STREAM_BYTES = 128,          // sequence-state beats
     parameter integer HEAD_DIM = 128,
     parameter integer LOCAL_WORDS = 65536,
     parameter integer SCORE_WORDS = 4096,
     parameter integer SEQ_LAYERS = 28,
-    parameter integer VECTOR_LANES = 4,
+    parameter integer VECTOR_LANES = 8,
     parameter integer SCRATCH_ULTRA = 1,
     parameter integer RING_LG = 10,
     parameter integer ID_BITS = 16,
-    parameter integer PORTS = HBM_LANES + 3
+    parameter integer PORTS = 32
 ) (
     input wire clk,
     input wire reset,
@@ -72,13 +73,15 @@ module f2_core #(
     output wire pcis_rvalid,
     input wire pcis_rready,
 
-    // HBM ports. Every burst is INCR with 32-byte beats and AXI ID 0.
+    // HBM ports. Every burst is INCR with 32-byte beats. Writes use AXI ID 0.
     output wire [PORTS*34-1:0] hbm_araddr,
     output wire [PORTS*4-1:0] hbm_arlen,
+    output wire [PORTS-1:0] hbm_arid,
     output wire [PORTS-1:0] hbm_arvalid,
     input wire [PORTS-1:0] hbm_arready,
     input wire [PORTS*256-1:0] hbm_rdata,
     input wire [PORTS*2-1:0] hbm_rresp,
+    input wire [PORTS-1:0] hbm_rid,
     input wire [PORTS-1:0] hbm_rlast,
     input wire [PORTS-1:0] hbm_rvalid,
     output wire [PORTS-1:0] hbm_rready,
@@ -97,24 +100,33 @@ module f2_core #(
 );
     `include "f2_address_map.svh"
     localparam integer L = HBM_LANES;
-    localparam integer HOST = L, WORD = L + 1, RING = L + 2;
+    localparam integer HOST = L, WORD = L + 1, RING = L + 2, UNITS = L + 3;
+    localparam integer WEIGHT_BYTES = 32 * PORTS;
     localparam integer RATIO = STREAM_BYTES / 32;
     localparam integer CORE_MAX_BURST = 128;
-    localparam [31:0] SHAPE = {8'(RING_LG), 8'(STREAM_BYTES), 16'(HBM_LANES)};
+    localparam [31:0] SHAPE = {8'(RING_LG), 8'($clog2(WEIGHT_BYTES)), 16'(HBM_LANES)};
 
     // The map gives each of eight lanes 4 KB stripes and its own 2 GB.
-    initial if (HBM_LANES != 8 || (STREAM_BYTES != 32 && STREAM_BYTES != 64 && STREAM_BYTES != 128))
-        $fatal(1, "f2_core needs 8 HBM lanes and 32, 64 or 128 stream bytes");
+    initial if (PORTS != 32 || HBM_LANES != 8 || (STREAM_BYTES != 32 && STREAM_BYTES != 64 && STREAM_BYTES != 128))
+        $fatal(1, "f2_core needs 32 ports, 8 HBM lanes and 32, 64 or 128 stream bytes");
 
     // ----- Port wiring before the register slices, logical addresses -----
-    wire [33:0] p_araddr [0:PORTS-1], p_awaddr [0:PORTS-1];
-    wire [3:0] p_arlen [0:PORTS-1], p_awlen [0:PORTS-1];
-    wire [255:0] p_rdata [0:PORTS-1], p_wdata [0:PORTS-1];
-    wire [31:0] p_wstrb [0:PORTS-1];
-    wire [1:0] p_rresp [0:PORTS-1], p_bresp [0:PORTS-1];
-    wire [PORTS-1:0] p_arvalid, p_arready, p_rlast, p_rvalid, p_rready;
-    wire [PORTS-1:0] p_awvalid, p_awready, p_wlast, p_wvalid, p_wready, p_bvalid, p_bready;
-    reg [PORTS-1:0] port_error;
+    wire [33:0] p_araddr [0:UNITS-1], p_awaddr [0:UNITS-1];
+    wire [3:0] p_arlen [0:UNITS-1], p_awlen [0:UNITS-1];
+    wire [255:0] p_rdata [0:UNITS-1], p_wdata [0:UNITS-1];
+    wire [31:0] p_wstrb [0:UNITS-1];
+    wire [1:0] p_rresp [0:UNITS-1], p_bresp [0:UNITS-1];
+    wire [UNITS-1:0] p_arvalid, p_arready, p_rlast, p_rvalid, p_rready;
+    wire [UNITS-1:0] p_awvalid, p_awready, p_wlast, p_wvalid, p_wready, p_bvalid, p_bready;
+    reg [UNITS-1:0] port_error;
+    // The same after the slices, physical addresses.
+    wire [UNITS*34-1:0] q_araddr, q_awaddr;
+    wire [UNITS*4-1:0] q_arlen, q_awlen;
+    wire [UNITS*256-1:0] q_rdata, q_wdata;
+    wire [UNITS*32-1:0] q_wstrb;
+    wire [UNITS*2-1:0] q_rresp, q_bresp;
+    wire [UNITS-1:0] q_arvalid, q_arready, q_rlast, q_rvalid, q_rready;
+    wire [UNITS-1:0] q_awvalid, q_awready, q_wlast, q_wvalid, q_wready, q_bvalid, q_bready;
 
     // ----- Resets -----
     // Host memory access runs whenever HBM does. A core reset first drains the core's
@@ -134,9 +146,9 @@ module f2_core #(
         core_reset <= core_hold;
     end
 
-    wire [PORTS-1:0] opens;
+    wire [UNITS-1:0] opens;
     genvar g;
-    generate for (g = 0; g < PORTS; g = g + 1) begin : port
+    generate for (g = 0; g < UNITS; g = g + 1) begin : port
         // The host port outlives a core reset; the others start over with it.
         wire port_reset = g == HOST ? memory_reset : core_reset;
         reg stop;
@@ -155,19 +167,19 @@ module f2_core #(
         assign p_rvalid[g] = r_valid && !stop;
         assign p_bvalid[g] = b_valid && !stop;
         axi_slice #(38) ar (.clk(clk), .reset(port_reset), .s_valid(p_arvalid[g] && !stop), .s_ready(ar_ready),
-            .s_data({p_arlen[g], f2_physical(p_araddr[g])}), .m_valid(hbm_arvalid[g]), .m_ready(hbm_arready[g]),
-            .m_data({hbm_arlen[4*g +: 4], hbm_araddr[34*g +: 34]}));
+            .s_data({p_arlen[g], f2_physical(p_araddr[g])}), .m_valid(q_arvalid[g]), .m_ready(q_arready[g]),
+            .m_data({q_arlen[4*g +: 4], q_araddr[34*g +: 34]}));
         axi_slice #(38) aw (.clk(clk), .reset(port_reset), .s_valid(p_awvalid[g] && !stop), .s_ready(aw_ready),
-            .s_data({p_awlen[g], f2_physical(p_awaddr[g])}), .m_valid(hbm_awvalid[g]), .m_ready(hbm_awready[g]),
-            .m_data({hbm_awlen[4*g +: 4], hbm_awaddr[34*g +: 34]}));
+            .s_data({p_awlen[g], f2_physical(p_awaddr[g])}), .m_valid(q_awvalid[g]), .m_ready(q_awready[g]),
+            .m_data({q_awlen[4*g +: 4], q_awaddr[34*g +: 34]}));
         axi_slice #(289) w (.clk(clk), .reset(port_reset), .s_valid(p_wvalid[g] && data_ok), .s_ready(w_ready),
-            .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(hbm_wvalid[g]), .m_ready(hbm_wready[g]),
-            .m_data({hbm_wlast[g], hbm_wstrb[32*g +: 32], hbm_wdata[256*g +: 256]}));
-        axi_slice #(259) r (.clk(clk), .reset(port_reset), .s_valid(hbm_rvalid[g]), .s_ready(hbm_rready[g]),
-            .s_data({hbm_rlast[g], hbm_rresp[2*g +: 2], hbm_rdata[256*g +: 256]}), .m_valid(r_valid),
+            .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(q_wvalid[g]), .m_ready(q_wready[g]),
+            .m_data({q_wlast[g], q_wstrb[32*g +: 32], q_wdata[256*g +: 256]}));
+        axi_slice #(259) r (.clk(clk), .reset(port_reset), .s_valid(q_rvalid[g]), .s_ready(q_rready[g]),
+            .s_data({q_rlast[g], q_rresp[2*g +: 2], q_rdata[256*g +: 256]}), .m_valid(r_valid),
             .m_ready(p_rready[g] || stop), .m_data({p_rlast[g], p_rresp[g], p_rdata[g]}));
-        axi_slice #(2) b (.clk(clk), .reset(port_reset), .s_valid(hbm_bvalid[g]), .s_ready(hbm_bready[g]),
-            .s_data(hbm_bresp[2*g +: 2]), .m_valid(b_valid), .m_ready(p_bready[g] || stop), .m_data(p_bresp[g]));
+        axi_slice #(2) b (.clk(clk), .reset(port_reset), .s_valid(q_bvalid[g]), .s_ready(q_bready[g]),
+            .s_data(q_bresp[2*g +: 2]), .m_valid(b_valid), .m_ready(p_bready[g] || stop), .m_data(p_bresp[g]));
 
         // Data never goes out ahead of its address, so a drain leaves none behind.
         wire [7:0] owed_next = owed + 8'(aw_go) - 8'(w_go && p_wlast[g]);
@@ -189,8 +201,74 @@ module f2_core #(
             end
         end
     end endgenerate
+
+    // ----- HBM ports: a weight slice on each, some shared with a unit -----
+    // Lane i sits on port 4i, the first of its four pseudo-channels. Host, words
+    // and ring take ports in the middle, close to the rest of the chip.
+    function automatic integer unit_at(input integer port_index);
+        case (port_index)
+            14: unit_at = HOST;
+            15: unit_at = WORD;
+            18: unit_at = RING;
+            default: unit_at = port_index % 4 == 0 ? port_index / 4 : -1;
+        endcase
+    endfunction
+    wire [PORTS*29-1:0] w_araddr;
+    wire [PORTS*4-1:0] w_arlen;
+    wire [PORTS-1:0] w_arvalid, w_arready, w_rerror, w_rlast, w_rvalid, weight_open, weight_error;
+    wire [PORTS*256-1:0] w_rdata;
+    reg weight_stop, weights_open, weights_error;
+    generate for (g = 0; g < PORTS; g = g + 1) begin : hbm_port
+        localparam integer U = unit_at(g);
+        localparam integer V = U < 0 ? 0 : U;
+        wire a_arready, a_rvalid;
+        wire [258:0] a_r;
+        hbm_port_share #(.PORT(g), .UNIT(U >= 0 ? 1 : 0)) share (
+            .clk(clk), .reset(memory_reset), .weight_stop(weight_stop), .weight_open(weight_open[g]),
+            .weight_error(weight_error[g]),
+            .a_ar({q_arlen[4*V +: 4], q_araddr[34*V +: 34]}), .a_arvalid(U >= 0 && q_arvalid[V]), .a_arready(a_arready),
+            .a_r(a_r), .a_rvalid(a_rvalid), .a_rready(q_rready[V]),
+            .b_araddr(w_araddr[29*g +: 29]), .b_arlen(w_arlen[4*g +: 4]), .b_arvalid(w_arvalid[g]),
+            .b_arready(w_arready[g]), .b_rdata(w_rdata[256*g +: 256]), .b_rerror(w_rerror[g]), .b_rlast(w_rlast[g]),
+            .b_rvalid(w_rvalid[g]),
+            .m_araddr(hbm_araddr[34*g +: 34]), .m_arlen(hbm_arlen[4*g +: 4]), .m_arid(hbm_arid[g]),
+            .m_arvalid(hbm_arvalid[g]), .m_arready(hbm_arready[g]), .m_rdata(hbm_rdata[256*g +: 256]),
+            .m_rresp(hbm_rresp[2*g +: 2]), .m_rid(hbm_rid[g]), .m_rlast(hbm_rlast[g]), .m_rvalid(hbm_rvalid[g]),
+            .m_rready(hbm_rready[g]));
+        if (U >= 0) begin : used
+            assign q_arready[U] = a_arready;
+            assign q_rvalid[U] = a_rvalid;
+            assign {q_rlast[U], q_rresp[2*U +: 2], q_rdata[256*U +: 256]} = a_r;
+            assign hbm_awaddr[34*g +: 34] = q_awaddr[34*U +: 34];
+            assign hbm_awlen[4*g +: 4] = q_awlen[4*U +: 4];
+            assign hbm_awvalid[g] = q_awvalid[U];
+            assign q_awready[U] = hbm_awready[g];
+            assign hbm_wdata[256*g +: 256] = q_wdata[256*U +: 256];
+            assign hbm_wstrb[32*g +: 32] = q_wstrb[32*U +: 32];
+            assign hbm_wlast[g] = q_wlast[U];
+            assign hbm_wvalid[g] = q_wvalid[U];
+            assign q_wready[U] = hbm_wready[g];
+            assign q_bresp[2*U +: 2] = hbm_bresp[2*g +: 2];
+            assign q_bvalid[U] = hbm_bvalid[g];
+            assign hbm_bready[g] = q_bready[U];
+        end else begin : reads_only
+            assign hbm_awaddr[34*g +: 34] = '0;
+            assign hbm_awlen[4*g +: 4] = '0;
+            assign hbm_awvalid[g] = 1'b0;
+            assign hbm_wdata[256*g +: 256] = '0;
+            assign hbm_wstrb[32*g +: 32] = '0;
+            assign hbm_wlast[g] = 1'b0;
+            assign hbm_wvalid[g] = 1'b0;
+            assign hbm_bready[g] = 1'b0;
+        end
+    end endgenerate
     // The host's own traffic does not hold up a core reset.
-    always @(posedge clk) memory_open <= |(opens & ~(PORTS'(1) << HOST));
+    always @(posedge clk) begin
+        weight_stop <= drain;
+        weights_open <= |weight_open;
+        weights_error <= |weight_error;
+        memory_open <= weights_open || |(opens & ~(UNITS'(1) << HOST));
+    end
 
     // ----- Host -----
     // Register slices next to the shell's PCIS port, then the bridge.
@@ -251,7 +329,7 @@ module f2_core #(
         .s_data(ocl_araddr), .m_valid(o_arvalid), .m_ready(o_arready), .m_data(o_araddr));
     axi_slices #(34) ocl_r (.clk(clk), .reset(reset), .s_valid(o_rvalid), .s_ready(o_rready),
         .s_data({o_rresp, o_rdata}), .m_valid(ocl_rvalid), .m_ready(ocl_rready), .m_data({ocl_rresp, ocl_rdata}));
-    f2_regs #(.LG(RING_LG), .PORTS(PORTS), .SHAPE(SHAPE), .SCRATCH(LOCAL_WORDS)) regs (
+    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .SCRATCH(LOCAL_WORDS)) regs (
         .clk(clk), .reset(reset),
         .s_awaddr(o_awaddr), .s_awvalid(o_awvalid), .s_awready(o_awready), .s_wdata(o_wdata),
         .s_wstrb(o_wstrb), .s_wvalid(o_wvalid), .s_wready(o_wready), .s_bresp(o_bresp),
@@ -261,7 +339,7 @@ module f2_core #(
         .reset_request(reset_request), .reset_force(reset_force), .ring_base(ring_base), .producer(producer),
         .hbm_ready(!memory_reset), .core_reset(core_reset), .ring_fault(ring_fault), .memory_open(memory_open),
         .consumer(consumer), .completed(completion_valid && completion_ready), .completed_error(completion_error),
-        .completed_tag(completion_tag), .sync_pulse(sync_pulse), .range_error(range_error), .port_error(port_error));
+        .completed_tag(completion_tag), .sync_pulse(sync_pulse), .range_error(range_error), .port_error({weights_error, port_error}));
 
     // ----- Command ring -----
     wire [7:0] ring_arlen;
@@ -307,7 +385,7 @@ module f2_core #(
     wire [L*STREAM_BYTES-1:0] l_wstrb;
     wire [L*2-1:0] l_rresp, l_bresp;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(LOCAL_WORDS), .HEAD_DIM(HEAD_DIM),
-                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(0),
+                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(2), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(0),
                  .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (
         .clk(clk), .reset(core_reset),
@@ -321,6 +399,8 @@ module f2_core #(
         .m_axi_awvalid(d_awvalid), .m_axi_awready(d_awready), .m_axi_wdata(d_wdata), .m_axi_wstrb(d_wstrb),
         .m_axi_wlast(d_wlast), .m_axi_wvalid(d_wvalid), .m_axi_wready(d_wready), .m_axi_bresp(d_bresp),
         .m_axi_bvalid(d_bvalid), .m_axi_bready(d_bready),
+        .wide_araddr(w_araddr), .wide_arlen(w_arlen), .wide_arvalid(w_arvalid), .wide_arready(w_arready),
+        .wide_rdata(w_rdata), .wide_rerror(w_rerror), .wide_rlast(w_rlast), .wide_rvalid(w_rvalid),
         .hbm_araddr(l_araddr), .hbm_arlen(l_arlen), .hbm_arsize(), .hbm_arburst(), .hbm_arvalid(l_arvalid),
         .hbm_arready(l_arready), .hbm_rdata(l_rdata), .hbm_rresp(l_rresp), .hbm_rlast(l_rlast),
         .hbm_rvalid(l_rvalid), .hbm_rready(l_rready), .hbm_awaddr(l_awaddr), .hbm_awlen(l_awlen),

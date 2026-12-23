@@ -9,7 +9,24 @@ from .decoder import DecoderProgram
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, layer_windows
 
-STREAM_TOKENS = 4                                  # inputs one weight pass can serve (rtl STREAM_TOKENS)
+WIDE_STREAM_BYTES = 1024                           # one beat of all 32 HBM ports (ADR-0018)
+
+
+def stream_tokens(stream_bytes):
+    """Inputs one weight pass can serve (rtl STREAM_TOKENS)."""
+    return 2 if stream_bytes == WIDE_STREAM_BYTES else 4
+
+
+def spread_ports(image):
+    """Reorder a weight image of wide beats for f2_address_map.svh.
+
+    Bytes 32i to 32i+31 of every beat must lie in pseudo-channel i. In each 128 KB
+    block, logical 4 KB chunk c lies in pseudo-channel 4 * (c % 8) + c // 8.
+    """
+    ports, chunk = 32, 4096
+    beats = np.frombuffer(image, dtype=np.uint8).reshape(-1, chunk // 32, ports, 32)
+    order = [4 * (c % 8) + c // 8 for c in range(ports)]
+    return beats.transpose(0, 2, 1, 3)[:, order].tobytes()
 
 
 def tied_corrections(embedding, rows, scales):
@@ -32,7 +49,7 @@ def tied_corrections(embedding, rows, scales):
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
-                           fuse_scales=True, prefill_batch=4, seq_engine=False):
+                           fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -67,8 +84,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     group of up to eight queries shares a SEQ_ATTEND stream of KV history
     from external memory into the attention unit. No history is staged in
     scratch. Arithmetic and every observation are unchanged.
+
+    Wide streams (ADR-0018) load each layer's normalization gains with PREFETCH,
+    in the background of the matrix pass before they are needed. Without
+    ``capture_logits`` the output head's rows are not stored, only its tokens.
     """
     streaming = stream_bytes is not None
+    wide = stream_bytes == WIDE_STREAM_BYTES
+    if wide and not (fuse_scales and seq_engine):
+        raise ValueError('wide streams need fused scales and the sequence engine')
+    pass_tokens = stream_tokens(stream_bytes)
+    prefill_batch = min(prefill_batch, pass_tokens)
+    sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
                       or stream_bytes & (stream_bytes - 1)):
         raise ValueError('stream width must be a power-of-two byte count')
@@ -158,7 +185,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         emit('DMA_STORE', target, address=address, local=base, words=words)
 
     def observe(name, base, words, *, required=False):
-        if required or capture_intermediates:
+        if (required and (capture_logits or not name.endswith('lm_head.weight'))) or capture_intermediates:
             address = external([0] * words)
             store(name, address, base, words)
             observations[name] = (address // 4, words)
@@ -197,21 +224,25 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         address = external(row_words.reshape(-1), align=stream_bytes if streaming else 4)
         return address, external(row_scales), rows, columns, rows * row_bytes // 4
 
-    matrices = []
+    # All weights come first, so a wide image can be reordered as one region.
+    matrices = [{name: matrix(f'model.layers.{layer}.{name}.weight', *shape) for name, shape in shapes.items()}
+                for layer in range(layers)]
+    vocabulary = matrix('lm_head.weight', vocab, d)
+    if wide:
+        external([], align=32 * 4096)
+        memory = array('I', spread_ports(memory))
     norms = []
     cache = []
     for layer in range(layers):
         prefix = f'model.layers.{layer}.'
-        matrices.append({name: matrix(prefix + name + '.weight', *shape)
-                         for name, shape in shapes.items()})
         norms.append([constant(prefix + name + '.weight')
                       for name in ('input_layernorm', 'post_attention_layernorm')])
         if spec.get('qk_norm'):
             norms[-1].append(external([*packed.constants[prefix + 'self_attn.q_norm.weight'].flat,
                                        *packed.constants[prefix + 'self_attn.k_norm.weight'].flat]))
-        cache.append([external([0] * (storage_slots[layer] * kv_width)) for _ in range(2)])
+        cache.append([external([0] * (storage_slots[layer] * kv_width), align=4096 if wide else 4)
+                      for _ in range(2)])
     gain_final = constant('model.norm.weight')
-    vocabulary = matrix('lm_head.weight', vocab, d)
 
     # Prompt positions are processed in batches that share each weight pass
     # (fused streaming only; per-position reconfiguration keeps batch 1).
@@ -243,6 +274,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         low_step = scratch(batch)
     coefficients = per_token(hd)
     gains = scratch(max(d, hd))
+    qk_norm = bool(spec.get('qk_norm'))
+    if wide and qk_norm:
+        head_gains = scratch(2 * hd)               # outside the workspace: loaded behind a matrix pass
     epsilon = scratch(1)
     hidden = [per_token(d), per_token(d)]
     norm = per_token(d)
@@ -251,10 +285,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # reuse a single workspace, with residuals kept live across phases.
     workspace = scratch_size
     q, k, v = scratch(batch * attention_width), scratch(batch * kv_width), scratch(batch * kv_width)
-    qk_norm = bool(spec.get('qk_norm'))
     if qk_norm:
         qn, kn = per_token(attention_width), per_token(kv_width)
-        head_gains = scratch(2 * hd)
+        if not wide:
+            head_gains = scratch(2 * hd)
         # All heads have been normalized before rotation starts.
         qr = [q + b * attention_width for b in range(batch)]
         kr = [k + b * kv_width for b in range(batch)]
@@ -292,8 +326,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     logits = scratch(batch * tile_rows)
     scratch_size = max(peak, scratch_size)
 
-    def normalize(names, sources, address, count):
-        load(names[0] + '.gain', address, gains, d)
+    def background(target, address, base, words):
+        """Load behind the matrix pass that follows; anything else waits for it."""
+        if wide:
+            emit('PREFETCH', target, address=address, local=base, words=words)
+
+    def normalize(names, sources, address, count, *, loaded=False):
+        if not loaded:
+            load(names[0] + '.gain', address, gains, d)
         for b in range(count):
             vector(names[b], 'scaled_rmsnorm', sources[b], norm[b], d, auxiliary=gains, extra=epsilon)
             observe(names[b], norm[b], d)
@@ -301,7 +341,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def low_parts(count, stride):
         """Where the low parts of a batch live: directly after its high parts when
         both fit in one weight pass, else in their own region."""
-        if 2 * count <= STREAM_TOKENS:
+        if 2 * count <= pass_tokens:
             return packed_input + count * stride, step + count
         return low_input, low_step
 
@@ -328,10 +368,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             observe(names[b] + '.activation_step', step + b, 1)
         if fused:
             if warm_layer is not None:
-                beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * hd * 4 // stream_bytes)
-                if beats and cache[warm_layer][0] % stream_bytes == 0:
+                beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * hd * 4 // sequence_bytes)
+                if beats and cache[warm_layer][0] % sequence_bytes == 0:
                     emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
-            if address in corrections and 2 * count <= STREAM_TOKENS:
+            if address in corrections and 2 * count <= pass_tokens:
                 # W0 is read once for both input parts. The sums keep the contract's
                 # order: (W0 X0 + W1 X0) + W0 X1.
                 size = count * rows
@@ -377,10 +417,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     emit('CONFIG_UPDATE', 'decoder', config=config)
     compact = spec.get('compact_tied', False)
     if compact:
-        if not fused or not spec.get('tie_word_embeddings') or d % stream_bytes:
+        if not fused or not spec.get('tie_word_embeddings') or d % (4 if wide else stream_bytes):
             raise ValueError('compact tied lookup needs aligned fused tied weights')
-        embedding_address = external(tied_corrections(
-            packed.constants['model.embed_tokens.weight'], *packed.matrices['lm_head.weight']))
+        records = tied_corrections(
+            packed.constants['model.embed_tokens.weight'], *packed.matrices['lm_head.weight'])
+        if wide:
+            # The head's rows are spread over the ports, so each record holds its own.
+            rows = np.ascontiguousarray(packed.matrices['lm_head.weight'][0]).view('<u4').reshape(vocab, -1)
+            records = np.concatenate((rows, np.asarray(records, dtype='<u4').reshape(vocab, -1)), axis=1)
+        embedding_address = external(records)
     else:
         embedding_address = constant('model.embed_tokens.weight')
     if not streaming:
@@ -425,10 +470,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 # The projection workspace is dead until all tokens are embedded.
                 packed_row = workspace
                 correction = workspace + d // 4
-                emit('HEAD_GATHER', prefixes[b] + 'head_row', address=vocabulary[0],
-                     local=packed_row, words=d // 4, index=token, limit=vocab)
-                emit('DMA_GATHER', prefixes[b] + 'correction', address=embedding_address,
-                     local=correction, words=d // 4 + 1, index=token, limit=vocab)
+                if wide:
+                    emit('DMA_GATHER', prefixes[b] + 'embedding_row', address=embedding_address,
+                         local=packed_row, words=d // 4 + d // 4 + 1, index=token, limit=vocab)
+                else:
+                    emit('HEAD_GATHER', prefixes[b] + 'head_row', address=vocabulary[0],
+                         local=packed_row, words=d // 4, index=token, limit=vocab)
+                    emit('DMA_GATHER', prefixes[b] + 'correction', address=embedding_address,
+                         local=correction, words=d // 4 + 1, index=token, limit=vocab)
                 vector(prefixes[b] + 'embedding', 'restore_embedding', packed_row, hidden[0][b], d,
                        auxiliary=correction + 1, extra=correction)
             elif streaming:
@@ -447,15 +496,19 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             names = [prefix + f'model.layers.{layer}.' for prefix in prefixes]
             descriptors = matrices[layer]
             inputs, outputs = hidden[layer % 2], hidden[(layer + 1) % 2]
-            normalize([n + 'input_layernorm.weight' for n in names], inputs, norms[layer][0], count)
+            normalize([n + 'input_layernorm.weight' for n in names], inputs, norms[layer][0], count,
+                      loaded=wide and layer > 0)
             quantize([n + 'qkv_input' for n in names], norm, count, d)
+            if qk_norm:
+                background(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
             for axis, output in [('q', q), ('k', k), ('v', v)]:
                 kind = f'self_attn.{axis}_proj'
                 projection([n + kind + '.weight' for n in names], descriptors[kind], output, count)
             q_in, k_in = [q + b * attention_width for b in range(count)], [k + b * kv_width for b in range(count)]
             if qk_norm:
                 # One scaled RMSNorm per head, with the layer's shared q / k gain.
-                load(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
+                if not wide:
+                    load(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
                 for b in range(count):
                     for h in range(heads):
                         vector(names[b] + f'query_norm.{h}', 'scaled_rmsnorm', q_in[b] + h * hd,
@@ -509,6 +562,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             for b in range(count):
                 observe(names[b] + 'attention_context', context[b], attention_width)
             quantize([n + 'attention_input' for n in names], context, count, attention_width)
+            background(names[0] + 'post_attention_layernorm.gain', norms[layer][1], gains, d)
             projection([n + 'self_attn.o_proj.weight' for n in names],
                        descriptors['self_attn.o_proj'], projected, count)
             for b in range(count):
@@ -516,7 +570,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                        auxiliary=projected + b * d)
                 observe(names[b] + 'attention_residual', residual[b], d)
             normalize([n + 'post_attention_layernorm.weight' for n in names], residual,
-                      norms[layer][1], count)
+                      norms[layer][1], count, loaded=wide)
             quantize([n + 'gate_up_input' for n in names], norm, count, d)
             projection([n + 'mlp.gate_proj.weight' for n in names], descriptors['mlp.gate_proj'],
                        gate, count, warm_layer=layer + 1 if (
@@ -529,6 +583,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                        auxiliary=up + b * ff, extra=gate_table)
                 observe(names[b] + packed.activation, gated[b], ff)
             quantize([n + 'down_input' for n in names], gated, count, ff)
+            background(names[0] + 'next.gain', norms[layer + 1][0] if layer + 1 < layers else gain_final, gains, d)
             projection([n + 'mlp.down_proj.weight' for n in names], descriptors['mlp.down_proj'],
                        projected, count)
             for b in range(count):
@@ -536,7 +591,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                        auxiliary=projected + b * d)
                 observe(names[b] + 'output', outputs[b], d)
 
-        normalize([p + 'model.norm.weight' for p in prefixes], hidden[layers % 2], gain_final, count)
+        normalize([p + 'model.norm.weight' for p in prefixes], hidden[layers % 2], gain_final, count,
+                  loaded=wide)
         quantize([p + 'logits_input' for p in prefixes], norm, count, d, correct=False)
         names = [p + 'lm_head.weight' for p in prefixes]
         if tile_rows == vocab:
@@ -548,8 +604,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             for b, name in enumerate(names):
                 observe(name + '.packed_input', packed_input + b * stride, stride)
                 observe(name + '.activation_step', step + b, 1)
-                bases.append(external([0] * vocab))
-                observations[name] = (bases[-1] // 4, vocab)
+                if capture_logits:
+                    bases.append(external([0] * vocab))
+                    observations[name] = (bases[-1] // 4, vocab)
         for first in range(0, vocab, tile_rows):
             rows = min(tile_rows, vocab - first)
             if tile_rows != vocab:
@@ -558,7 +615,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                      activation=packed_input, output=logits, rows=rows, columns=d, step=step, tokens=count)
             for b in range(count):
                 source = logits + b * rows
-                if tile_rows != vocab:
+                if tile_rows != vocab and capture_logits:
                     store(names[b], bases[b] + first * 4, source, rows)
                 destination = next_token if b == count - 1 else token_out + b
                 vector(prefixes[b] + 'token', 'argmax', source, destination, rows,
@@ -581,7 +638,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         observations[f'cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,
-                                stream_bytes=stream_bytes or 32)
+                                stream_bytes=stream_bytes or 32, stream_tokens=pass_tokens)
     image = tuple(memory) if len(memory) < 1 << 23 else memoryview(memory).toreadonly()
     return DecoderProgram(commands, image, observations, scratch_size,
                           tuple(telemetry_addresses), prefill_syncs)

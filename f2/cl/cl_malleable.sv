@@ -7,7 +7,7 @@ module cl_malleable (
 );
 `include "cl_id_defines.vh"
 
-    localparam int PORTS = 11;
+    localparam int PORTS = 32;
 
     // ----- Not used: status, DMA hints, PCIM, SDA, interrupts, JTAG, PCIe pins -----
     always_comb begin
@@ -108,16 +108,16 @@ module cl_malleable (
     logic [PORTS*256-1:0] rdata, wdata;
     logic [PORTS*32-1:0] wstrb;
     logic [PORTS*2-1:0] rresp, bresp;
-    logic [PORTS-1:0] arvalid, arready, rlast, rvalid, rready;
+    logic [PORTS-1:0] arid, rid, arvalid, arready, rlast, rvalid, rready;
     logic [PORTS-1:0] awvalid, awready, wlast, wvalid, wready, bvalid, bready;
     logic hbm_ready;
     logic [21:0] mon_paddr [0:1];
     logic [31:0] mon_pwdata [0:1], mon_prdata [0:1];
     logic [1:0] mon_penable, mon_psel, mon_pwrite, mon_pready, mon_pslverr;
-    cl_malleable_hbm #(.PORTS(PORTS)) CL_HBM (
+    cl_malleable_hbm CL_HBM (
         .clk(clk_main_a0), .reset(hbm_reset_in), .clk_hbm_ref(clk_hbm_ref), .ready(hbm_ready),
-        .araddr(araddr), .arlen(arlen), .arvalid(arvalid), .arready(arready), .rdata(rdata), .rresp(rresp),
-        .rlast(rlast), .rvalid(rvalid), .rready(rready), .awaddr(awaddr), .awlen(awlen), .awvalid(awvalid),
+        .araddr(araddr), .arlen(arlen), .arid(arid), .arvalid(arvalid), .arready(arready), .rdata(rdata), .rresp(rresp),
+        .rid(rid), .rlast(rlast), .rvalid(rvalid), .rready(rready), .awaddr(awaddr), .awlen(awlen), .awvalid(awvalid),
         .awready(awready), .wdata(wdata), .wstrb(wstrb), .wlast(wlast), .wvalid(wvalid), .wready(wready),
         .bresp(bresp), .bvalid(bvalid), .bready(bready),
         .mon_preset_n({hbm_apb_preset_n_1, hbm_apb_preset_n_0}), .mon_paddr(mon_paddr), .mon_pwdata(mon_pwdata),
@@ -163,8 +163,8 @@ module cl_malleable (
         .pcis_arvalid(sh_cl_dma_pcis_arvalid), .pcis_arready(cl_sh_dma_pcis_arready), .pcis_rid(cl_sh_dma_pcis_rid),
         .pcis_rdata(cl_sh_dma_pcis_rdata), .pcis_rresp(cl_sh_dma_pcis_rresp), .pcis_rlast(cl_sh_dma_pcis_rlast),
         .pcis_rvalid(cl_sh_dma_pcis_rvalid), .pcis_rready(sh_cl_dma_pcis_rready),
-        .hbm_araddr(araddr), .hbm_arlen(arlen), .hbm_arvalid(arvalid), .hbm_arready(arready), .hbm_rdata(rdata),
-        .hbm_rresp(rresp), .hbm_rlast(rlast), .hbm_rvalid(rvalid), .hbm_rready(rready), .hbm_awaddr(awaddr),
+        .hbm_araddr(araddr), .hbm_arlen(arlen), .hbm_arid(arid), .hbm_arvalid(arvalid), .hbm_arready(arready), .hbm_rdata(rdata),
+        .hbm_rresp(rresp), .hbm_rid(rid), .hbm_rlast(rlast), .hbm_rvalid(rvalid), .hbm_rready(rready), .hbm_awaddr(awaddr),
         .hbm_awlen(awlen), .hbm_awvalid(awvalid), .hbm_awready(awready), .hbm_wdata(wdata), .hbm_wstrb(wstrb),
         .hbm_wlast(wlast), .hbm_wvalid(wvalid), .hbm_wready(wready), .hbm_bresp(bresp), .hbm_bvalid(bvalid),
         .hbm_bready(bready));

@@ -135,7 +135,7 @@ module f2_regs #(
         if (read_q) begin
             case (read_at[2:0])
                 3'd0: group[0] <= 32'h4d4c4132;
-                3'd1: group[0] <= 32'd1;
+                3'd1: group[0] <= 32'd2;
                 3'd2: group[0] <= SHAPE;
                 3'd3: group[0] <= SCRATCH;
                 3'd4: group[0] <= link_test;

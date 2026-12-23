@@ -81,6 +81,12 @@ module v2_axi_top_tb #(
 `ifdef RING_TEST
     `include "sim/ring_driver.svh"
 `endif
+    // This bench covers the lane-fed weight engine; f2_core_tb covers the wide one.
+    wire [28:0] wide_araddr;
+    wire [3:0] wide_arlen;
+    wire wide_arvalid;
+    wire wide_arready = 1'b0, wide_rerror = 1'b0, wide_rlast = 1'b0, wide_rvalid = 1'b0;
+    wire [255:0] wide_rdata = '0;
     v2_axi_top #(.ADDR_BITS(LA), .SCORE_WORDS(SCORE_WORDS), .LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(SCRATCH_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(4), .STREAM_MAX_COLUMNS(4096),
                  .STREAM_OUTSTANDING(4), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(LEGACY_OPS), .SCRATCH_ULTRA(SCRATCH_ULTRA),
@@ -1042,7 +1048,7 @@ module v2_axi_top_tb #(
             w_fault_beat = w_beats + 3;
             run_command(stream_word(8'd8, 32'h1000, 16'd0, 16'd64, 16'd5, 16'd37, 8'd3), 1);
             w_fault_beat = -1;
-            if (w_count != 0 || w_left != 0 || dut.weight_reader.active)
+            if (w_count != 0 || w_left != 0 || dut.lane_weights.weight_reader.active)
                 $fatal(1, "failed stream left bursts outstanding");
             reset_test();
             // Gather row index 2 of a 4-row, 6-word table; then an out-of-range index.
@@ -1681,7 +1687,7 @@ module v2_axi_top_tb #(
         #WATCHDOG_NS;
         $display("watchdog: state=%0d halted=%0d command_valid=%0d ready=%0d opcode=%0d completion=%0d stream_state=%0d reader_active=%0d issue_left=%0d w_left=%0d w_count=%0d",
                  dut.state, dut.halted, command_valid, command_ready, command[7:0], completion_valid,
-                 dut.weight_stream.state, dut.weight_reader.active, dut.weight_reader.issue_left,
+                 dut.lane_weights.weight_stream.state, dut.lane_weights.weight_reader.active, dut.lane_weights.weight_reader.issue_left,
                  w_left, w_count);
         $fatal(1, "AXI/GEMV watchdog expired");
     end

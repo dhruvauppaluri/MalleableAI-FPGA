@@ -48,7 +48,11 @@ module seq_state_engine #(
     parameter integer LANES = 1,
     parameter integer STRIPE_BYTES = 4096,
     parameter integer MAX_BURST = 128,
-    parameter integer LOCAL_ADDRESSING = 0
+    parameter integer LOCAL_ADDRESSING = 0,
+    // Appends: scratch words read at once (for entries aligned to as many), and
+    // write bursts, which end at a multiple of WRITE_BURST_BYTES.
+    parameter integer READ_WORDS = 1,
+    parameter integer WRITE_BURST_BYTES = DATA_BYTES
 ) (
     input wire clk,
     input wire reset,
@@ -98,8 +102,8 @@ module seq_state_engine #(
     output reg error,
 
     // Scratch read (one cycle of latency) for appends.
-    output reg [15:0] scratch_address,
-    input wire [31:0] scratch_data,
+    output reg [16*READ_WORDS-1:0] scratch_address,
+    input wire [32*READ_WORDS-1:0] scratch_data,
 
     // Attention stream.
     output wire att_valid,
@@ -443,7 +447,7 @@ module seq_state_engine #(
 
     // ----- Command state -----
     localparam [4:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18, A_ADDR=19;
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18, A_ADDR=19, A_NEXT=20;
     reg [4:0] state;
     reg copying, migrating, restoring;
     reg staging, publishing;              // append to, or commit from, the draft tail
@@ -499,6 +503,20 @@ module seq_state_engine #(
     reg [8:0] read_issue, read_capture;
     reg capture_pending;
     reg [ADDR_BITS-1:0] beat_address, last_beat_address;
+    // The next entry's words are read while the last burst's response is due.
+    // Its address stays on the bus until then: the lane fabric routes B by it.
+    reg response_due, write_failed;
+    localparam integer BURST_BEATS = WRITE_BURST_BYTES / DATA_BYTES;
+    localparam integer BURST_BITS = BURST_BEATS > 1 ? $clog2(BURST_BEATS) : 1;
+    wire [BURST_BITS-1:0] beats_after = BURST_BEATS > 1 ?
+        (beat_address[ADDR_BITS-1:SIZE+BURST_BITS] == last_beat_address[ADDR_BITS-1:SIZE+BURST_BITS] ?
+         last_beat_address[SIZE +: BURST_BITS] : {BURST_BITS{1'b1}}) - beat_address[SIZE +: BURST_BITS] : 1'b0;
+    // Every entry of an aligned layer starts at a multiple of READ_WORDS words.
+    localparam integer RW_BITS = READ_WORDS > 1 ? $clog2(READ_WORDS) : 1;
+    wire read_wide = READ_WORDS > 1 && !staging && !publishing &&
+        (active_key_base[2 +: RW_BITS] | active_value_base[2 +: RW_BITS] | active_stride[2 +: RW_BITS] |
+         active_dim[RW_BITS-1:0]) == 0;
+    wire [8:0] read_step = read_wide ? 9'(READ_WORDS) : 9'd1;
     reg paged;
     reg [SID-1:0] owner;
     reg [POS_BITS-1:0] page_cursor;
@@ -592,17 +610,20 @@ module seq_state_engine #(
     // Two stages, moving together: the source and index, then the address.
     reg [15:0] source_q;
     reg [8:0] issue_q;
+    integer rw;
     always @(posedge clk) begin
         source_q <= append_word_source;
         issue_q <= read_issue;
-        scratch_address <= source_q + {7'd0, issue_q};
+        for (rw = 0; rw < READ_WORDS; rw = rw + 1)
+            scratch_address[16*rw +: 16] <= source_q + {7'd0, issue_q} + 16'(rw);
     end
 
-    assign m_axi_awlen = 8'd0;
+    reg [BURST_BITS-1:0] burst_length, burst_after;    // beats after the first; after the one on the bus
+    assign m_axi_awlen = 8'(burst_length);
     assign m_axi_awsize = SIZE[2:0];
     assign m_axi_awburst = 2'b01;
-    assign m_axi_wlast = 1'b1;
-    assign m_axi_bready = state == A_B || state == W_B;
+    assign m_axi_wlast = burst_after == 0;
+    assign m_axi_bready = response_due || state == W_B;
 
     // Beat data and strobes for the beat at beat_address.
     reg [8*DATA_BYTES-1:0] beat_data;
@@ -845,7 +866,7 @@ module seq_state_engine #(
     // A word reaches the append line four cycles after its read is issued, or
     // TAIL_LATENCY cycles after its tail read.
     // The scratch word is registered on arrival, next to the append lines.
-    reg [31:0] scratch_q;
+    reg [32*READ_WORDS-1:0] scratch_q;
     reg capture_sent, capture_read, capture_scratch;
     wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_scratch;
     always @(posedge clk) begin
@@ -857,7 +878,7 @@ module seq_state_engine #(
     always @(posedge clk) begin
         tail_we<=state==A_READ && staging && capture_scratch;
         tail_wa<=tail_base+TAW'(read_capture);
-        tail_wd<=scratch_q;
+        tail_wd<=scratch_q[31:0];
         tail_ra<=tail_base+TAW'(state==T_READ ? component : read_issue);
         if (reset) begin
             tail_live<=0;
@@ -903,18 +924,25 @@ module seq_state_engine #(
     // The write is registered; A_ADDR is the cycle in which the last one lands.
     reg line_we;
     reg [LINE_BITS+WORD_SEL-1:0] line_at;
-    reg [31:0] line_data;
+    reg line_wide;
+    reg [32*READ_WORDS-1:0] line_data;
+    integer ls;
     always @(posedge clk) begin
+        line_wide <= read_wide;
         line_we <= !reset && state == A_READ && capture;
         line_at <= line_slot[LINE_BITS+WORD_SEL-1:0];
-        line_data <= publishing ? tail_word : scratch_q;
+        line_data <= scratch_q;
+        if (publishing) line_data[31:0] <= tail_word;
     end
     always @(posedge clk) begin
         // offset_now depends only on registers that hold still for all of A_READ.
         // Its first cycle captures nothing, so the offset is ready.
         if (line_we) begin
-            line_word[line_at] <= line_data;
-            line_valid[line_at] <= 1'b1;
+            for (ls = 0; ls < LINES*BW; ls = ls + 1)
+                if (line_wide ? ls / READ_WORDS == 32'(line_at) / READ_WORDS : ls == 32'(line_at)) begin
+                    line_word[ls] <= line_wide ? line_data[32*(ls % READ_WORDS) +: 32] : line_data[31:0];
+                    line_valid[ls] <= 1'b1;
+                end
         end else if (state == A_READ && !capture) begin
             entry_offset <= offset_now;
             line_valid <= 0;
@@ -1056,11 +1084,20 @@ module seq_state_engine #(
             segment <= 0;
             filled <= 0;
             filling <= 0;
+            response_due <= 0;
+            write_failed <= 0;
+            burst_length <= 0;
+            burst_after <= 0;
         end else begin
             done <= 0;
+            if (state == IDLE) write_failed <= 0;
+            if (response_due && m_axi_bvalid) begin
+                response_due <= 0;
+                if (m_axi_bresp != 2'b00) write_failed <= 1;
+            end
             if (page_start || cfg_write || state_write_start ||
                 (invalidate_start && invalidate_address < prefix_end && store_end > prefix_base) ||
-                (state == A_BEAT && beat_address >= prefix_base && beat_address < prefix_end))
+                ((state == A_BEAT || state == A_NEXT) && beat_address >= prefix_base && beat_address < prefix_end))
                 prefix_valid <= 0;
             if (cfg_write && cfg_legal) begin
                 if (cfg_field == F_VALUE_BASE) have_value[cfg_index] <= 1;
@@ -1267,14 +1304,14 @@ module seq_state_engine #(
                 // Present read addresses source..source+dim-1; capture four cycles later.
                 A_READ: begin
                     if (capture) begin
-                        read_capture <= read_capture + 1'b1;
+                        read_capture <= read_capture + read_step;
                     end
                     if (read_issue < active_dim) begin
-                        read_issue <= read_issue + 1'b1;
+                        read_issue <= read_issue + read_step;
                         capture_pending <= 1;
                     end else
                         capture_pending <= 0;
-                    if (capture && read_capture + 1'b1 == active_dim) begin
+                    if (capture && read_capture + read_step == active_dim) begin
                         if (staging) begin
                             read_capture<=0;
                             read_issue<=0;
@@ -1302,12 +1339,32 @@ module seq_state_engine #(
                     last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                     state <= A_BEAT;
                 end
-                A_BEAT: begin
-                    m_axi_awaddr <= beat_address;
-                    m_axi_awvalid <= 1;
+                // First beat of a burst, once the previous one is answered.
+                A_BEAT: if (!response_due) begin
+                    if (write_failed) begin
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        state <= IDLE;
+                    end else begin
+                        m_axi_awaddr <= beat_address;
+                        m_axi_awvalid <= 1;
+                        m_axi_wdata <= beat_data;
+                        m_axi_wstrb <= beat_strobe;
+                        m_axi_wvalid <= 1;
+                        burst_length <= beats_after;
+                        burst_after <= beats_after;
+                        state <= A_W;
+                    end
+                end
+                // beat_line has moved on: the burst's next beat.
+                A_NEXT: begin
+                    if (m_axi_awvalid && m_axi_awready)
+                        m_axi_awvalid <= 0;
                     m_axi_wdata <= beat_data;
                     m_axi_wstrb <= beat_strobe;
                     m_axi_wvalid <= 1;
+                    burst_after <= burst_after - 1'b1;
                     state <= A_W;
                 end
                 // AW and W are offered together and retire independently.
@@ -1316,48 +1373,49 @@ module seq_state_engine #(
                         m_axi_awvalid <= 0;
                     if (m_axi_wvalid && m_axi_wready)
                         m_axi_wvalid <= 0;
-                    if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
-                        state <= A_B;
-                end
-                A_B: if (m_axi_bvalid) begin
-                    if (m_axi_bresp != 2'b00) begin
-                        error <= 1;
-                        done <= 1;
-                        busy <= 0;
-                        state <= IDLE;
-                    end else if (beat_address != last_beat_address) begin
-                        beat_address <= beat_address + DATA_BYTES;
-                        beat_line <= beat_line + 1'b1;
-                        state <= A_BEAT;
-                    end else if (!value_pass) begin
-                        value_pass <= 1;
+                    if (burst_after != 0) begin
+                        if (m_axi_wvalid && m_axi_wready) begin
+                            beat_address <= beat_address + DATA_BYTES;
+                            beat_line <= beat_line + 1'b1;
+                            state <= A_NEXT;
+                        end
+                    end else if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready)) begin
+                        response_due <= 1;
                         read_issue <= 0;
                         read_capture <= 0;
-                        state <= A_READ;
-                    end else if (head + 1'b1 < kv_heads[layer]) begin
-                        head <= head + 1'b1;
-                        value_pass <= 0;
-                        read_issue <= 0;
-                        read_capture <= 0;
-                        state <= A_READ;
-                    end else begin
-                        if (publishing && {1'b0,tail_index}+4'd1<pending[layer]) begin
+                        if (beat_address != last_beat_address) begin
+                            beat_address <= beat_address + DATA_BYTES;
+                            beat_line <= beat_line + 1'b1;
+                            state <= A_BEAT;
+                        end else if (!value_pass) begin
+                            value_pass <= 1;
+                            state <= A_READ;
+                        end else if (head + 1'b1 < kv_heads[layer]) begin
+                            head <= head + 1'b1;
+                            value_pass <= 0;
+                            state <= A_READ;
+                        end else if (publishing && {1'b0,tail_index}+4'd1<pending[layer]) begin
                             tail_index<=tail_index+1'b1;
                             position<=position+1'b1;
                             value_pass<=0;
                             head<=0;
-                            read_issue<=0;
-                            read_capture<=0;
                             state<=A_READ;
-                        end else begin
-                            if (publishing) pending[layer]<=0;
-                            length_we<=paged;
-                            length_value<=position+1'b1;
-                            done <= 1;
-                            busy <= 0;
-                            state <= IDLE;
-                        end
+                        end else
+                            state <= A_B;
                     end
+                end
+                // The last response ends the command.
+                A_B: if (!response_due) begin
+                    if (write_failed)
+                        error <= 1;
+                    else begin
+                        if (publishing) pending[layer]<=0;
+                        length_we<=paged;
+                        length_value<=position+1'b1;
+                    end
+                    done <= 1;
+                    busy <= 0;
+                    state <= IDLE;
                 end
                 TABLE_WAIT: if (table_done) begin
                     state<=IDLE;
@@ -1525,6 +1583,8 @@ module seq_state_engine #(
                     m_axi_awvalid <= 1;
                     m_axi_wdata <= state_beat;
                     m_axi_wstrb <= state_strobe;
+                    burst_length <= 0;
+                    burst_after <= 0;
                     m_axi_wvalid <= 1;
                     state <= W_W;
                 end
