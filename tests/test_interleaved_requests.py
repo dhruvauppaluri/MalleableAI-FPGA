@@ -19,20 +19,27 @@ def build(prompt, decode, **options):
 class InterleavedTests(unittest.TestCase):
     def test_one_request_is_the_ordinary_program(self):
         plain = build([1, 7, 13], 2)
-        turned = build([[1, 7, 13]], [2], turns=[(0, 2), (0, 1), (0, 1), (0, 1)])
+        turned = build([[1, 7, 13]], [2], turns=[[(0, 2)], [(0, 1)], [(0, 1)], [(0, 1)]])
         self.assertEqual(plain.commands, turned.commands)
         self.assertEqual(tuple(plain.memory), tuple(turned.memory))
 
     def test_a_switch_moves_only_the_cache(self):
-        turns = [(0, 2), (1, 1), (1, 1), (0, 1), (0, 1)]
+        turns = [[(0, 2)], [(1, 1)], [(1, 1)], [(0, 1)], [(0, 1)]]
         opcodes = Counter(c & 255 for c in build([[1, 7], [5]], [2, 1], turns=turns).commands)
         # Five descriptors per layer at the start, then two per layer and switch.
         self.assertEqual(opcodes[16], SPEC['n_layers'] * (5 + 2 * 2))
         self.assertEqual(opcodes[5], len(turns))
 
+    def test_two_requests_share_the_weight_passes(self):
+        def matrices(turns):
+            return Counter(c & 255 for c in build([[1], [5]], [1, 1], turns=turns).commands)[15]
+        self.assertLess(matrices([[(0, 1), (1, 1)]] * 2), matrices([[(0, 1)], [(1, 1)]] * 2))
+
     def test_illegal_turns(self):
-        for turns in ([(0, 2)], [(0, 2), (0, 2), (1, 1), (1, 1)], [(2, 1)], [(0, 0)], [(0, 3)],
-                      [(0, 2), (1, 2), (0, 1), (0, 1)]):
+        rest = [[(0, 1)], [(0, 1)]]
+        for turns in ([[(0, 2)]], [[(0, 2)], [(0, 2)], [(1, 1)], [(1, 1)]], [[(2, 1)]], [[(0, 0)]], [[(0, 3)]], [[]],
+                      [[(0, 2)], [(1, 2)], *rest], [[(0, 1), (0, 1)], [(1, 1)], [(1, 1)], *rest],
+                      [[(0, 2), (1, 1)], [(1, 1)], *rest]):
             with self.subTest(turns=turns), self.assertRaises(ValueError):
                 build([[1, 7], [5]], [2, 1], turns=turns)
 
