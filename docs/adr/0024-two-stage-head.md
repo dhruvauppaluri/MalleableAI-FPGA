@@ -1,6 +1,6 @@
 # ADR-0024: Pick the token without reading the whole vocabulary
 
-Status: accepted, `PICK=1`. Exact in simulation of the whole design; no image has run on a card yet.
+Status: accepted, `PICK=1`. Exact in simulation of the whole design, and the full regression passes (275 checks, commit 07faa28). Synthesis meets 250 MHz with 0.082 ns to spare; no image has run on a card yet.
 
 ## Why
 
