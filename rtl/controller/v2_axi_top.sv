@@ -853,7 +853,7 @@ module v2_axi_top #(
     wire is_seq_op = opcode == SEQ_CFG || is_seq_attend || is_seq_append || (opcode >= SEQ_READ && opcode <= SEQ_RESTORE);
     assign seq_settled = opcode == SEQ_PREFETCH ? seq_age >= 3'd4 :
         is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 3'd4 : 3'd3) :
-        seq_paged_query || page_op ? seq_age >= 3'd3 :
+        seq_paged_query || page_op ? seq_age >= (opcode == SEQ_COPY ? 3'd4 : 3'd3) :
         seq_age >= (is_seq_op ? 3'd2 : 3'd1);
 
     // The engine sees its own registered copy of the command, so neither the

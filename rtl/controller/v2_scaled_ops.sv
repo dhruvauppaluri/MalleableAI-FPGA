@@ -725,11 +725,18 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     end endgenerate
 
     // Share one reciprocal across all output components of the current beat.
+    // Registered with the sums it divides (ad_valid follows ad_issue by a cycle).
     wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
-    wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
+    reg [MASS_BITS-1:0] ad_divisor;
+    always @(posedge clk) ad_divisor <= selected_total == 0 ? MASS_BITS'(1) : selected_total;
     wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy && !accum_pre && !pending[K_ACCUM];
     reg ad_valid;       // the sums read for ad_issue are at the divider input
     always @(posedge clk) ad_valid <= !reset && !flush && ad_issue;
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && !flush && ad_valid && ad_divisor !== (selected_total == 0 ? MASS_BITS'(1) : selected_total))
+            $fatal(1, "attention divisor changed after its sums were read");
+`endif
     wire ad_out_valid;
     wire [VLANES-1:0] ad_ovf, ad_side, ad_negative;
     wire [33*VLANES-1:0] ad_q;

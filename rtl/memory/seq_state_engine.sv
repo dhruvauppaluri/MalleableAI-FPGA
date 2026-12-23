@@ -320,16 +320,25 @@ module seq_state_engine #(
     wire [31:0] dst_row=destination*LAYERS+32'(ql);
     wire snapshot=copy_op && page_command[31:24]==0;
     wire [$clog2(LAYERS)-1:0] target_layer=page_command[32 +: $clog2(LAYERS)];
-    wire [ADDR_BITS+1:0] target_end={2'b0,key_base[target_layer]}+
-        {2'b0,head_stride[target_layer]}+((ADDR_BITS+2)'(capacity[target_layer])<<2);
-    wire snapshot_ok=state_legal && page_command[127:40]==0 &&
-        32'(page_command[39:32])<LAYERS && target_layer!=ql && configured[target_layer] &&
-        mode[target_layer]==STATE && have_base[target_layer] && have_stride[target_layer] &&
-        have_capacity[target_layer] && !state_dirty[target_layer] &&
-        capacity[target_layer]==capacity[ql] && target_end<={2'b01,{ADDR_BITS{1'b0}}} &&
-        key_base[target_layer][SIZE-1:0]==0 && head_stride[target_layer][SIZE-1:0]==0 &&
-        ADDR_BITS'(capacity[ql])*4<=head_stride[target_layer] &&
-        (slot_end<={2'b0,key_base[target_layer]} || target_end<={2'b0,key_base[ql]});
+    // The target's table entries are registered first, so a snapshot copy is legal
+    // one evaluation cycle after the other page commands.
+    reg [ADDR_BITS-1:0] t_key_base, t_stride;
+    reg [POS_BITS-1:0] t_capacity;
+    reg t_usable;
+    always @(posedge clk) begin
+        t_key_base <= key_base[target_layer];
+        t_stride <= head_stride[target_layer];
+        t_capacity <= capacity[target_layer];
+        t_usable <= page_command[127:40]==0 && 32'(page_command[39:32])<LAYERS && target_layer!=ql &&
+            configured[target_layer] && mode[target_layer]==STATE && have_base[target_layer] &&
+            have_stride[target_layer] && have_capacity[target_layer] && !state_dirty[target_layer];
+    end
+    wire [ADDR_BITS+1:0] target_end={2'b0,t_key_base}+{2'b0,t_stride}+((ADDR_BITS+2)'(t_capacity)<<2);
+    wire snapshot_ok=state_legal && t_usable &&
+        t_capacity==l_capacity && target_end<={2'b01,{ADDR_BITS{1'b0}}} &&
+        t_key_base[SIZE-1:0]==0 && t_stride[SIZE-1:0]==0 &&
+        ADDR_BITS'(l_capacity)*4<=t_stride &&
+        (slot_end<={2'b0,t_key_base} || target_end<={2'b0,l_key_base});
     wire copy_ok=l_layer_ok && !l_state && pool_ok && l_dst_live &&
         destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
         (l_window ? copy_count==l_published : copy_count<=l_published) &&
@@ -605,9 +614,19 @@ module seq_state_engine #(
     reg [POS_BITS-1:0] fill_count, fill_rest, fill_slot;
     reg [ADDR_BITS-1:0] seg_address [0:3];
     reg [31:0] seg_words [0:3];
-    wire [POS_BITS-1:0] att_count = active_mode == WINDOW && position > active_capacity ?
+    // The attended span, taken from the settled query with the start.
+    reg [POS_BITS-1:0] att_count, att_first;
+`ifndef SYNTHESIS
+    reg attending;
+    wire [POS_BITS-1:0] span_check = active_mode == WINDOW && position > active_capacity ?
         active_capacity : position;
-    wire [POS_BITS-1:0] att_first = position - att_count;
+    always @(posedge clk) begin
+        attending <= !reset && (state == IDLE ? attend_start : attending);
+        if (!reset && attending && state == S_ISSUE && !filled &&
+            (att_count !== span_check || att_first !== position - span_check))
+            $fatal(1, "attended span %0d from %0d differs from position %0d", att_count, att_first, position);
+    end
+`endif
     wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, active_mode, active_window);
     wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << active_window;
     wire wraps = active_mode == WINDOW && att_first_slot + att_count > att_window;
@@ -682,6 +701,8 @@ module seq_state_engine #(
     reg [8*DATA_BYTES-1:0] prefix [0:7];
     reg [ADDR_BITS-1:0] prefix_base;
     reg [3:0] prefix_size, captured, replay;
+    reg replaying;                                // replay != 0
+    reg [2:0] replay_index;                       // prefix_size - replay
     reg prefix_valid;
     wire [ADDR_BITS:0] prefix_end = {1'b0,prefix_base} + (ADDR_BITS+1)'(prefix_size * DATA_BYTES);
     wire [32:0] store_end = {1'b0,invalidate_address} + {15'd0,invalidate_words,2'd0};
@@ -724,8 +745,8 @@ module seq_state_engine #(
     reg take_some;                                // gear_take != 0
     wire align_open = align_count == 0 || gear_count <= BW;
     wire align_take = align_count != 0 && gear_count <= BW;
-    wire gear_accept = (replay != 0 || reader_valid) && align_open && take_some;
-    wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;
+    wire gear_accept = (replaying || reader_valid) && align_open && take_some;
+    wire [8*DATA_BYTES-1:0] incoming = replaying ? prefix[replay_index] : reader_data;
     wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
     wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
     wire [31:0] request_beats = (request_offset + seg_words[segment] + BW - 1) / BW;
@@ -758,7 +779,7 @@ module seq_state_engine #(
         .request_address(state == COPY_ISSUE ? copy_address : state == P_ISSUE ? prefix_base : request_address_q),
         .request_beats(state == COPY_ISSUE ? 32'd1 : state == P_ISSUE ? {28'd0,prefix_size} :
                        request_beats_q),
-        .out_valid(reader_valid), .out_ready(state == COPY_READ || warming || (gear_accept && replay == 0)), .out_data(reader_data),
+        .out_valid(reader_valid), .out_ready(state == COPY_READ || warming || (gear_accept && !replaying)), .out_data(reader_data),
         .done(reader_done), .error(reader_error),
         .m_axi_araddr(m_axi_araddr), .m_axi_arlen(m_axi_arlen), .m_axi_arsize(m_axi_arsize),
         .m_axi_arburst(m_axi_arburst), .m_axi_arvalid(m_axi_arvalid), .m_axi_arready(m_axi_arready),
@@ -878,6 +899,9 @@ module seq_state_engine #(
     wire [31:0] take_left = gear_take - 32'(beat_kept);
 `ifndef SYNTHESIS
     always @(posedge clk)
+        if (!reset && (replaying !== (replay != 0) || (replaying && replay_index !== 3'(prefix_size - replay))))
+            $fatal(1, "replay flag %0d index %0d differ from %0d of %0d", replaying, replay_index, replay, prefix_size);
+    always @(posedge clk)
         if (!reset && take_some !== (gear_take != 0))
             $fatal(1, "take_some %0d differs from gear_take %0d", take_some, gear_take);
     always @(posedge clk)
@@ -944,6 +968,8 @@ module seq_state_engine #(
             page_cursor<=0;
             prefix_valid <= 0;
             replay <= 0;
+            replaying <= 0;
+            replay_index <= 0;
             captured <= 0;
             prefix_size <= 0;
             prefix_base <= 0;
@@ -1025,7 +1051,11 @@ module seq_state_engine #(
             else if (align_take) align_count <= 0;
             // Taken or not, a beat may land in an open slot: align_count says if it counts.
             if (align_open) align_data <= incoming >> (32 * gear_skip[WORD_SEL-1:0]);
-            if (gear_accept && replay != 0) replay <= replay - 1'b1;
+            if (gear_accept && replaying) begin
+                replay <= replay - 1'b1;
+                replaying <= replay != 1;
+                replay_index <= replay_index + 1'b1;
+            end
             if (gear_accept) begin
                 gear_skip <= 0;
                 gear_take <= take_left; take_some <= take_left != 0;
@@ -1166,6 +1196,8 @@ module seq_state_engine #(
                         owner<=query_id;
                         committed_end<=l_published;
                         page_cursor<=l_first;
+                        att_count<=l_positions;
+                        att_first<=l_first;
                         value_pass<=0;
                         layer <= ql;
                         head <= query_head;
@@ -1343,6 +1375,8 @@ module seq_state_engine #(
                             segment <= segment + 1'b1;
                     end else if (issue_request) begin
                         replay <= hit_q ? prefix_size : 0;
+                        replaying <= hit_q && prefix_size != 0;
+                        replay_index <= 0;
                         if (hit_q) prefix_valid <= 0;
                         gear_skip <= seg_address[segment][SIZE-1:2];
                         gear_take <= seg_words[segment]; take_some <= 1;
