@@ -1276,7 +1276,7 @@ module v2_axi_top #(
     // ----- Scratch write bus -----
     // Compute writers (scaled vector unit, legacy ops, stream drain, and the
     // FSM's staged writes) are mutually exclusive by command; the DMA write
-    // takes whatever bank is free and otherwise waits one beat.
+    // waits while any of them writes.
     localparam integer BANK_BITS = $clog2(SCRATCH_BANKS);
     localparam integer FW = MATRIX_COLUMNS > 1 ? MATRIX_COLUMNS : 1;
     initial begin
@@ -1319,30 +1319,35 @@ module v2_axi_top #(
         slot_wa_q <= slot_cursor;
         slot_wd_q <= seq_att_data;
     end
+    // Lane l of a vector write goes to the word l after the first, so the lanes reach
+    // their banks by one rotation, in steps of 1, 2, 4... banks. Banks before the first
+    // word's hold words of the next row.
+    wire [15:0] vector_wa = slot_we_q ? slot_wa_q : scaled_wa_q;
+    reg [SCRATCH_BANKS-1:0] turned_we;
+    reg [32*SCRATCH_BANKS-1:0] turned_wd;
+    integer ws;
+    always @* begin
+        turned_we = slot_we_q ? SCRATCH_BANKS'({ATT_LANES{1'b1}}) : scaled_we_q ? SCRATCH_BANKS'(scaled_wm_q) : '0;
+        turned_wd = (32*SCRATCH_BANKS)'(slot_we_q ? slot_wd_q : scaled_wd_q);
+        for (ws = 0; ws < BANK_BITS; ws = ws + 1)
+            if (vector_wa[ws]) begin
+                turned_we = (turned_we << (1 << ws)) | (turned_we >> (SCRATCH_BANKS - (1 << ws)));
+                turned_wd = (turned_wd << (32 << ws)) | (turned_wd >> (32*SCRATCH_BANKS - (32 << ws)));
+            end
+    end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && slot_we_q && scaled_we_q) $fatal(1, "two vector writes in one cycle");
+`endif
     integer wb, wl, wf;
     always @* begin
         wl = 0;
-        cwe = 0;
-        for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
-            cwa[wb] = 0;
-            cwd[wb] = 0;
-        end
         write_word = 0;
-        if (scaled_we_q)
-            for (wl = 0; wl < VECTOR_LANES; wl = wl + 1)
-                if (scaled_wm_q[wl]) begin
-                    write_word = scaled_wa_q + wl;
-                    cwe[write_word[BANK_BITS-1:0]] = 1'b1;
-                    cwa[write_word[BANK_BITS-1:0]] = write_word;
-                    cwd[write_word[BANK_BITS-1:0]] = scaled_wd_q[32*wl +: 32];
-                end
-        if (slot_we_q)
-            for (wl = 0; wl < ATT_LANES; wl = wl + 1) begin
-                write_word = slot_wa_q + 16'(wl);
-                cwe[write_word[BANK_BITS-1:0]] = 1'b1;
-                cwa[write_word[BANK_BITS-1:0]] = write_word;
-                cwd[write_word[BANK_BITS-1:0]] = slot_wd_q[32*wl +: 32];
-            end
+        for (wb = 0; wb < SCRATCH_BANKS; wb = wb + 1) begin
+            cwe[wb] = turned_we[wb];
+            cwa[wb] = ((vector_wa >> BANK_BITS) + 16'(wb < 32'(vector_wa[BANK_BITS-1:0]))) << BANK_BITS | 16'(wb);
+            cwd[wb] = turned_wd[32*wb +: 32];
+        end
         if (!scaled_active && legacy_write_enable) begin
             cwe[legacy_write_address[BANK_BITS-1:0]] = 1'b1;
             cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
@@ -1365,7 +1370,10 @@ module v2_axi_top #(
     end
 
     wire [BANK_BITS-1:0] dma_bank = dma_local[BANK_BITS-1:0];
-    assign dma_write_ok = !cwe[dma_bank];
+    // Any compute write holds the DMA back, whichever bank it goes to: the exact bank
+    // would tie the DMA's handshake to the write steering above.
+    assign dma_write_ok = !scaled_we_q && !slot_we_q && !stream_write_enable && fw_valid == 0 &&
+                          !(!scaled_active && legacy_write_enable);
     reg [SCRATCH_BANKS-1:0] bwe;
     reg [15:0] bwa [0:SCRATCH_BANKS-1];
     reg [31:0] bwd [0:SCRATCH_BANKS-1];

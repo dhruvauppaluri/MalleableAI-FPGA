@@ -264,11 +264,18 @@ module f2_core #(
     end endgenerate
     // The host's own traffic does not hold up a core reset.
     always @(posedge clk) begin
-        weight_stop <= drain;
+        // The weight ports hold their own copy of the reset, a cycle late, so the stop lasts
+        // as long as the reset. Otherwise each could send one more read as the reset begins.
+        weight_stop <= drain || core_hold;
         weights_open <= |weight_open;
         weights_error <= |weight_error;
         memory_open <= weights_open || |(opens & ~(UNITS'(1) << HOST));
     end
+
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (core_reset && |(w_arvalid & w_arready)) $fatal(1, "weight read accepted during a core reset");
+`endif
 
     // ----- Host -----
     // Register slices next to the shell's PCIS port, then the bridge.

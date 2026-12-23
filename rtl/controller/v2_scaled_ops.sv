@@ -530,9 +530,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         rd_valid <= !reset && !flush && rd_operands;
     end
     reg emit_remainder;
-    wire rd_out_valid;
-    wire [VLANES-1:0] rd_ovf, rd_negative, rd_side;
-    wire [32*VLANES-1:0] qd_num, rd_q;
+    wire [VLANES-1:0] rd_negative;
+    wire [32*VLANES-1:0] qd_num;
     wire qd_raw_valid;
     wire [VLANES-1:0] qd_raw_ovf;
     wire [32*VLANES-1:0] qd_raw_source;
@@ -578,11 +577,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             qd_product[qv] <= qd_mid_value[qv] * $signed({1'b0, step_size});
         end
     end
-
-    reciprocal_pipe #(.NW(64), .DW(32), .QB(32), .SIDE(VLANES), .LANES(VLANES)) rms_div (
-        .clk(clk), .reset(reset), .flush(flush), .in_valid(rd_valid),
-        .num(rd_num), .den(rd_divisor), .in_side(rd_negative), .out_valid(rd_out_valid),
-        .quotient(rd_q), .overflow(rd_ovf), .out_side(rd_side));
 
     // Independent table reads keep changing sigmoid divisors aligned with
     // their gate and up values. All lanes use the same valid pipeline.
@@ -809,9 +803,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         if (!reset && !flush && ad_valid && ad_divisor !== (selected_total == 0 ? MASS_BITS'(1) : selected_total))
             $fatal(1, "attention divisor changed after its sums were read");
 `endif
-    wire ad_out_valid;
-    wire [VLANES-1:0] ad_ovf, ad_side, ad_negative;
-    wire [33*VLANES-1:0] ad_q;
+    wire [VLANES-1:0] ad_negative;
     wire [(VALUE_BITS+1)*VLANES-1:0] ad_num;
     generate for (v=0; v<VLANES; v=v+1) begin: attention_inputs
         wire signed [VALUE_BITS-1:0] weight;
@@ -825,10 +817,36 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         assign ad_negative[v]=weight[VALUE_BITS-1];
         assign ad_num[(VALUE_BITS+1)*v +: VALUE_BITS+1]={1'b0,magnitude}+{33'd0,ad_divisor>>1};
     end endgenerate
-    reciprocal_pipe #(.NW(VALUE_BITS+1), .DW(MASS_BITS), .QB(33), .SIDE(VLANES), .LANES(VLANES)) attention_div (
-        .clk(clk), .reset(reset), .flush(flush), .in_valid(ad_valid), .num(ad_num), .den(ad_divisor),
-        .in_side(ad_negative), .out_valid(ad_out_valid), .quotient(ad_q),
-        .overflow(ad_ovf), .out_side(ad_side));
+    // RMS_WRITE and ATT_WRITE never overlap, so one divider, wide enough for either,
+    // serves both. A normalised value that needs 33 bits fails the range check below,
+    // as an overflow of a 32-bit quotient would.
+    localparam integer DIV_NW = VALUE_BITS + 1 > 64 ? VALUE_BITS + 1 : 64;
+    localparam integer DIV_DW = MASS_BITS > 32 ? MASS_BITS : 32;
+    reg div_valid;
+    reg [DIV_NW*VLANES-1:0] div_num;
+    reg [DIV_DW-1:0] div_den;
+    reg [VLANES-1:0] div_negative;
+    wire div_out_valid;
+    wire [VLANES-1:0] div_ovf, div_side;
+    wire [33*VLANES-1:0] div_q;
+    integer dn;
+    always @(posedge clk) begin
+        div_valid <= !reset && !flush && (ad_valid || rd_valid);
+        div_den <= ad_valid ? DIV_DW'(ad_divisor) : DIV_DW'(rd_divisor);
+        div_negative <= ad_valid ? ad_negative : rd_negative;
+        for (dn = 0; dn < VLANES; dn = dn + 1)
+            div_num[DIV_NW*dn +: DIV_NW] <= ad_valid ? DIV_NW'(ad_num[(VALUE_BITS+1)*dn +: VALUE_BITS+1]) :
+                                                       DIV_NW'(rd_num[64*dn +: 64]);
+    end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && !flush && ad_valid && rd_valid)
+            $fatal(1, "attention and normalisation need the divider in the same cycle");
+`endif
+    reciprocal_pipe #(.NW(DIV_NW), .DW(DIV_DW), .QB(33), .SIDE(VLANES), .LANES(VLANES)) shared_div (
+        .clk(clk), .reset(reset), .flush(flush), .in_valid(div_valid), .num(div_num), .den(div_den),
+        .in_side(div_negative), .out_valid(div_out_valid), .quotient(div_q),
+        .overflow(div_ovf), .out_side(div_side));
 
     // RMS_MEAN: floor(sum of squares / length), once per vector.
     wire ds_done, ds_overflow, ds_busy;
@@ -865,9 +883,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         wire [31:0] source_word=qd_source[32*v +: 32];
         wire signed [7:0] value=qd_value[v];
         wire signed [40:0] residual=$signed({{9{source_word[31]}},source_word})-qd_product[v];
-        wire negative=state==ATT_WRITE ? ad_side[v] : rd_side[v];
-        wire [32:0] magnitude=state==ATT_WRITE ? ad_q[33*v +: 33] : {1'b0,rd_q[32*v +: 32]};
-        wire bad=(state==ATT_WRITE ? ad_ovf[v] : rd_ovf[v]) ||
+        wire negative=div_side[v];
+        wire [32:0] magnitude=div_q[33*v +: 33];
+        wire bad=div_ovf[v] ||
                  magnitude > (negative ? 33'd2147483648 : 33'd2147483647);
         assign active_result[v]=rotate_group ? v<ROT : v<stride && {16'd0,out_index}+v < {16'd0,elem_count};
         assign result_bad[v]=rotate_group ? rope_bad[v] : state==GLU_WRITE ? glu_bad[v] : state==QPACK ? qd_ovf[v] : bad;
@@ -883,8 +901,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // ----- Next state (ignores `invalid`) -----
     // The state, index and lane name the element whose reads are issued.
-    wire output_fire = rotate_group || (state == QPACK && qd_out_valid) || (state == RMS_WRITE && rd_out_valid) ||
-                       (state == GLU_WRITE && glu_done[0]) || (state == ATT_WRITE && ad_out_valid);
+    wire output_fire = rotate_group || (state == QPACK && qd_out_valid) || (state == RMS_WRITE && div_out_valid) ||
+                       (state == GLU_WRITE && glu_done[0]) || (state == ATT_WRITE && div_out_valid);
     always @* begin
         n_state = state;
         n_index = index;

@@ -19,7 +19,8 @@
 //   keeps the stage invisible to readers.
 // SHARE > 1 (= BANKS, with SYNC_READ and WRITE_STAGE): the read ports come in
 //   groups of SHARE lanes. The lanes of a group read consecutive words, which lie
-//   in different banks, so one copy of the memory serves the group. The last
+//   in different banks, so one copy of the memory serves the group. With 16 lanes
+//   such a group is rotated by lane 0's address, whatever the other lanes ask for. The last
 //   group has COPIES copies: its first COPIES lanes may read any words, provided
 //   that lane l + COPIES reads the word COPIES after lane l or, for two lanes a
 //   copy, the word at address ^ COPIES. A lane outside this pattern reads
@@ -140,6 +141,25 @@ module scratch_mem #(
                     end
                 end
             end
+            // With one copy, lane l reads the word l after lane 0's, so the row only has to be
+            // rotated. Two steps of four-way choices need a quarter of the wires of a
+            // free choice for each lane, in what was the most crowded part of the die.
+            wire [32*BANKS-1:0] turned;
+            if (C == 1 && BANKS == 16) begin : rotate
+                (* max_fanout = 64 *) reg [3:0] turn [0:PIPE];
+                integer tp;
+                always @(posedge clk) begin
+                    turn[0] <= read_address[16*SHARE*r +: 4];
+                    for (tp = 1; tp <= PIPE; tp = tp + 1) turn[tp] <= turn[tp-1];
+                end
+                wire [32*BANKS-1:0] near;
+                for (b = 0; b < BANKS; b = b + 1) begin : word
+                    assign near[32*b +: 32] = copy[0].word[32*4'(b + turn[PIPE][1:0]) +: 32];
+                    assign turned[32*b +: 32] = near[32*4'(b + {turn[PIPE][3:2], 2'b00}) +: 32];
+                end
+            end else begin : no_rotate
+                assign turned = '0;
+            end
             for (c = 0; c < SHARE; c = c + 1) begin : lane
                 wire [15:0] address = read_address[16*(SHARE*r + c) +: 16];
                 reg [PIPE:0] in_range_q = 0;
@@ -150,7 +170,8 @@ module scratch_mem #(
                     select_q[0] <= address[BB-1:0];
                     for (sp = 1; sp <= PIPE; sp = sp + 1) select_q[sp] <= select_q[sp-1];
                 end
-                assign read_data[32*(SHARE*r + c) +: 32] = in_range_q[PIPE] ? copy[c % C].word[32*select_q[PIPE] +: 32] : 32'd0;
+                assign read_data[32*(SHARE*r + c) +: 32] = !in_range_q[PIPE] ? 32'd0 :
+                    C == 1 && BANKS == 16 ? turned[32*c +: 32] : copy[c % C].word[32*select_q[PIPE] +: 32];
             end
         end
     end else for (r = 0; r < RPORTS; r = r + 1) begin : port
@@ -225,6 +246,7 @@ module scratch_mem #(
     reg [31:0] shadow [0:WORDS-1];
     reg [31:0] expected_q [0:RPORTS-1], expected_now [0:RPORTS-1];
     reg checked_q [0:RPORTS-1], checked_now [0:RPORTS-1];
+    reg [16*RPORTS-1:0] address_q, address_now;
     integer i, rr;
     // Shared copies: whether this lane's bank reads this lane's row.
     function automatic served(input integer lane);
@@ -237,8 +259,13 @@ module scratch_mem #(
             mine = read_address[16*lane +: 16];
             first = read_address[16*(base + of) +: 16];
             last = read_address[16*(base + SHARE - copies + of) +: 16];
-            served = SHARE == 1 || mine / BANKS == ((mine % BANKS) / copies >= (first % BANKS) / copies ?
-                                                    first / BANKS : last / BANKS);
+            if (SHARE > 1 && copies == 1 && BANKS == 16)
+                // A rotated row: lane 0's word and the ones after it. The other lanes may hold
+                // old addresses while a one-word reader uses lane 0; their data is unused.
+                served = mine == first + 16'(lane - base);
+            else
+                served = SHARE == 1 || mine / BANKS == ((mine % BANKS) / copies >= (first % BANKS) / copies ?
+                                                        first / BANKS : last / BANKS);
         end
     endfunction
     initial begin
@@ -259,6 +286,8 @@ module scratch_mem #(
                 shadow[write_address[16*i +: 16]] <= write_data[32*i +: 32];
             end
 
+    always @(posedge clk) {address_q, address_now} <= {address_now, read_address};
+
     // Every read must equal the flat reference (read-first).
     always @(posedge clk)
         for (rr = 0; rr < RPORTS; rr = rr + 1) begin
@@ -272,8 +301,8 @@ module scratch_mem #(
             if (SYNC_READ != 0) begin
                 if ((PIPE != 0 ? checked_q[rr] : checked_now[rr]) &&
                     read_data[32*rr +: 32] !== (PIPE != 0 ? expected_q[rr] : expected_now[rr]))
-                    $fatal(1, "scratch_mem port %0d registered read got %h expected %h", rr,
-                           read_data[32*rr +: 32], PIPE != 0 ? expected_q[rr] : expected_now[rr]);
+                    $fatal(1, "scratch_mem port %0d registered read got %h expected %h (addresses %h)", rr,
+                           read_data[32*rr +: 32], PIPE != 0 ? expected_q[rr] : expected_now[rr], PIPE != 0 ? address_q[16*(rr/SHARE*SHARE) +: 64] : address_now[16*(rr/SHARE*SHARE) +: 64]);
             end else if (read_address[16*rr +: 16] < WORDS && ^read_address[16*rr +: 16] !== 1'bx &&
                          read_data[32*rr +: 32] !== shadow[read_address[16*rr +: 16]])
                 $fatal(1, "scratch_mem port %0d read of word %0d got %h expected %h", rr,
