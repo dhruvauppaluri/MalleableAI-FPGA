@@ -17,7 +17,9 @@ module reciprocal_pipe #(
 );
     localparam integer F=QB+4, W=F+1, B=$clog2(DW+1);
     localparam integer ITER=QB<=7 ? 0 : QB<=17 ? 2 : 3;
-    localparam integer LAST=1+3*ITER, END_STAGE=LAST+4;
+    // Every wide product has two result registers, so it can use the pipeline
+    // registers inside its DSP blocks.
+    localparam integer STEP=5, LAST=1+STEP*ITER, END_STAGE=LAST+7;
     initial if (DW<9 || QB<7 || QB>33 || NW<=QB || NW>DW+QB)
         $fatal(1,"unsupported reciprocal geometry");
 
@@ -32,8 +34,8 @@ module reciprocal_pipe #(
     wire [B-1:0] bits=bit_count(den);
     reg [DW-1:0] normalized [0:LAST];
     reg [W-1:0] x [0:LAST];
-    reg [B-1:0] shift [0:LAST+1];
-    reg [DW-1:0] d [0:LAST+3];
+    reg [B-1:0] shift [0:LAST+2];
+    reg [DW-1:0] d [0:LAST+5];
     reg [SIDE-1:0] tag [0:END_STAGE];
     reg [END_STAGE:0] valid;
     wire [W-1:0] seed [0:255];
@@ -53,44 +55,53 @@ module reciprocal_pipe #(
         normalized[0]<=den << (B'(DW)-bits);
         x[1]<=seed[normalized[0][DW-2 -: 8]];
         for (k=1;k<=END_STAGE;k=k+1) tag[k]<=tag[k-1];
-        for (k=1;k<=LAST+3;k=k+1) begin
+        for (k=1;k<=LAST+5;k=k+1) begin
             d[k]<=d[k-1];
         end
-        for (k=1;k<=LAST+1;k=k+1) shift[k]<=shift[k-1];
+        for (k=1;k<=LAST+2;k=k+1) shift[k]<=shift[k-1];
         for (k=1;k<=LAST;k=k+1) normalized[k]<=normalized[k-1];
     end
-    // Three stages per iteration: D*x, the factor 2 - D*x, then the update.
-    generate for (g=1;g<LAST;g=g+3) begin: refine
-        reg [W+DW-1:0] dx;
+    // Five stages per iteration: D*x (two), the factor 2 - D*x, the update (two).
+    generate for (g=1;g<LAST;g=g+STEP) begin: refine
+        reg [W+DW-1:0] dx_m, dx;
         reg [W-1:0] factor;
-        wire [2*W-1:0] updated=x[g+2]*factor;
+        reg [2*W-1:0] updated;
         always @(posedge clk) begin
-            dx<=normalized[g]*x[g];
+            dx_m<=normalized[g]*x[g];
+            dx<=dx_m;
             factor<= -dx[DW +: W] - W'(|dx[DW-1:0]);
             x[g+1]<=x[g];
             x[g+2]<=x[g+1];
-            x[g+3]<=updated[F +: W];
+            x[g+3]<=x[g+2];
+            updated<=x[g+3]*factor;
+            x[g+5]<=updated[F +: W];
         end
     end endgenerate
 
     // One seed and refinement path serves all adjacent numerators.
     generate for (g=0;g<LANES;g=g+1) begin: correct
         wire [NW-1:0] numerator=num[g*NW +: NW];
-        reg [NW-1:0] n [0:LAST+3];
+        reg [NW-1:0] n [0:LAST+5];
         reg [END_STAGE:0] saturated;
-        reg [NW+W-1:0] product;
-        reg [QB-1:0] estimate, delayed, answer;
-        reg [DW+QB-1:0] consumed;
+        reg [NW+W-1:0] product_m, product;
+        reg [QB-1:0] estimate, delayed1, delayed2, delayed3, answer;
+        reg [DW+QB-1:0] consumed_m, consumed;
+        reg one_more;
         integer j;
         always @(posedge clk) begin
             saturated<={saturated[END_STAGE-1:0],(numerator >> QB) >= NW'(den)};
             n[0]<=numerator;
-            for (j=1;j<=LAST+3;j=j+1) n[j]<=n[j-1];
-            product<=n[LAST]*x[LAST];
-            estimate<=QB'((product >> F) >> shift[LAST+1]);
-            delayed<=estimate;
-            consumed<=estimate*d[LAST+2];
-            answer<=delayed+QB'(((DW+QB)'(n[LAST+3])-consumed)>=(DW+QB)'(d[LAST+3]));
+            for (j=1;j<=LAST+5;j=j+1) n[j]<=n[j-1];
+            product_m<=n[LAST]*x[LAST];
+            product<=product_m;
+            estimate<=QB'((product >> F) >> shift[LAST+2]);
+            consumed_m<=estimate*d[LAST+3];
+            consumed<=consumed_m;
+            one_more<=((DW+QB)'(n[LAST+5])-consumed)>=(DW+QB)'(d[LAST+5]);
+            delayed1<=estimate;
+            delayed2<=delayed1;
+            delayed3<=delayed2;
+            answer<=delayed3+QB'(one_more);
         end
         assign overflow[g]=saturated[END_STAGE];
         assign quotient[g*QB +: QB]=overflow[g] ? {QB{1'b1}} : answer;

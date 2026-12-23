@@ -144,7 +144,7 @@ module v2_axi_top #(
     reg [127:0] cmd;
     reg cmd_held, decoded;
     // Every command is held one cycle for *_r. Sequence legality takes more stages
-    // inside the engine: a paged query one more, an append or attend one more
+    // inside the engine: a paged query or page command one more, an append or attend one more
     // again, a SEQ_PREFETCH hint three in all. seq_age counts the
     // evaluation cycles of the waiting command and seq_settled gates `decoded`.
     reg [1:0] seq_age;
@@ -775,7 +775,7 @@ module v2_axi_top #(
                            seq_query_id != 0;
     assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 :
         is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 2'd3 : 2'd2) :
-        seq_age >= (seq_paged_query ? 2'd2 : 2'd1);
+        seq_age >= (seq_paged_query || page_op ? 2'd2 : 2'd1);
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
                        .TAIL_WORDS(SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),

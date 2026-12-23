@@ -11,7 +11,7 @@ module reciprocal_pipe_tb #(
     wire [QB-1:0] quotient;
     wire [15:0] out_side;
     reciprocal_pipe #(.NW(NW),.DW(DW),.QB(QB),.SIDE(16)) dut(.*);
-    localparam integer LAT=6+3*(QB<=7 ? 0 : QB<=17 ? 2 : 3);
+    localparam integer LAT=9+5*(QB<=7 ? 0 : QB<=17 ? 2 : 3);
     reg [LAT-1:0] pending=0;
     reg [QB+16:0] expected [0:LAT-1];
     reg [NW-1:0] answer;
@@ -36,7 +36,7 @@ module reciprocal_pipe_tb #(
     initial begin
         repeat(3) @(negedge clk);
         reset=0;
-        for (i=0;i<20000;i=i+1) begin
+        for (i=0;i<22000;i=i+1) begin
             in_side=i;
             flush=(i%257==33);
             in_valid=(i%31!=1);

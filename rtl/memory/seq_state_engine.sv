@@ -198,7 +198,10 @@ module seq_state_engine #(
     // third for a paged one (span_fits); the top waits that long (seq_settled).
     reg l_layer_ok, l_window, l_state, l_base, l_value, l_stride, l_have_capacity, l_fits, l_low, l_opened;
     reg l_live, l_owns_tail, l_tail_free, l_borrowed, l_frozen, l_parent_busy, l_closing_dirty;
-    reg [POS_BITS-1:0] l_capacity, l_published;
+    reg [POS_BITS-1:0] l_capacity, l_published, l_borrowed_count;
+    // Copy destination, and the answers that need no other registered value.
+    reg l_full, l_dst_live, l_dst_empty, l_dst_draft, l_snapshot_ok, l_table_legal;
+    reg [PID:0] l_dst_length, l_dst_extent;
     reg [POS_BITS:0] l_ring;
     reg [ADDR_BITS-1:0] l_head_stride, l_key_base, l_value_base;
     reg [8:0] l_dim;
@@ -317,13 +320,13 @@ module seq_state_engine #(
         key_base[target_layer][SIZE-1:0]==0 && head_stride[target_layer][SIZE-1:0]==0 &&
         ADDR_BITS'(capacity[ql])*4<=head_stride[target_layer] &&
         (slot_end<={2'b0,key_base[target_layer]} || target_end<={2'b0,key_base[ql]});
-    wire copy_ok=l_layer_ok && !l_state && pool_ok && destination_live &&
+    wire copy_ok=l_layer_ok && !l_state && pool_ok && l_dst_live &&
         destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
         (l_window ? copy_count==l_published : copy_count<=l_published) &&
-        q_required<=((POS_BITS+1)'(destination_length)<<OFFSET) &&
-        64'(destination_extent)*BLOCK_TOKENS*l_dim*4<=64'(l_head_stride) &&
-        !l_borrowed && lengths[dst_row]==0 && !l_owns_tail &&
-        !(!l_tail_free && draft_owner[ql]==destination);
+        q_required<=((POS_BITS+1)'(l_dst_length)<<OFFSET) &&
+        64'(l_dst_extent)*BLOCK_TOKENS*l_dim*4<=64'(l_head_stride) &&
+        !l_borrowed && l_dst_empty && !l_owns_tail &&
+        !(!l_tail_free && l_dst_draft);
     integer h;
     reg parent_busy, frozen;
     always @* begin
@@ -366,6 +369,15 @@ module seq_state_engine #(
         l_owns_tail <= owns_tail;
         l_tail_free <= pending[ql]==0;
         l_borrowed <= borrowed[src_row]!=0;
+        l_borrowed_count <= borrowed[src_row];
+        l_full <= mode[ql]==FULL;
+        l_dst_live <= destination_live;
+        l_dst_length <= destination_length;
+        l_dst_extent <= destination_extent;
+        l_dst_empty <= lengths[dst_row]==0;
+        l_dst_draft <= draft_owner[ql]==destination;
+        l_snapshot_ok <= snapshot_ok;
+        l_table_legal <= table_legal;
         l_frozen <= frozen;
         l_parent_busy <= parent_busy;
         l_closing_dirty <= closing_dirty;
@@ -381,8 +393,8 @@ module seq_state_engine #(
         l_reserved <= reserved;
         l_extent <= extent;
     end
-    assign page_legal=migrating_op ? migration_ok : snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? l_layer_ok && !l_state && pool_ok && l_owns_tail &&
-        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (l_closing_dirty || l_parent_busy));
+    assign page_legal=migrating_op ? migration_ok : snapshot ? l_snapshot_ok : copy_op ? copy_ok : tail_op ? l_layer_ok && !l_state && pool_ok && l_owns_tail &&
+        page_command[127:32]==0 : l_table_legal && !(page_command[7:0]==27 && (l_closing_dirty || l_parent_busy));
     wire can_read=query_sequence==0 ? !l_live : pool_ok && query_position<=l_visible &&
         (!l_window || query_position-l_positions>=l_published || {1'b0,l_published} - {1'b0,query_position-l_positions} <= l_ring);
     assign append_legal = can_append && l_layer_ok && !l_state && (l_window ? {1'b0, l_capacity} <= l_ring :
@@ -645,29 +657,30 @@ module seq_state_engine #(
     always @(posedge clk) begin
         hint_owner_q <= hint_owner;
         hint_block_q <= hint_block;
-        hint_base <= key_base[ql]+(query_sequence==0 ? 0 :
-            ADDR_BITS'(hint_block_q)*BLOCK_TOKENS*head_dim[ql]*4);
+        hint_base <= l_key_base+(query_sequence==0 ? 0 :
+            ADDR_BITS'(hint_block_q)*BLOCK_TOKENS*l_dim*4);
     end
     // The hinted words lie inside the borrowed, published and mapped spans.
-    // Two stages, within the three cycles a hint is held: spans, then compares.
+    // Two stages after the registered query (l_*), within the three cycles a hint
+    // is held: spans, then compares.
     reg hint_spans, hint_capacity, hint_owned;
     reg [63:0] hint_words, hint_borrowed, hint_published, hint_block_words, hint_capacity_words;
     always @(posedge clk) begin
         hint_words <= query_head*BW;
-        hint_owned <= borrowed[src_row]==0;
-        hint_borrowed <= 64'(borrowed[src_row])*head_dim[ql];
-        hint_published <= 64'(published)*head_dim[ql];
-        hint_block_words <= BLOCK_TOKENS*head_dim[ql];
-        hint_capacity_words <= 64'(capacity[ql])*head_dim[ql];
+        hint_owned <= !l_borrowed;
+        hint_borrowed <= 64'(l_borrowed_count)*l_dim;
+        hint_published <= 64'(l_published)*l_dim;
+        hint_block_words <= BLOCK_TOKENS*l_dim;
+        hint_capacity_words <= 64'(l_capacity)*l_dim;
         hint_spans <= (hint_owned || hint_words<=hint_borrowed) && hint_words<=hint_published &&
             hint_words<=hint_block_words;
         hint_capacity <= hint_words <= hint_capacity_words;
     end
-    wire hint_source_ok=query_sequence==0 ? !tables_live :
+    wire hint_source_ok=query_sequence==0 ? !l_live :
         pool_ok && hint_spans;
     wire [ADDR_BITS:0] hint_end = {1'b0,hint_base} + (ADDR_BITS+1)'(query_head * DATA_BYTES);
-    assign prefetch_legal = hint_source_ok && q_layer_ok && have_base[ql] && have_capacity[ql] &&
-        mode[ql] == FULL && query_head != 0 && query_head <= 8 &&
+    assign prefetch_legal = hint_source_ok && l_layer_ok && l_base && l_have_capacity && l_full &&
+        query_head != 0 && query_head <= 8 &&
         hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
         hint_capacity;
     wire warming = state == P_READ;
