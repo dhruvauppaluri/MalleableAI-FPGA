@@ -35,6 +35,20 @@ class InterleavedTests(unittest.TestCase):
             return Counter(c & 255 for c in build([[1], [5]], [1, 1], turns=turns).commands)[15]
         self.assertLess(matrices([[(0, 1), (1, 1)]] * 2), matrices([[(0, 1)], [(1, 1)]] * 2))
 
+    def test_a_guess_runs_two_positions(self):
+        turns = [[(0, 2)], [(0, 1, 9)], [(0, 2, 4)]]            # one wrong guess, one right
+        guessed = build([[1, 7]], [3], turns=turns)
+        plain = build([[1, 7]], [3], turns=[[(0, 2)], [(0, 1)], [(0, 1)], [(0, 1)]])
+        self.assertEqual(set(guessed.observations), set(plain.observations))
+        self.assertEqual(Counter(c & 255 for c in guessed.commands)[5], 3)
+
+    def test_illegal_guesses(self):
+        for turns in ([[(0, 2, 9)], [(0, 1)], [(0, 1)], [(0, 1)]],                 # a prompt position
+                      [[(0, 2)], [(0, 1)], [(0, 1)], [(0, 1, 9)]],                 # past the end
+                      [[(0, 2)], [(0, 2, 32)], [(0, 1)]], [[(0, 2)], [(0, 3, 4)]]):
+            with self.subTest(turns=turns), self.assertRaises(ValueError):
+                build([[1, 7]], [3], turns=turns)
+
     def test_illegal_turns(self):
         rest = [[(0, 1)], [(0, 1)]]
         for turns in ([[(0, 2)]], [[(0, 2)], [(0, 2)], [(1, 1)], [(1, 1)]], [[(2, 1)]], [[(0, 0)]], [[(0, 3)]], [[]],

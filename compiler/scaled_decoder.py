@@ -96,6 +96,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     shares every weight pass and ends in a SYNC. Every request has its own KV cache;
     before a layer serves another request its cache addresses are rewritten. Observations are named ``r<request>.t<position>``.
     Results are those of each request alone.
+
+    A turn of (request, positions, guess) runs the next generated position together with
+    the one after it, whose token is taken to be ``guess``. Two positions keep both: the
+    guess must equal the token the first position picks, which the caller checks. One
+    position discards the second, whose cache entry the next turn overwrites.
     """
     streaming = stream_bytes is not None
     wide = stream_bytes == WIDE_STREAM_BYTES
@@ -276,6 +281,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     tokens = scratch(len(all_tokens))
     first_token = [tokens + sum(len(p) for p, _ in requests[:r]) for r in range(len(requests))]
     next_tokens = [scratch(1) for _ in requests]
+    guessed = scratch(1) if turns is not None and any(len(e) == 3 for turn in turns for e in turn) else None
     token_out = scratch(batch)
     weights_base = None if streaming else scratch(weight_capacity)
     counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
@@ -476,21 +482,30 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         groups = [[(0, position) for position in range(first, min(first + batch, length))]
                   for first in range(0, length, batch)]
         groups += [[(0, position)] for position in range(length, steps)]
+        guesses = [None] * len(groups)
     else:
-        groups, reached = [], [0] * len(requests)
+        groups, guesses, reached = [], [], [0] * len(requests)
         for turn in turns:
             group = []
-            for request, count in turn:
+            for request, count, *guess in turn:
                 if not 0 <= request < len(requests) or type(count) is not int or count < 1:
                     raise ValueError('invalid turn')
                 first, length = reached[request], len(requests[request][0])
+                if guess:
+                    if (len(turn) > 1 or len(guess) > 1 or count > 2 or first < length or first + 2 > length + requests[request][1]
+                            or type(guess[0]) is not int or not 0 <= guess[0] < vocab):
+                        raise ValueError('a guess needs its own turn and two generated positions')
+                    group = [(request, first), (request, first + 1)]
+                    reached[request] += count
+                    continue
                 if first + count > (length if first < length else first + 1):
                     raise ValueError('a request runs prompt positions or one generated position')
                 group += [(request, position) for position in range(first, first + count)]
                 reached[request] += count
-            if not 1 <= len(group) <= batch or len({r for r, _ in turn}) != len(turn):
+            if not 1 <= len(group) <= batch or len({r for r, *_ in turn}) != len(turn):
                 raise ValueError('a turn is one batch of distinct requests')
             groups.append(group)
+            guesses.append((turn[0][2], turn[0][1] == 2) if len(turn[0]) == 3 else None)
         if reached != [len(p) + n for p, n in requests]:
             raise ValueError('turns must cover every request')
     pointed = [0] * layers                         # the request each layer's SEQ_CFG serves
@@ -504,17 +519,24 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
 
     previous_config = config
     prefill_syncs = 0
-    for group in groups:
+    discarded = 'discarded.'
+    for group, guess in zip(groups, guesses, strict=True):
         count = len(group)
         owners, positions = [r for r, _ in group], [position for _, position in group]
         shared = len(set(owners)) > 1
         prefixes = [('' if turns is None else f'r{r}.') + f't{position}.' for r, position in group]
+        if guess is not None:
+            load(prefixes[1] + 'guess', external([guess[0]]), guessed, 1)
+            if not guess[1]:
+                prefixes[1] = discarded + prefixes[1]
         if step_configs is not None and step_configs[positions[0]] != previous_config:
             previous_config = step_configs[positions[0]]
             emit('CONFIG_UPDATE', prefixes[0], config=previous_config)
         for b, position in enumerate(positions):
             generated = position >= len(requests[owners[b]][0])
             token = next_tokens[owners[b]] if generated else first_token[owners[b]] + position
+            if b and guess is not None:
+                token = guessed
             if compact:
                 # The projection workspace is dead until all tokens are embedded.
                 packed_row = workspace
@@ -673,6 +695,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 if tile_rows != vocab and capture_logits:
                     store(names[b], bases[b] + first * 4, source, rows)
                 last = b == count - 1 or owners[b + 1] != owners[b]
+                if guess is not None and not guess[1]:
+                    last = b == 0                      # the guess was wrong, so its token is not used
                 destination = next_tokens[owners[b]] if last else token_out + b
                 vector(prefixes[b] + 'token', 'argmax', source, destination, rows,
                        offset=first, slot=b if tile_rows != vocab else 0)
@@ -694,6 +718,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         for layer, (keys, values) in enumerate(layer_caches):
             observations[f'{prefix}cache{layer}.keys'] = (keys // 4, storage_slots[layer] * kv_width)
             observations[f'{prefix}cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
+    observations = {n: v for n, v in observations.items() if not n.startswith(discarded)}
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,
                                 stream_bytes=stream_bytes or 32, stream_tokens=pass_tokens)
