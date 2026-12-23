@@ -19,6 +19,7 @@ module f2_core #(
     parameter integer INPUTS = 2,                  // vectors a weight pass serves, 2 or 4
     parameter integer SIDES = 1,                   // position lanes (ADR-0021)
     parameter integer BATCHED = 0,                 // batched vector commands (ADR-0022)
+    parameter integer PICK = 0,                    // two-stage output head (ADR-0024)
     parameter integer KV8 = 0,                     // byte key and value cache (ADR-0019)
     parameter integer SEQ_LAYERS = 28,
     parameter integer VECTOR_LANES = 16,
@@ -340,7 +341,7 @@ module f2_core #(
         .s_data(ocl_araddr), .m_valid(o_arvalid), .m_ready(o_arready), .m_data(o_araddr));
     axi_slices #(34) ocl_r (.clk(clk), .reset(reset), .s_valid(o_rvalid), .s_ready(o_rready),
         .s_data({o_rresp, o_rdata}), .m_valid(ocl_rvalid), .m_ready(ocl_rready), .m_data({ocl_rresp, ocl_rdata}));
-    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .VERSION(SIDES != 1 && BATCHED != 0 ? 32'd4 : KV8 != 0 ? 32'd3 : 32'd2), .SCRATCH(LOCAL_WORDS)) regs (
+    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .VERSION(SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? 32'd5 : 32'd4) : KV8 != 0 ? 32'd3 : 32'd2), .SCRATCH(LOCAL_WORDS)) regs (
         .clk(clk), .reset(reset),
         .s_awaddr(o_awaddr), .s_awvalid(o_awvalid), .s_awready(o_awready), .s_wdata(o_wdata),
         .s_wstrb(o_wstrb), .s_wvalid(o_wvalid), .s_wready(o_wready), .s_bresp(o_bresp),
@@ -398,7 +399,7 @@ module f2_core #(
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(LOCAL_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(INPUTS), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
                  .SCRATCH_BANKS(VECTOR_LANES > 8 ? VECTOR_LANES : 8), .LEGACY_OPS(0),
-                 .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .SIDES(SIDES), .BATCHED(BATCHED),
+                 .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .SIDES(SIDES), .BATCHED(BATCHED), .PICK(PICK),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (
         .clk(clk), .reset(core_reset),
         .command_valid(command_valid), .command_ready(command_ready), .command(command),

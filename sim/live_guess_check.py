@@ -1,6 +1,9 @@
 """Live guessing (ADR-0023) by the real card driver on the simulated F2 design.
 
-  python -m sim.live_guess_check SIMULATOR CASE [+plusargs]       cases from 4 on add copied guesses
+  python -m sim.live_guess_check SIMULATOR CASE [+plusargs]
+
+Cases 4 to 7 add copied guesses to 0 to 3; 8 to 15 are 0 to 7 with the two-stage head (ADR-0024),
+which needs PICK=1.
 
 The generated text must be that of plain greedy decoding by the integer reference, every step must
 have been right or wrong as the reference guesser says, and the caches must be equal.
@@ -25,8 +28,10 @@ def main(simulator, case, *arguments):
     try:
         with Card(windows, timeout=120) as card:
             for prompt, tokens, words, kv_heads in CASES[int(case) % len(CASES):][:1]:
-                copying = int(case) >= len(CASES)
-                spec, weights, guesser = workload(prompt, tokens + 1, words, kv_heads)
+                copying = int(case) % 8 >= len(CASES)
+                two_stage = int(case) >= 8
+                spec, weights, guesser = workload(prompt, tokens + 1, 20 * words if two_stage else words, kv_heads,
+                                                  **(dict(vocab=640, two_stage=True) if two_stage else {}))
                 text, kinds, model = expected_run(spec, weights, guesser, prompt, tokens, CopiedGuess(prompt) if copying else None)
                 program = compile_scaled_decoder(spec, weights, list(prompt), tokens + 1, CONFIG, stream_bytes=1024, seq_engine=True,
                                                  capture_logits=False, pass_inputs=4, sides=2, batched=True, telemetry=True, guesser=guesser)
@@ -49,7 +54,7 @@ def main(simulator, case, *arguments):
                     if not np.array_equal(data[mask], np.array(wanted, dtype=np.uint32)[mask]):
                         raise SystemExit(f'FAIL: {name} differs')
                 seen += [right for _, right, _ in kinds]
-                print(f'PASS: live guessing, prompt {len(prompt)}, {tokens} tokens in {len(kinds)} steps, {sum(r for _, r, _ in kinds)} guesses '
+                print(f'PASS: live guessing{", two-stage head" * two_stage}, prompt {len(prompt)}, {tokens} tokens in {len(kinds)} steps, {sum(r for _, r, _ in kinds)} guesses '
                       f'right, {sum(c for *_, c in kinds)} copied, {filled} cache entries, {checked} words; steps {sorted(cycles[program.prefill_syncs:])[len(kinds)//2]} cycles', flush=True)
     finally:
         code = windows.close()

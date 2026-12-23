@@ -982,6 +982,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     end endgenerate
     wire [31:0] packed_next=packed_word | (32'(bytes_out) << (8*out_index[1:0]));
     wire pack_ready=out_last || (32'(out_index[1:0])+PACK_LANES>=4);
+    // A beat is written up to its first fault. Lanes are active from 0 up without gaps, so lane 0
+    // alone says whether anything is written. Each lane looks at all before it at once.
+    wire [VLANES-1:0] lane_fault = active_result & result_bad;
+    wire [VLANES-1:0] lane_good;
+    generate for (v=0;v<VLANES;v=v+1) begin: prefix
+        assign lane_good[v] = active_result[v] && !(|lane_fault[v:0]);
+    end endgenerate
     integer wlane;
     reg signed [95:0] result;
 
@@ -1229,13 +1236,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_FIRST, ROPE_WRITE, ROPE_DRAIN: begin
                 if (state==ROPE_FIRST || state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address4 : dst+c_index;
                 if (state==ATT_WRITE) write_address=dst+16'(q_cursor)*HEAD_SIZE+out_index;
-                write_mask=0;
                 // Complete the prefix before the first fault, even mid-beat.
-                for (wlane=0;wlane<VLANES;wlane=wlane+1)
-                    if (output_fire && active_result[wlane] && !invalid) begin
-                        if (result_bad[wlane]) invalid=1;
-                        else write_mask[wlane]=1;
-                    end
+                invalid = output_fire && |lane_fault;
+                write_mask = output_fire ? lane_good : '0;
+                write_enable = output_fire && lane_good[0];
                 write_data_lanes=result_vector;
                 if (state==QPACK && !emit_remainder) begin
                     write_address=dst+(out_index>>2);
@@ -1245,8 +1249,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     else write_data_lanes=(32*VLANES)'(bytes_out);
                     for (wlane=0;wlane<(VLANES+3)/4;wlane=wlane+1)
                         write_mask[wlane]=output_fire && pack_ready && !invalid && active_result[4*wlane];
+                    write_enable = output_fire && pack_ready && !invalid && active_result[0];
                 end
-                write_enable=|write_mask;
                 if (c_rope_write) begin
                     result=96'(rshift_round72(rope_value,30));
                     write_enable=1;

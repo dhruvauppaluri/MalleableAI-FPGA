@@ -51,6 +51,8 @@ module v2_axi_top #(
     // 1 adds the commands that do the work of several (ADR-0022): HEAD_RMS, HIGHLOW and the
     // merging weight pass.
     parameter integer BATCHED = 0,
+    // 1 adds the pick (ADR-0024): the row of the output head with the largest result.
+    parameter integer PICK = 0,
     // HBM lanes (ADR-0014): weights and sequence state are striped over
     // HBM_LANES ports in LANE_STRIPE-byte chunks; bursts are at most
     // LANE_MAX_BURST beats (16 for native AXI3 pseudo-channel ports).
@@ -432,7 +434,10 @@ module v2_axi_top #(
     wire stream_scaled = opcode == STREAM_GEMV_Q16;
     // Bit 3 of a wide engine's address merges the results of inputs 0 and 1, and 2 and 3.
     wire stream_merge = BATCHED != 0 && WIDE_PORTS != 0 && stream_scaled && external_address[3];
-    wire [31:0] stream_address = stream_scaled ? {external_address[31:4], external_address[3] && !stream_merge, 3'b000} : external_address;
+    // Bit 4 asks for a pick: rows counts groups of 64, columns is the scratch address of the quick inputs.
+    wire stream_pick = PICK != 0 && WIDE_PORTS != 0 && stream_scaled && external_address[4];
+    wire [31:0] stream_address = stream_scaled ? {external_address[31:5], external_address[4] && !stream_pick,
+                                                  external_address[3] && !stream_merge, 3'b000} : external_address;
     wire [15:0] stream_act = cmd[63:48];
     wire [15:0] stream_out = cmd[79:64];
     wire [15:0] stream_rows = cmd[95:80];
@@ -442,16 +447,21 @@ module v2_axi_top #(
     // Inputs that lie behind each other on one side.
     wire stream_twin = SIDES > 1 && lane_mode == 2'd3;
     wire [7:0] stream_inputs = stream_twin ? stream_tokens >> 1 : stream_tokens;
-    wire [31:0] stream_stride = ({16'b0, stream_columns} + 32'd3) >> 2;
     localparam integer WEIGHT_BYTES = WIDE_PORTS == 0 ? STREAM_BYTES : 32 * WIDE_PORTS;
-    wire [31:0] stream_row_beats = ({16'b0, stream_columns} + WEIGHT_BYTES - 1) / WEIGHT_BYTES;
-    wire [31:0] stream_scale_beats = stream_scaled ?
+    wire [31:0] stream_stride = stream_pick ? 32'(WEIGHT_BYTES / 4) : ({16'b0, stream_columns} + 32'd3) >> 2;
+    wire [31:0] stream_row_beats = stream_pick ? 32'd144 : ({16'b0, stream_columns} + WEIGHT_BYTES - 1) / WEIGHT_BYTES;
+    wire [31:0] stream_scale_beats = stream_scaled && !stream_pick ?
         ({16'b0, stream_rows} + WEIGHT_BYTES / 4 - 1) / (WEIGHT_BYTES / 4) : 32'd0;
     wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats + stream_scale_beats;
     wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_inputs} * stream_stride;
-    wire [31:0] stream_out_end = {16'b0, stream_out} + {24'b0, stream_merge ? 8'd1 : stream_inputs} * {16'b0, stream_rows};
+    wire [31:0] stream_out_end = {16'b0, stream_out} + (stream_pick ? {24'b0, stream_tokens} : {24'b0, stream_merge ? 8'd1 : stream_inputs} * {16'b0, stream_rows});
     reg [31:0] stream_beats_r, stream_act_end_r, stream_out_end_r;
+    reg [31:0] pick_end_r;                         // after the quick inputs of a pick
+    wire pick_legal = !stream_pick || (stream_rows <= 16'd4095 && stream_tokens <= 8'd2 && !stream_merge &&
+                                       stream_address % (2 * WEIGHT_BYTES) == 0 && pick_end_r <= LOCAL_WORDS &&
+                                       (stream_out_end_r <= {16'b0, stream_columns} || {16'b0, stream_out} >= pick_end_r));
     always @(posedge clk) begin
+        pick_end_r <= {16'b0, stream_columns} + {18'b0, stream_inputs, 6'b0};
         stream_beats_r <= stream_beats;
         stream_act_end_r <= stream_act_end;
         stream_out_end_r <= stream_out_end;
@@ -461,14 +471,15 @@ module v2_axi_top #(
     wire stream_step_legal = !stream_scaled || (stream_step_end <= LOCAL_WORDS &&
                         (stream_out_end_r <= {16'b0, stream_step} || {16'b0, stream_out} >= stream_step_end));
     wire stream_legal = (stream_scaled || (WIDE_PORTS == 0 && cmd[127:120] == 0)) && stream_rows != 0 &&
-                        stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS &&
+                        (stream_pick || stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS) && pick_legal &&
                         stream_tokens != 0 && stream_tokens <= STREAM_TOKENS && !(stream_twin && stream_tokens[0]) &&
                         !(stream_merge && stream_inputs != 8'd2) &&
                         stream_address % WEIGHT_BYTES == 0 &&
                         stream_act_end_r <= LOCAL_WORDS && stream_out_end_r <= LOCAL_WORDS &&
                         (stream_out_end_r <= stream_act || stream_out >= stream_act_end_r) &&
                         stream_step_legal && stream_byte_end <= 64'h1_0000_0000;
-    wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end_r > prefetch_start) ||
+    wire stream_conflicts = (stream_pick && {16'b0, stream_columns} < prefetch_end && pick_end_r > prefetch_start) ||
+                            ({16'b0, stream_act} < prefetch_end && stream_act_end_r > prefetch_start) ||
                             ({16'b0, stream_out} < prefetch_end && stream_out_end_r > prefetch_start) ||
                             (stream_scaled && {16'b0, stream_step} < prefetch_end &&
                              stream_step_end > prefetch_start);
@@ -1172,7 +1183,7 @@ module v2_axi_top #(
     wire [15:0] stream_write_address;
     wire [127:0] stream_write_data;
     wire [3:0] stream_write_mask;
-    wire stream_write_enable, stream_beat, stream_write_second;
+    wire stream_write_enable, stream_beat, stream_write_second, stream_write_both;
     reg stream_engine_finished, stream_reader_finished, stream_failed;
     wire stream_abort = stream_reader_done && stream_reader_error;
 
@@ -1271,6 +1282,7 @@ module v2_axi_top #(
         );
         assign stream_write_mask = 4'b0001;
         assign stream_write_second = 1'b0;
+        assign stream_write_both = 1'b0;
         assign stream_write_data[127:32] = 96'd0;
         assign stream_beat = 1'b0;                 // counted at the lanes
         if (READ_LANES > 1) assign stream_read_addresses[16*READ_LANES-1:16] = '0;
@@ -1279,15 +1291,15 @@ module v2_axi_top #(
         assign wide_arvalid = '0;
     end else begin : wide_weights
         wide_gemv #(.PORTS(WIDE_PORTS), .INPUTS(STREAM_TOKENS), .MAX_COLUMNS(STREAM_MAX_COLUMNS),
-                    .READ_WORDS(READ_LANES), .READ_LATENCY(SCRATCH_LATENCY)) weight_stream (
+                    .READ_WORDS(READ_LANES), .READ_LATENCY(SCRATCH_LATENCY), .PICK(PICK)) weight_stream (
             .clk(clk), .reset(reset), .start(stream_start),
             .address({2'b00, stream_address[31:5]} >> $clog2(WIDE_PORTS)),
             .activation(stream_act), .output_base(stream_out), .rows(stream_rows), .columns(stream_columns),
-            .inputs(stream_tokens), .step_base(stream_step), .twin(stream_twin), .second(SIDES > 1 && lane_mode == 2'd2), .merge(stream_merge),
+            .inputs(stream_tokens), .step_base(stream_step), .twin(stream_twin), .second(SIDES > 1 && lane_mode == 2'd2), .merge(stream_merge), .pick(stream_pick),
             .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy),
             .stalled(stream_engine_stalled), .beat(stream_beat),
             .read_address(stream_read_addresses), .read_data(scaled_data_a_lanes[32*READ_LANES-1:0]),
-            .read_data_b(second_rdata[32*READ_LANES-1:0]), .write_second(stream_write_second),
+            .read_data_b(second_rdata[32*READ_LANES-1:0]), .write_second(stream_write_second), .write_both(stream_write_both),
             .write_enable(stream_write_enable), .write_address(stream_write_address),
             .write_mask(stream_write_mask), .write_data(stream_write_data),
             .araddr(wide_araddr), .arlen(wide_arlen), .arvalid(wide_arvalid), .arready(wide_arready),
@@ -1468,7 +1480,7 @@ module v2_axi_top #(
             cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
             cwd[legacy_write_address[BANK_BITS-1:0]] = legacy_write_data;
         end
-        if (stream_write_enable && lane_mode != 2'd2 && !stream_write_second)
+        if (stream_write_enable && (lane_mode != 2'd2 || stream_write_both) && !stream_write_second)
             for (wl = 0; wl < 4; wl = wl + 1)
                 if (stream_write_mask[wl]) begin
                     write_word = stream_write_address + 16'(wl);
@@ -1564,7 +1576,7 @@ module v2_axi_top #(
             .vector_address(copy ? scaled_write_address : second_write_address),
             .vector_mask(copy ? scaled_write_mask : second_write_mask),
             .vector_data(copy ? scaled_write_lanes : second_write_lanes),
-            .stream_enable(stream_write_enable && (lane_mode == 2'd3 ? stream_write_second : lane_mode != 2'd1)),
+            .stream_enable(stream_write_enable && (stream_write_both || (lane_mode == 2'd3 ? stream_write_second : lane_mode != 2'd1))),
             .stream_address(stream_write_address), .stream_mask(stream_write_mask), .stream_data(stream_write_data),
             .word_enable(fw_valid[0]), .word_address(fw_addr[0]), .word_data(fw_data[0]),
             .dma_enable(local_write && lane_mode != 2'd1), .dma_address(dma_local), .dma_data(local_write_data),

@@ -879,14 +879,27 @@ $(BUILD_DIR)/f2_lanes_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
 		-GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_lanes_$* $(filter %.sv,$^)
 
-test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-live
+# The same with the two-stage output head (ADR-0024); case 14 also copies guesses.
+.PHONY: test-f2-pick $(PICKS)
+PICKS := $(foreach r,0-9 0-11 2-10 2-14,pick-$(r))
+test-f2-pick: $(PICKS)
+$(PICKS): $(BUILD_DIR)/f2_pick/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
+$(BUILD_DIR)/f2_pick/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=32 -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
+		-GPICK=1 -GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_pick $(filter %.sv,$^)
+
+test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-live test-f2-pick
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.
 .PHONY: test-wide-gemv
-test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb
+test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_pick/Vwide_gemv_tb
 	@set -e; for x in $^; do $(CHECK_RTL) $$x; done
 
+$(BUILD_DIR)/wide_gemv_pick/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=8 -GREAD_LATENCY=2 -GINPUTS=4 -GPICK=1 \
+		--Mdir $(BUILD_DIR)/wide_gemv_pick $^
 $(BUILD_DIR)/wide_gemv_%/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=$* -GREAD_LATENCY=$(if $(filter 8,$*),2,1) \
 		--Mdir $(BUILD_DIR)/wide_gemv_$* $^

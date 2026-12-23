@@ -3,10 +3,11 @@
 // wide_gemv on its own against exact arithmetic: random shapes, extreme bytes,
 // scales and steps, ports that answer independently, overflow, bad metadata and
 // bad reads. After every failure the next command must be right. A third of the runs
-// with an even number of inputs take half of them from a second scratch.
+// with an even number of inputs take half of them from a second scratch. With PICK, as many
+// picks follow (ADR-0024), with close and equal scores, negative ones and the same failures.
 module wide_gemv_tb;
-    parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400, READ_LATENCY = 1;
-    localparam integer GROUP = 8 * PORTS, SCRATCH = 65536, BEATS = 8192;
+    parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400, READ_LATENCY = 1, PICK = 0;
+    localparam integer GROUP = 8 * PORTS, SCRATCH = 65536, BEATS = 16384;
     reg clk = 0;
     always #2 clk = !clk;
     reg reset = 1, start = 0;
@@ -15,8 +16,8 @@ module wide_gemv_tb;
     reg [7:0] inputs = 0;
     wire done, error, busy, stalled, beat, write_enable;
     wire [16*READ_WORDS-1:0] read_address;
-    reg twin = 0, second = 0, merge = 0;
-    wire write_second;
+    reg twin = 0, second = 0, merge = 0, pick = 0;
+    wire write_second, write_both;
     reg [32*READ_WORDS-1:0] read_data, read_now, read_late, read_data_b, read_now_b, read_late_b;
     always @* for (int rn = 0; rn < READ_WORDS; rn++) begin
         read_now[32*rn +: 32] = scratch[0][read_address[16*rn +: 16]];
@@ -30,7 +31,7 @@ module wide_gemv_tb;
     wire [PORTS-1:0] arvalid;
     reg [PORTS-1:0] arready = 0, rerror = 0, rlast = 0, rvalid = 0;
     reg [PORTS*256-1:0] rdata = 0;
-    wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS), .READ_LATENCY(READ_LATENCY)) dut (.*);
+    wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS), .READ_LATENCY(READ_LATENCY), .PICK(PICK)) dut (.*);
 
     reg [31:0] scratch [0:1][0:SCRATCH-1];
     integer w, writes = 0;
@@ -44,6 +45,7 @@ module wide_gemv_tb;
             for (w = 0; w < 4; w = w + 1)
                 if (write_mask[w]) begin
                     scratch[twin ? write_second : second][16'(write_address + w)] <= write_data[32*w +: 32];
+                    if (write_both) scratch[twin ? !write_second : !second][16'(write_address + w)] <= write_data[32*w +: 32];
                     writes = writes + 1;
                 end
         end
@@ -104,6 +106,48 @@ module wide_gemv_tb;
     reg signed [127:0] exact, magnitude;
     reg signed [31:0] expected [0:INPUTS-1][0:4095];
     reg fails;
+    integer picks = 0, kept = 0, groups, position, quick, top0, top1, row0, row1, peak, listed, winner;
+    reg signed [31:0] winning;
+    // A pick by the rules of ADR-0024 for input h of side s. Sets winner, and fails on a bad scale or value.
+    task automatic reference_pick(input integer s, input integer h);
+        begin
+            peak = 0; listed = 0; winner = -1; winning = 0;
+            for (int g = 0; g < groups; g++) begin
+                row0 = -1; row1 = -1; top0 = 0; top1 = 0;
+                for (int m = 0; m < 64; m++) begin
+                    position = 64*g + m;
+                    quick = 0;
+                    for (int c = 0; c < 8*PORTS; c++)
+                        quick = quick + $signed(store[(address + position/4) % BEATS][8*(8*PORTS*(position % 4) + c) +: 8]) *
+                                        $signed(scratch[s][columns + 64*h + c/4][8*(c%4) +: 8]);
+                    if (row0 < 0 || quick > top0) begin
+                        row1 = row0; top1 = top0; row0 = position; top0 = quick;
+                    end else if (row1 < 0 || quick > top1) begin
+                        row1 = position; top1 = quick;
+                    end
+                end
+                if (g == 0 || top0 > peak) peak = top0;
+                for (int m = 0; m < 2; m++) if (m == 0 ? 4*top0 >= peak || top0 == peak : 4*top1 >= peak || top1 == peak) begin
+                    position = m == 0 ? row0 : row1;
+                    dot = 0;
+                    for (int c = 0; c < 32*PORTS; c++)
+                        dot = dot + $signed(store[(address + 16*groups + 2*position + 1) % BEATS][8*c +: 8]) *
+                                    $signed(scratch[s][activation + 8*PORTS*h + c/4][8*(c%4) +: 8]);
+                    scale = store[(address + 16*groups + 2*position) % BEATS][31:0];
+                    step = scratch[s][step_base + h];
+                    exact = 128'(dot) * $signed({96'd0, scale}) * $signed({96'd0, step});
+                    magnitude = ((exact < 0 ? -exact : exact) + (128'sd1 << 29)) >>> 30;
+                    exact = exact < 0 ? -magnitude : magnitude;
+                    if (exact > 128'sd2147483647 || exact < -128'sd2147483648 || scale[31] || step[31] || step == 0) fails = 1;
+                    if (winner < 0 || $signed(exact[31:0]) > winning) begin
+                        winner = position;
+                        winning = exact[31:0];
+                    end
+                    listed = listed + 1;
+                end
+            end
+        end
+    endtask
     task automatic command(input integer check_speed);
         begin
             @(negedge clk) start = 1;
@@ -216,13 +260,80 @@ module wide_gemv_tb;
             if (bad_port >= 0) faults = faults + 1;
             else if (error) failures = failures + 1;
         end
+        merge = 0;
+        for (run = 0; PICK != 0 && run < RUNS / 4; run = run + 1) begin
+            speed = run % 3;
+            pick = 1;
+            groups = run < 8 ? run + 1 : 1 + $urandom % (run % 10 == 0 ? 80 : 24);
+            rows = groups;
+            inputs = 1 + run % 2;
+            twin = inputs == 2 && $urandom % 3 != 0;
+            second = !twin && $urandom % 4 == 0;
+            address = 2 * ($urandom % 256);
+            step_base = $urandom % 64;
+            activation = 100 + $urandom % 64;
+            columns = activation + 512 + $urandom % 64;
+            output_base = columns + 128 + $urandom % 64;
+            kind = run % 7 == 6 ? 1 : run % 7 == 5 ? 3 : 0;
+            fails = 0;
+            for (s = 0; s < 2; s = s + 1) begin
+                for (i = 0; i < 2; i = i + 1) scratch[s][step_base + i] = run % 19 == 11 && i == 0 ? 0 : 1 + $urandom % 5000;
+                for (i = 0; i < 512; i = i + 1) for (b = 0; b < 4; b = b + 1) scratch[s][activation + i][8*b +: 8] = weight_byte(kind);
+                for (i = 0; i < 128; i = i + 1) for (b = 0; b < 4; b = b + 1) scratch[s][columns + i][8*b +: 8] = weight_byte(kind);
+                scratch[s][output_base - 16'd1] = 32'h600dcafe;
+                for (i = 0; i < 4; i = i + 1) scratch[s][output_base + i] = 32'hdeadbeef;
+            end
+            for (r = 0; r < 144 * groups; r = r + 1)
+                for (c = 0; c < 8 * PORTS; c = c + 1)
+                    store[(address + r) % BEATS][32*c +: 32] = {weight_byte(kind), weight_byte(kind), weight_byte(kind), weight_byte(kind)};
+            // Rows equal to an earlier one give equal scores, in the group and across groups.
+            for (r = 0; r < groups; r = r + 1) begin
+                position = 64*r + $urandom % 64;
+                c = $urandom % (64 * groups);
+                store[(address + position/4) % BEATS][8*8*PORTS*(position % 4) +: 64*PORTS] =
+                    store[(address + c/4) % BEATS][8*8*PORTS*(c % 4) +: 64*PORTS];
+                store[(address + 16*groups + 2*position + 1) % BEATS] = store[(address + 16*groups + 2*c + 1) % BEATS];
+            end
+            // Every score negative: all rows opposed to the input of side `second`.
+            if (run % 7 == 4) for (r = 0; r < 64*groups; r = r + 1) for (c = 0; c < 8*PORTS; c = c + 1)
+                store[(address + r/4) % BEATS][8*(8*PORTS*(r%4) + c) +: 8] =
+                    $signed(scratch[second][columns + c/4][8*(c%4) +: 8]) > 0 ? -8'(1 + $urandom % 100) : 8'(1 + $urandom % 100);
+            for (r = 0; r < 64 * groups; r = r + 1) begin
+                scale = 1 + $urandom % (1 << (10 + $urandom % 16));
+                if (run % 7 == 5) scale = 32'd900;
+                if (run % 23 == 17) scale[31] = $urandom % 8 == 0;
+                store[(address + 16*groups + 2*r) % BEATS][31:0] = scale;
+            end
+            for (i = 0; i < inputs; i = i + 1) begin
+                reference_pick(twin ? i : int'(second), twin ? 0 : i);
+                expected[i][0] = winner;
+                kept = kept + listed;
+                if (i == 0) c = listed; else c = c + listed;
+            end
+            bad_port = run % 17 == 3 ? $urandom % PORTS : -1;
+            bad_beat = $urandom % (16 * groups + (run % 2) * 2);
+            command(speed == 0 && !fails && bad_port < 0 ? 16*groups + 2*c + 220*int'(inputs) + 250 : 0);
+            if (error !== (fails || bad_port >= 0)) $fatal(1, "pick %0d: error %0d, expected %0d (bad port %0d)", run, error, fails, bad_port);
+            for (i = 0; i < inputs; i = i + 1)
+                for (s = 0; s < 2; s = s + 1) if (!error && scratch[s][output_base + i] !== expected[i][0])
+                    $fatal(1, "pick %0d of %0d groups, input %0d, side %0d: %0d, expected %0d", run, groups, i, s,
+                           scratch[s][output_base + i], expected[i][0]);
+            for (s = 0; s < 2; s = s + 1) begin
+                if (scratch[s][output_base - 16'd1] !== 32'h600dcafe) $fatal(1, "pick %0d wrote outside its output", run);
+                for (i = int'(inputs); i < 4; i = i + 1)
+                    if (scratch[s][output_base + i] !== 32'hdeadbeef) $fatal(1, "pick %0d wrote outside its output", run);
+            end
+            if (busy !== 0) $fatal(1, "busy after done");
+            if (error) faults = faults + 1; else picks = picks + 1;
+        end
+        pick = 0;
         // Nothing to do is a success.
         rows = 0;
         command(0);
         if (error) $fatal(1, "empty command failed");
         if (failures == 0 || faults == 0) $fatal(1, "no failing case was drawn");
-        $display("PASS: wide_gemv, %0d ports, %0d inputs, %0d read words: %0d commands, %0d exact words, %0d arithmetic failures, %0d bus errors, %0d on two sides, %0d merged",
-                 PORTS, INPUTS, READ_WORDS, RUNS, words, failures, faults, twins, merges);
+        $display("PASS: wide_gemv, %0d ports, %0d inputs, %0d read words: %0d commands, %0d exact words, %0d arithmetic failures, %0d bus errors, %0d on two sides, %0d merged, %0d picks from %0d candidates",
+                 PORTS, INPUTS, READ_WORDS, RUNS, words, failures, faults, twins, merges, picks, kept);
         $finish;
     end
 endmodule

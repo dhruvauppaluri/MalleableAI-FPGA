@@ -8,6 +8,7 @@ from .codegen import COUNTER_NAMES, LANE_MODES, SEQ_FIELDS, SEQ_MODES, emit_hard
 from .decoder import DecoderProgram, LiveSteps
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
+from .two_stage_head import GROUP, QUICK, head_image
 
 WIDE_STREAM_BYTES = 1024                           # one beat of all 32 HBM ports (ADR-0018)
 BYTE_CACHE_BLOCK = 32768                           # caches of bytes fill whole blocks (ADR-0019)
@@ -115,6 +116,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     ``guesser`` (ADR-0023, a GuesserReference) compiles one step for every generated position but
     the last, which the caller chooses between while the program runs: ``DecoderProgram.live``.
     ``commands`` then end with the prompt, and only prompt tokens and caches are observed.
+
+    With ``head_basis`` in the spec (ADR-0024) one command picks each token from a short list of the
+    head's rows, and prompt positions before the last pick none. The reference is ``model.token``.
     """
     streaming = stream_bytes is not None
     wide = stream_bytes == WIDE_STREAM_BYTES
@@ -132,6 +136,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                                 or decode_steps < 2 or not spec.get('compact_tied') or spec.get('weight_correction', True)
                                 or max(guesser.words) >= spec['vocab'] or len(guesser.constants['first']) != spec['d_model']):
         raise ValueError('a guesser needs two sides, batched commands, one weight image and one request')
+    two_stage = spec.get('head_basis') is not None
+    if two_stage and (not wide or not batched or not spec.get('compact_tied') or capture_logits or capture_intermediates
+                      or spec['d_model'] != 1024 and sides != 2):
+        raise ValueError('a two-stage head needs batched commands, tied weights, no logits, and rows of a beat or two sides')
     prefill_batch = min(prefill_batch, stream_tokens(stream_bytes))
     sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
@@ -300,7 +308,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # All weights come first, so a wide image can be reordered as one region.
     matrices = [{name: matrix(f'model.layers.{layer}.{name}.weight', *shape) for name, shape in shapes.items()}
                 for layer in range(layers)]
-    vocabulary = matrix('lm_head.weight', vocab, d)
+    if two_stage:
+        head_basis = matrix('head_basis', QUICK, d)
+        groups_of_head = vocab // GROUP
+        pick_address = external(head_image(packed.quick, *packed.matrices['lm_head.weight'], packed.order), align=2 * stream_bytes)
+    else:
+        vocabulary = matrix('lm_head.weight', vocab, d)
     if guesser is not None:
         guess_matrices = {name: matrix(f'guesser.{name}', *pair[0].shape) for name, pair in guesser.matrices.items()}
     if wide:
@@ -374,6 +387,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if shifts is not None:
         shift_table = scratch(2 * entry_words)
     epsilon = scratch(1)
+    if two_stage:
+        quick_input, picked = scratch(held * QUICK // 4), scratch(batch)
+        # A pick reads whole beats of 1,024 bytes.
+        exact_input = packed_input if d == 1024 else scratch(256)
     hidden = [per_token(d), per_token(d)]
     norm = per_token(d)
     residual = per_token(d)
@@ -415,14 +432,16 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     scratch_size = workspace
     # Tiles start at scale-group boundaries in the fused weight image.
     tile_rows = vocab
-    if fused:
+    if two_stage:
+        peak = max(peak, workspace + held * QUICK)
+    elif fused:
         group = stream_bytes // 4
         available = min(65535, (65536 - scratch_size) // held)
         if vocab > available:
             tile_rows = available // group * group
             if not tile_rows:
                 raise ValueError('no scratch space for a vocabulary scale group')
-    logits = scratch(held * tile_rows)
+    logits = scratch(0 if two_stage else held * tile_rows)
     if guesser is not None:
         if len(guesser.words) > tile_rows and tile_rows != vocab:
             raise ValueError('no scratch space for the scores of the word list')
@@ -563,6 +582,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if gate_table != table:
         load('gelu_coefficients', external(packed.gate_table), gate_table, 4097)
     load('epsilon', external([packed.epsilon]), epsilon, 1)
+    if two_stage:
+        order_address = external(packed.order)
+        if exact_input != packed_input:
+            load('padding', external([0] * 256), exact_input, 256)
     if seq_engine:
         if layers > 256 or kv_heads > 255 or hd > 256:
             raise ValueError('model exceeds sequence descriptor fields')
@@ -622,6 +645,19 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         pointed[layer] = request
         for field, value in zip(('key_base', 'value_base'), caches[request][layer]):
             emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer, field=SEQ_FIELDS[field], value=value)
+
+    def pick_tokens(prefixes, count):
+        """The place in the head's order of every position's token (ADR-0024)."""
+        name = prefixes[0] + 'head'
+        emit('STREAM_GEMV_Q16', name + '.basis', address=head_basis[0], activation=packed_input, output=workspace,
+             rows=QUICK, columns=d, step=step, tokens=count)
+        for b in range(each):
+            vector(name + '.quick_input', 'scaled_quantize', workspace + b * QUICK, quick_input + b * QUICK // 4, QUICK,
+                   auxiliary=token_out)
+            if exact_input != packed_input:
+                vector(name + '.input', 'scaled_quantize', norm[b], exact_input, d, auxiliary=step + b)
+        emit('STREAM_GEMV_Q16', name, address=pick_address, activation=exact_input, output=picked, rows=groups_of_head,
+             columns=quick_input, step=step, tokens=count, pick=True)
 
     def guess_next(prefix, count):
         """The guesser of ADR-0023 on every side: from the quantized hidden state the head just used
@@ -872,7 +908,24 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                   loaded=wide)
         quantize([p + 'logits_input' for p in prefixes], norm, count, d, correct=False)
         names = [p + 'lm_head.weight' for p in prefixes]
-        if tile_rows == vocab:
+        if two_stage:
+            # A prompt position before the last one picks no token.
+            wanted = [position + 1 >= len(requests[owners[b]][0]) for b, position in enumerate(positions)]
+            if any(wanted):
+                pick_tokens(prefixes, count)
+                if guesser is not None:            # which starts from every token of the batch
+                    wanted = [True] * count
+            for b in range(count):
+                last = b == 0 if guess is not None and not guess[1] else b == count - 1 or owners[b + 1] != owners[b]
+                destination = outcome + 2 * b if guesser is not None else next_tokens[owners[b]] if last else token_out + b
+                if wanted[b]:
+                    lane_mode('both')
+                    emit('DMA_GATHER', prefixes[b] + 'token', address=order_address, local=destination, words=1,
+                         index=picked + b, limit=vocab)
+                    if not live:
+                        observe(prefixes[b] + 'token', destination, 1, required=True)
+            lane_mode(together)
+        elif tile_rows == vocab:
             projection(names, vocabulary, logits, count)
         else:
             # Preserve the untiled observation ABI even for a short last tile.
@@ -884,7 +937,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 if capture_logits:
                     bases.append(external([0] * vocab))
                     observations[name] = (bases[-1] // 4, vocab)
-        for first in range(0, vocab, tile_rows):
+        for first in range(0, 0 if two_stage else vocab, tile_rows):
             rows = min(tile_rows, vocab - first)
             if tile_rows != vocab:
                 beats = first // (stream_bytes // 4) + first * ((d + stream_bytes - 1) // stream_bytes)

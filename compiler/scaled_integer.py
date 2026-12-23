@@ -7,7 +7,7 @@ from math import isqrt
 from numbers import Integral
 import numpy as np
 
-from . import kv8
+from . import kv8, two_stage_head
 
 Q = 1 << 16
 
@@ -223,6 +223,12 @@ class ScaledIntegerDecoder:
                     low_scales[span] = np.rint(scale * (1 << 30)).astype(np.int64)
                     low[span] = np.rint(residual / scale[:, None]).astype(np.int8)
                 self.matrices[name + '.low'] = (low, low_scales)
+        # ADR-0024: the head by which `token` is picked without reading all of it.
+        self.quick = self.token = None
+        if spec.get('head_basis') is not None:
+            self.order = two_stage_head.spread_order(spec['vocab'])
+            self.quick, basis = two_stage_head.quick_head(weights['lm_head.weight'], spec['head_basis'])
+            self.matrices['head_basis'] = scaled_rows(basis)
         self.exponential = np.rint(np.exp(-np.arange(4097) / 256) * (1 << 30)).astype(np.int64)
         self.activation = spec.get('activation', 'swiglu')
         self.gate_table = self.exponential
@@ -411,6 +417,14 @@ class ScaledIntegerDecoder:
             activation = self.record(prefix + self.activation, self.swiglu(gate, up))
             hidden = self.record(prefix + 'output', hidden + project('mlp.down_proj', activation))
             layers.append(hidden.copy())
-        logits = self.project('lm_head.weight', self.norm(hidden, 'model.norm.weight'))
+        final = self.norm(hidden, 'model.norm.weight')
+        logits = self.project('lm_head.weight', final)
+        if self.quick is None:
+            self.token = int(np.argmax(logits))
+        else:
+            reduced = self.project('head_basis', final)
+            reduced = divide_round(reduced, max(1, (int(np.max(np.abs(reduced))) + 126) // 127))
+            scores = self.quick.astype(np.int32) @ reduced.astype(np.int32)
+            self.token = int(self.order[two_stage_head.pick(scores[self.order], logits[self.order])])
         self.position += 1
         return logits, layers

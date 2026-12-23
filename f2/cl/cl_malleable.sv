@@ -147,7 +147,7 @@ module cl_malleable (
     end
 
     // ----- The design -----
-    f2_core #(.PORTS(PORTS), .KV8(1), .INPUTS(4), .SIDES(2), .BATCHED(1)) CORE (
+    f2_core #(.PORTS(PORTS), .KV8(1), .INPUTS(4), .SIDES(2), .BATCHED(1), .PICK(1)) CORE (
         .clk(clk_main_a0), .reset(core_reset_in), .hbm_ready(hbm_ready),
         .ocl_awaddr(ocl_cl_awaddr), .ocl_awvalid(ocl_cl_awvalid), .ocl_awready(cl_ocl_awready),
         .ocl_wdata(ocl_cl_wdata), .ocl_wstrb(ocl_cl_wstrb), .ocl_wvalid(ocl_cl_wvalid), .ocl_wready(cl_ocl_wready),

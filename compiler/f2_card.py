@@ -19,7 +19,7 @@ from .command_ring import SLOT_BYTES, encode, publish_encoded
 from .decoder import DecoderProgram
 from .transport import Result
 
-IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3, 4)   # 3: byte key and value cache (ADR-0019); 4: two lanes, batched commands (ADR-0021, 0022)
+IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3, 4, 5)   # 3: byte key and value cache (ADR-0019); 4: two lanes, batched commands (ADR-0021, 0022); 5: two-stage head (ADR-0024)
 CLOCK_HZ = 250_000_000
 HBM_BYTES = 1 << 34
 PAGE = 4096

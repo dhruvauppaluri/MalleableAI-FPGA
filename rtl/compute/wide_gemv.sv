@@ -25,6 +25,10 @@
 //
 // `merge` (ADR-0022) adds the results of inputs 0 and 1, and of 2 and 3, and writes the sum where
 // the even input's results would go. A sum outside signed INT32 is a failure too.
+//
+// `pick` (ADR-0024) finds the row with the largest result instead, and writes its position, one word an
+// input. A quick pass over a quarter of a beat for each row lists candidates; their full rows decide.
+// The address must be an even beat, so that a row and its scale are one burst.
 module wide_gemv #(
     parameter integer PORTS = 32,                  // a power of two, at least 8
     parameter integer INPUTS = 2,                  // activation vectors per pass, 2 or 4
@@ -32,7 +36,9 @@ module wide_gemv #(
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
     parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 or 2
     parameter integer FIFO_BEATS = 128,            // per port
-    parameter integer SPREAD = 3                   // register stages between here and the slices
+    parameter integer SPREAD = 3,                  // register stages between here and the slices
+    parameter integer PICK = 0,                    // 1 adds pick; needs 32 ports
+    parameter integer LIST_LG = 13                 // candidates an input can have
 ) (
     input wire clk,
     input wire reset,
@@ -44,7 +50,7 @@ module wide_gemv #(
     input wire [15:0] columns,
     input wire [7:0] inputs,
     input wire [15:0] step_base,
-    input wire twin, second, merge,
+    input wire twin, second, merge, pick,
     output reg done,
     output reg error,
     output wire busy,
@@ -59,7 +65,7 @@ module wide_gemv #(
     output reg [15:0] write_address,
     output reg [3:0] write_mask,
     output reg [127:0] write_data,
-    output reg write_second,
+    output reg write_second, write_both,
 
     // Weight ports: 32-byte beats, bursts of at most 16 inside 512 bytes.
     // Read data is always taken.
@@ -89,6 +95,7 @@ module wide_gemv #(
         if (PORTS < 8 || (PORTS & (PORTS - 1)) != 0) $fatal(1, "wide_gemv needs a power of two of at least 8 ports");
         if (INPUTS != 2 && INPUTS != 4) $fatal(1, "wide_gemv takes 2 or 4 inputs");
         if (READ_WORDS != 4 && READ_WORDS != 8) $fatal(1, "wide_gemv reads 4 or 8 words a cycle");
+        if (PICK != 0 && (PORTS != 32 || MAX_COLUMNS < 2048)) $fatal(1, "pick needs 32 ports and room for two activation beats");
     end
 
     localparam [2:0] IDLE = 0, SIZE = 1, STEP = 2, LOAD = 3, STREAM = 4, FLUSH = 5;
@@ -98,11 +105,11 @@ module wide_gemv #(
     reg [28:0] address_q;
     reg [15:0] activation_q, output_q, rows_q, columns_q, step_q;
     reg [7:0] inputs_q;
-    reg twin_q, second_q, merge_q;
+    reg twin_q, second_q, merge_q, pick_q;
     always @(posedge clk) begin
         start_q <= start && !reset;
-        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q, twin_q, second_q, merge_q} <=
-            {address, activation, output_base, rows, columns, step_base, inputs, twin, second, merge};
+        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q, twin_q, second_q, merge_q, pick_q} <=
+            {address, activation, output_base, rows, columns, step_base, inputs, twin, second, merge, PICK != 0 && pick};
     end
     assign busy = state != IDLE || start_q;
     integer i, p, n;
@@ -117,19 +124,27 @@ module wide_gemv #(
     reg [3:0] sizing;
     reg [15:0] group_count;
     reg fetch, clear;
+    // A pick streams quick rows (quick), then the listed rows of input `current` (exact).
+    reg picking, quick, exact;
+    reg [IB:0] current;
+    reg [28:0] exact_base;
+    wire failing_pick, listed;
+    reg pick_done, pick_over;
 
     // ----- Scratch reads: the steps, then every activation word -----
     // Address register, scratch, data register.
     localparam integer SEEN = 1 + READ_LATENCY;
     reg [15:0] load_base, load_word;
     reg [IB:0] load_input;
+    reg load_quick;                                // the second round of a pick
     reg [SEEN:0] issue_valid, step_seen;
     reg [IB:0] tag_input [0:SEEN];
     reg [15:0] tag_word [0:SEEN];
+    reg [SEEN:0] tag_quick;
     reg [31:0] step [0:INPUTS-1];
     reg [32*READ_WORDS-1:0] words, step_words;     // step_words: side B's steps
     reg word_second;
-    wire load_row_end = load_word + 16'(READ_WORDS) >= stride;
+    wire load_row_end = load_word + 16'(READ_WORDS) >= (load_quick ? 16'(2 * PORTS) : stride);
     always @(posedge clk) begin
         for (i = 0; i < READ_WORDS; i = i + 1)
             read_address[16*i +: 16] <= (state == STEP ? step_addr : load_base + load_word) + 16'(i);
@@ -140,6 +155,7 @@ module wide_gemv #(
         step_seen <= reset ? '0 : {step_seen[SEEN-1:0], state == STEP};
         tag_input[0] <= load_input;
         tag_word[0] <= load_word;
+        tag_quick <= {tag_quick[SEEN-1:0], load_quick};
         for (i = 1; i <= SEEN; i = i + 1) begin
             tag_input[i] <= tag_input[i-1];
             tag_word[i] <= tag_word[i-1];
@@ -190,12 +206,13 @@ module wide_gemv #(
 
     // ----- To the slices: control and activation words, SPREAD registers -----
     localparam integer CW = 3 + BB + GB;           // valid, header, last, beat, row in group
-    localparam integer AW = 1 + IB + BB + PB + 1 + 32*READ_WORDS;
+    localparam integer AW = 1 + 1 + IB + BB + PB + 1 + 32*READ_WORDS;    // spread first
     reg [CW-1:0] control [0:SPREAD-1];
     reg [AW-1:0] loading [0:SPREAD-1];
     always @(posedge clk) begin
-        control[0] <= {go && !reset, header_next, row_end, row_beat, group_row};
-        loading[0] <= {issue_valid[SEEN], tag_input[SEEN][IB-1:0], BB'(tag_word[SEEN] >> WB), tag_word[SEEN][3 +: PB],
+        control[0] <= {go && !reset, header_next, row_end, quick ? BB'(1) : row_beat, group_row};
+        loading[0] <= {tag_quick[SEEN], issue_valid[SEEN], tag_input[SEEN][IB-1:0],
+                       tag_quick[SEEN] ? BB'(1) : BB'(tag_word[SEEN] >> WB), tag_word[SEEN][3 +: PB],
                        tag_word[SEEN][2], words};
         for (n = 1; n < SPREAD; n = n + 1) begin
             control[n] <= control[n-1];
@@ -213,12 +230,21 @@ module wide_gemv #(
         slice_sum <= far_sum;
         slice_scale <= far_scale;
     end
+    localparam integer PW = 18;                    // a position in the vocabulary
+    wire [PW-1:0] winner;                          // of a pick
+    reg [PW:0] asking [0:SPREAD-1];                // valid, position: a listed row to fetch
+    wire ask_valid;
+    wire [PW-1:0] ask_row;
+    always @(posedge clk) begin
+        asking[0] <= {ask_valid && !reset, ask_row};
+        for (n = 1; n < SPREAD; n = n + 1) asking[n] <= asking[n-1];
+    end
     genvar g;
     generate for (g = 0; g < PORTS; g = g + 1) begin : slice
         wide_slice #(.INDEX(g), .PORTS(PORTS), .INPUTS(INPUTS), .BEAT_BITS(BB), .READ_WORDS(READ_WORDS),
-                     .FIFO_BEATS(FIFO_BEATS)) unit (
+                     .FIFO_BEATS(FIFO_BEATS), .PICK(PICK), .POSITION_BITS(PW)) unit (
             .clk(clk), .reset(reset), .clear(clear), .fetch(fetch), .stop(state == FLUSH),
-            .base(base), .beats(beats),
+            .base(base), .beats(beats), .exact_base(exact_base), .asking(asking[SPREAD-1]),
             .arrived(arrived[g]), .error(slice_error[g]), .quiet(slice_quiet[g]),
             .control(control[SPREAD-1]), .loading(loading[SPREAD-1]),
             .sum(far_sum[21*INPUTS*g +: 21*INPUTS]), .scale(far_scale[32*g +: 32]),
@@ -265,9 +291,11 @@ module wide_gemv #(
     // The beat's own control, delayed to meet its dot products.
     localparam integer DELAY = SPREAD + SLICE_LATENCY + TREE;
     reg [DELAY-1:0] due, due_last;
+    reg [DELAY-1:0] due_quick;                     // the same for quick rows
     reg [15:0] due_row [0:DELAY-1];
     always @(posedge clk) begin
-        due <= reset || clear ? '0 : {due[DELAY-2:0], go && !header_next};
+        due <= reset || clear ? '0 : {due[DELAY-2:0], go && !header_next && !quick};
+        due_quick <= reset || clear ? '0 : {due_quick[DELAY-2:0], go && quick};
         due_last <= {due_last[DELAY-2:0], row_end};
         due_row[0] <= row;
         for (n = 1; n < DELAY; n = n + 1) due_row[n] <= due_row[n-1];
@@ -320,7 +348,7 @@ module wide_gemv #(
     // ----- Collect four rows of each input and write them, one input a cycle -----
     // A last group of fewer than four rows is filled up first, so that groups
     // always end four cycles apart.
-    wire row_valid = value_valid[RESTORE-1];
+    wire row_valid = value_valid[RESTORE-1] && !picking;
     wire [15:0] at = value_row[RESTORE-1];
     wire final_row = at + 16'd1 == row_count;
     reg filling;
@@ -352,7 +380,7 @@ module wide_gemv #(
             if (row_valid && at[1:0] == 2'd2) kept[i][95:64] <= value[i];
             if (group_end) full[i] <= {value[i], kept[i]};
         end
-        failing <= !reset && !clear && row_valid && |(invalid & used);
+        failing <= !reset && !clear && (row_valid && |(invalid & used) || failing_pick);
         turn <= reset || clear || failing ? '0 : group_end ? INPUTS'(1) : turn << 1;
         if (group_end) begin
             full_mask <= filling ? 4'hf >> (2'd3 - final_slot) : 4'hf;
@@ -369,14 +397,175 @@ module wide_gemv #(
                 write_data <= full[i];
                 write_second <= i >= 32'(half);
             end
+        write_both <= 0;
+        if (pick_done && !failing && !bad) begin
+            write_enable <= !reset;
+            write_mask <= 4'b0001;
+            write_address <= first[0] + 16'(current);
+            write_data <= 128'(winner);
+            write_second <= 0;
+            write_both <= 1;                       // like argmax, a pick serves both sides
+        end
         late <= reset || clear ? '0 : turn & {INPUTS{finishing}};
         if (reset || clear) bad <= 0;
         else if (failing) bad <= 1;
     end
 
+    // ----- Pick: the best two quick scores of each group, then the best exact value -----
+    localparam integer PICKS = 2, SW = 24;         // inputs, bits of a quick score
+    reg [LIST_LG:0] kept_count [0:PICKS-1];
+    wire [LIST_LG:0] current_count = kept_count[current[0]];
+    reg next_input;                                // fetch the list of `current`
+    generate if (PICK != 0) begin : picks
+        localparam integer CAND = SW + PW;
+        integer c;
+        // Beat `due_row` holds the scores of four positions, one stage before the full dot product.
+        // q1: two sorted pairs. q2: compare them. q3: the best two of four. q4: with the group so far.
+        // q5: best of all groups so far. q6: does each stay? q7, q8: append.
+        reg [7:0] stage;                           // valid
+        reg [7:0] opens, closes, ends;             // first beat of a group, last one, last of all
+        reg [15:0] last_beat;
+        reg [CAND-1:0] high [0:PICKS-1][0:1], low [0:PICKS-1][0:1];
+        reg [CAND-1:0] high_q [0:PICKS-1][0:1], low_q [0:PICKS-1][0:1];
+        reg [2:0] order [0:PICKS-1];
+        reg [CAND-1:0] new0 [0:PICKS-1], new1 [0:PICKS-1], top0 [0:PICKS-1], top1 [0:PICKS-1];
+        reg [CAND-1:0] end0 [0:PICKS-1], end1 [0:PICKS-1], stay0 [0:PICKS-1], stay1 [0:PICKS-1];
+        reg signed [SW-1:0] peak [0:PICKS-1];
+        reg some_group;
+        reg [PICKS-1:0] keep0, keep1, second_push;
+        reg [PW-1:0] second_row [0:PICKS-1];
+        reg [PICKS-1:0] push;
+        reg [PW-1:0] push_row [0:PICKS-1];
+        function automatic better(input [CAND-1:0] a, b);      // a no worse than b
+            better = $signed(a[PW +: SW]) >= $signed(b[PW +: SW]);
+        endfunction
+        // Scores are compared after two more bits: 4 score >= peak.
+        function automatic stays(input [CAND-1:0] a, input signed [SW-1:0] p);
+            stays = 26'($signed(a[PW +: SW])) * 26'sd4 >= 26'(p) || $signed(a[PW +: SW]) == p;
+        endfunction
+        wire [15:0] beat_row = due_row[DELAY-2];
+        reg [CAND-1:0] four [0:PICKS-1][0:3];
+        always @* for (int u = 0; u < PICKS; u++) for (int v = 0; v < 4; v++)
+            four[u][v] = {SW'(sum2[u][v]), beat_row, 2'(v)};
+        always @(posedge clk) begin
+            last_beat <= 16'(beats - 1'b1);
+            stage <= reset || clear ? '0 : {stage[6:0], due_quick[DELAY-2]};
+            opens <= {opens[6:0], beat_row[3:0] == 4'd0};
+            closes <= {closes[6:0], beat_row[3:0] == 4'd15};
+            ends <= {ends[6:0], beat_row == last_beat};
+            for (c = 0; c < PICKS; c = c + 1) begin
+                for (n = 0; n < 2; n = n + 1) begin                              // q1
+                    high[c][n] <= better(four[c][2*n], four[c][2*n+1]) ? four[c][2*n] : four[c][2*n+1];
+                    low[c][n] <= better(four[c][2*n], four[c][2*n+1]) ? four[c][2*n+1] : four[c][2*n];
+                    high_q[c][n] <= high[c][n];                                  // q2
+                    low_q[c][n] <= low[c][n];
+                end
+                order[c] <= {better(high[c][0], low[c][1]), better(low[c][0], high[c][1]), better(high[c][0], high[c][1])};
+                new0[c] <= order[c][0] ? high_q[c][0] : high_q[c][1];            // q3
+                new1[c] <= order[c][0] ? (order[c][1] ? low_q[c][0] : high_q[c][1])
+                                       : (order[c][2] ? high_q[c][0] : low_q[c][1]);
+                if (stage[2]) begin                                              // q4
+                    if (opens[2]) begin
+                        top0[c] <= new0[c];
+                        top1[c] <= new1[c];
+                    end else begin
+                        top0[c] <= better(top0[c], new0[c]) ? top0[c] : new0[c];
+                        top1[c] <= better(top0[c], new0[c]) ? (better(top1[c], new0[c]) ? top1[c] : new0[c])
+                                                            : (better(top0[c], new1[c]) ? top0[c] : new1[c]);
+                    end
+                end
+                if (stage[3] && closes[3]) begin                                 // q5
+                    if (!some_group || $signed(top0[c][PW +: SW]) > peak[c]) peak[c] <= top0[c][PW +: SW];
+                    end0[c] <= top0[c];
+                    end1[c] <= top1[c];
+                end
+                keep0[c] <= stage[4] && closes[4] && stays(end0[c], peak[c]);    // q6
+                keep1[c] <= stage[4] && closes[4] && stays(end1[c], peak[c]);
+                stay0[c] <= end0[c];
+                stay1[c] <= end1[c];
+                push[c] <= keep0[c] || second_push[c];                           // q7: the first, q8: the second
+                push_row[c] <= keep0[c] ? stay0[c][PW-1:0] : second_row[c];
+                second_push[c] <= !reset && !clear && keep1[c];
+                if (keep1[c]) second_row[c] <= stay1[c][PW-1:0];
+            end
+            if (reset || clear || start_q) some_group <= 0;
+            else if (stage[3] && closes[3]) some_group <= 1;
+        end
+        // The first of a group is always at least the second, so it stays whenever the second does.
+
+        // Lists, one an input.
+        reg list_done;
+        reg [2:0] list_end;
+        reg [LIST_LG-1:0] ask_at;
+        reg [LIST_LG:0] ask_left;
+        reg [6:0] inflight;                        // rows asked for and not yet used
+        reg [1:0] ask_seen;
+        reg [PW-1:0] list_q [0:PICKS-1], list_out;
+        for (g = 0; g < PICKS; g = g + 1) begin : list
+            (* ram_style = "block" *) reg [PW-1:0] memory [0:(1<<LIST_LG)-1];
+            always @(posedge clk) begin
+                if (push[g]) memory[kept_count[g][LIST_LG-1:0]] <= push_row[g];
+                list_q[g] <= memory[ask_at];
+                if (reset || clear || start_q) kept_count[g] <= 0;
+                else if (push[g]) kept_count[g] <= kept_count[g] + 1'b1;
+            end
+        end
+        wire ask = exact && ask_left != 0 && inflight < 7'd56;
+        wire used_row = go && exact && !header_next;
+        // The best value of the current list, by its place there.
+        reg signed [31:0] best;
+        reg [LIST_LG-1:0] best_at;
+        reg have, finished;
+        reg [3:0] look;
+        wire pick_valid = value_valid[RESTORE-1] && picking;
+        wire signed [31:0] candidate = value[current[0]];
+        assign failing_pick = pick_valid && invalid[current[0]];
+        always @(posedge clk) begin
+            list_out <= list_q[current[0]];
+            ask_seen <= reset || clear ? '0 : {ask_seen[0], ask};
+            // The last group's second candidate is in the list three cycles after q6.
+            list_end <= reset || clear ? '0 : {list_end[1:0], stage[7] && ends[7]};
+            list_done <= list_end[2];
+            if (next_input) begin
+                ask_at <= 0;
+                ask_left <= current_count;
+                have <= 0;
+            end else if (ask) begin
+                ask_at <= ask_at + 1'b1;
+                ask_left <= ask_left - 1'b1;
+            end else if (finished) ask_at <= best_at;
+            inflight <= reset || clear || next_input ? '0 : inflight + 7'(ask) - 7'(used_row);
+            if (pick_valid) begin
+                have <= 1;
+                if (!have || candidate > best) begin
+                    best <= candidate;
+                    best_at <= at[LIST_LG-1:0];
+                end
+            end
+            finished <= !reset && !clear && pick_valid && (LIST_LG+1)'(at) + 1'b1 == current_count;
+            look <= reset || clear ? '0 : {look[2:0], finished};
+            pick_done <= look[2];                  // address, memory, register: list_out is the winner
+        end
+        assign ask_valid = ask_seen[1];
+        assign ask_row = list_out;
+        assign winner = list_out;
+        assign listed = list_done;
+    end else begin : no_picks
+        assign ask_valid = 1'b0;
+        assign ask_row = '0;
+        assign winner = '0;
+        assign listed = 1'b0;
+        assign failing_pick = 1'b0;
+        always @(posedge clk) begin
+            pick_done <= 0;
+            for (n = 0; n < PICKS; n = n + 1) kept_count[n] <= 0;
+        end
+    end endgenerate
+
     // ----- Control -----
     reg [4:0] settle;
     reg port_error, all_quiet;
+    reg [15:0] quick_base;
     always @(posedge clk) begin
         port_error <= |slice_error;
         all_quiet <= &slice_quiet;
@@ -386,8 +575,11 @@ module wide_gemv #(
         sizing <= {sizing[2:0], state == IDLE && start_q};
         // Sizes, in small steps: beats = rows * row_beats + groups.
         group_count <= 16'((17'(row_count) + 17'(GROUP - 1)) >> GB);
-        if (sizing[0]) beats <= row_count * row_beats;
-        if (sizing[1]) beats <= beats + 32'(group_count);
+        if (sizing[0]) beats <= picking ? 32'(row_count) << 4 : row_count * row_beats;
+        if (sizing[1] && !picking) beats <= beats + 32'(group_count);
+        if (sizing[1]) exact_base <= base + 29'({row_count, 4'd0});
+        next_input <= 0;
+        pick_over <= !reset && !clear && pick_done && !failing && !bad && current + 1'b1 == input_count;
         if (sizing[2]) begin
             fetch <= 1;
             beats_left <= beats;
@@ -398,14 +590,24 @@ module wide_gemv #(
             streaming <= 0;
             sizing <= 0;
             settle <= 0;
+            quick <= 0;
+            exact <= 0;
+            picking <= 0;
         end else case (state)
             IDLE: if (start_q) begin
                 error <= 0;
                 if (rows_q == 0 || columns_q == 0 || inputs_q == 0) done <= 1;
                 else begin
                     row_count <= rows_q;
-                    stride <= (columns_q + 16'd3) >> 2;
-                    row_beats <= 16'((17'(columns_q) + 17'(32*PORTS - 1)) >> (PB + 5));
+                    // A pick's rows fill a beat, and its columns field holds the address of the quick inputs.
+                    stride <= pick_q ? 16'(BEAT_WORDS) : (columns_q + 16'd3) >> 2;
+                    row_beats <= pick_q ? 16'd1 : 16'((17'(columns_q) + 17'(32*PORTS - 1)) >> (PB + 5));
+                    quick_base <= columns_q;
+                    picking <= pick_q;
+                    quick <= pick_q;
+                    exact <= 0;
+                    current <= 0;
+                    load_quick <= 0;
                     input_count <= inputs_q[IB:0];
                     half <= twin_q ? inputs_q[IB:0] >> 1 : (IB+1)'(INPUTS);
                     all_second <= second_q;
@@ -421,7 +623,7 @@ module wide_gemv #(
                 load_base <= act_base;
                 load_word <= 0;
                 load_input <= 0;
-                header_next <= 1;
+                header_next <= !picking;
                 row_beat <= 0;
                 group_row <= 0;
                 row <= 0;
@@ -432,11 +634,16 @@ module wide_gemv #(
                 load_word <= load_word + 16'(READ_WORDS);
                 if (load_row_end) begin
                     load_word <= 0;
-                    load_base <= load_input + 1'b1 == half ? act_base : load_base + stride;
+                    load_base <= load_input + 1'b1 == half ? (load_quick ? quick_base : act_base)
+                                                           : load_base + (load_quick ? 16'(2 * PORTS) : stride);
                     load_input <= load_input + 1'b1;
                     if (load_input + 1'b1 == input_count) begin
                         settle <= 0;
-                        state <= STREAM;
+                        if (picking && !load_quick) begin
+                            load_quick <= 1;
+                            load_input <= 0;
+                            load_base <= quick_base;
+                        end else state <= STREAM;
                     end
                 end
             end
@@ -452,13 +659,36 @@ module wide_gemv #(
                         row_beat <= 0;
                         row <= row + 1'b1;
                         group_row <= group_row + 1'b1;
-                        if (group_row == GB'(GROUP - 1)) header_next <= 1;
+                        if (group_row == GB'(GROUP - 1)) header_next <= !quick;
+                        if (exact) begin           // a scale beat before every row
+                            header_next <= 1;
+                            group_row <= 0;
+                        end
                     end else row_beat <= row_beat + 1'b1;
                 end
                 if (failing || port_error) begin
                     streaming <= 0;
                     settle <= 0;
+                    quick <= 0;
+                    exact <= 0;
                     state <= FLUSH;
+                end else if (listed || pick_done && current + 1'b1 != input_count) begin
+                    // Fetch the candidates of the first or the next input.
+                    quick <= 0;
+                    exact <= 0;
+                    if (!listed) current <= current + 1'b1;
+                    next_input <= 1;
+                end else if (next_input) begin
+                    exact <= 1;
+                    header_next <= 1;
+                    row <= 0;
+                    group_row <= 0;
+                    beats_left <= {31'(current_count), 1'b0};
+                end else if (pick_over) begin      // its last word is in the scratch memory
+                    exact <= 0;
+                    picking <= 0;
+                    state <= IDLE;
+                    done <= 1;
                 end else if (|(late & (INPUTS'(1) << (input_count - 1'b1)))) begin
                     state <= IDLE;
                     done <= 1;
@@ -469,6 +699,7 @@ module wide_gemv #(
                 if (settle != 5'd31) settle <= settle + 1'b1;
                 else if (all_quiet && !clear) begin
                     clear <= 1;
+                    picking <= 0;
                     state <= IDLE;
                     done <= 1;
                     error <= 1;
@@ -489,14 +720,18 @@ module wide_slice #(
     parameter integer INPUTS = 2,
     parameter integer BEAT_BITS = 2,
     parameter integer READ_WORDS = 4,
-    parameter integer FIFO_BEATS = 128
+    parameter integer FIFO_BEATS = 128,
+    parameter integer PICK = 0,
+    parameter integer POSITION_BITS = 18
 ) (
     input wire clk, reset, clear, fetch, stop,     // all registered again here
     input wire [28:0] base,
     input wire [31:0] beats,
+    input wire [28:0] exact_base,
+    input wire [POSITION_BITS:0] asking,           // fetch the two beats of this position
     output reg arrived, error, quiet,
     input wire [3 + BEAT_BITS + $clog2(PORTS) + 3 - 1:0] control,
-    input wire [1 + $clog2(INPUTS) + BEAT_BITS + $clog2(PORTS) + 1 + 32*READ_WORDS - 1:0] loading,
+    input wire [1 + 1 + $clog2(INPUTS) + BEAT_BITS + $clog2(PORTS) + 1 + 32*READ_WORDS - 1:0] loading,
     output reg [21*INPUTS-1:0] sum,
     output reg [31:0] scale,
     output reg [28:0] araddr,
@@ -524,6 +759,39 @@ module wide_slice #(
     wire issue = planned && !stop_q && !clear_q && !arvalid && open != 6'd63 &&
                  promised <= (FB+1)'(FIFO_BEATS - 16);
     wire pop;
+    // Positions asked for wait here; the engine never has more than 56 under way.
+    wire asked;
+    wire [28:0] asked_beat;
+    reg listed;                                    // the planned burst is a position's
+    wire plan_asked = PICK != 0 && !fetch_q && !issue && !planned && left == 0 && asked;
+    generate if (PICK != 0) begin : ask
+        (* ram_style = "distributed" *) reg [POSITION_BITS-1:0] waiting [0:63];
+        reg [5:0] ask_head, ask_tail;
+        reg [POSITION_BITS:0] asking_q;
+        reg [28:0] beat;
+        reg ready;
+        assign asked = ready;
+        assign asked_beat = beat;
+        always @(posedge clk) begin
+            asking_q <= asking;
+            if (asking_q[POSITION_BITS]) waiting[ask_tail] <= asking_q[POSITION_BITS-1:0];
+            if (!ready || plan_asked) beat <= exact_base + 29'({waiting[ask_head], 1'b0});
+            if (reset_q || clear_q) begin
+                ask_head <= 0;
+                ask_tail <= 0;
+                ready <= 0;
+            end else begin
+                ask_tail <= ask_tail + 6'(asking_q[POSITION_BITS]);
+                if (!ready || plan_asked) begin
+                    ready <= ask_head != ask_tail;
+                    ask_head <= ask_head + 6'(ask_head != ask_tail);
+                end
+            end
+        end
+    end else begin : no_ask
+        assign asked = 1'b0;
+        assign asked_beat = '0;
+    end endgenerate
     always @(posedge clk) begin
         reset_q <= reset;
         fetch_q <= fetch;
@@ -540,11 +808,17 @@ module wide_slice #(
                 planned <= 0;
             end else if (issue) begin
                 next <= next + 29'(burst);
-                left <= left - 32'(burst);
+                if (!listed) left <= left - 32'(burst);
                 planned <= 0;
             end else if (!planned && left != 0) begin
                 burst <= left < 32'(to_edge) ? left[4:0] : to_edge;
                 planned <= 1;
+                listed <= 0;
+            end else if (plan_asked) begin
+                next <= asked_beat;
+                burst <= 5'd2;
+                planned <= 1;
+                listed <= 1;
             end
             promised <= promised + (issue ? (FB+1)'(burst) : '0) - (FB+1)'(pop);
         end
@@ -616,15 +890,16 @@ module wide_slice #(
     end
 
     // ----- Activation bytes of every input -----
-    wire load_valid, load_half;
+    wire load_valid, load_half, load_spread;
     wire [IB-1:0] load_input;
     wire [BEAT_BITS-1:0] load_beat;
     wire [PB-1:0] load_slice;
     wire [32*READ_WORDS-1:0] load_words;
     reg [$bits(loading)-1:0] loading_q;
     always @(posedge clk) loading_q <= loading;
-    assign {load_valid, load_input, load_beat, load_slice, load_half, load_words} = loading_q;
-    wire load_here = load_valid && load_slice == PB'(INDEX);
+    assign {load_spread, load_valid, load_input, load_beat, load_slice, load_half, load_words} = loading_q;
+    // The quick inputs of a pick are a quarter of a beat, the same in every quarter.
+    wire load_here = load_valid && (load_spread ? load_slice[PB-3:0] == (PB-2)'(INDEX) : load_slice == PB'(INDEX));
     wire [255:0] active [0:INPUTS-1];
     genvar g, h, k;
     generate for (g = 0; g < INPUTS; g = g + 1) begin : vector

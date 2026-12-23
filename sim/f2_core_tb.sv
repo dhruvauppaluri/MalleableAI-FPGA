@@ -19,7 +19,8 @@ module f2_core_tb #(
     parameter integer KV8 = 0,
     parameter integer INPUTS = 2,
     parameter integer SIDES = 1,
-    parameter integer BATCHED = 0
+    parameter integer BATCHED = 0,
+    parameter integer PICK = 0
 );
     localparam integer PORTS = 32, SLOTS = 1 << RING_LG;
     reg clk = 0;
@@ -53,7 +54,7 @@ module f2_core_tb #(
     wire [PORTS*2-1:0] hbm_rresp, hbm_bresp;
 
     f2_core #(.HEAD_DIM(HEAD_DIM), .STREAM_BYTES(STREAM_BYTES), .LOCAL_WORDS(SCRATCH_WORDS),
-              .RING_LG(RING_LG), .KV8(KV8), .INPUTS(INPUTS), .SIDES(SIDES), .BATCHED(BATCHED)) dut (.*);
+              .RING_LG(RING_LG), .KV8(KV8), .INPUTS(INPUTS), .SIDES(SIDES), .BATCHED(BATCHED), .PICK(PICK)) dut (.*);
     hbm_axi3_model #(.PORTS(PORTS), .WORDS(WORDS), .LANE_SPACING(4)) hbm (
         .clk(clk), .reset(reset || !hbm_ready), .stall(stall),
         .arid(hbm_arid), .rid(hbm_rid), .araddr(hbm_araddr), .arlen(hbm_arlen), .arvalid(hbm_arvalid), .arready(hbm_arready), .rdata(hbm_rdata),
@@ -300,7 +301,7 @@ module f2_core_tb #(
         repeat (5) @(negedge clk);
         reset = 0;
         ocl_read(32'h000, value); if (value !== 32'h4d4c4132) $fatal(1, "identity %h", value);
-        ocl_read(32'h004, value); if (value !== (SIDES != 1 && BATCHED != 0 ? 4 : KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
+        ocl_read(32'h004, value); if (value !== (SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? 5 : 4) : KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
         ocl_read(32'h008, value); if (value !== {8'(RING_LG), 8'd10, 16'd8}) $fatal(1, "shape %h", value);
         ocl_read(32'h00c, value); if (value !== SCRATCH_WORDS) $fatal(1, "scratch size %h", value);
         ocl_write(32'h010, 32'hc001d00d);

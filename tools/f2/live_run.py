@@ -33,12 +33,22 @@ def prepare(args):
     steps = len(picked) - len(prompt)
     spec, weights = workload(args, len(picked) + 1)
     guesser = load(args.guesser, round(spec.get('rms_norm_eps', 1e-6) * (1 << 32)))
+    if args.head_basis:
+        # The reference reads the whole head: go on only if the short list gives the same text.
+        from optimizer.serving.head_study import check
+        spec['head_basis'] = np.load(args.head_basis)
+        picks, _, listed = check(np.asarray(weights['lm_head.weight'] if 'lm_head.weight' in weights else weights['model.embed_tokens.weight']),
+                                 spec['head_basis'], data['hidden'])
+        changed = [i for i in range(len(prompt) - 1, len(picked)) if picks[i] != picked[i]]
+        if changed:
+            raise SystemExit(f'the two-stage head changes the tokens at {changed}: this text needs a reference of its own')
+        print('two-stage head: the same text, rows listed', round(float(listed.mean())))
     built = compile_scaled_decoder(spec, weights, prompt, steps + 1, FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
                                    stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=4, sides=2, batched=True,
                                    telemetry=True, guesser=guesser)
     built = replace(built, memory=bytes(memoryview(array('I', built.memory)).cast('B')))
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
+        pickle.dump(dict(program=built, version=5 if args.head_basis else 4, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
     print(args.output, 'prompt', len(prompt), 'tokens', steps, 'commands a step', len(next(iter(built.live.steps.values()))))
 
 
@@ -57,8 +67,8 @@ def run(args):
     runs = []
     try:
         with Card(windows, timeout=60 if args.simulator else 10) as card:
-            if card.version < 4:
-                raise SystemExit(f'the image has interface {card.version}, live guessing needs 4')
+            if card.version < work.get('version', 4):
+                raise SystemExit(f'the image has interface {card.version}, this program needs {work.get("version", 4)}')
             gc.collect()                           # a collection during a run would stop the host loop
             gc.freeze()
             gc.disable()
@@ -92,6 +102,7 @@ def main():
     first.add_argument('output', type=Path)
     first.add_argument('--checkpoint', type=Path, required=True)
     first.add_argument('--shifts', type=Path, required=True)
+    first.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024), needs interface 5')
     second.add_argument('program', type=Path)
     second.add_argument('output', type=Path)
     where = second.add_mutually_exclusive_group(required=True)

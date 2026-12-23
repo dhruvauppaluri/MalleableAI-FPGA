@@ -123,9 +123,26 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
         elif op == 'STREAM_GEMV_Q16':
             fields = ('address', 'activation', 'output', 'rows', 'columns', 'step', 'tokens')
             merge = meta.get('merge', False)       # inputs 0 and 1, 2 and 3 leave their sum (ADR-0022)
-            meta = {name: value for name, value in meta.items() if name != 'merge'}
+            pick = meta.get('pick', False)         # rows: groups, columns: the quick inputs (ADR-0024)
+            meta = {name: value for name, value in meta.items() if name not in ('merge', 'pick')}
             address, activation, output, rows, columns, step, tokens = _hardware_fields(
                 meta, fields, (32, 16, 16, 16, 16, 16, 8))
+            if pick:
+                if (merge or stream_bytes != 1024 or not 0 < rows <= 4095 or tokens not in (1, 2) or address % 2048
+                        or address + rows * 144 * 1024 > 2**32):
+                    raise ValueError('invalid pick')
+                behind = 1 if twin else tokens
+                inputs = set(_hardware_region(activation, behind * 256, local_words))
+                inputs.update(_hardware_region(columns, behind * 64, local_words))
+                inputs.update(_hardware_region(step, behind, local_words))
+                outputs = _hardware_region(output, tokens, local_words)
+                if not initialized.issuperset(inputs) or not inputs.isdisjoint(outputs):
+                    raise ValueError('invalid pick scratchpad dependencies')
+                initialized.update(outputs)
+                word |= ((address | 1 << 4 | (tokens - 1)) << 16) | (activation << 48) | (output << 64)
+                word |= (rows << 80) | (columns << 96) | (step << 112)
+                program.append(word)
+                continue
             if (not rows or not columns or columns > STREAM_MAX_COLUMNS
                     or not 1 <= tokens <= min(stream_tokens, 8) or address % max(8, stream_bytes)):
                 raise ValueError('invalid fused streamed matrix shape or alignment')
