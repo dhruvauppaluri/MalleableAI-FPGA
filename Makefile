@@ -13,7 +13,7 @@ ACCELERATOR_RTL := \
 	rtl/controller/fabric_config.sv \
 	rtl/malleable_accelerator_top.sv
 
-V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
+V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/axi_slice.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
 	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
@@ -538,9 +538,9 @@ formal-v2-multi: | $(BUILD_DIR)
 			chparam -set ADDR_BITS 16 -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 \
 			-set OUTSTANDING 2 -set LOCAL_ADDRESSING $$mode -set ORDER_DEPTH 4 -set LANE_FIFO 4 hbm_striped_reader; \
 			prep -top hbm_striped_reader; memory_map; opt; async2sync; chformal -lower; \
-			sat -seq 10 -set-at 1 reset 1 -set-assumes -prove-asserts -verify; \
-			sat -seq 10 -set-at 1 reset 1 -set-assumes -set-at 8 proof[0].queued 2 -set-at 10 pop 1 -show proof[0].queued -show pop; \
-			sat -seq 10 -set-at 1 reset 1 -set-assumes -set-at 6 any_error 1 -set-at 7 reset 0 -set-at 8 reset 0 -set-at 9 reset 0 -set-at 10 reset 0 -set-at 10 done 1 -set-at 10 saw_bus_error 1 -show error -show done" || exit 1; \
+			sat -seq 11 -set-at 1 reset 1 -set-assumes -prove-asserts -verify; \
+			sat -seq 11 -set-at 1 reset 1 -set-assumes -set-at 9 proof[0].queued 2 -set-at 11 pop 1 -show proof[0].queued -show pop; \
+			sat -seq 11 -set-at 1 reset 1 -set-assumes -set-at 7 any_error 1 -set-at 8 reset 0 -set-at 9 reset 0 -set-at 10 reset 0 -set-at 11 reset 0 -set-at 11 done 1 -set-at 11 saw_bus_error 1 -show error -show done" || exit 1; \
 		test "$$(grep -Fc 'SAT solving finished - model found' $$log)" = 2 || exit 1; \
 	done
 

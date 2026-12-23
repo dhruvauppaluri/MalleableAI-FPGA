@@ -85,6 +85,10 @@ module stream_gemv #(
     reg [7:0] token_count;
     reg [15:0] row_beats;
     reg [31:0] outputs_left;
+    reg [1:0] setup;
+    reg [15:0] out_base, header_beats;
+    reg [31:0] weight_beats, output_words;
+    reg [15:0] token_first [0:MAX_TOKENS-1];
 
     // LOAD stores every word of every token's padded activation row.
     reg [7:0] load_token;
@@ -97,19 +101,21 @@ module stream_gemv #(
                             !partial_word ? 32'hffffffff :
                             tail_bytes == 2'd1 ? 32'h000000ff :
                             tail_bytes == 2'd2 ? 32'h0000ffff : 32'h00ffffff;
-    wire [31:0] load_value = read_data & byte_mask;
+    reg [31:0] read_word;                         // scratch word, registered
+    wire [31:0] load_value = read_word & byte_mask;
     wire load_last = load_word + 16'd1 == padded_words && load_token + 8'd1 == token_count;
 
     // ----- Read issue -----
     // The issue side walks the step words and then every padded activation word,
     // one registered address per cycle from the cycle after start. Its data is
-    // read_data two cycles after issue (address register, then the scratch read),
-    // marked by read_valid. The consumer counters above advance only then, so
+    // read_data three cycles after issue (address register, scratch read, data
+    // register), marked by read_valid. The consumer counters above advance only then, so
     // both sides walk the same sequence.
     reg issue_step, issue_load;
     reg [7:0] issue_index, issue_token;
     reg [15:0] issue_word, issue_row_base;
-    reg read_sent, read_valid;
+    reg read_sent, read_back, read_valid;
+    always @(posedge clk) read_word <= read_data;
     reg [15:0] read_address_q;
     assign read_address = read_address_q;
     always @(posedge clk) begin
@@ -118,10 +124,12 @@ module stream_gemv #(
             issue_step <= 0;
             issue_load <= 0;
             read_sent <= 0;
+            read_back <= 0;
             read_valid <= 0;
         end else begin
             read_sent <= issue_step || issue_load;
-            read_valid <= read_sent;
+            read_back <= read_sent;
+            read_valid <= read_back;
             if (state == IDLE) begin
                 issue_step <= start && scaled && rows != 0 && columns != 0 && tokens != 0;
                 issue_load <= start && !scaled && rows != 0 && columns != 0 && tokens != 0;
@@ -389,6 +397,7 @@ module stream_gemv #(
             drain_token <= 0;
             beats_left <= 0;
             outputs_left <= 0;
+            setup <= 0;
         end else begin
             done <= 0;
             case (state)
@@ -408,9 +417,6 @@ module stream_gemv #(
                     stride <= (columns + 16'd3) >> 2;
                     token_count <= tokens;
                     row_beats <= (columns + DATA_BYTES - 1) / DATA_BYTES;
-                    beats_left <= rows * ((columns + DATA_BYTES - 1) / DATA_BYTES) +
-                                  (scaled ? (rows + GROUP - 1) / GROUP : 0);
-                    outputs_left <= rows * tokens;
                     load_token <= 0;
                     load_word <= 0;
                     beat_index <= 0;
@@ -419,16 +425,14 @@ module stream_gemv #(
                     result_head <= 0;
                     result_tail <= 0;
                     drain_token <= 0;
-                    token_base[0] <= output_base;
-                    for (t = 1; t < MAX_TOKENS; t = t + 1)
-                        token_base[t] <= output_base + t * rows;
+                    out_base <= output_base;
                     for (t = 0; t < MAX_TOKENS; t = t + 1)
                         accumulator[t] <= 0;
                     state <= PRIME;
                 end
-                PRIME: state <= scale_mode ? STEP : LOAD;
+                PRIME: state <= scale_mode ? STEP : LOAD;       // set-up below
                 STEP: if (read_valid) begin
-                    step[step_index] <= read_data;
+                    step[step_index] <= read_word;
                     if (step_index + 8'd1 == token_count) begin
                         step_index <= 0;
                         state <= LOAD;
@@ -508,6 +512,25 @@ module stream_gemv #(
                 end
                 default: state <= IDLE;
             endcase
+            // The sizes of a request are derived in two stages from the captured
+            // operands. STREAM, their only user, starts at least four cycles in.
+            setup <= {setup[0], state == IDLE && start};
+            if (setup[1]) begin
+                beats_left <= weight_beats + header_beats;
+                outputs_left <= output_words;
+                for (t = 0; t < MAX_TOKENS; t = t + 1)
+                    token_base[t] <= token_first[t];
+            end
         end
+        weight_beats <= row_count * row_beats;
+        header_beats <= scale_mode ? 16'((17'(row_count) + GROUP - 1) / GROUP) : 16'd0;
+        output_words <= row_count * token_count;
+        for (t = 0; t < MAX_TOKENS; t = t + 1)
+            token_first[t] <= 16'(out_base + t * row_count);
     end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && state == STREAM && setup != 0)
+            $fatal(1, "stream_gemv reached STREAM before its sizes");
+`endif
 endmodule

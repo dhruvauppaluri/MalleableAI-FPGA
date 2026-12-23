@@ -8,7 +8,7 @@
 // critical (its consumer is blocked) wins; otherwise grants alternate. A grant
 // holds while ARVALID waits for ARREADY, so ARADDR/ARLEN stay stable as AXI
 // requires. Each accepted AR pushes its owner into an in-order FIFO, and R
-// beats go to the owner at the head until RLAST. Both masters keep RREADY high
+// beats go to the owner at the head until RLAST, through one register. Both masters keep RREADY high
 // (they reserve FIFO credit before issuing), so the lane never stalls on them.
 //
 // Writes: the engine writes single beats at global addresses. The beat goes to
@@ -33,8 +33,8 @@ module hbm_lane_fabric #(
     input wire [2*LANES*2-1:0] s_arburst,
     input wire [2*LANES-1:0] s_arvalid,
     output reg [2*LANES-1:0] s_arready,
-    output wire [2*LANES*8*DATA_BYTES-1:0] s_rdata,
-    output wire [2*LANES*2-1:0] s_rresp,
+    output reg [2*LANES*8*DATA_BYTES-1:0] s_rdata,
+    output reg [2*LANES*2-1:0] s_rresp,
     output reg [2*LANES-1:0] s_rlast,
     output reg [2*LANES-1:0] s_rvalid,
 
@@ -154,15 +154,17 @@ module hbm_lane_fabric #(
             m_axi_arvalid[g] = offer;
             s_arready[g] = accept && !pick1;
             s_arready[LANES + g] = accept && pick1;
-            s_rvalid[g] = beat && count != 0 && !owner;
-            s_rvalid[LANES + g] = beat && count != 0 && owner;
-            s_rlast[g] = m_axi_rlast[g];
-            s_rlast[LANES + g] = m_axi_rlast[g];
         end
-        assign s_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES] = m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
-        assign s_rdata[(LANES+g)*8*DATA_BYTES +: 8*DATA_BYTES] = m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
-        assign s_rresp[2*g +: 2] = m_axi_rresp[2*g +: 2];
-        assign s_rresp[2*(LANES+g) +: 2] = m_axi_rresp[2*g +: 2];
+        always @(posedge clk) begin
+            s_rvalid[g] <= !reset && beat && count != 0 && !owner;
+            s_rvalid[LANES + g] <= !reset && beat && count != 0 && owner;
+            s_rlast[g] <= m_axi_rlast[g];
+            s_rlast[LANES + g] <= m_axi_rlast[g];
+            s_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+            s_rdata[(LANES+g)*8*DATA_BYTES +: 8*DATA_BYTES] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+            s_rresp[2*g +: 2] <= m_axi_rresp[2*g +: 2];
+            s_rresp[2*(LANES+g) +: 2] <= m_axi_rresp[2*g +: 2];
+        end
         wire retire = beat && m_axi_rlast[g] && count != 0;
         always @(posedge clk) begin
             if (reset) begin
@@ -205,10 +207,6 @@ module hbm_lane_fabric #(
                             (s_arready[g] ? s_araddr[g*ADDR_BITS +: ADDR_BITS] :
                              s_araddr[(LANES+g)*ADDR_BITS +: ADDR_BITS]));
                 end
-                if (beat) begin
-                    assert (s_rvalid[g] == !expected[0]);
-                    assert (s_rvalid[LANES+g] == expected[0]);
-                end
                 if (retire)
                     expected <= expected >> 1;
                 if (accept)
@@ -216,6 +214,15 @@ module hbm_lane_fabric #(
                 depth <= depth + accept - retire;
             end
         end
+        // A beat reaches its owner, and only it, in the next cycle.
+        always @(posedge clk)
+            if (!reset && !$past(reset)) begin
+                assert (s_rvalid[g] == $past(beat && !expected[0]));
+                assert (s_rvalid[LANES+g] == $past(beat && expected[0]));
+                if ($past(beat))
+                    assert (s_rlast[g] == $past(m_axi_rlast[g]) &&
+                            s_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES] == $past(m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES]));
+            end
         // AXI requesters hold valid and address during backpressure.
         always @(posedge clk)
             if (!reset && !$past(reset)) begin

@@ -58,11 +58,26 @@ module v2_axi_top_tb #(
     wire [L*3-1:0] hbm_arsize, hbm_awsize;
     wire [L*2-1:0] hbm_arburst, hbm_awburst;
     wire [L-1:0] hbm_arvalid, hbm_rready, hbm_awvalid, hbm_wlast, hbm_wvalid, hbm_bready;
-    reg [L-1:0] hbm_arready, hbm_rlast, hbm_rvalid, hbm_awready, hbm_wready, hbm_bvalid;
-    reg [L*8*STREAM_BYTES-1:0] hbm_rdata;
+    wire [L-1:0] hbm_arready, hbm_rlast, hbm_rvalid, hbm_awready, hbm_wready, hbm_bvalid;
+    wire [L*8*STREAM_BYTES-1:0] hbm_rdata;
     wire [L*8*STREAM_BYTES-1:0] hbm_wdata;
     wire [L*STREAM_BYTES-1:0] hbm_wstrb;
-    reg [L*2-1:0] hbm_rresp, hbm_bresp;
+    wire [L*2-1:0] hbm_rresp, hbm_bresp;
+    // The lane model updates its state with blocking assignments at the clock
+    // edge. Its outputs reach the design 1 ns later, so a register that samples
+    // them directly cannot race with that update.
+    reg [L-1:0] model_arready, model_rlast, model_rvalid, model_awready, model_wready, model_bvalid;
+    reg [L*8*STREAM_BYTES-1:0] model_rdata;
+    reg [L*2-1:0] model_rresp, model_bresp;
+    assign #1 hbm_arready = model_arready;
+    assign #1 hbm_rlast = model_rlast;
+    assign #1 hbm_rvalid = model_rvalid;
+    assign #1 hbm_awready = model_awready;
+    assign #1 hbm_wready = model_wready;
+    assign #1 hbm_bvalid = model_bvalid;
+    assign #1 hbm_rdata = model_rdata;
+    assign #1 hbm_rresp = model_rresp;
+    assign #1 hbm_bresp = model_bresp;
 `ifdef RING_TEST
     `include "sim/ring_driver.svh"
 `endif
@@ -193,16 +208,16 @@ module v2_axi_top_tb #(
     integer ml, mw;
     always_comb begin
         for (ml = 0; ml < L; ml = ml + 1) begin
-            hbm_arready[ml] = q_count[ml] < W_QUEUE && (stall_mode == 0 || lane_entropy[ml][0]);
-            hbm_rvalid[ml] = r_left[ml] != 0 && cycle % lane_rate == 0 &&
+            model_arready[ml] = q_count[ml] < W_QUEUE && (stall_mode == 0 || lane_entropy[ml][0]);
+            model_rvalid[ml] = r_left[ml] != 0 && cycle % lane_rate == 0 &&
                              !(stall_mode != 0 && !lane_entropy[ml][3] && (stall_mode != 3 || congested));
-            hbm_rlast[ml] = r_left[ml] == 1;
+            model_rlast[ml] = r_left[ml] == 1;
             for (mw = 0; mw < STREAM_WORDS; mw = mw + 1)
-                hbm_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = read_word((r_address[ml] >> 2) + mw);
-            hbm_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
-            hbm_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
-            hbm_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
-            hbm_bresp[2*ml +: 2] = snapshot_write_fault ? 2'b10 : 2'b00;
+                model_rdata[ml*8*STREAM_BYTES + 32*mw +: 32] = read_word((r_address[ml] >> 2) + mw);
+            model_awready[ml] = !aw_held[ml] && !b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][5]);
+            model_wready[ml] = aw_held[ml] && aw_left[ml] != 0 && (stall_mode == 0 || lane_entropy[ml][6]);
+            model_bvalid[ml] = b_pending[ml] && (stall_mode == 0 || lane_entropy[ml][7]);
+            model_bresp[2*ml +: 2] = snapshot_write_fault ? 2'b10 : 2'b00;
         end
     end
 
@@ -210,7 +225,7 @@ module v2_axi_top_tb #(
     always_comb begin
         fault_ordinal = w_beats;
         for (fl = 0; fl < L; fl = fl + 1) begin
-            hbm_rresp[2*fl +: 2] = fault_ordinal == w_fault_beat || fault_ordinal == s_fault_beat ? 2'b10 : 2'b00;
+            model_rresp[2*fl +: 2] = fault_ordinal == w_fault_beat || fault_ordinal == s_fault_beat ? 2'b10 : 2'b00;
             if (hbm_rvalid[fl] && hbm_rready[fl]) fault_ordinal = fault_ordinal + 1;
         end
     end

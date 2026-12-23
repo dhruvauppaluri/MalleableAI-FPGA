@@ -15,7 +15,8 @@
 // RREADY never drops. Each lane returns its bursts in order; an order queue of
 // (lane, beats) records the issue sequence, and the merger drains the lane
 // FIFOs in that sequence, so the output is in address order whatever the
-// lanes' relative latencies.
+// lanes' relative latencies. A burst is planned (lane, length, address) one
+// cycle before it is issued, and the merger holds the head burst in registers.
 //
 // LOCAL_ADDRESSING = 1 presents each lane with its local address
 // ((chunk / LANES) * STRIPE_BYTES + offset), as a pseudo-channel port without
@@ -93,6 +94,7 @@ module hbm_striped_reader #(
     end
 
     reg active, failed;
+    reg checking;                 // first cycle of a request: validate it
     reg [ADDR_BITS-1:0] next_address;
     reg [31:0] issue_left;
 
@@ -114,8 +116,10 @@ module hbm_striped_reader #(
     reg [ADDR_BITS-1:0] ar_address [0:LANES-1];
     reg [7:0] ar_length [0:LANES-1];
     reg [7:0] outstanding [0:LANES-1];
-    reg [15:0] in_flight [0:LANES-1];
+    // FIFO words promised to issued bursts and not yet taken by the merger.
+    reg [FIFO_PTR:0] reserved [0:LANES-1];
     reg [FIFO_PTR:0] fifo_count [0:LANES-1];
+    reg [LANES-1:0] fifo_some;                    // fifo_count != 0
     reg [FIFO_PTR-1:0] fifo_head [0:LANES-1];
     reg [FIFO_PTR-1:0] fifo_tail [0:LANES-1];
 
@@ -124,26 +128,32 @@ module hbm_striped_reader #(
     reg [8:0] order_beats [0:ORDER_DEPTH-1];
     reg [ORDER_PTR-1:0] order_head, order_tail;
     reg [ORDER_PTR:0] order_count;
-    reg [8:0] head_left;          // beats still to deliver of the head burst
+    reg head_valid;               // the burst being merged
+    reg [LANE_BITS-1:0] head_lane;
+    reg [8:0] head_left;          // beats still to deliver of it
 
-    wire [31:0] lane_free = DEPTH - {{(31-FIFO_PTR){1'b0}}, fifo_count[burst_lane]} -
-                            {16'd0, in_flight[burst_lane]};
-    wire reserve = active && !failed && issue_left != 0 && !ar_pending[burst_lane] &&
-                   outstanding[burst_lane] < OUTSTANDING && lane_free >= burst &&
+    // ----- Planned burst -----
+    reg plan_valid;
+    reg [LANE_BITS-1:0] plan_lane;
+    reg [ADDR_BITS-1:0] plan_address;
+    reg [8:0] plan_beats;
+    wire [31:0] lane_used = {{(31-FIFO_PTR){1'b0}}, reserved[plan_lane]} + {23'd0, plan_beats};
+    wire reserve = plan_valid && !failed && !ar_pending[plan_lane] &&
+                   outstanding[plan_lane] < OUTSTANDING && lane_used <= DEPTH &&
                    order_count < ORDER_DEPTH;
+    wire plan = active && !failed && !checking && issue_left != 0 && (!plan_valid || reserve);
 
     // ----- Merge -----
-    wire [LANE_BITS-1:0] merge_lane = order_lane[order_head];
-    wire merge_has_burst = order_count != 0;
-    wire merge_data_ready = merge_has_burst && fifo_count[merge_lane] != 0;
+    wire [LANE_BITS-1:0] merge_lane = head_lane;
     reg [8*DATA_BYTES-1:0] merged_data, out_beat, spare_beat;
     reg merged_valid, out_full, spare_valid;
     wire merged_go = merged_valid && !spare_valid;
     wire drained = !merged_valid && !out_full && !spare_valid;
     assign out_valid = out_full && !failed;
     assign out_data = out_beat;
-    wire pop = merge_data_ready && !failed && (!merged_valid || !spare_valid);
-    wire [8:0] merge_left = head_left == 0 ? order_beats[order_head] : head_left;
+    wire pop = head_valid && fifo_some[head_lane] && !failed && (!merged_valid || !spare_valid);
+    wire head_last = pop && head_left == 1;
+    wire head_load = order_count != 0 && (!head_valid || head_last);
 
     reg [8*DATA_BYTES-1:0] lane_head_data [0:LANES-1];
     wire finishing;
@@ -153,7 +163,7 @@ module hbm_striped_reader #(
         if (pop) merged_data <= lane_head_data[merge_lane];
         if (out_ready || !out_full) out_beat <= spare_valid ? spare_beat : merged_data;
         else if (merged_go) spare_beat <= merged_data;
-        if (reset || (finishing && (failed || any_error))) begin
+        if (reset || (finishing && failed)) begin
             merged_valid <= 0;
             out_full <= 0;
             spare_valid <= 0;
@@ -176,16 +186,19 @@ module hbm_striped_reader #(
         end
     end
 
+    // An error beat belongs to an outstanding burst and an unissued burst keeps
+    // plan_valid or issue_left set unless the request failed, so neither needs a
+    // term of its own here.
     reg quiet;
     always @* begin
-        quiet = !reserve;
+        quiet = 1;
         for (l = 0; l < LANES; l = l + 1)
             if (ar_pending[l] || outstanding[l] != 0)
                 quiet = 0;
     end
     assign request_ready = !active;
-    assign finishing = active && quiet &&
-                     ((failed || any_error) || (issue_left == 0 && order_count == 0 && drained));
+    assign finishing = active && !checking && quiet &&
+                     (failed || (issue_left == 0 && !plan_valid && order_count == 0 && !head_valid && drained));
 
     genvar g;
     generate for (g = 0; g < LANES; g = g + 1) begin : lane
@@ -197,7 +210,9 @@ module hbm_striped_reader #(
         assign m_axi_arvalid[g] = ar_pending[g];
         assign m_axi_rready[g] = 1'b1;
         always @* lane_head_data[g] = fifo[fifo_head[g]];
-        wire push = beat_now[g] && !failed && !any_error;
+        // Beats that arrive with an error are stored too; `failed` then keeps the
+        // merger from taking them and the FIFOs are emptied when the request ends.
+        wire push = beat_now[g] && !failed;
         wire take = pop && merge_lane == g;
         always @(posedge clk) begin
             if (push)
@@ -209,28 +224,32 @@ module hbm_striped_reader #(
                 ar_address[g] <= 0;
                 ar_length[g] <= 0;
                 outstanding[g] <= 0;
-                in_flight[g] <= 0;
+                reserved[g] <= 0;
                 fifo_count[g] <= 0;
+                fifo_some[g] <= 0;
                 fifo_head[g] <= 0;
                 fifo_tail[g] <= 0;
             end else begin
-                if (reserve && burst_lane == g) begin
+                if (reserve && plan_lane == g) begin
                     ar_pending[g] <= 1;
-                    ar_address[g] <= lane_address;
-                    ar_length[g] <= burst[7:0] - 8'd1;
+                    ar_address[g] <= plan_address;
+                    ar_length[g] <= plan_beats[7:0] - 8'd1;
                 end else if (m_axi_arvalid[g] && m_axi_arready[g])
                     ar_pending[g] <= 0;
-                outstanding[g] <= outstanding[g] + ((reserve && burst_lane == g) ? 8'd1 : 8'd0) -
+                outstanding[g] <= outstanding[g] + ((reserve && plan_lane == g) ? 8'd1 : 8'd0) -
                                   (last_now[g] ? 8'd1 : 8'd0);
-                in_flight[g] <= in_flight[g] + ((reserve && burst_lane == g) ? burst[15:0] : 16'd0) -
-                                (beat_now[g] ? 16'd1 : 16'd0);
+                reserved[g] <= reserved[g] + ((reserve && plan_lane == g) ? (FIFO_PTR+1)'(plan_beats) : 1'b0) -
+                               (take ? 1'b1 : 1'b0);
                 if (push)
                     fifo_tail[g] <= fifo_tail[g] + 1'b1;
                 if (take)
                     fifo_head[g] <= fifo_head[g] + 1'b1;
                 fifo_count[g] <= fifo_count[g] + (push ? 1'b1 : 1'b0) - (take ? 1'b1 : 1'b0);
-                if (finishing && (failed || any_error)) begin
+                fifo_some[g] <= push || fifo_count[g] > (take ? 1'b1 : 1'b0);
+                if (finishing && failed) begin
+                    reserved[g] <= 0;
                     fifo_count[g] <= 0;
+                    fifo_some[g] <= 0;
                     fifo_head[g] <= 0;
                     fifo_tail[g] <= 0;
                 end
@@ -242,11 +261,14 @@ module hbm_striped_reader #(
         if (reset) begin
             active <= 0;
             failed <= 0;
+            checking <= 0;
             next_address <= 0;
             issue_left <= 0;
             order_head <= 0;
             order_tail <= 0;
             order_count <= 0;
+            plan_valid <= 0;
+            head_valid <= 0;
             head_left <= 0;
             done <= 0;
             error <= 0;
@@ -254,34 +276,47 @@ module hbm_striped_reader #(
             done <= 0;
             if (request_valid && request_ready) begin
                 active <= 1;
-                failed <= request_address[SIZE-1:0] != 0 || request_beats == 0;
+                failed <= 0;
+                checking <= 1;
                 next_address <= request_address;
                 issue_left <= request_beats;
                 error <= 0;
             end
-            if (reserve) begin
+            if (checking) begin
+                checking <= 0;
+                failed <= next_address[SIZE-1:0] != 0 || issue_left == 0;
+            end
+            if (plan) begin
+                plan_lane <= burst_lane;
+                plan_address <= lane_address;
+                plan_beats <= burst[8:0];
                 next_address <= next_address + burst * DATA_BYTES;
                 issue_left <= issue_left - burst;
-                order_lane[order_tail] <= burst_lane;
-                order_beats[order_tail] <= burst[8:0];
+            end
+            if (plan) plan_valid <= 1;
+            else if (reserve) plan_valid <= 0;
+            if (reserve) begin
+                order_lane[order_tail] <= plan_lane;
+                order_beats[order_tail] <= plan_beats;
                 order_tail <= order_tail + 1'b1;
             end
             if (any_error)
                 failed <= 1;
-            if (pop) begin
-                if (merge_left == 1) begin
-                    order_head <= order_head + 1'b1;
-                    head_left <= 0;
-                end else
-                    head_left <= merge_left - 1'b1;
-            end
-            order_count <= order_count + (reserve ? 1'b1 : 1'b0) -
-                           ((pop && merge_left == 1) ? 1'b1 : 1'b0);
+            if (head_load) begin
+                head_lane <= order_lane[order_head];
+                head_left <= order_beats[order_head];
+                head_valid <= 1;
+                order_head <= order_head + 1'b1;
+            end else if (head_last) head_valid <= 0;
+            else if (pop) head_left <= head_left - 1'b1;
+            order_count <= order_count + (reserve ? 1'b1 : 1'b0) - (head_load ? 1'b1 : 1'b0);
             if (finishing) begin
                 active <= 0;
                 done <= 1;
-                error <= failed || any_error;
-                if (failed || any_error) begin
+                error <= failed;
+                if (failed) begin
+                    plan_valid <= 0;
+                    head_valid <= 0;
                     order_head <= 0;
                     order_tail <= 0;
                     order_count <= 0;
@@ -291,6 +326,9 @@ module hbm_striped_reader #(
         end
     end
 `ifdef FORMAL
+    // The terms left out of `finishing` cannot occur with it.
+    always @(posedge clk)
+        if (!reset && finishing) assert (!reserve && !any_error);
     // A per-lane scoreboard models ordered AXI responses. Reinsert the
     // stripe selector for local addresses before checking merged data.
     reg [ADDR_BITS-1:0] expected_address;
@@ -350,11 +388,12 @@ module hbm_striped_reader #(
                 offset <= 0;
             end else begin
                 assert (m_axi_rready[g]);
-                assert (fifo_count[g] + in_flight[g] <= DEPTH);
+                assert (reserved[g] <= DEPTH && fifo_some[g] == (fifo_count[g] != 0));
+                if (!failed) assert (fifo_count[g] <= reserved[g]);
                 assert (queued + ar_pending[g] == outstanding[g]);
                 assert (queued <= OUTSTANDING);
                 if (done)
-                    assert (queued == 0 && !ar_pending[g] && in_flight[g] == 0 && fifo_count[g] == 0);
+                    assert (queued == 0 && !ar_pending[g] && reserved[g] == 0 && fifo_count[g] == 0);
                 if (ar_pending[g]) begin
                     assert (ar_address[g][11:0] + (ar_length[g] + 1) * DATA_BYTES <= 4096);
                     if (LOCAL_ADDRESSING && LANES > 1)

@@ -152,9 +152,11 @@ module seq_state_engine_tb #(
     integer kbase [0:7], vbase [0:7], stride [0:7];
     reg [31:0] model [0:MEM_WORDS-1];
 
-    // Legality is valid from the second cycle an unpaged query is held still.
+    // Legality is valid from the second cycle an unpaged query is held still, and
+    // the operands a start captures from the third.
     task automatic settle;
         begin
+            @(negedge clk);
             @(negedge clk);
             #1;
         end
@@ -339,6 +341,7 @@ module seq_state_engine_tb #(
         begin
             @(negedge clk);
             query_layer = l;
+            settle();
             state_read_start = 1;
             @(negedge clk);
             state_read_start = 0;
