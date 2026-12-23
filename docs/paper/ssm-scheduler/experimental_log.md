@@ -64,6 +64,22 @@ no result. Repeated with shorter prompts; pending.
 
 Not run.
 
+## E3b. Two requests in one weight pass (simulation, 2026-12-23)
+
+Qwen shape, synthetic weights, one layer, fast memory. Three requests over six turns; all
+31,083 checked words equal those of each request run alone.
+
+| Turn | Cycles |
+| --- | ---: |
+| Two prompt positions of one request (first turn, includes setup) | 81,580 |
+| Two prompt positions of another request | 76,338 |
+| Positions of two different requests, three turns | 76,616, 77,295 and 77,745 |
+| One generated position | 47,252 |
+
+Finding: a shared turn takes 1.62 to 1.65 times as long as a single one and advances two
+requests, so it raises throughput by 1.22 to 1.23 times. This is the first setting with a
+trade-off: throughput against the time to each request's next token.
+
 ## E4. Several requests (trace-driven)
 
 Not run. Needs measured prompt and decode costs from the card.
