@@ -22,6 +22,10 @@ A, B, G, U and D are square matrices of the model width, and T has a row for eac
 Numbers follow ADR-0012: rows of signed bytes with a Q30 scale, Q16 vectors, one 8-bit input part.
 `compiler/guesser.py` is the exact reference.
 
+The guesser may also read the state m after an inner decoder layer: x = norm(A h + B e + C unit(m)), where
+unit scales m to a root mean square of one. The step normalizes m and rounds it to bytes when that layer
+ends, on both lanes, and keeps those bytes for the guesser. It costs one more matrix pass.
+
 **A live step** for position p runs p and p+1 on the two lanes, p+1 with the guess. It then runs the
 guesser on both lanes at once: lane A after p, lane B after p+1. One weight pass serves both, so both
 outcomes are ready before it is known whether the guess was right. The step stores four words at a fixed
@@ -50,6 +54,19 @@ Validation texts, share of next tokens guessed right (`optimizer/serving/short_s
 The third could share the pass that picks the token, over the whole vocabulary. The second costs about
 nine thousand cycles more, near 1% of a step, and wins. With copies the validation texts take 1.61 tokens a
 step, against 1.54 without (`optimizer/serving/mix_study.py`).
+
+Inputs of the guesser, trained for about three minutes each on the same texts, share right on validation texts
+with 4,096 words (one seed; positions are drawn at random here, so the first row is not the table above):
+
+| Reads | Right |
+|---|---:|
+| Final state and picked token | 63.1% |
+| and the state after layer 21 of 28 | 64.4% |
+| and the states after layers 14 and 21 | 64.2% |
+| and the previous final state | 62.2% |
+| and all of these | 63.6% |
+
+One inner state is enough. The extra inputs of the last two rows may need longer training.
 
 ## Consequences
 
