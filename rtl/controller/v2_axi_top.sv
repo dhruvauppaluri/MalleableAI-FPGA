@@ -143,6 +143,8 @@ module v2_axi_top #(
     // low then, which discards the evaluation, so a stale one cannot dispatch.
     reg [127:0] cmd;
     reg cmd_held, decoded;
+    (* keep = "true" *) reg decoded_port;       // copy of `decoded` for the port alone
+    wire prefetch_finishing;
     // Every command is held one cycle for *_r. A sequence command takes one more to
     // reach the engine (seq_cmd), a paged query or page command another, an append
     // or attend another again, and a SEQ_PREFETCH hint four in all. seq_age counts
@@ -157,11 +159,15 @@ module v2_axi_top #(
             cmd <= 128'd0;
             cmd_held <= 1'b0;
             decoded <= 1'b0;
+            decoded_port <= 1'b0;
             seq_age <= 3'd0;
         end else begin
             if (command_valid) cmd <= command;
             cmd_held <= command_valid && !dispatch;
-            decoded <= command_valid && cmd_held && decode_open && !dispatch && seq_settled && can_start;
+            decoded <= command_valid && cmd_held && decode_open && !dispatch && seq_settled && can_start &&
+                       !prefetch_finishing;
+            decoded_port <= command_valid && cmd_held && decode_open && !dispatch && seq_settled && can_start &&
+                            !prefetch_finishing;
             seq_age <= !(command_valid && cmd_held && decode_open && !dispatch) ? 3'd0 :
                         seq_age == 3'd7 ? 3'd7 : seq_age + 1'b1;
         end
@@ -181,9 +187,13 @@ module v2_axi_top #(
     reg [7:0] prefetch_tag;
     reg [16:0] prefetch_start, prefetch_end;
     wire prefetch_visible = prefetch_valid && state == IDLE && !foreground_valid;
-    assign completion_valid = foreground_valid || prefetch_visible;
-    assign completion_error = prefetch_visible ? prefetch_error : foreground_error;
-    assign completion_tag = prefetch_visible ? prefetch_tag : foreground_tag;
+    // Completions leave through a register slice. No command is accepted while one
+    // is waiting for the host: decode_open covers both `finished` and the port.
+    wire finished = foreground_valid || prefetch_visible;
+    wire finished_ready;
+    axi_slice #(.W(9)) completion_port (.clk(clk), .reset(reset), .s_valid(finished), .s_ready(finished_ready),
+        .s_data({prefetch_visible ? prefetch_error : foreground_error, prefetch_visible ? prefetch_tag : foreground_tag}),
+        .m_valid(completion_valid), .m_ready(completion_ready), .m_data({completion_error, completion_tag}));
     reg [15:0] active_lanes;
     reg [7:0] active_columns;
     // Scratch is a banked memory with replicated combinational read ports.
@@ -401,9 +411,8 @@ module v2_axi_top #(
     //
     // `decoded` already covers every condition that only a dispatch can take away
     // again: an idle controller, an idle engine for the command, and a prefetch
-    // that is finished or may be bypassed. A finishing prefetch raises
-    // completion_valid (and halted) in the same cycle, so those two are checked
-    // again when the command is taken.
+    // that is finished or may be bypassed. A finishing prefetch raises `finished`
+    // (and halted) a cycle later, so prefetch_finishing holds `decoded` low then.
     wire stream_reader_ready;
     reg bypass_q;
     always @(posedge clk)
@@ -411,15 +420,19 @@ module v2_axi_top #(
     assign can_start = (!prefetch_pending || (bypass_q && seq_age >= 3'd2)) && (!is_dma || dma_ready) &&
                        (!is_stream || stream_reader_ready);
     wire seq_cfg_settling;
-    assign decode_open = state == IDLE && !completion_valid && !halted && !seq_cfg_settling;
-    assign command_ready = decoded && !completion_valid && !halted;
+    assign decode_open = state == IDLE && !finished && !(completion_valid && !completion_ready) && !halted &&
+                         !seq_cfg_settling;
+    assign command_ready = decoded_port;
 `ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && command_ready && (completion_valid || finished || halted))
+            $fatal(1, "command_ready high with a completion waiting or the controller halted");
     always @(posedge clk)
         if (!reset && dispatch && !(decode_open && (!is_dma || dma_ready) && (!is_stream || stream_reader_ready) &&
                                     (!prefetch_pending || bypass_q)))
             $fatal(1, "command %h dispatched before the controller was ready", cmd);
 `endif
-    assign dispatch = command_valid && command_ready;
+    assign dispatch = command_valid && decoded;
 
     // The narrow port is registered in both directions.
     wire [31:0] dma_araddr, dma_awaddr, dma_rdata, dma_wdata;
@@ -774,6 +787,7 @@ module v2_axi_top #(
     wire [15:0] seq_value_source = cmd[79:64];
     wire [SEQ_POS_BITS-1:0] seq_position = is_seq_append ? cmd[47:24] : cmd[103:80];
     wire seq_cfg_legal, seq_append_ok, seq_attend_ok, seq_busy, seq_done, seq_error;
+    assign prefetch_finishing = (seq_warming && seq_done) || (prefetch_pending && dma_done);
     wire [SEQ_POS_BITS-1:0] seq_positions;
     wire [15:0] seq_kv_words;
     wire [8:0] seq_head_dim;
@@ -1137,7 +1151,7 @@ module v2_axi_top #(
         weight_beats_now != 0,                                    // 5  wide weight beats (by lane count)
         m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
         m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
-        completion_valid && completion_ready,                     // 2  completed commands
+        finished && finished_ready,                               // 2  completed commands
         state != IDLE || prefetch_pending,                        // 1  busy
         1'b1                                                      // 0  cycles
     };
@@ -1396,9 +1410,9 @@ module v2_axi_top #(
             seq_unit_finished <= 0;
             seq_failed <= 0;
         end else begin
-            if (foreground_valid && completion_ready)
+            if (foreground_valid && finished_ready)
                 foreground_valid <= 0;
-            if (prefetch_visible && completion_ready)
+            if (prefetch_visible && finished_ready)
                 prefetch_valid <= 0;
             if (seq_warming && seq_done) begin
                 seq_warming <= 0;
