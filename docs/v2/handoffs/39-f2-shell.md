@@ -25,6 +25,7 @@ results below are simulation. **No image exists and nothing has run on a card.**
 | Injected HBM error | reported, run rejected |
 | `test-f2-core-qwen`: Qwen3 layer size, 561 commands | 173,005 words match |
 | `test-f2-driver`: two programs back to back, then a memory fault | 11,596 words match; fault reported |
+| Full regression on 642bbd5, all 15 suites | exit 0; `make test-rtl` has the 218 earlier checks and 12 new ones |
 | Broken on purpose: reference word, address map, reset without draining | each one is caught |
 
 The Qwen-shaped fixture has synthetic weights and few layers. Its 457,091-cycle decode step
