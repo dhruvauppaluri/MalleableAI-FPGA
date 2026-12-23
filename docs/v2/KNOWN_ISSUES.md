@@ -25,19 +25,13 @@
 
 ## Hardware evidence
 
-Vivado 2025.2 OOC synthesis on F2 (2026-12-19) covers the current top at the
-decoder size and at Qwen3 size (65,536 words, 128-component heads, 28 layers,
-1 and 8 HBM lanes). Post-synthesis WNS at 4 ns is -4.70 ns (about 115 MHz);
-250 MHz needs the structural cuts in
-[the pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md). At Qwen3 size
-block RAM is 67% before the shell, URAM is unused, and the attention `weighted`
-accumulator (76,800 bits) sits in flip-flops and needs a Vivado dissolve setting
-to elaborate. Out-of-context runs do not time the `command` port, so legality
-paths are optimistic.
-The [Stage 1b cuts](handoffs/34-registered-decode.md) and
-[Stage 1c pipelines](handoffs/37-stage1c-pipelines.md) (2026-12-22) address these paths;
-the figures above describe older RTL. Qwen3 size still misses 4 ns by 1.466 ns after synthesis.
+The core alone meets 4 ns after routing at Qwen3 size, with 6 ps to spare and only at
+2835e48; the next version missed ([handoff 38](handoffs/38-timing-250mhz.md)). Results vary
+between placements, so treat 250 MHz as reached, not as safe.
+The F2 shell design ([handoff 39](handoffs/39-f2-shell.md)) has passed simulation only. Its
+timing, the real HBM's latency, PCIe ordering and write combining are untested.
+The core's 32-bit data port reaches the first 4 GB of logical addresses only.
 Yosys structural checks do not establish device mapping or frequency.
-The simulation model uses synthetic stalls. No F2 shell integration,
-post-route timing or board throughput has been verified. The HBM clock
-converter and CDC report remain open.
+The simulation model uses synthetic stalls. No board throughput has been measured.
+The shell runs the HBM ports on the core clock, so there is no converter; its CDC report is
+still to be read.

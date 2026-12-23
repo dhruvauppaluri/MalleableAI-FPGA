@@ -1,5 +1,17 @@
 # V2 project state
 
+## 2026-12-22 · F2 shell in simulation
+
+[Shell, host bridges and card driver](handoffs/39-f2-shell.md) around the core, checked bit
+for bit in simulation, including the real host driver. No image exists and nothing has run
+on a card.
+
+## 2026-12-22 · Core meets 250 MHz after routing
+
+[Stage 1n](handoffs/38-timing-250mhz.md) (2835e48) closes at 4 ns with +0.006 ns, out of
+context and without the shell. The later stage 1o (5a877a0) missed by 0.363 ns after routing.
+Decode costs 10.7% more simulated cycles than Stage 1c on the Stories260K shape.
+
 ## 2026-12-22 · Stage 1c pipelines
 
 [Accumulator, divider and legality pipelines](handoffs/37-stage1c-pipelines.md).

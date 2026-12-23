@@ -1,0 +1,10 @@
+checkpoint ~/s1s-syn/build/f2/uram-s2/v2_axi_top_synth.dcp
+clock_ns 4.0
+io_ns 1.0
+vivado 2025.2
+synth wns 0.738 reg2reg 0.738 at 05:49:26
+opt wns 0.738 reg2reg 0.738 at 05:52:17
+place wns -0.363 reg2reg 0.096 at 06:10:12
+phys_opt wns -0.363 reg2reg 0.096 at 06:12:26
+route wns -0.363 reg2reg -0.24 at 06:28:45
+done

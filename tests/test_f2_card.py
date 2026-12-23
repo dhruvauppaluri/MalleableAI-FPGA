@@ -37,6 +37,8 @@ class FakeCard:
 
     def register_write(self, offset, value):
         self.regs[offset] = value
+        if offset == f2.PRODUCER:
+            self.regs[f2.DOORBELL] = 40 + len(self.seen)
         if offset == f2.CONTROL:
             self.regs[f2.STATUS] = f2.HBM_READY | (f2.IN_RESET if value & 1 else 0)
             self.regs.update({f2.CONSUMER: 0, f2.PRODUCER: 0, f2.COMPLETIONS: 0, f2.SYNCS: 0})
@@ -72,7 +74,7 @@ class CardTests(unittest.TestCase):
                 result = card.collect()
                 self.assertEqual(tuple(fake.seen), self.commands)
                 self.assertEqual(result.observations, {'value': tuple(range(1020, 1028))})
-                self.assertEqual(result.cycles, ((1 << 32) + 400,) + (400,)*5)
+                self.assertEqual(result.cycles, ((1 << 32) + 360,) + (400,)*5)
 
     def test_refuses_what_cannot_run(self):
         with self.open(FakeCard()) as card:

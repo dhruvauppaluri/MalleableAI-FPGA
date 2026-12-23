@@ -30,7 +30,11 @@ Conditions for step 4:
   small, no predictor can help, and new runtime settings come first.
 - The gap on the card, not simulated cycles, decides whether the SSM is worth training.
 
-## F2 timing after Stage 1c
+Status, 2026-12-22: step 1 is met by [stage 1n](handoffs/38-timing-250mhz.md) with a 6 ps
+margin. Step 2 is [built and simulated](handoffs/39-f2-shell.md); timing in AWS's shell is
+open. Step 3 then follows [the image steps](F2_IMAGE_STEPS.md).
+
+## F2 timing after Stage 1c (superseded by handoff 38)
 
 Qwen3-size WNS is -1.466 ns at 4 ns after synthesis, with UltraRAM scratch
 ([handoff 37](handoffs/37-stage1c-pipelines.md)).

@@ -1,5 +1,7 @@
 # F2 Stage 1: bottlenecks and open issues before place and route (2026-12-19)
 
+> Historical. The core has since [met 4 ns after routing](handoffs/38-timing-250mhz.md).
+
 Branch `claude/f2-stage1-timing`. Everything here comes from **Vivado 2025.2
 out-of-context synthesis** of `v2_axi_top` for `xcvu47p-fsvh2892-2-e` at a 4 ns (250 MHz)
 constraint. **No placement, routing, F2 shell or board run has been done.** Every slack

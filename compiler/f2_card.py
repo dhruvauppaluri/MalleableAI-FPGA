@@ -181,6 +181,9 @@ class Card:
         self._stamps = []
         self._state = 'running'
         self._publish()
+        # Later refills move this stamp, so take the first one now.
+        read = self.windows.register_read
+        self._start = read(DOORBELL) | read(DOORBELL+4) << 32
 
     def _publish(self):
         if self._issued == len(self._commands):
@@ -236,7 +239,8 @@ class Card:
         for address in self._program.telemetry:
             row = words(address, 2*len(COUNTER_NAMES))
             snapshots.append({name: row[2*i] | row[2*i+1] << 32 for i, name in enumerate(COUNTER_NAMES)})
-        cycles = tuple(b-a for a, b in zip([0]+self._stamps, self._stamps))
+        # The first interval starts when the first commands were published.
+        cycles = tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
         return Result(observations, tuple(snapshots), cycles)
 
     def close(self):
