@@ -371,10 +371,10 @@ test-v2-seq: $(BUILD_DIR)/v2_scaled_head4_tb.out $(BUILD_DIR)/v2_scaled_head8_tb
 .PHONY: test-v2-hbm
 HBM_TB_RTL = $(V2_AXI_RTL) sim/v2_axi_top_tb.sv
 HBM_READER_CONFIGS := 4_32_16_1024_1 2_64_16_4096_1 8_32_64_2048_0 1_128_128_4096_0 8_128_128_4096_0
-test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(BUILD_DIR)/axi_lane_adapter_tb.out \
+test-v2-hbm: $(foreach c,$(HBM_READER_CONFIGS),$(BUILD_DIR)/hbm_reader_$(c).out) $(foreach n,1 2 4,$(BUILD_DIR)/axi_lane_adapter$(n)_tb.out) \
 		$(BUILD_DIR)/v2_hbm2_tb.out $(BUILD_DIR)/v2_hbm4_tb.out $(BUILD_DIR)/v2_hbm8_tb.out $(BUILD_DIR)/hbm32/Vv2_axi_top_tb $(BUILD_DIR)/hbm_bench_tb.out test-v2-seq
 	@for c in $(HBM_READER_CONFIGS); do $(VVP) $(BUILD_DIR)/hbm_reader_$$c.out +stall_mode=1 | grep -E '^PASS' || exit 1; done
-	$(VVP) $(BUILD_DIR)/axi_lane_adapter_tb.out | grep -E '^PASS'
+	@set -e; for n in 1 2 4; do $(VVP) $(BUILD_DIR)/axi_lane_adapter$${n}_tb.out | grep -E '^PASS'; done
 	$(VVP) $(BUILD_DIR)/hbm_bench_tb.out | grep -E '^(PASS|SWEEP)'
 	@for t in v2_hbm2 v2_hbm4 v2_hbm8; do for plus in +stream_directed +seq_directed; do \
 		$(CHECK_RTL) $(VVP) $(BUILD_DIR)/$${t}_tb.out $$plus > $(BUILD_DIR)/hbm_check.log 2>&1 || { cat $(BUILD_DIR)/hbm_check.log; exit 1; }; \
@@ -394,8 +394,8 @@ $(BUILD_DIR)/hbm_reader_%.out: rtl/memory/hbm_striped_reader.sv sim/hbm_striped_
 $(BUILD_DIR)/hbm_bench_tb.out: rtl/memory/hbm_bench.sv sim/hbm_bench_tb.sv | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s hbm_bench_tb -o $@ $^
 
-$(BUILD_DIR)/axi_lane_adapter_tb.out: rtl/memory/axi_lane_adapter.sv sim/axi_lane_adapter_tb.sv | $(BUILD_DIR)
-	$(IVERILOG) -g2012 -s axi_lane_adapter_tb -o $@ $^
+$(BUILD_DIR)/axi_lane_adapter%_tb.out: rtl/memory/axi_lane_adapter.sv sim/axi_lane_adapter_tb.sv | $(BUILD_DIR)
+	$(IVERILOG) -g2012 -s axi_lane_adapter_tb -P axi_lane_adapter_tb.RATIO=$* -o $@ $^
 
 $(BUILD_DIR)/v2_hbm2_tb.out: $(HBM_TB_RTL) | $(BUILD_DIR)
 	$(IVERILOG) -g2012 -s v2_axi_top_tb -P v2_axi_top_tb.HEAD_DIM=8 -P v2_axi_top_tb.SCRATCH_WORDS=8192 -P v2_axi_top_tb.AXI_WORDS=16384 \
@@ -546,7 +546,9 @@ formal-v2-multi: | $(BUILD_DIR)
 
 formal-v2-lanes: formal-v2-multi | $(BUILD_DIR)
 	@for config in 'hbm_lane_fabric -set LANES 1 -set GRANTS 4' \
-		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4' \
+		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 1' \
+		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 2' \
+		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 4' \
 		'hbm_striped_reader -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 -set OUTSTANDING 1 -set ORDER_DEPTH 4 -set LANE_FIFO 4'; do \
 		set -- $$config; top=$$1; shift; \
 		$(YOSYS) -q -l $(BUILD_DIR)/formal-$$top.log -p "read_verilog -formal -D SYNTHESIS -sv rtl/memory/$$top.sv; chparam -set ADDR_BITS 16 $$* $$top; prep -top $$top; memory_map; opt; async2sync; chformal -lower; sat -seq 10 -set-at 1 reset 1 -set-assumes -prove-asserts -verify" || exit 1; \
@@ -768,3 +770,44 @@ test-v2-local: test-v2-transport
 .PHONY: formal-v2-reader-witness formal-v2-reader-safety
 formal-v2-reader-witness formal-v2-reader-safety: | $(BUILD_DIR)
 	YOSYS="$(YOSYS)" sh verification/check_reader_depth.sh $(@:formal-v2-reader-%=%) "$(BUILD_DIR)"
+
+# ----- F2 shell (ADR-0017): host bridges, registers, ring and HBM ports -----
+F2_BRIDGE_RTL := rtl/f2/f2_host_bridge.sv rtl/f2/f2_word_bridge.sv rtl/memory/axi_lane_adapter.sv
+F2_CORE_RTL := $(V2_AXI_RTL) rtl/controller/command_ring.sv $(F2_BRIDGE_RTL) rtl/f2/f2_regs.sv rtl/f2/f2_core.sv
+F2_TB := rtl/f2/f2_address_map.svh sim/hbm_axi3_model.sv
+
+.PHONY: test-f2-bridges test-f2-core test-f2-core-qwen
+test-f2-bridges: $(BUILD_DIR)/f2_bridges/Vf2_bridges_tb
+	@set -e; for s in 0 1 2; do $(CHECK_RTL) $< +stall=$$s; done
+
+$(BUILD_DIR)/f2_bridges/Vf2_bridges_tb: $(F2_BRIDGE_RTL) $(F2_TB) sim/f2_bridges_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_bridges_tb \
+		--Mdir $(BUILD_DIR)/f2_bridges $(filter %.sv,$^)
+
+test-f2-core: $(BUILD_DIR)/f2_core8/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/f2_seq --head-dim 8 --kv-heads 2 \
+		--stream-bytes 128 --seq-engine --telemetry --decode-steps 3
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=0
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=1 +aborts=40
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=2 +aborts=10
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_seq +stall=1 +hbm_fault_port=3 +hbm_fault_after=100
+
+$(BUILD_DIR)/f2_core8/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb \
+		--Mdir $(BUILD_DIR)/f2_core8 $(filter %.sv,$^)
+
+# The product configuration: 128-wide heads, 1,024-slot ring.
+test-f2-core-qwen: $(BUILD_DIR)/f2_core128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/f2_qwen --corrected --stream-bytes 128
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/f2_qwen +stall=0
+
+$(BUILD_DIR)/f2_core128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GRING_LG=10 \
+		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_core128 $(filter %.sv,$^)
+
+test-rtl: test-f2-bridges test-f2-core
+
+# Sources of the F2 build, for f2/cl/setup_cl.sh.
+.PHONY: print-f2-rtl
+print-f2-rtl:
+	@echo $(F2_CORE_RTL)

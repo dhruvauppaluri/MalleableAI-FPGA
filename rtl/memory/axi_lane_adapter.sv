@@ -2,24 +2,25 @@
 
 // Width and protocol adapter for one HBM lane (ADR-0014, LANE_512_AXI4).
 //
-// Compute side: AXI4, 2*NARROW_BYTES-wide beats, bursts up to 4 KB.
+// Compute side: AXI4, RATIO*NARROW_BYTES-wide beats, bursts up to 4 KB.
 // HBM side: AXI3, NARROW_BYTES-wide beats (256-bit for an F2 pseudo-channel),
-// bursts of at most 16 beats.
+// bursts of at most 16 beats. RATIO is 1, 2 or 4.
 //
-// Reads: each wide burst becomes ceil(2*beats / 16) AXI3 bursts at consecutive
-// addresses; pairs of narrow beats are packed into wide beats (low half first)
-// and RLAST is raised on the original burst's last wide beat. Response codes
-// are OR-ed over the pair. Bursts are queued in order (one AXI ID), so R data
-// returns in issue order.
+// Reads: each wide burst becomes ceil(RATIO*beats / 16) AXI3 bursts at
+// consecutive addresses; RATIO narrow beats are packed into a wide beat (lowest
+// first) and RLAST is raised on the original burst's last wide beat. Response
+// codes are OR-ed over the narrow beats. Bursts are queued in order (one AXI
+// ID), so R data returns in issue order.
 //
-// Writes: each wide burst of up to 8 beats becomes one AXI3 burst of twice as
-// many narrow beats, low half first, with the strobes split accordingly; B is
-// passed back. AXI3 write interleaving is never used.
+// Writes: each wide burst of up to 16/RATIO beats becomes one AXI3 burst,
+// lowest part first, with the strobes split accordingly; B is passed back. AXI3
+// write interleaving is never used.
 //
-// The clock-domain crossing to the HBM port clock (up to 450 MHz on F2) is not
-// here: it is the vendor/AWS clock converter between this adapter and the port.
+// Both sides use one clock. The F2 shell runs the HBM ports at the 250 MHz core
+// clock (ADR-0017); a faster port clock needs a converter after this adapter.
 module axi_lane_adapter #(
     parameter integer NARROW_BYTES = 32,
+    parameter integer RATIO = 2,
     parameter integer ADDR_BITS = 34,
     parameter integer QUEUE = 8
 ) (
@@ -31,7 +32,7 @@ module axi_lane_adapter #(
     input wire [7:0] s_arlen,
     input wire s_arvalid,
     output wire s_arready,
-    output reg [16*NARROW_BYTES-1:0] s_rdata,
+    output reg [8*RATIO*NARROW_BYTES-1:0] s_rdata,
     output reg [1:0] s_rresp,
     output reg s_rlast,
     output reg s_rvalid,
@@ -40,8 +41,8 @@ module axi_lane_adapter #(
     input wire [7:0] s_awlen,
     input wire s_awvalid,
     output wire s_awready,
-    input wire [16*NARROW_BYTES-1:0] s_wdata,
-    input wire [2*NARROW_BYTES-1:0] s_wstrb,
+    input wire [8*RATIO*NARROW_BYTES-1:0] s_wdata,
+    input wire [RATIO*NARROW_BYTES-1:0] s_wstrb,
     input wire s_wlast,
     input wire s_wvalid,
     output wire s_wready,
@@ -77,6 +78,9 @@ module axi_lane_adapter #(
     output wire m_bready
 );
     localparam integer QPTR = $clog2(QUEUE);
+    localparam integer PB = RATIO > 1 ? $clog2(RATIO) : 1;
+    localparam [PB-1:0] LAST_PART = PB'(RATIO - 1);
+    initial if (RATIO != 1 && RATIO != 2 && RATIO != 4) $fatal(1, "RATIO must be 1, 2 or 4");
     assign m_arsize = $clog2(NARROW_BYTES);
     assign m_arburst = 2'b01;
     assign m_awsize = $clog2(NARROW_BYTES);
@@ -85,12 +89,12 @@ module axi_lane_adapter #(
     // ----- Read: split -----
     reg splitting;
     reg [ADDR_BITS-1:0] split_address;
-    reg [9:0] split_left;                          // narrow beats still to request
+    reg [10:0] split_left;                         // narrow beats still to request
     reg [8:0] wide_q [0:QUEUE-1];                  // wide beats per original burst
     reg [QPTR-1:0] q_head, q_tail;
     reg [QPTR:0] q_count;
     assign s_arready = !splitting && q_count < QUEUE;
-    wire [9:0] piece = split_left < 10'd16 ? split_left : 10'd16;
+    wire [10:0] piece = split_left < 11'd16 ? split_left : 11'd16;
     always @(posedge clk) begin
         if (reset) begin
             splitting <= 0;
@@ -100,7 +104,7 @@ module axi_lane_adapter #(
             if (s_arvalid && s_arready) begin
                 splitting <= 1;
                 split_address <= s_araddr;
-                split_left <= ({2'b0, s_arlen} + 10'd1) << 1;
+                split_left <= ({3'b0, s_arlen} + 11'd1) * 11'(RATIO);
                 wide_q[q_tail] <= {1'b0, s_arlen} + 9'd1;
                 q_tail <= q_tail + 1'b1;
             end
@@ -118,40 +122,47 @@ module axi_lane_adapter #(
         end
     end
 
-    // ----- Read: pack pairs of narrow beats into wide beats -----
-    reg half;                                      // low half held
-    reg [8*NARROW_BYTES-1:0] low;
-    reg [1:0] low_resp;
+    // ----- Read: pack narrow beats into wide beats -----
+    reg [PB-1:0] part;                             // narrow beats held of the next wide beat
+    reg [8*RATIO*NARROW_BYTES-1:0] held;
+    reg [1:0] held_resp;
     reg [8:0] wide_done;                           // wide beats delivered of the head burst
-    // Ready for a narrow beat if the low half is free, or the wide output slot is.
-    assign m_rready = !half || !s_rvalid || s_rready;
+    // Ready for a narrow beat unless it completes a wide beat with nowhere to go.
+    assign m_rready = part != LAST_PART || !s_rvalid || s_rready;
     wire narrow_beat = m_rvalid && m_rready;
+    wire wide_beat = narrow_beat && part == LAST_PART;
+    reg [8*RATIO*NARROW_BYTES-1:0] packed_beat;
+    always @* begin
+        packed_beat = held;
+        packed_beat[part*8*NARROW_BYTES +: 8*NARROW_BYTES] = m_rdata;
+    end
     always @(posedge clk) begin
+        if (narrow_beat) begin
+            held <= packed_beat;
+            held_resp <= part == 0 ? m_rresp : held_resp | m_rresp;
+        end
+        if (wide_beat) begin
+            s_rdata <= packed_beat;
+            s_rresp <= part == 0 ? m_rresp : held_resp | m_rresp;
+            s_rlast <= wide_done + 1'b1 == wide_q[q_head];
+        end
         if (reset) begin
-            half <= 0;
+            part <= 0;
             s_rvalid <= 0;
             q_head <= 0;
             wide_done <= 0;
         end else begin
             if (s_rvalid && s_rready)
                 s_rvalid <= 0;
-            if (narrow_beat) begin
-                if (!half) begin
-                    low <= m_rdata;
-                    low_resp <= m_rresp;
-                    half <= 1;
-                end else begin
-                    s_rdata <= {m_rdata, low};
-                    s_rresp <= low_resp | m_rresp;
-                    s_rvalid <= 1;
-                    half <= 0;
-                    s_rlast <= wide_done + 1'b1 == wide_q[q_head];
-                    if (wide_done + 1'b1 == wide_q[q_head]) begin
-                        wide_done <= 0;
-                        q_head <= q_head + 1'b1;
-                    end else
-                        wide_done <= wide_done + 1'b1;
-                end
+            if (narrow_beat)
+                part <= part == LAST_PART ? '0 : part + 1'b1;
+            if (wide_beat) begin
+                s_rvalid <= 1;
+                if (wide_done + 1'b1 == wide_q[q_head]) begin
+                    wide_done <= 0;
+                    q_head <= q_head + 1'b1;
+                end else
+                    wide_done <= wide_done + 1'b1;
             end
         end
     end
@@ -160,13 +171,13 @@ module axi_lane_adapter #(
             q_count <= 0;
         else
             q_count <= q_count + ((s_arvalid && s_arready) ? 1'b1 : 1'b0) -
-                       ((narrow_beat && half && wide_done + 1'b1 == wide_q[q_head]) ? 1'b1 : 1'b0);
+                       ((wide_beat && wide_done + 1'b1 == wide_q[q_head]) ? 1'b1 : 1'b0);
     end
 
-    // ----- Write: one AXI3 burst of 2*(len+1) narrow beats -----
+    // ----- Write: one AXI3 burst of RATIO*(len+1) narrow beats -----
     reg aw_busy;                                   // an AW was issued; W beats in progress
     reg wait_b;                                    // last data accepted, response pending
-    reg w_high;                                    // sending the high half of a wide beat
+    reg [PB-1:0] w_part;                           // narrow beat of the wide beat being sent
     assign s_awready = !aw_busy && !m_awvalid;
     always @(posedge clk) begin
         if (reset) begin
@@ -176,7 +187,7 @@ module axi_lane_adapter #(
             if (s_awvalid && s_awready) begin
                 m_awvalid <= 1;
                 m_awaddr <= s_awaddr;
-                m_awlen <= {s_awlen[2:0], 1'b1};      // 2*(len+1) - 1, len <= 7
+                m_awlen <= 4'((s_awlen + 8'd1) * RATIO - 1);
                 aw_busy <= 1;
             end else if (m_awvalid && m_awready)
                 m_awvalid <= 0;
@@ -191,15 +202,15 @@ module axi_lane_adapter #(
             wait_b <= 1;
     end
     assign m_wvalid = s_wvalid && aw_busy && !wait_b;
-    assign m_wdata = w_high ? s_wdata[8*NARROW_BYTES +: 8*NARROW_BYTES] : s_wdata[0 +: 8*NARROW_BYTES];
-    assign m_wstrb = w_high ? s_wstrb[NARROW_BYTES +: NARROW_BYTES] : s_wstrb[0 +: NARROW_BYTES];
-    assign m_wlast = w_high && s_wlast;
-    assign s_wready = aw_busy && !wait_b && m_wready && w_high;
+    assign m_wdata = s_wdata[w_part*8*NARROW_BYTES +: 8*NARROW_BYTES];
+    assign m_wstrb = s_wstrb[w_part*NARROW_BYTES +: NARROW_BYTES];
+    assign m_wlast = w_part == LAST_PART && s_wlast;
+    assign s_wready = aw_busy && !wait_b && m_wready && w_part == LAST_PART;
     always @(posedge clk) begin
         if (reset)
-            w_high <= 0;
+            w_part <= 0;
         else if (m_wvalid && m_wready)
-            w_high <= !w_high;
+            w_part <= w_part == LAST_PART ? '0 : w_part + 1'b1;
     end
     assign s_bvalid = m_bvalid;
     assign s_bresp = m_bresp;
@@ -211,24 +222,34 @@ module axi_lane_adapter #(
     reg write_open, address_pending;
     reg [ADDR_BITS-1:0] write_address;
     reg [3:0] write_len;
-    reg [8*NARROW_BYTES-1:0] low;
-    reg [NARROW_BYTES-1:0] low_mask;
+    reg [1:0] write_phase;                         // narrow beats sent of the wide beat
+    reg [8*RATIO*NARROW_BYTES-1:0] sent;
+    reg [RATIO*NARROW_BYTES-1:0] sent_mask;
+    reg [8*RATIO*NARROW_BYTES-1:0] sent_next;
+    reg [RATIO*NARROW_BYTES-1:0] sent_mask_next;
+    always @* begin
+        sent_next = sent;
+        sent_mask_next = sent_mask;
+        sent_next[write_phase*8*NARROW_BYTES +: 8*NARROW_BYTES] = m_wdata;
+        sent_mask_next[write_phase*NARROW_BYTES +: NARROW_BYTES] = m_wstrb;
+    end
     always @(posedge clk) begin
         if (reset) begin
             write_left <= 0;
             write_open <= 0;
+            write_phase <= 0;
             address_pending <= 0;
         end else begin
             if (!$past(reset) && $past(s_wvalid && !s_wready))
                 assume (s_wvalid && $stable({s_wdata,s_wstrb,s_wlast}));
             if (s_awvalid && s_awready) begin
-                assume (s_awlen <= 7);
-                assume (s_awaddr[11:0] + (s_awlen + 1)*2*NARROW_BYTES <= 4096);
+                assume ((s_awlen + 1)*RATIO <= 16);
+                assume (s_awaddr[11:0] + (s_awlen + 1)*RATIO*NARROW_BYTES <= 4096);
                 assert (!write_open);
                 write_open <= 1;
-                write_left <= (s_awlen + 1)*2;
+                write_left <= (s_awlen + 1)*RATIO;
                 write_address <= s_awaddr;
-                write_len <= 2*s_awlen + 1;
+                write_len <= RATIO*(s_awlen + 1) - 1;
                 address_pending <= 1;
             end
             assert (m_awvalid == address_pending);
@@ -237,20 +258,20 @@ module axi_lane_adapter #(
                 if (m_awready) address_pending <= 0;
             end
             if (s_wvalid && write_left != 0)
-                assume (s_wlast == (write_left <= 2));
+                assume (s_wlast == (write_left <= RATIO));
             if (m_wvalid) begin
                 assert (write_left != 0);
                 assert (m_wlast == (write_left == 1));
             end
-            assert ((s_wready && s_wvalid) == (m_wvalid && m_wready && write_left[0]));
+            assert ((s_wready && s_wvalid) == (m_wvalid && m_wready && write_phase == RATIO - 1));
             if (m_wvalid && m_wready) begin
                 write_left <= write_left - 1;
-                if (write_left[0]) begin
-                    assert ({m_wdata,low} == s_wdata);
-                    assert ({m_wstrb,low_mask} == s_wstrb);
-                end else begin
-                    low <= m_wdata;
-                    low_mask <= m_wstrb;
+                sent <= sent_next;
+                sent_mask <= sent_mask_next;
+                write_phase <= write_phase == RATIO - 1 ? 0 : write_phase + 1;
+                if (write_phase == RATIO - 1) begin
+                    assert (sent_next == s_wdata);
+                    assert (sent_mask_next == s_wstrb);
                 end
             end
             if (m_bvalid) begin
@@ -262,36 +283,40 @@ module axi_lane_adapter #(
 
     // Fabric sinks always accept wide reads. Upstream bursts are AXI legal.
     reg [12:0] credit;
-    reg [8*NARROW_BYTES-1:0] previous;
-    reg odd;
+    reg [1:0] read_phase;                          // narrow beats received of the wide beat
+    reg [8*RATIO*NARROW_BYTES-1:0] received, received_next;
+    always @* begin
+        received_next = received;
+        received_next[read_phase*8*NARROW_BYTES +: 8*NARROW_BYTES] = m_rdata;
+    end
     always @(posedge clk) begin
         if (reset) begin
             credit <= 0;
-            odd <= 0;
+            read_phase <= 0;
         end else begin
             assume (s_rready);
             assert (m_rready);
             if (s_arvalid)
-                assume (s_araddr[11:0] + (s_arlen + 1) * 2 * NARROW_BYTES <= 4096);
+                assume (s_araddr[11:0] + (s_arlen + 1) * RATIO * NARROW_BYTES <= 4096);
             if (m_arvalid)
                 assert (m_araddr[11:0] + (m_arlen + 1) * NARROW_BYTES <= 4096);
             credit <= credit + ((m_arvalid && m_arready) ? m_arlen + 1 : 0) - narrow_beat;
             if (narrow_beat) begin
                 assume (credit != 0);
-                previous <= m_rdata;
-                odd <= !odd;
+                received <= received_next;
+                read_phase <= read_phase == RATIO - 1 ? 0 : read_phase + 1;
             end
             if (!$past(reset)) begin
-                assert (s_rvalid == $past(odd && narrow_beat));
+                assert (s_rvalid == $past(read_phase == RATIO - 1 && narrow_beat));
                 if (s_rvalid)
-                    assert (s_rdata == {$past(m_rdata), $past(previous)});
+                    assert (s_rdata == $past(received_next));
             end
         end
     end
 `endif
 `ifndef SYNTHESIS
     always @(posedge clk)
-        if (!reset && s_awvalid && s_awready && s_awlen > 7)
-            $fatal(1, "axi_lane_adapter: write bursts are limited to 8 wide beats");
+        if (!reset && s_awvalid && s_awready && (s_awlen + 1) * RATIO > 16)
+            $fatal(1, "axi_lane_adapter: a write burst must fit in 16 narrow beats");
 `endif
 endmodule

@@ -1,12 +1,12 @@
 `timescale 1ns/1ps
 
-// axi_lane_adapter: 512-bit AXI4 compute side to 256-bit AXI3 HBM side.
-// Random read bursts (1..64 wide beats, 4 KB-safe) must return the right wide
+// axi_lane_adapter: RATIO*256-bit AXI4 compute side to 256-bit AXI3 HBM side.
+// Random read bursts (up to 4 KB, never crossing 4 KB) must return the right wide
 // beats with RLAST on the last; every narrow burst must be at most 16 beats
-// and contiguous. Random writes of 1..8 wide beats with random word strobes
+// and contiguous. Random writes of up to 16 narrow beats with random word strobes
 // must update exactly the strobed words. Random stalls on both sides.
-module axi_lane_adapter_tb;
-    localparam integer NB = 32, WB = 64, AB = 34, MEM_WORDS = 1 << 16;
+module axi_lane_adapter_tb #(parameter integer RATIO = 2);
+    localparam integer NB = 32, WB = NB * RATIO, AB = 34, MEM_WORDS = 1 << 16;
     reg clk = 0;
     always #5 clk = !clk;
     reg reset = 1;
@@ -31,7 +31,7 @@ module axi_lane_adapter_tb;
     wire [NB-1:0] m_wstrb;
     reg [1:0] m_rresp = 0, m_bresp = 0;
 
-    axi_lane_adapter #(.NARROW_BYTES(NB), .ADDR_BITS(AB)) dut (.*);
+    axi_lane_adapter #(.NARROW_BYTES(NB), .RATIO(RATIO), .ADDR_BITS(AB)) dut (.*);
 
     reg [31:0] memory [0:MEM_WORDS-1];
     reg [31:0] lfsr = 32'h7f4a7c15;
@@ -205,16 +205,16 @@ module axi_lane_adapter_tb;
         reset = 0;
         adjacent_writes();
         for (t = 0; t < 300; t = t + 1) begin
-            beats = 1 + $urandom % 64;
+            beats = 1 + $urandom % (4096 / WB);
             a = ($urandom % (MEM_WORDS * 4 - 8192)) & ~(WB - 1);
             if ((a & 4095) + beats * WB > 4096) a = a & ~4095;
             wide_read(a, beats);
             if (t % 3 == 0) begin
-                beats = 1 + $urandom % 8;
+                beats = 1 + $urandom % (16 / RATIO);
                 wide_write(($urandom % (MEM_WORDS * 4 - 8192)) & ~(WB - 1) & ~4095, beats);
             end
         end
-        $display("PASS: axi_lane_adapter 512-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 random strobed writes and adjacent writes under delayed B");
+        $display("PASS: axi_lane_adapter %0d-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 random strobed writes and adjacent writes under delayed B", 8*WB);
         $finish;
     end
 endmodule
