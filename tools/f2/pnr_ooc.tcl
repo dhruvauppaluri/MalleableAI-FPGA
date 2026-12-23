@@ -1,13 +1,15 @@
 # Out-of-context place and route of a synthesised v2_axi_top checkpoint.
 #
 #   vivado -mode batch -source tools/f2/pnr_ooc.tcl -log pnr.log -journal pnr.jou \
-#          -tclargs SYNTH_DCP [-out DIR] [-clock_ns 5.0] [-io_ns 1.0] [-route 1]
+#          -tclargs SYNTH_DCP [-out DIR] [-clock_ns 5.0] [-io_ns 1.0] [-route 1] [-explore 0]
 #
 # Measures wire delay and SLR crossings before the F2 shell exists. The result is
 # not a shipping build: there is no shell, HBM controller, floorplan or real clock
 # source. -io_ns is the delay assumed outside every port in both directions. Port
 # locations are unknown here, so register-to-register timing is reported apart and
 # port hold checks are cut. -route 0 stops after placement, which is enough to rank paths.
+# -explore 1 uses the timing-driven directives and runs phys_opt_design again after
+# routing; it takes longer and gives a second sample of the same netlist.
 #
 # Written to DIR: timing_place.rpt, paths_place.tsv, slr.rpt, congestion.rpt and
 # v2_axi_top_placed.dcp after placement; after routing timing_summary.rpt,
@@ -19,12 +21,14 @@ set out_dir [pwd]
 set clock_ns 5.0
 set io_ns 1.0
 set route 1
+set explore 0
 foreach {name value} [lrange $argv 1 end] {
     switch -exact -- $name {
         -out { set out_dir [file normalize $value] }
         -clock_ns { set clock_ns $value }
         -io_ns { set io_ns $value }
         -route { set route $value }
+        -explore { set explore $value }
         default { error "unknown option $name" }
     }
 }
@@ -71,7 +75,7 @@ puts $log "checkpoint $dcp\nclock_ns $clock_ns\nio_ns $io_ns\nvivado [version -s
 stage synth
 opt_design
 stage opt
-place_design
+if {$explore} {place_design -directive ExtraTimingOpt} else {place_design}
 stage place
 report_utilization -slr -file slr.rpt
 report_design_analysis -congestion -file congestion.rpt
@@ -83,10 +87,19 @@ if {!$route} {
     close $log
     exit 0
 }
-phys_opt_design
-stage phys_opt
-route_design
-stage route
+if {$explore} {
+    phys_opt_design -directive AggressiveExplore
+    stage phys_opt
+    route_design -directive AggressiveExplore
+    stage route
+    phys_opt_design -directive AggressiveExplore
+    stage post_route_phys_opt
+} else {
+    phys_opt_design
+    stage phys_opt
+    route_design
+    stage route
+}
 
 report_timing_summary -file timing_summary.rpt
 report_timing -from [all_registers] -to [all_registers] -max_paths 20 -nworst 1 -file timing_reg2reg.rpt
