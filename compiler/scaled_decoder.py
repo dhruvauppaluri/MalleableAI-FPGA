@@ -391,6 +391,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         quick_input, picked = scratch(held * QUICK // 4), scratch(batch)
         # A pick reads whole beats of 1,024 bytes.
         exact_input = packed_input if d == 1024 else scratch(256)
+    if guesser is not None and guesser.middles:
+        if guesser.middles[-1] >= layers:
+            raise ValueError('a guesser reads states between layers')
+        unit_gains = scratch(d)
+        middle = {layer: (scratch(d // 4), scratch(1)) for layer in guesser.middles}      # bytes, their step
     hidden = [per_token(d), per_token(d)]
     norm = per_token(d)
     residual = per_token(d)
@@ -572,6 +577,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             # The host fills the last record to guess a token of its own choice.
             guess_records = external(np.concatenate((records[list(guesser.words)], np.zeros_like(records[:1]))))
             guess_gains = {name: external(gains_of) for name, gains_of in guesser.constants.items()}
+            if guesser.middles:
+                load('guesser.unit', guess_gains['unit'], unit_gains, d)
             outcome_address = external([0] * 4, align=64)
     else:
         embedding_address = constant('model.embed_tokens.weight')
@@ -685,6 +692,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         multiply('hidden', packed_input, step, workspace)
         multiply('token', low_input, low_step, workspace + d)
         vector(prefix + 'guesser.sum', 'scaled_residual', workspace, state, d, auxiliary=workspace + d)
+        for layer in guesser.middles:
+            multiply(f'middle{layer}', *middle[layer], workspace)
+            vector(f'{prefix}guesser.sum{layer}', 'scaled_residual', state, state, d, auxiliary=workspace)
         normalized('first', state)
         step_of('gate_input', norm[0])
         multiply('gate', packed_input, step, workspace)
@@ -903,6 +913,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 vector(names[b] + 'output', 'scaled_residual', residual[b], outputs[b], d,
                        auxiliary=projected + b * d)
             observe_each([n + 'output' for n in names], outputs, d)
+            if guesser is not None and turn >= prompt_groups - 1 and layer + 1 in guesser.middles:
+                source, scale = middle[layer + 1]      # one position a side
+                vector(names[-1] + 'guesser.unit', 'scaled_rmsnorm', outputs[0], norm[0], d, auxiliary=unit_gains, extra=epsilon)
+                vector(names[-1] + 'guesser.middle', 'scaled_quantize', norm[0], source, d, auxiliary=scale)
 
         normalize([p + 'model.norm.weight' for p in prefixes], hidden[layers % 2], gain_final, count,
                   loaded=wide)

@@ -15,7 +15,13 @@ CONFIG = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
 SYNC = 5
 
 
-def workload(prompt=(1, 7, 11, 3), steps=12, words=20, kv_heads=1, vocab=32, two_stage=False):
+def guess_after(guesser, model, token):
+    """The guess for what follows the token that `model` just picked."""
+    return guesser.guess(model.trace['model.norm.weight'], model.constants['model.embed_tokens.weight'][token],
+                         {layer: model.trace[f'model.layers.{layer - 1}.output'] for layer in guesser.middles})
+
+
+def workload(prompt=(1, 7, 11, 3), steps=12, words=20, kv_heads=1, vocab=32, two_stage=False, middles=()):
     """A synthetic model with a byte cache, and a guesser that is right about half the time."""
     spec = _spec(n_layers=2, d_model=64, d_ff=96, n_heads=2, n_kv_heads=kv_heads, head_dim=32, vocab=vocab, seq=64)
     spec.update(qk_norm=True, residual_projection=True, weight_correction=False, compact_tied=True,
@@ -30,6 +36,7 @@ def workload(prompt=(1, 7, 11, 3), steps=12, words=20, kv_heads=1, vocab=32, two
         spec['head_basis'] = np.linalg.qr(random.normal(size=(64, 64)))[0][:, :40] @ random.normal(size=(40, 256)) / 16
     tensors = {name: random.normal(size=(words if name == 'words' else 64, 64)) * 0.2 for name in MATRICES}
     tensors.update(first=np.ones(64), last=np.linspace(0.5, 1.5, 64))
+    tensors.update({f'middle{layer}': random.normal(size=(64, 64)) * 0.2 for layer in middles})
     order = [int(w) for w in random.permutation(vocab)[:words]]
     model = ScaledIntegerDecoder(spec, weights)
     guesser = GuesserReference(tensors, order, model.epsilon)
@@ -39,7 +46,7 @@ def workload(prompt=(1, 7, 11, 3), steps=12, words=20, kv_heads=1, vocab=32, two
         model.step(text[position])
         if position + 1 >= len(prompt):
             text.append(model.token)
-            guesser.guess(model.trace['model.norm.weight'], model.constants['model.embed_tokens.weight'][text[-1]])
+            guess_after(guesser, model, text[-1])
             inputs.append(guesser.trace['last'] / 65536)
     wanted = [order.index(token) if token in order and random.random() < 0.6 else int(random.integers(words))
               for token in text[len(prompt) + 1:]]
@@ -53,10 +60,9 @@ def expected_run(spec, weights, guesser, prompt, tokens, copied=None):
     text, guesses = list(prompt), {}
     for position in range(len(prompt) + tokens):
         model.step(text[position])
-        hidden = model.trace['model.norm.weight']
         if position + 1 >= len(prompt):
             text.append(model.token)
-            guesses[position + 1] = guesser.words[guesser.guess(hidden, model.constants['model.embed_tokens.weight'][text[-1]])]
+            guesses[position + 1] = guesser.words[guess_after(guesser, model, text[-1])]
     kinds, position = [], len(prompt)
     while position < len(prompt) + tokens:         # guesses[p] is for the token after position p
         network = guess = guesses[position]

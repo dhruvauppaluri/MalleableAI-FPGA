@@ -38,11 +38,13 @@ def reference(args):
     model = ScaledIntegerDecoder(spec, weights)
     if args.native:
         model.native_projection = native_projection(args.native)
-    tokens, picked, hidden, start = list(prompt), [], [], time.time()
+    tokens, picked, hidden, middle, start = list(prompt), [], [], [], time.time()
     for position in range(count):
         logits, _ = model.step(tokens[position])
         picked.append(int(np.argmax(logits)))
         hidden.append(np.asarray(model.trace['model.norm.weight']).reshape(-1))
+        if args.middle:
+            middle.append(np.asarray(model.trace[f'model.layers.{args.middle - 1}.output']).reshape(-1))
         if position + 1 >= len(prompt):
             tokens.append(picked[-1])
         model.trace.clear()
@@ -51,7 +53,8 @@ def reference(args):
             print(position + 1, 'of', count, round(time.time() - start), 's', flush=True)
     cache = np.array([[np.asarray(x) for x in entries] for entries in model.cache])
     np.savez(args.output, prompt=prompt, picked=picked, hidden=np.array(hidden, np.int32), cache=cache,
-             plain=args.plain_weights, bytes=args.shifts is not None)
+             plain=args.plain_weights, bytes=args.shifts is not None,
+             **({f'middle{args.middle}': np.array(middle, np.int32)} if args.middle else {}))
 
 
 def turns_of(text, prompt, count, guesses):
@@ -116,6 +119,7 @@ def main():
     first.add_argument('--decode-steps', type=int, default=160)
     first.add_argument('--native', type=Path)
     first.add_argument('--plain-weights', action='store_true')
+    first.add_argument('--middle', type=int, help='also save the state after this layer, for a guesser that reads it')
     second = commands.add_parser('program')
     second.add_argument('reference', type=Path)
     second.add_argument('--guesses', type=Path)

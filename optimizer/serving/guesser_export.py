@@ -1,10 +1,11 @@
-"""Turn a guesser of short_study.py into the tensors of compiler/guesser.py, and check it.
+"""Turn a guesser of short_study.py or guesser_train.py into the tensors of compiler/guesser.py, and check it.
 
-  python -m optimizer.serving.guesser_export export MODEL.pt OUT.npz --checkpoint DIR [--words N]
+  python -m optimizer.serving.guesser_export export MODEL.pt OUT.npz --checkpoint DIR [--words N] [--middle 21]
   python -m optimizer.serving.guesser_export check GUESSER.npz REF.npz... --checkpoint DIR
 
 `check` runs the exact integer guesser over references of tools/f2/text_run.py: the share of right
-guesses, and the decode steps live guessing takes for each text.
+guesses, and the decode steps live guessing takes for each text. A guesser that reads the state after an
+inner layer needs references made with the same --middle.
 """
 import argparse
 from pathlib import Path
@@ -24,7 +25,7 @@ def embedding_of(checkpoint):
 
 def load(path, epsilon):
     data = np.load(path)
-    return GuesserReference({name: data[name] for name in (*MATRICES, *NORMS)}, data['ids'], epsilon)
+    return GuesserReference({name: data[name] for name in data.files if name != 'ids'}, data['ids'], epsilon)
 
 
 def export(args):
@@ -37,6 +38,8 @@ def export(args):
     tensors = {name: state[f'{source}.weight'] for name, source in NAMES.items()}
     tensors['hidden'] = tensors['hidden'] / saved['scale']
     tensors['token'] = tensors['token'] / spread
+    if 'middle.weight' in state:
+        tensors[f'middle{args.middle}'] = state['middle.weight']
     tensors['words'] = embedding[ids] / spread @ state['out.weight']
     tensors.update(first=state['first.weight'], last=state['last.weight'])
     np.savez(args.output, ids=ids, **{name: value.astype(np.float32) for name, value in tensors.items()})
@@ -55,7 +58,8 @@ def follow(guesses, text, start, count):
 def guesses_of(guesser, data, table):
     prompt, picked = data['prompt'].tolist(), data['picked'].tolist()
     text = prompt + picked[len(prompt) - 1:]
-    return text, {p + 1: guesser.words[guesser.guess(data['hidden'][p], np.rint(table[text[p + 1]] * 65536).astype(np.int32))]
+    return text, {p + 1: guesser.words[guesser.guess(data['hidden'][p], np.rint(table[text[p + 1]] * 65536).astype(np.int32),
+                                                     {layer: data[f'middle{layer}'][p] for layer in guesser.middles})]
                   for p in range(len(prompt) - 1, len(picked) - 1)}
 
 
@@ -80,6 +84,7 @@ def main():
     first.add_argument('model', type=Path)
     first.add_argument('output', type=Path)
     first.add_argument('--words', type=int, default=4096)
+    first.add_argument('--middle', type=int, default=21, help='the inner layer the model was trained with')
     second.add_argument('guesser', type=Path)
     second.add_argument('references', type=Path, nargs='+')
     for each in (first, second):

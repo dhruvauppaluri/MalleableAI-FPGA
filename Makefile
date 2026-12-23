@@ -865,7 +865,7 @@ test-f2-lanes: $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
 
 # Guesses made on the chip and steps chosen by the card driver while it runs (ADR-0023).
 .PHONY: test-f2-live $(LIVE)
-LIVE := $(foreach s,0 2,$(foreach c,0 1 2 6 7,live-$(s)-$(c)))
+LIVE := $(foreach s,0 2,$(foreach c,0 1 2 6 7 16,live-$(s)-$(c)))
 test-f2-live: $(LIVE)
 $(LIVE): $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
@@ -881,7 +881,7 @@ $(BUILD_DIR)/f2_lanes_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 
 # The same with the two-stage output head (ADR-0024); case 14 also copies guesses.
 .PHONY: test-f2-pick $(PICKS)
-PICKS := $(foreach r,0-9 0-11 2-10 2-14,pick-$(r))
+PICKS := $(foreach r,0-9 0-11 2-10 2-14 0-25 2-30,pick-$(r))
 test-f2-pick: $(PICKS)
 $(PICKS): $(BUILD_DIR)/f2_pick/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
