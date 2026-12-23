@@ -36,6 +36,10 @@ those counters: matrix work is 85 to 90% of a decode step and is never starved. 
 setting that leaves matrix work alone can therefore gain at most about 1.17x on this
 workload. A wider matrix engine is the larger lever for tokens/s.
 
+Later on 2026-12-23 the compiler alone raised that to 24.1 tokens/s on the same image, and the
+owner put the wider engine ahead of step 4 ([ADR-0018](../adr/0018-wide-weight-engine.md)).
+It passes the full regression and is being placed. It has not run on the card yet.
+
 ## F2 timing after Stage 1c (superseded by handoff 38)
 
 Qwen3-size WNS is -1.466 ns at 4 ns after synthesis, with UltraRAM scratch

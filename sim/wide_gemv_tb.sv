@@ -4,7 +4,7 @@
 // scales and steps, ports that answer independently, overflow, bad metadata and
 // bad reads. After every failure the next command must be right.
 module wide_gemv_tb;
-    parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400;
+    parameter integer PORTS = 32, INPUTS = 2, READ_WORDS = 8, RUNS = 400, READ_LATENCY = 1;
     localparam integer GROUP = 8 * PORTS, SCRATCH = 65536, BEATS = 8192;
     reg clk = 0;
     always #2 clk = !clk;
@@ -14,7 +14,8 @@ module wide_gemv_tb;
     reg [7:0] inputs = 0;
     wire done, error, busy, stalled, beat, write_enable;
     wire [16*READ_WORDS-1:0] read_address;
-    reg [32*READ_WORDS-1:0] read_data;
+    reg [32*READ_WORDS-1:0] read_data, read_now, read_late;
+    always @* for (int rn = 0; rn < READ_WORDS; rn++) read_now[32*rn +: 32] = scratch[read_address[16*rn +: 16]];
     wire [15:0] write_address;
     wire [3:0] write_mask;
     wire [127:0] write_data;
@@ -23,12 +24,13 @@ module wide_gemv_tb;
     wire [PORTS-1:0] arvalid;
     reg [PORTS-1:0] arready = 0, rerror = 0, rlast = 0, rvalid = 0;
     reg [PORTS*256-1:0] rdata = 0;
-    wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS)) dut (.*);
+    wide_gemv #(.PORTS(PORTS), .INPUTS(INPUTS), .READ_WORDS(READ_WORDS), .READ_LATENCY(READ_LATENCY)) dut (.*);
 
     reg [31:0] scratch [0:SCRATCH-1];
     integer w, writes = 0;
     always @(posedge clk) begin
-        for (w = 0; w < READ_WORDS; w = w + 1) read_data[32*w +: 32] <= scratch[read_address[16*w +: 16]];
+        read_data <= READ_LATENCY == 1 ? read_now : read_late;
+        read_late <= read_now;
         if (write_enable) begin
             for (w = 0; w < 4; w = w + 1)
                 if (write_mask[w]) begin

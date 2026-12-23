@@ -216,6 +216,15 @@ module v2_axi_top #(
     // Each lane reads gate, up and an independently indexed exponential.
     // RoPE reuses the same ports for input, cosine and sine.
     localparam integer RPORTS = 3 * VECTOR_LANES;
+    // With one lane a bank, a group of lanes that reads consecutive words needs one
+    // copy of the scratch. Only the sigmoid table lookups (port C) need more.
+    localparam integer SCRATCH_SHARE = WIDE_PORTS != 0 && VECTOR_LANES == SCRATCH_BANKS ? VECTOR_LANES : 1;
+    // Such a scratch registers each bank's word before the lanes pick theirs, so
+    // read data comes a cycle later (SCRATCH_LATENCY from address to rq_*).
+    localparam integer SCRATCH_PIPE = SCRATCH_SHARE > 1;
+    localparam integer SCRATCH_LATENCY = 1 + SCRATCH_PIPE;
+    // The matrix engine, the KV append and the argmax read at most eight words a cycle.
+    localparam integer READ_LANES = VECTOR_LANES > 8 ? 8 : VECTOR_LANES;
     wire [16*RPORTS-1:0] scratch_raddr;
     wire [32*RPORTS-1:0] scratch_rdata;
     wire [31:0] rd_a0 = scratch_rdata[0 +: 32];
@@ -261,8 +270,8 @@ module v2_axi_top #(
     // Argmax: VECTOR_LANES words a cycle. Read issue (row), registered words, three
     // rounds of pairwise maxima that keep the lower index on a tie, then one
     // compare per cycle with the running maximum, which feeds only itself.
-    reg arg_issued, arg_read;
-    reg [15:0] arg_read_row;
+    reg arg_issued, arg_read, arg_ask;             // arg_ask: one more cycle for the slower scratch
+    reg [15:0] arg_read_row, arg_ask_row;
     reg [4:0] arg_flow;                            // valid, by stage
     reg [3:0] arg_final;
     reg [15:0] arg_rows [0:3];
@@ -278,16 +287,18 @@ module v2_axi_top #(
     integer ag;
     reg arg_upper;
     always @(posedge clk) begin
-        arg_read <= !reset && state == VECTOR_ARGMAX && !arg_issued;
+        arg_ask <= !reset && state == VECTOR_ARGMAX && !arg_issued;
+        arg_ask_row <= row;
+        arg_read <= SCRATCH_PIPE != 0 ? arg_ask && !reset : !reset && state == VECTOR_ARGMAX && !arg_issued;
         arg_flow <= reset ? 5'd0 : {arg_flow[3:0], arg_read};
-        arg_read_row <= row;
+        arg_read_row <= SCRATCH_PIPE != 0 ? arg_ask_row : row;
         arg_rows[0] <= arg_read_row;
         arg_rows[1] <= arg_rows[0];
         arg_rows[2] <= arg_rows[1];
-        arg_final <= {arg_final[2:0], {1'b0, arg_read_row} + 17'(VECTOR_LANES) >= {1'b0, rows}};
+        arg_final <= {arg_final[2:0], {1'b0, arg_read_row} + 17'(READ_LANES) >= {1'b0, rows}};
         for (ag = 0; ag < 8; ag = ag + 1) begin
-            arg_word[ag] <= scratch_rdata_q[32*(ag % VECTOR_LANES) +: 32];
-            arg_on[ag] <= ag < VECTOR_LANES && {1'b0, arg_read_row} + 17'(ag) < {1'b0, rows};
+            arg_word[ag] <= scratch_rdata_q[32*(ag % READ_LANES) +: 32];
+            arg_on[ag] <= ag < READ_LANES && {1'b0, arg_read_row} + 17'(ag) < {1'b0, rows};
         end
         for (ag = 0; ag < 4; ag = ag + 1) begin
             arg_upper = arg_on[2*ag+1] && arg_word[2*ag+1] > arg_word[2*ag];
@@ -379,11 +390,12 @@ module v2_axi_top #(
     reg gather_shape_ok, gather_head;
     reg [31:0] gather_index;
     reg [63:0] gather_address, gather_start, gather_offset;
-    reg gather_row_ok, gather_second;
+    reg gather_row_ok, gather_second, gather_waited;
     wire [63:0] header_bytes = ({32'b0, gather_index} / (STREAM_BYTES/4) + 1) * STREAM_BYTES;
     always @(posedge clk) begin
         gather_index <= rq_a0;
         gather_second <= !reset && state == GATHER_ADDRESS && !gather_second;
+        gather_waited <= state == GATHER_INDEX;    // the index stays addressed, so it is ready by then
         gather_start <= {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0);
         gather_offset <= {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
         gather_address <= gather_start + gather_offset;
@@ -506,7 +518,7 @@ module v2_axi_top #(
     axi_slice #(.W(2)) dma_b (.clk(clk), .reset(reset), .s_valid(m_axi_bvalid), .s_ready(m_axi_bready),
         .s_data(m_axi_bresp), .m_valid(dma_bvalid), .m_ready(dma_bready), .m_data(dma_bresp));
 
-    axi_word_dma dma (
+    axi_word_dma #(.LOCAL_LATENCY(SCRATCH_LATENCY)) dma (
         .clk(clk), .reset(reset),
         .request_valid((dispatch && is_dma && !is_gather && dma_ok_q) || gather_issue),
         .request_ready(dma_ready), .request_write(state != GATHER_ISSUE && opcode == DMA_STORE),
@@ -840,7 +852,7 @@ module v2_axi_top #(
     wire [SEQ_POS_BITS-1:0] seq_positions;
     wire [15:0] seq_kv_words;
     wire [8:0] seq_head_dim;
-    localparam integer SEQ_READ_WORDS = WIDE_PORTS == 0 ? 1 : VECTOR_LANES;
+    localparam integer SEQ_READ_WORDS = WIDE_PORTS == 0 ? 1 : READ_LANES;
     wire [16*SEQ_READ_WORDS-1:0] seq_scratch_address;
     wire hint_ok;
     wire seq_hint_legal = cmd[127:40] == 0 && hint_ok;
@@ -854,14 +866,15 @@ module v2_axi_top #(
     wire slot_control_ok = slot_ok && cmd[127:24] == 0;
     reg [15:0] slot_cursor;
     wire [15:0] slot_next = slot_cursor + 16'(ATT_LANES);
-    // SEQ_WRITE moves one group every three cycles: the scratch read, the
+    // SEQ_WRITE moves one group every SLOT_AGE + 1 cycles: the scratch read, the
     // registered words, then the transfer that advances slot_cursor.
+    localparam [1:0] SLOT_AGE = 2'(1 + SCRATCH_LATENCY);
     reg [1:0] slot_age;
     reg [32*VECTOR_LANES-1:0] slot_words_q;
     always @(posedge clk) begin
         slot_words_q <= scaled_data_a_lanes;
-        slot_age <= reset || state != SLOT_WRITE || (slot_age == 2'd2 && slot_ready) ? 2'd0 :
-                    slot_age == 2'd2 ? 2'd2 : slot_age + 1'b1;
+        slot_age <= reset || state != SLOT_WRITE || (slot_age == SLOT_AGE && slot_ready) ? 2'd0 :
+                    slot_age == SLOT_AGE ? SLOT_AGE : slot_age + 1'b1;
     end
     assign seq_att_ready = state == SLOT_READ || attention_ready;
     wire [32*VECTOR_LANES-1:0] seq_att_data;
@@ -939,7 +952,7 @@ module v2_axi_top #(
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
                        .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
                        .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
-                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING), .READ_WORDS(SEQ_READ_WORDS),
+                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING), .READ_WORDS(SEQ_READ_WORDS), .SCRATCH_LATENCY(SCRATCH_LATENCY),
                        .WRITE_BURST_BYTES(WIDE_PORTS == 0 ? STREAM_BYTES : 512)) sequence_state (
         .clk(clk), .reset(reset),
         .cfg_write(dispatch && seq_go_cfg && seq_cfg_ok_q), .cfg_layer(seq_cmd[23:16]),
@@ -961,7 +974,7 @@ module v2_axi_top #(
         .state_write_start(dispatch && seq_go_write && slot_transfer_q),
         .state_commit(dispatch && seq_go_commit && slot_control_q),
         .state_rollback(dispatch && seq_go_rollback && slot_control_q),
-        .state_in_valid(slot_age == 2'd2), .state_in_data(slot_words_q),
+        .state_in_valid(slot_age == SLOT_AGE), .state_in_data(slot_words_q),
         .state_in_ready(slot_ready),
         .busy(seq_busy), .done(seq_done), .error(seq_error),
         .scratch_address(seq_scratch_address), .scratch_data(scratch_rdata_q[32*SEQ_READ_WORDS-1:0]),
@@ -1015,7 +1028,8 @@ module v2_axi_top #(
         assign legacy_write_data = 32'd0;
     end endgenerate
 
-    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS)) scaled_transform (
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS),
+                    .SCRATCH_LATENCY(SCRATCH_LATENCY)) scaled_transform (
         .clk(clk), .reset(reset), .start(scaled_start),
         .last_query(is_seq_attend ? cmd[114:112] : 3'd0), .stream_mode(is_seq_attend), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
         .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
@@ -1040,7 +1054,7 @@ module v2_axi_top #(
     wire stream_out_valid, stream_out_ready, stream_reader_done, stream_reader_error;
     wire [8*STREAM_BYTES-1:0] stream_out_data;
     wire stream_engine_done, stream_engine_error, stream_engine_busy, stream_engine_stalled;
-    wire [16*VECTOR_LANES-1:0] stream_read_addresses;
+    wire [16*READ_LANES-1:0] stream_read_addresses;
     wire [15:0] stream_read_address = stream_read_addresses[15:0];
     wire [15:0] stream_write_address;
     wire [127:0] stream_write_data;
@@ -1145,20 +1159,20 @@ module v2_axi_top #(
         assign stream_write_mask = 4'b0001;
         assign stream_write_data[127:32] = 96'd0;
         assign stream_beat = 1'b0;                 // counted at the lanes
-        if (VECTOR_LANES > 1) assign stream_read_addresses[16*VECTOR_LANES-1:16] = '0;
+        if (READ_LANES > 1) assign stream_read_addresses[16*READ_LANES-1:16] = '0;
         assign wide_araddr = '0;
         assign wide_arlen = '0;
         assign wide_arvalid = '0;
     end else begin : wide_weights
         wide_gemv #(.PORTS(WIDE_PORTS), .INPUTS(STREAM_TOKENS), .MAX_COLUMNS(STREAM_MAX_COLUMNS),
-                    .READ_WORDS(VECTOR_LANES)) weight_stream (
+                    .READ_WORDS(READ_LANES), .READ_LATENCY(SCRATCH_LATENCY)) weight_stream (
             .clk(clk), .reset(reset), .start(stream_start),
             .address({2'b00, stream_address[31:5]} >> $clog2(WIDE_PORTS)),
             .activation(stream_act), .output_base(stream_out), .rows(stream_rows), .columns(stream_columns),
             .inputs(stream_tokens), .step_base(stream_step),
             .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy),
             .stalled(stream_engine_stalled), .beat(stream_beat),
-            .read_address(stream_read_addresses), .read_data(scaled_data_a_lanes),
+            .read_address(stream_read_addresses), .read_data(scaled_data_a_lanes[32*READ_LANES-1:0]),
             .write_enable(stream_write_enable), .write_address(stream_write_address),
             .write_mask(stream_write_mask), .write_data(stream_write_data),
             .araddr(wide_araddr), .arlen(wide_arlen), .arvalid(wide_arvalid), .arready(wide_arready),
@@ -1195,7 +1209,9 @@ module v2_axi_top #(
     wire state_wait = scaled_stalled && |(fab_arvalid[HBM_LANES +: HBM_LANES] &
                                           ~fab_arready[HBM_LANES +: HBM_LANES]);
     integer monitor_lane;
+    reg lane_wait_q;
     always @(posedge clk) begin
+        lane_wait_q <= !reset && (weight_wait || state_wait);
         for (monitor_lane = 0; monitor_lane < HBM_LANES; monitor_lane = monitor_lane + 1)
             if (reset)
                 lane_busy_cycles[monitor_lane] <= 0;
@@ -1203,7 +1219,7 @@ module v2_axi_top #(
                 lane_busy_cycles[monitor_lane] <= lane_busy_cycles[monitor_lane] + 1'b1;
         if (reset)
             lane_critical_wait_cycles <= 0;
-        else if (weight_wait || state_wait)
+        else if (lane_wait_q)
             lane_critical_wait_cycles <= lane_critical_wait_cycles + 1'b1;
     end
     reg [15:0] snapshot_base;
@@ -1293,6 +1309,16 @@ module v2_axi_top #(
         scaled_wm_q <= scaled_write_mask;
         scaled_wd_q <= scaled_write_lanes;
     end
+    // So are the words SEQ_READ restores: the last one leaves the engine at least
+    // two cycles before its `done`.
+    reg slot_we_q;
+    reg [15:0] slot_wa_q;
+    reg [32*VECTOR_LANES-1:0] slot_wd_q;
+    always @(posedge clk) begin
+        slot_we_q <= !reset && state == SLOT_READ && seq_att_valid;
+        slot_wa_q <= slot_cursor;
+        slot_wd_q <= seq_att_data;
+    end
     integer wb, wl, wf;
     always @* begin
         wl = 0;
@@ -1310,12 +1336,12 @@ module v2_axi_top #(
                     cwa[write_word[BANK_BITS-1:0]] = write_word;
                     cwd[write_word[BANK_BITS-1:0]] = scaled_wd_q[32*wl +: 32];
                 end
-        if (state == SLOT_READ && seq_att_valid)
+        if (slot_we_q)
             for (wl = 0; wl < ATT_LANES; wl = wl + 1) begin
-                write_word = slot_cursor + 16'(wl);
+                write_word = slot_wa_q + 16'(wl);
                 cwe[write_word[BANK_BITS-1:0]] = 1'b1;
                 cwa[write_word[BANK_BITS-1:0]] = write_word;
-                cwd[write_word[BANK_BITS-1:0]] = seq_att_data[32*wl +: 32];
+                cwd[write_word[BANK_BITS-1:0]] = slot_wd_q[32*wl +: 32];
             end
         if (!scaled_active && legacy_write_enable) begin
             cwe[legacy_write_address[BANK_BITS-1:0]] = 1'b1;
@@ -1390,13 +1416,14 @@ module v2_axi_top #(
         assign scratch_raddr[16*gl +: 16] = state == SLOT_WRITE ? slot_cursor + gl :
             state == VECTOR_ARGMAX ? activation_base + row + 16'(gl) :
             SEQ_READ_WORDS > 1 && state == SEQ_WAIT ? seq_scratch_address[16*(gl % SEQ_READ_WORDS) +: 16] :
-            WIDE_PORTS != 0 && state == STREAM_WAIT ? stream_read_addresses[16*gl +: 16] : scaled_a_addresses[16*gl +: 16];
+            WIDE_PORTS != 0 && state == STREAM_WAIT ? stream_read_addresses[16*(gl % READ_LANES) +: 16] : scaled_a_addresses[16*gl +: 16];
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_b_addresses[16*gl +: 16];
         assign scratch_raddr[16*(2*VECTOR_LANES+gl) +: 16]=scaled_c_addresses[16*gl +: 16];
     end endgenerate
 
     scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
-                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1), .ULTRA(SCRATCH_ULTRA)) scratch_ram (
+                  .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1), .ULTRA(SCRATCH_ULTRA),
+                  .SHARE(SCRATCH_SHARE), .COPIES(READ_LANES), .PIPE(SCRATCH_PIPE)) scratch_ram (
         .clk(clk), .write_enable(bank_we), .write_address(bank_waddr), .write_data(bank_wdata),
         .read_address(scratch_raddr), .read_data(scratch_rdata));
 
@@ -1679,7 +1706,7 @@ module v2_axi_top #(
                         default: finish_command(1'b1);
                     endcase
                 end
-                GATHER_INDEX: state <= GATHER_ADDRESS;
+                GATHER_INDEX: if (SCRATCH_PIPE == 0 || gather_waited) state <= GATHER_ADDRESS;
                 GATHER_ADDRESS: if (gather_second) state <= GATHER_ISSUE;
                 GATHER_ISSUE: begin
                     if (gather_legal)
@@ -1728,8 +1755,8 @@ module v2_axi_top #(
                     end
                 end
                 VECTOR_ARGMAX: begin
-                    if ({1'b0, row} + 17'(VECTOR_LANES) >= {1'b0, rows}) arg_issued <= 1;
-                    else row <= row + 16'(VECTOR_LANES);
+                    if ({1'b0, row} + 17'(READ_LANES) >= {1'b0, rows}) arg_issued <= 1;
+                    else row <= row + 16'(READ_LANES);
                     if (arg_valid && arg_last) begin
                         best_value[tile_slot] <= argmax_update ? argmax_value : run_value;
                         best_index[tile_slot] <= winning_index;
@@ -1756,7 +1783,7 @@ module v2_axi_top #(
                 TRANSFORMER_WAIT: if (transform_done) finish_command(transform_error);
                 SLOT_READ, SLOT_WRITE: begin
                     if ((state == SLOT_READ && seq_att_valid) ||
-                        (state == SLOT_WRITE && slot_age == 2'd2 && slot_ready)) slot_cursor <= slot_next;
+                        (state == SLOT_WRITE && slot_age == SLOT_AGE && slot_ready)) slot_cursor <= slot_next;
                     if (seq_done) finish_command(seq_error);
                 end
                 SEQ_WAIT: if (seq_done) finish_command(seq_error);

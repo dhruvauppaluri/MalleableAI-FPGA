@@ -44,7 +44,10 @@ module command_ring #(parameter integer LG = 10) (
     assign arburst = 1;
     assign rready = waiting;
     assign command = fifo[rd[1:0]];
-    wire bad_fetch=rvalid && rready && (!rlast || rresp!=0 || rdata[255:128]!=0);
+    // A fetched slot is registered and checked first, then stored a cycle later.
+    reg fetched, fetched_bad;
+    reg [127:0] fetched_command;
+    wire bad_fetch=fetched && fetched_bad;
     wire bad_response=completion_valid && (completion_error || !(match0 || match1));
     wire stopping=reset || fault || illegal || bad_fetch || bad_response;
     assign command_valid = !stopping && !fence && wr!=rd &&
@@ -61,22 +64,24 @@ module command_ring #(parameter integer LG = 10) (
             fence <= 0;
             sync_pulse <= 0;
             fault <= 0;
+            fetched <= 0;
         end else begin
             sync_pulse <= 0;
             if (illegal || bad_fetch || bad_response) fault <= 1;
-            if (!stopping && !arvalid && !waiting && distance != 0 &&
+            if (!stopping && !arvalid && !waiting && !fetched && distance != 0 &&
                 (wr - rd) != 3'd4) arvalid <= 1;
             if (arvalid && arready) begin
                 arvalid <= 0;
                 waiting <= 1;
             end
-            if (rvalid && rready) begin
-                waiting <= !rlast;
-                if (!stopping) begin
-                    fifo[wr[1:0]] <= rdata[127:0];
-                    wr <= wr + 1'b1;
-                    consumer <= consumer + 1'b1;
-                end
+            fetched <= rvalid && rready;
+            fetched_bad <= !rlast || rresp!=0 || rdata[255:128]!=0;
+            fetched_command <= rdata[127:0];
+            if (rvalid && rready) waiting <= !rlast;
+            if (fetched && !stopping) begin
+                fifo[wr[1:0]] <= fetched_command;
+                wr <= wr + 1'b1;
+                consumer <= consumer + 1'b1;
             end
             if (command_valid && command_ready) begin
                 if (!occupied[0]) begin

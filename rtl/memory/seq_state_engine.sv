@@ -52,6 +52,7 @@ module seq_state_engine #(
     // Appends: scratch words read at once (for entries aligned to as many), and
     // write bursts, which end at a multiple of WRITE_BURST_BYTES.
     parameter integer READ_WORDS = 1,
+    parameter integer SCRATCH_LATENCY = 1,         // cycles from scratch_address to scratch_data
     parameter integer WRITE_BURST_BYTES = DATA_BYTES
 ) (
     input wire clk,
@@ -526,7 +527,9 @@ module seq_state_engine #(
     wire [31:0] active_row=owner*LAYERS+32'(layer);
     // A running command publishes its history length through this port, one cycle
     // after it sets length_we. Its completion and the next query come later.
-    reg length_we;
+    reg length_we, copy_we;
+    reg [31:0] copy_row;
+    reg [POS_BITS-1:0] copy_length;
     reg [31:0] length_row;
     reg [POS_BITS-1:0] length_value;
     always @(posedge clk) length_row<=active_row;
@@ -863,17 +866,16 @@ module seq_state_engine #(
     wire tail_fetch=state==T_READ && align_count==0 && component<active_dim &&
                     32'(gear_count)+32'(tail_flight)<GW;
     wire tail_publish=publishing && state==A_READ && read_issue<active_dim;
-    // A word reaches the append line four cycles after its read is issued, or
+    // A word reaches the append line 3 + SCRATCH_LATENCY cycles after its read is issued, or
     // TAIL_LATENCY cycles after its tail read.
     // The scratch word is registered on arrival, next to the append lines.
     reg [32*READ_WORDS-1:0] scratch_q;
-    reg capture_sent, capture_read, capture_scratch;
+    reg [1+SCRATCH_LATENCY:0] capture_live;
+    wire capture_scratch=capture_live[1+SCRATCH_LATENCY];
     wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_scratch;
     always @(posedge clk) begin
         scratch_q<=scratch_data;
-        capture_sent<=!reset && state==A_READ && capture_pending;
-        capture_read<=!reset && capture_sent;
-        capture_scratch<=!reset && capture_read;
+        capture_live<=reset ? '0 : {capture_live[SCRATCH_LATENCY:0],state==A_READ && capture_pending};
     end
     always @(posedge clk) begin
         tail_we<=state==A_READ && staging && capture_scratch;
@@ -1025,6 +1027,7 @@ module seq_state_engine #(
     integer clear_layer;
     always @(posedge clk) begin
         if (reset) begin
+            copy_we<=0;
             length_we<=0;
             for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
                 pending[clear_layer]<=0;
@@ -1124,6 +1127,11 @@ module seq_state_engine #(
 
             length_we<=0;
             if (length_we) lengths[length_row]<=length_value;
+            // The same for SEQ_COPY, from registers of its own.
+            copy_we<=0;
+            copy_row<=dst_row;
+            copy_length<=copy_count;
+            if (copy_we) lengths[copy_row]<=copy_length;
 
             // Gearbox runs whenever a stream is active.
             if (gear_pop) gear_read <= gear_read + GP'(ATT_LANES);
@@ -1178,7 +1186,7 @@ module seq_state_engine #(
                         busy<=1;
                         state<=COPY_ISSUE;
                     end else if (page_start && copy_op) begin
-                        lengths[dst_row]<=copy_count;
+                        copy_we<=1;
                         borrowed[dst_row]<=copy_count;
                         parent_id[dst_row]<=query_id;
                         done<=1;
@@ -1301,7 +1309,7 @@ module seq_state_engine #(
                         filled <= 0;
                     end
                 end
-                // Present read addresses source..source+dim-1; capture four cycles later.
+                // Present read addresses source..source+dim-1; capture 3 + SCRATCH_LATENCY cycles later.
                 A_READ: begin
                     if (capture) begin
                         read_capture <= read_capture + read_step;

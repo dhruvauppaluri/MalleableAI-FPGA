@@ -806,13 +806,14 @@ $(BUILD_DIR)/f2_core128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_core128 $(filter %.sv,$^)
 
-# The weight engine alone, against exact arithmetic (ADR-0018).
+# The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
+# one-cycle scratch, and eight from the two-cycle scratch of the F2 build.
 .PHONY: test-wide-gemv
 test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb
 	@set -e; for x in $^; do $(CHECK_RTL) $$x; done
 
 $(BUILD_DIR)/wide_gemv_%/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
-	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=$* \
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=$* -GREAD_LATENCY=$(if $(filter 8,$*),2,1) \
 		--Mdir $(BUILD_DIR)/wide_gemv_$* $^
 
 # The card driver itself, operating the simulated design over a pipe.

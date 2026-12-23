@@ -17,7 +17,7 @@ module f2_core #(
     parameter integer LOCAL_WORDS = 65536,
     parameter integer SCORE_WORDS = 4096,
     parameter integer SEQ_LAYERS = 28,
-    parameter integer VECTOR_LANES = 8,
+    parameter integer VECTOR_LANES = 16,
     parameter integer SCRATCH_ULTRA = 1,
     parameter integer RING_LG = 10,
     parameter integer ID_BITS = 16,
@@ -385,7 +385,8 @@ module f2_core #(
     wire [L*STREAM_BYTES-1:0] l_wstrb;
     wire [L*2-1:0] l_rresp, l_bresp;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(LOCAL_WORDS), .HEAD_DIM(HEAD_DIM),
-                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(2), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES), .LEGACY_OPS(0),
+                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(2), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
+                 .SCRATCH_BANKS(VECTOR_LANES > 8 ? VECTOR_LANES : 8), .LEGACY_OPS(0),
                  .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (
         .clk(clk), .reset(core_reset),

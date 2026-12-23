@@ -23,6 +23,7 @@ module wide_gemv #(
     parameter integer INPUTS = 2,                  // activation vectors per pass, 2 or 4
     parameter integer MAX_COLUMNS = 4096,
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
+    parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 or 2
     parameter integer FIFO_BEATS = 128,            // per port
     parameter integer SPREAD = 3                   // register stages between here and the slices
 ) (
@@ -42,7 +43,7 @@ module wide_gemv #(
     output reg stalled,                            // a beat is due and a port has none
     output reg beat,                               // a wide beat started
 
-    // Scratch reads: data is valid the cycle after the address.
+    // Scratch reads: data is valid READ_LATENCY cycles after the address.
     output reg [16*READ_WORDS-1:0] read_address,
     input wire [32*READ_WORDS-1:0] read_data,
     // Up to four consecutive words a cycle.
@@ -73,7 +74,7 @@ module wide_gemv #(
     localparam integer RB = $clog2(READ_WORDS);
     // Cycles from a beat leaving the slice input registers to the slice's sums,
     // set by wide_slice, then the tree below.
-    localparam integer SLICE_LATENCY = 14, TREE = 3;
+    localparam integer SLICE_LATENCY = 14, TREE = 4;
 
     initial begin
         if (PORTS < 8 || (PORTS & (PORTS - 1)) != 0) $fatal(1, "wide_gemv needs a power of two of at least 8 ports");
@@ -83,7 +84,17 @@ module wide_gemv #(
 
     localparam [2:0] IDLE = 0, SIZE = 1, STEP = 2, LOAD = 3, STREAM = 4, FLUSH = 5;
     reg [2:0] state;
-    assign busy = state != IDLE;
+    // The request, registered: the caller's decode ends here.
+    reg start_q;
+    reg [28:0] address_q;
+    reg [15:0] activation_q, output_q, rows_q, columns_q, step_q;
+    reg [7:0] inputs_q;
+    always @(posedge clk) begin
+        start_q <= start && !reset;
+        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q} <=
+            {address, activation, output_base, rows, columns, step_base, inputs};
+    end
+    assign busy = state != IDLE || start_q;
     integer i, p, n;
 
     // ----- Request -----
@@ -97,14 +108,13 @@ module wide_gemv #(
     reg fetch, clear;
 
     // ----- Scratch reads: the steps, then every activation word -----
-    // Address register, scratch register, data register.
+    // Address register, scratch, data register.
+    localparam integer SEEN = 1 + READ_LATENCY;
     reg [15:0] load_base, load_word;
     reg [IB:0] load_input;
-    reg [2:0] issue_valid;
-    reg issue_step;
-    reg [2:0] step_seen;
-    reg [IB:0] tag_input [0:2];
-    reg [15:0] tag_word [0:2];
+    reg [SEEN:0] issue_valid, step_seen;
+    reg [IB:0] tag_input [0:SEEN];
+    reg [15:0] tag_word [0:SEEN];
     reg [31:0] step [0:INPUTS-1];
     reg [32*READ_WORDS-1:0] words;
     wire load_row_end = load_word + 16'(READ_WORDS) >= stride;
@@ -112,45 +122,55 @@ module wide_gemv #(
         for (i = 0; i < READ_WORDS; i = i + 1)
             read_address[16*i +: 16] <= (state == STEP ? step_addr : load_base + load_word) + 16'(i);
         words <= read_data;
-        issue_valid <= reset ? 3'd0 : {issue_valid[1:0], state == LOAD};
-        step_seen <= reset ? 3'd0 : {step_seen[1:0], state == STEP};
+        issue_valid <= reset ? '0 : {issue_valid[SEEN-1:0], state == LOAD};
+        step_seen <= reset ? '0 : {step_seen[SEEN-1:0], state == STEP};
         tag_input[0] <= load_input;
         tag_word[0] <= load_word;
-        for (i = 1; i < 3; i = i + 1) begin
+        for (i = 1; i <= SEEN; i = i + 1) begin
             tag_input[i] <= tag_input[i-1];
             tag_word[i] <= tag_word[i-1];
         end
-        if (step_seen[2])
+        if (step_seen[SEEN])
             for (i = 0; i < INPUTS; i = i + 1) step[i] <= words[32*i +: 32];
     end
 
     // ----- Beat start -----
     // Each port reports a stored beat once; a beat may start when all have one.
+    // The reports are joined in a registered tree, so the start decision looks at
+    // one counter and not at every port.
     wire [PORTS-1:0] arrived, slice_error, slice_quiet;
-    reg [PORTS-1:0] arrived_q, some, more;         // at least one / two beats waiting
-    reg [7:0] level [0:PORTS-1];
+    wire [PORTS/4-1:0] joined4;
+    wire [PORTS/8-1:0] joined8;
+    wire joined;
+    genvar j;
+    generate for (j = 0; j < PORTS / 4; j = j + 1) begin : join4
+        token_join #(4) unit (.clk(clk), .reset(reset || clear), .in(arrived[4*j +: 4]), .out(joined4[j]));
+    end
+    for (j = 0; j < PORTS / 8; j = j + 1) begin : join8
+        token_join #(2) unit (.clk(clk), .reset(reset || clear), .in(joined4[2*j +: 2]), .out(joined8[j]));
+    end endgenerate
+    token_join #(PORTS / 8) join_all (.clk(clk), .reset(reset || clear), .in(joined8), .out(joined));
+    reg some, more;                                // at least one / two beats waiting
+    reg [7:0] level;
     reg streaming, header_next;
     reg [31:0] beats_left;
     reg [BB-1:0] row_beat;
     reg [GB-1:0] group_row;
     reg [15:0] row;
     wire row_end = 16'(row_beat) + 16'd1 == row_beats;
-    wire go = streaming && &some;
+    wire go = streaming && some;
     always @(posedge clk) begin
-        arrived_q <= arrived;
-        stalled <= streaming && !(&some);
+        stalled <= streaming && !some;
         beat <= go;
-        for (p = 0; p < PORTS; p = p + 1)
-            if (reset || clear) begin
-                level[p] <= 0;
-                some[p] <= 0;
-                more[p] <= 0;
-            end else begin
-                level[p] <= level[p] + 8'(arrived_q[p]) - 8'(go);
-                some[p] <= arrived_q[p] || (go ? more[p] : some[p]);
-                more[p] <= go ? level[p] > 2 || (arrived_q[p] && level[p] > 1)
-                              : level[p] > 1 || (arrived_q[p] && level[p] != 0);
-            end
+        if (reset || clear) begin
+            level <= 0;
+            some <= 0;
+            more <= 0;
+        end else begin
+            level <= level + 8'(joined) - 8'(go);
+            some <= joined || (go ? more : some);
+            more <= go ? level > 2 || (joined && level > 1) : level > 1 || (joined && level != 0);
+        end
     end
 
     // ----- To the slices: control and activation words, SPREAD registers -----
@@ -160,8 +180,8 @@ module wide_gemv #(
     reg [AW-1:0] loading [0:SPREAD-1];
     always @(posedge clk) begin
         control[0] <= {go && !reset, header_next, row_end, row_beat, group_row};
-        loading[0] <= {issue_valid[2], tag_input[2][IB-1:0], BB'(tag_word[2] >> WB), tag_word[2][3 +: PB],
-                       tag_word[2][2], words};
+        loading[0] <= {issue_valid[SEEN], tag_input[SEEN][IB-1:0], BB'(tag_word[SEEN] >> WB), tag_word[SEEN][3 +: PB],
+                       tag_word[SEEN][2], words};
         for (n = 1; n < SPREAD; n = n + 1) begin
             control[n] <= control[n-1];
             loading[n] <= loading[n-1];
@@ -169,8 +189,15 @@ module wide_gemv #(
     end
 
     // ----- Slices -----
-    wire [PORTS*INPUTS*21-1:0] slice_sum;
-    wire [PORTS*32-1:0] slice_scale;
+    // The slices sit next to their ports; one register brings their results here.
+    wire [PORTS*INPUTS*21-1:0] far_sum;
+    wire [PORTS*32-1:0] far_scale;
+    reg [PORTS*INPUTS*21-1:0] slice_sum;
+    reg [PORTS*32-1:0] slice_scale;
+    always @(posedge clk) begin
+        slice_sum <= far_sum;
+        slice_scale <= far_scale;
+    end
     genvar g;
     generate for (g = 0; g < PORTS; g = g + 1) begin : slice
         wide_slice #(.INDEX(g), .PORTS(PORTS), .INPUTS(INPUTS), .BEAT_BITS(BB), .READ_WORDS(READ_WORDS),
@@ -179,7 +206,7 @@ module wide_gemv #(
             .base(base), .beats(beats),
             .arrived(arrived[g]), .error(slice_error[g]), .quiet(slice_quiet[g]),
             .control(control[SPREAD-1]), .loading(loading[SPREAD-1]),
-            .sum(slice_sum[21*INPUTS*g +: 21*INPUTS]), .scale(slice_scale[32*g +: 32]),
+            .sum(far_sum[21*INPUTS*g +: 21*INPUTS]), .scale(far_scale[32*g +: 32]),
             .araddr(araddr[29*g +: 29]), .arlen(arlen[4*g +: 4]), .arvalid(arvalid[g]), .arready(arready[g]),
             .rdata(rdata[256*g +: 256]), .rerror(rerror[g]), .rlast(rlast[g]), .rvalid(rvalid[g]));
     end endgenerate
@@ -331,7 +358,7 @@ module wide_gemv #(
         done <= 0;
         fetch <= 0;
         clear <= 0;
-        sizing <= {sizing[2:0], state == IDLE && start};
+        sizing <= {sizing[2:0], state == IDLE && start_q};
         // Sizes, in small steps: beats = rows * row_beats + groups.
         group_count <= 16'((17'(row_count) + 17'(GROUP - 1)) >> GB);
         if (sizing[0]) beats <= row_count * row_beats;
@@ -347,18 +374,18 @@ module wide_gemv #(
             sizing <= 0;
             settle <= 0;
         end else case (state)
-            IDLE: if (start) begin
+            IDLE: if (start_q) begin
                 error <= 0;
-                if (rows == 0 || columns == 0 || inputs == 0) done <= 1;
+                if (rows_q == 0 || columns_q == 0 || inputs_q == 0) done <= 1;
                 else begin
-                    row_count <= rows;
-                    stride <= (columns + 16'd3) >> 2;
-                    row_beats <= 16'((17'(columns) + 17'(32*PORTS - 1)) >> (PB + 5));
-                    input_count <= inputs[IB:0];
-                    act_base <= activation;
-                    step_addr <= step_base;
-                    base <= address;
-                    first[0] <= output_base;
+                    row_count <= rows_q;
+                    stride <= (columns_q + 16'd3) >> 2;
+                    row_beats <= 16'((17'(columns_q) + 17'(32*PORTS - 1)) >> (PB + 5));
+                    input_count <= inputs_q[IB:0];
+                    act_base <= activation_q;
+                    step_addr <= step_q;
+                    base <= address_q;
+                    first[0] <= output_q;
                     state <= SIZE;
                 end
             end
@@ -386,8 +413,8 @@ module wide_gemv #(
                 end
             end
             STREAM: begin
-                // The last activation words are three cycles behind the last address.
-                if (settle != 5'd4) settle <= settle + 1'b1;
+                // The last activation words are SEEN + 1 cycles behind the last address.
+                if (settle != 5'(SEEN + 2)) settle <= settle + 1'b1;
                 else if (beats_left != 0 && !(go && beats_left == 1)) streaming <= 1;
                 if (go) begin
                     beats_left <= beats_left - 1'b1;
@@ -436,7 +463,7 @@ module wide_slice #(
     parameter integer READ_WORDS = 4,
     parameter integer FIFO_BEATS = 128
 ) (
-    input wire clk, reset, clear, fetch, stop,
+    input wire clk, reset, clear, fetch, stop,     // all registered again here
     input wire [28:0] base,
     input wire [31:0] beats,
     output reg arrived, error, quiet,
@@ -456,7 +483,7 @@ module wide_slice #(
     integer i, n;
 
     // ----- Fetch: bursts to 512-byte boundaries, while the FIFO has room for them -----
-    reg fetch_q, stop_q, clear_q;
+    reg reset_q, fetch_q, stop_q, clear_q;
     reg [28:0] next;
     reg [31:0] left;
     reg [FB:0] promised;                           // beats asked for and not yet used
@@ -465,14 +492,16 @@ module wide_slice #(
     reg planned;
     wire take = rvalid;
     wire [4:0] to_edge = 5'd16 - {1'b0, next[3:0]};
-    wire issue = planned && !stop_q && !clear_q && (!arvalid || arready) && open != 6'd63 &&
+    // At most one address every other cycle, so the port's ready steers nothing else.
+    wire issue = planned && !stop_q && !clear_q && !arvalid && open != 6'd63 &&
                  promised <= (FB+1)'(FIFO_BEATS - 16);
     wire pop;
     always @(posedge clk) begin
+        reset_q <= reset;
         fetch_q <= fetch;
         stop_q <= stop;
         clear_q <= clear;
-        if (reset || clear_q) begin
+        if (reset_q || clear_q) begin
             planned <= 0;
             left <= 0;
             promised <= 0;
@@ -491,7 +520,7 @@ module wide_slice #(
             end
             promised <= promised + (issue ? (FB+1)'(burst) : '0) - (FB+1)'(pop);
         end
-        if (reset) begin
+        if (reset_q) begin
             arvalid <= 0;
             open <= 0;
         end else begin
@@ -508,18 +537,20 @@ module wide_slice #(
     // ----- FIFO, read through the memory's output register -----
     (* ram_style = "block" *) reg [255:0] fifo [0:FIFO_BEATS-1];
     reg [FB-1:0] head, tail;
-    reg [255:0] in_data, fifo_q, weights;
-    reg in_valid;
+    reg [255:0] near_data, in_data, fifo_q, weights;
+    reg near_valid, in_valid;
     always @(posedge clk) begin
-        in_data <= rdata;
-        in_valid <= take && !reset && !stop_q;
+        near_data <= rdata;
+        near_valid <= take && !reset_q && !stop_q;
+        in_data <= near_data;
+        in_valid <= near_valid && !reset_q && !stop_q;
         if (in_valid) fifo[tail] <= in_data;
         fifo_q <= fifo[head];
         weights <= fifo_q;
-        arrived <= in_valid && !reset;
+        arrived <= in_valid && !reset_q;
         // Held until the flush: weights may arrive while activations still load.
-        error <= !reset && !clear_q && (error || (take && rerror));
-        if (reset || clear_q) begin
+        error <= !reset_q && !clear_q && (error || (take && rerror));
+        if (reset_q || clear_q) begin
             head <= 0;
             tail <= 0;
         end else begin
@@ -535,7 +566,7 @@ module wide_slice #(
     assign pop = s0_valid;
     always @(posedge clk) begin
         {s0_valid, s0_header, s0_last, s0_beat, s0_row} <= control;
-        if (reset) s0_valid <= 0;
+        if (reset_q) s0_valid <= 0;
         s1_valid <= s0_valid;
         s1_header <= s0_valid && s0_header;
         s1_last <= s0_valid && !s0_header && s0_last;
@@ -591,22 +622,26 @@ module wide_slice #(
             wire signed [47:0] chain [0:4];
             assign chain[0] = 48'sd0;
             for (k = 0; k < 4; k = k + 1) begin : lane
-                reg signed [7:0] w_pipe [0:k], low_pipe [0:k], high_pipe [0:k];
+                // The first weight register stays in fabric, halfway between the
+                // FIFO's block RAM and the DSP.
+                (* keep = "true" *) reg signed [7:0] w_first;
+                reg signed [7:0] w_pipe [0:k], low_pipe [0:k], high_pipe [0:k];     // w_pipe[0] is unused
+                wire signed [7:0] w_last = k == 0 ? w_first : w_pipe[k];
                 reg signed [7:0] w_q;
                 reg signed [26:0] both;
                 (* use_dsp = "yes" *) reg signed [34:0] product;
                 (* use_dsp = "yes" *) reg signed [47:0] running;
                 integer d;
                 always @(posedge clk) begin
-                    w_pipe[0] <= weights[8*(4*h + k) +: 8];                      // s3
+                    w_first <= weights[8*(4*h + k) +: 8];                        // s3
                     low_pipe[0] <= active[2*g][8*(4*h + k) +: 8];
                     high_pipe[0] <= active[2*g+1][8*(4*h + k) +: 8];
                     for (d = 1; d <= k; d = d + 1) begin
-                        w_pipe[d] <= w_pipe[d-1];
+                        w_pipe[d] <= d == 1 ? w_first : w_pipe[d-1];
                         low_pipe[d] <= low_pipe[d-1];
                         high_pipe[d] <= high_pipe[d-1];
                     end
-                    w_q <= w_pipe[k];                                            // s4 + k
+                    w_q <= w_last;                                               // s4 + k
                     both <= $signed({high_pipe[k][7], high_pipe[k], 18'd0}) + 27'(low_pipe[k]);
                     product <= both * w_q;                                       // s5 + k
                     running <= chain[k] + 48'(product);                          // s6 + k
@@ -635,6 +670,34 @@ module wide_slice #(
                 four[i][n] <= 20'(two[i][2*n]) + 20'(two[i][2*n+1]);
             sum[21*i +: 21] <= 21'(four[i][0]) + 21'(four[i][1]);                // s13
         end
+endmodule
+
+// Joins N streams of tokens: one token leaves for each that has arrived on every
+// input. Up to 255 may wait on an input.
+module token_join #(parameter integer N = 4) (
+    input wire clk, reset,
+    input wire [N-1:0] in,
+    output reg out
+);
+    reg [N-1:0] in_q, some, more;                  // at least one / two waiting
+    reg [7:0] level [0:N-1];
+    wire go = &some;
+    integer i;
+    always @(posedge clk) begin
+        in_q <= reset ? '0 : in;
+        out <= go && !reset;
+        for (i = 0; i < N; i = i + 1)
+            if (reset) begin
+                level[i] <= 0;
+                some[i] <= 0;
+                more[i] <= 0;
+            end else begin
+                level[i] <= level[i] + 8'(in_q[i]) - 8'(go);
+                some[i] <= in_q[i] || (go ? more[i] : some[i]);
+                more[i] <= go ? level[i] > 2 || (in_q[i] && level[i] > 1)
+                              : level[i] > 1 || (in_q[i] && level[i] != 0);
+            end
+    end
 endmodule
 
 // round(raw * scale * step / 2^30), ties away from zero: stream_gemv's drain as a

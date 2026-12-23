@@ -33,6 +33,8 @@ module command_ring_tb;
             arready=1; @(negedge clk); arready=0;
             if (!rready) $fatal;
             rvalid=1; @(negedge clk); rvalid=0;
+            if (command_valid && command===rdata[127:0]) $fatal(1,"command issued before its check");
+            @(negedge clk);                    // the slot is checked, then stored
         end
     endtask
     task automatic failed;

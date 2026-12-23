@@ -52,3 +52,7 @@ With the matrix work shorter, these cost a large part of a step, so the build ch
   Caches start on 4 KB boundaries.
 - `HEAD_GATHER` is illegal in this build. One ordinary gather reads a packed embedding row
   and its correction from the second copy.
+- Sixteen vector lanes replace eight. Lanes that read consecutive words share one copy of the
+  scratch, so this needs about 160 UltraRAMs; a copy for each lane would need 768. SwiGLU keeps
+  eight lanes because its table lookups are not consecutive.
+- RMS normalization divides by a power-of-two length with a shift. The result is the same.

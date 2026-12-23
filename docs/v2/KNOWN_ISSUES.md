@@ -35,4 +35,5 @@ The core's 32-bit data port reaches the first 4 GB of logical addresses only.
 Yosys structural checks do not establish device mapping or frequency.
 The simulation model uses synthetic stalls; use the card for throughput.
 The shell runs the HBM ports on the core clock, so there is no converter. Its CDC report
-lists three single-bit crossings with an unsafe or unknown endpoint, still to be traced.
+lists single-bit crossings with an unsafe or unknown endpoint. All the critical ones
+lie inside encrypted AWS or HBM blocks. The two that belong to this design are synchronized.
