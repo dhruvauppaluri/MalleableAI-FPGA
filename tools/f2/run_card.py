@@ -9,8 +9,11 @@ run reports cycles only. Every captured word must equal the integer reference,
 on every repeat, or the tool fails. Load the image first; this never loads one.
 """
 import argparse
+from array import array
+from dataclasses import replace
 import json
 from pathlib import Path
+import pickle
 import statistics
 import subprocess
 import time
@@ -20,6 +23,8 @@ from compiler.fabric import FabricConfig
 from compiler.scaled_decoder import compile_scaled_decoder
 from sim.scaled_decoder_fixture import apply_rings, reference_with_state
 from tests.test_fabric_decode import _spec, synthetic_weights
+
+STREAM_BYTES = 128
 
 
 def workload(args):
@@ -41,6 +46,18 @@ def workload(args):
         spec.update(pair_queries=True, residual_projection=True, qk_norm=True, rope_layout='half_split')
     prompt = [(1 + 6*i) % spec['vocab'] for i in range(args.prompt_tokens)]
     return spec, synthetic_weights(spec), prompt, f'synthetic weights, {args.shape} shape'
+
+
+def prepare(args):
+    """Compile the program and compute the reference; slow for a real checkpoint."""
+    spec, weights, prompt, source = workload(args)
+    config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
+    program = compile_scaled_decoder(spec, weights, prompt, args.decode_steps, config, telemetry=True,
+                                     stream_bytes=STREAM_BYTES, seq_engine=True, capture_intermediates=False)
+    expected = apply_rings(reference_with_state(spec, weights, prompt, args.decode_steps), program.observations, spec)
+    expected = {name: tuple(int(word) & 0xffffffff for word in expected[name]) for name in program.observations}
+    program = replace(program, memory=bytes(memoryview(array('I', program.memory)).cast('B')))
+    return dict(program=program, expected=expected, prompt=prompt, source=source, decode_steps=args.decode_steps)
 
 
 def run_once(card, program, timeout):
@@ -65,9 +82,11 @@ def main():
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument('--card', metavar='PCI_ADDRESS')
     where.add_argument('--simulator', type=Path)
+    where.add_argument('--prepare', action='store_true', help='write the compiled run to OUTPUT, for --run')
     parser.add_argument('output', type=Path)
     parser.add_argument('--shape', choices=('tiny', 'stories', 'qwen'), default='tiny')
     parser.add_argument('--checkpoint', type=Path, help='local Qwen3 directory; replaces --shape')
+    parser.add_argument('--run', type=Path, help='a file this tool wrote with --prepare; replaces the workload options')
     parser.add_argument('--layers', type=int, default=28)
     parser.add_argument('--prompt-tokens', type=int, default=4)
     parser.add_argument('--decode-steps', type=int, default=4)
@@ -77,7 +96,17 @@ def main():
     if min(args.prompt_tokens, args.decode_steps, args.repeat) < 1:
         parser.error('counts must be at least one')
 
-    spec, weights, prompt, source = workload(args)
+    if args.prepare:
+        with args.output.open('wb') as target:
+            pickle.dump(prepare(args), target, protocol=5)
+        return
+    if args.run:
+        with args.run.open('rb') as source:       # our own file: never load one from elsewhere
+            work = pickle.load(source)
+    else:
+        work = prepare(args)
+    program, expected = work['program'], work['expected']
+    program = replace(program, memory=memoryview(program.memory).cast('I'))
     if args.card:
         windows = PciWindows(args.card)
     else:
@@ -85,17 +114,13 @@ def main():
         windows = SimulatedWindows(args.simulator, '+stall=1')
     try:
         with Card(windows, timeout=60 if args.simulator else 10) as card:
-            config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
-            program = compile_scaled_decoder(spec, weights, prompt, args.decode_steps, config, telemetry=True,
-                                             stream_bytes=card.stream_bytes, seq_engine=True,
-                                             capture_intermediates=False)
-            expected = apply_rings(reference_with_state(spec, weights, prompt, args.decode_steps),
-                                   program.observations, spec)
+            if card.stream_bytes != STREAM_BYTES:
+                raise SystemExit(f'the card streams {card.stream_bytes} bytes a beat, expected {STREAM_BYTES}')
             runs, words = [], 0
             for _ in range(args.repeat):
                 result = run_once(card, program, args.timeout)
                 for name, got in result.observations.items():
-                    if got != tuple(int(word) & 0xffffffff for word in expected[name]):
+                    if got != expected[name]:
                         raise SystemExit(f'FAIL: {name} differs from the reference')
                     words += len(got)
                 runs.append(summarize(result.cycles, program.prefill_syncs)
@@ -103,8 +128,8 @@ def main():
     finally:
         windows.close()
 
-    report = {'where': 'F2 card' if args.card else 'RTL simulation', 'workload': source, 'prompt': prompt,
-              'decode_steps': args.decode_steps, 'commands': len(program.commands),
+    report = {'where': 'F2 card' if args.card else 'RTL simulation', 'workload': work['source'], 'prompt': work['prompt'],
+              'decode_steps': work['decode_steps'], 'commands': len(program.commands),
               'memory_bytes': 4*len(program.memory), 'checked_words': words, 'runs': runs,
               'commit': subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()}
     first = statistics.median(run['first_token_cycles'] for run in runs)
