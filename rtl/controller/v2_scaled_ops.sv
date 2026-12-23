@@ -481,7 +481,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [32*VLANES-1:0] qd_raw_source;
     wire [7*VLANES-1:0] qd_raw_q;
     wire [64*VLANES-1:0] rd_num;
-    wire [31:0] rd_divisor = root == 0 ? 32'd1 : root;
+    // The root is final at least READ_LATENCY cycles before its first division.
+    reg [31:0] rd_divisor;
+    always @(posedge clk) rd_divisor <= root == 0 ? 32'd1 : root;
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && rd_valid && rd_divisor !== (root == 0 ? 32'd1 : root))
+            $fatal(1, "RMS divisor changed at its first division");
+`endif
     genvar v;
     generate for (v=0; v<VLANES; v=v+1) begin: scale_inputs
         wire signed [63:0] product=m2_p[v];     // RMS_WRITE: value * scale
@@ -536,19 +543,23 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         reg [63:0] inputs1, inputs2, inputs3, inputs4;
         reg [31:0] divisor_q;
         reg bad_q;
-        reg v1,v2,v3,v4,p1,p2,p3,p4;
+        reg v1,v2,v3,v4,p1,p2,p3,p4,p5,p6;
         wire dv,ovf;
         wire [64:0] side;
         wire [16:0] q;
         wire signed [17:0] factor=side[63] ? 18'sd65536-$signed({1'b0,q}) : $signed({1'b0,q});
         reg signed [49:0] product;
-        reg signed [31:0] up1,up2;
+        // Factor, product, gated up, value, rounded magnitude, then sign and range.
+        reg signed [17:0] factor_q;
+        reg signed [31:0] gate_q;
+        reg signed [31:0] up0,up1,up2;
         reg signed [33:0] gated;
         reg signed [71:0] value;
-        reg bad1,bad2,bad3;
-        wire signed [71:0] rounded=rshift_round72(value,16);
+        reg bad1,bad2,bad3,bad4,bad5,bad6;
+        wire [71:0] value_half=(value[71] ? ~value : value)+(value[71] ? 72'd32769 : 72'd32768);
+        reg [55:0] rounded;
+        reg rounded_negative;
         reg [31:0] rounded_q;
-        reg bad4;
         // Registered in read_c_lanes; the table word arrives with inputs3.
         assign glu_lookup[16*v +: 16]=spare+exponential_index({64'd0,absolute});
         reciprocal_pipe #(.NW(48),.DW(32),.QB(17),.SIDE(65)) divide (
@@ -563,24 +574,31 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             inputs4<=inputs3;
             divisor_q<=divisor;
             bad_q<=bad;
-            product<=$signed(side[63:32])*factor;
-            up1<=side[31:0];
+            factor_q<=factor;
+            gate_q<=side[63:32];
+            up0<=side[31:0];
+            product<=gate_q*factor_q;
+            up1<=up0;
             gated<=34'(rshift_round72({{22{product[49]}},product},16));
             up2<=up1;
             value<=gated*up2;
             bad1<=side[64] || ovf;
             bad2<=bad1;
             bad3<=bad2;
-            rounded_q<=rounded[31:0];
-            bad4<=bad3 || rounded>72'sd2147483647 || rounded< -72'sd2147483648;
+            bad4<=bad3;
+            bad5<=bad4;
+            rounded<=value_half[71:16];
+            rounded_negative<=value[71];
+            rounded_q<=rounded_negative ? -rounded[31:0] : rounded[31:0];
+            bad6<=bad5 || rounded[55:32]!=0 || (rounded[31] && (!rounded_negative || rounded[30:0]!=0));
             if (reset || flush) begin
-                v1<=0; v2<=0; v3<=0; v4<=0; p1<=0; p2<=0; p3<=0; p4<=0;
+                v1<=0; v2<=0; v3<=0; v4<=0; p1<=0; p2<=0; p3<=0; p4<=0; p5<=0; p6<=0;
             end else begin
-                v1<=c_glu; v2<=v1; v3<=v2; v4<=v3; p1<=dv; p2<=p1; p3<=p2; p4<=p3;
+                v1<=c_glu; v2<=v1; v3<=v2; v4<=v3; p1<=dv; p2<=p1; p3<=p2; p4<=p3; p5<=p4; p6<=p5;
             end
         end
-        assign glu_done[v]=p4;
-        assign glu_bad[v]=bad4;
+        assign glu_done[v]=p6;
+        assign glu_bad[v]=bad6;
         assign glu_result[32*v +: 32]=rounded_q;
     end endgenerate
 
@@ -665,28 +683,38 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     localparam integer WROW_BITS = $clog2(WROWS);
     initial if (GROUPS * ATT_LANES != HEAD_DIM)
         $fatal(1, "the vector lanes must divide HEAD_DIM");
+    // accum_pre holds a consumed beat's operands, accum_busy its products.
+    reg accum_pre, pre_first, pre_odd;
+    reg [WROW_BITS-1:0] pre_row;
+    reg [31:0] pre_even_prob, pre_odd_prob;
     reg accum_busy, accum_first, accum_odd;
     reg [WROW_BITS-1:0] accum_row;
-    wire [WROW_BITS-1:0] weighted_row = c_kind[K_ACCUM] ?
-        WROW_BITS'(32'(c_pair) * GROUPS + 32'(c_lane_offset) / ATT_LANES) :
+    wire [WROW_BITS-1:0] weighted_row = accum_pre ? pre_row :
         WROW_BITS'(32'(q_cursor[2:1]) * GROUPS + 32'(index) / ATT_LANES);
     wire [VALUE_BITS*ATT_LANES-1:0] weighted_even, weighted_odd;
     always @(posedge clk) begin
-        accum_busy <= !reset && !abort && !fault && c_kind[K_ACCUM];
-        accum_first <= c_index == 0;
-        accum_odd <= c_odd;
+        accum_pre <= !reset && !abort && !fault && c_kind[K_ACCUM];
+        pre_first <= c_index == 0;
+        pre_odd <= c_odd;
+        pre_row <= WROW_BITS'(32'(c_pair) * GROUPS + 32'(c_lane_offset) / ATT_LANES);
+        pre_even_prob <= prob[{c_pair,1'b0}];
+        pre_odd_prob <= prob[{c_pair,1'b1}];
+        accum_busy <= !reset && !abort && !fault && accum_pre;
+        accum_first <= pre_first;
+        accum_odd <= pre_odd;
         accum_row <= weighted_row;
     end
     generate for (v=0; v<ATT_LANES; v=v+1) begin: weighted_bank
         (* ram_style = "distributed" *) reg [VALUE_BITS-1:0] even [0:WROWS-1];
         (* ram_style = "distributed" *) reg [VALUE_BITS-1:0] odd [0:WROWS-1];
         reg signed [VALUE_BITS-1:0] even_q_sum, odd_q_sum, even_term, odd_term;
-        wire signed [31:0] value = b_lanes[32*v +: 32];
+        reg signed [31:0] value;
         always @(posedge clk) begin
+            value <= b_lanes[32*v +: 32];
             even_q_sum <= even[weighted_row];
             odd_q_sum <= odd[weighted_row];
-            even_term <= VALUE_BITS'(value * $signed({1'b0,prob[{c_pair,1'b0}]}));
-            odd_term <= VALUE_BITS'(value * $signed({1'b0,prob[{c_pair,1'b1}]}));
+            even_term <= VALUE_BITS'(value * $signed({1'b0,pre_even_prob}));
+            odd_term <= VALUE_BITS'(value * $signed({1'b0,pre_odd_prob}));
             if (accum_busy)
                 even[accum_row] <= (accum_first ? VALUE_BITS'(0) : even_q_sum) + even_term;
             if (accum_busy && accum_odd)
@@ -699,7 +727,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // Share one reciprocal across all output components of the current beat.
     wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
     wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
-    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy && !pending[K_ACCUM];
+    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy && !accum_pre && !pending[K_ACCUM];
     reg ad_valid;       // the sums read for ad_issue are at the divider input
     always @(posedge clk) ad_valid <= !reset && !flush && ad_issue;
     wire ad_out_valid;

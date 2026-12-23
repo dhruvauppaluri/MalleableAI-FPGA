@@ -248,8 +248,20 @@ module v2_axi_top #(
         arg_row <= arg_read_row;
         argmax_value <= rq_a0;
     end
-    wire argmax_update = (tile_offset == 0 && arg_row == 0) || argmax_value > best_value[tile_slot];
-    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, arg_row} : best_index[tile_slot];
+    // The slot's maximum so far is copied here until the first value arrives, and
+    // the result is written back to the slot with the last.
+    reg signed [31:0] run_value;
+    reg [31:0] run_index;
+    wire argmax_update = (tile_offset == 0 && arg_row == 0) || argmax_value > run_value;
+    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, arg_row} : run_index;
+    always @(posedge clk)
+        if (!arg_valid) begin
+            run_value <= best_value[tile_slot];
+            run_index <= best_index[tile_slot];
+        end else if (argmax_update) begin
+            run_value <= argmax_value;
+            run_index <= winning_index;
+        end
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
     generate if (LEGACY_OPS != 0) begin : legacy_requantize
@@ -296,7 +308,7 @@ module v2_axi_top #(
 
     // DMA_GATHER: copy row scratch[index] of an external table. The index word
     // is read during dispatch (one-cycle read latency). GATHER_INDEX registers
-    // it, GATHER_ADDRESS registers its row address and bounds check, and
+    // it, GATHER_ADDRESS (two cycles) registers its row offset, then its address, and
     // GATHER_ISSUE checks the end address and issues the DMA request.
     wire [15:0] gather_index_address = cmd[95:80];
     wire [31:0] gather_limit = cmd[127:96];
@@ -308,13 +320,15 @@ module v2_axi_top #(
     reg [31:0] gather_bound;
     reg gather_shape_ok, gather_head;
     reg [31:0] gather_index;
-    reg [63:0] gather_address;
-    reg gather_row_ok;
+    reg [63:0] gather_address, gather_start, gather_offset;
+    reg gather_row_ok, gather_second;
     wire [63:0] header_bytes = ({32'b0, gather_index} / (STREAM_BYTES/4) + 1) * STREAM_BYTES;
     always @(posedge clk) begin
         gather_index <= rq_a0;
-        gather_address <= {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0) +
-                          {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
+        gather_second <= !reset && state == GATHER_ADDRESS && !gather_second;
+        gather_start <= {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0);
+        gather_offset <= {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
+        gather_address <= gather_start + gather_offset;
         gather_row_ok <= gather_shape_ok && gather_index < gather_bound;
     end
     wire [63:0] gather_end = gather_address + {46'b0, gather_words, 2'b00};
@@ -1557,7 +1571,7 @@ module v2_axi_top #(
                     endcase
                 end
                 GATHER_INDEX: state <= GATHER_ADDRESS;
-                GATHER_ADDRESS: state <= GATHER_ISSUE;
+                GATHER_ADDRESS: if (gather_second) state <= GATHER_ISSUE;
                 GATHER_ISSUE: begin
                     if (gather_legal)
                         state <= DMA_WAIT;
@@ -1607,11 +1621,9 @@ module v2_axi_top #(
                 VECTOR_ARGMAX: begin
                     if (row + 1'b1 == rows) arg_issued <= 1;
                     else row <= row + 1'b1;
-                    if (arg_valid && argmax_update) begin
-                        best_value[tile_slot] <= argmax_value;
-                        best_index[tile_slot] <= winning_index;
-                    end
                     if (arg_valid && arg_row + 1'b1 == rows) begin
+                        best_value[tile_slot] <= argmax_update ? argmax_value : run_value;
+                        best_index[tile_slot] <= winning_index;
                         fw_valid[0] <= 1'b1;
                         fw_addr[0] <= output_base;
                         fw_data[0] <= winning_index;

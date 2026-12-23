@@ -223,11 +223,11 @@ module stream_gemv #(
     wire accept_row = accept && !header_expected;
     assign stalled = state == STREAM && beats_left != 0 && !in_valid;
 
-    // ----- Drain pipeline: d0 read -> d1 *scale -> d2 *step -> d3 round -> write -----
+    // ----- Drain pipeline: d0 read -> d1 *scale -> d2 *step -> dr round -> d3 sign, range -> write -----
     wire drain = state == STREAM && result_count != 0;
     wire drain_last = drain_token + 8'd1 == token_count;
     reg d0_valid, d1_valid, d2_valid, d3_valid;
-    reg signed [31:0] d0_raw, d1_raw, d2_raw, d3_raw;
+    reg signed [31:0] d0_raw, d1_raw, d2_raw;
     reg [31:0] d0_scale;
     reg [15:0] d0_address, d1_address, d2_address, d3_address;
     reg [7:0] d0_token, d1_token;
@@ -236,10 +236,16 @@ module stream_gemv #(
     reg signed [94:0] d2_product;
     reg [31:0] d3_value;
     reg d3_invalid;
-    wire [94:0] d2_magnitude = d2_product[94] ? -d2_product : d2_product;
-    wire [94:0] d2_rounded = (d2_magnitude + 95'd536870912) >> 30;
-    wire d2_out_of_range = d2_product[94] ? d2_rounded > 95'd2147483648 : d2_rounded > 95'd2147483647;
-    wire [31:0] d2_value = d2_product[94] ? -d2_rounded[31:0] : d2_rounded[31:0];
+    // |product| + half in one addition: -x is ~x + 1.
+    wire [94:0] d2_half = (d2_product[94] ? ~d2_product : d2_product) +
+                          (d2_product[94] ? 95'd536870913 : 95'd536870912);
+    reg dr_valid, dr_negative, dr_bad;
+    reg [64:0] dr_rounded;
+    reg [31:0] dr_raw;
+    reg [15:0] dr_address;
+    wire dr_out_of_range = dr_rounded[64:32] != 0 ||
+                           (dr_rounded[31] && (!dr_negative || dr_rounded[30:0] != 0));
+    wire [31:0] dr_value = dr_negative ? -dr_rounded[31:0] : dr_rounded[31:0];
     wire flush_drain = reset || abort || start || (d3_valid && d3_invalid && scale_mode);
 
     assign write_enable = d3_valid && !d3_invalid;
@@ -349,12 +355,14 @@ module stream_gemv #(
             d0_valid <= 0;
             d1_valid <= 0;
             d2_valid <= 0;
+            dr_valid <= 0;
             d3_valid <= 0;
         end else begin
             d0_valid <= drain;
             d1_valid <= d0_valid;
             d2_valid <= d1_valid;
-            d3_valid <= d2_valid;
+            dr_valid <= d2_valid;
+            d3_valid <= dr_valid;
         end
         d0_raw <= result[result_head][drain_token];
         d0_scale <= result_scale[result_head];
@@ -370,10 +378,14 @@ module stream_gemv #(
         d2_product <= d1_product * $signed({33'd0, step[d1_token][30:0]});
         d2_address <= d1_address;
         d2_bad <= d1_bad || step[d1_token][31] || step[d1_token] == 0;
-        d3_raw <= d2_raw;
-        d3_address <= d2_address;
-        d3_value <= scale_mode ? d2_value : d2_raw;
-        d3_invalid <= scale_mode && (d2_bad || d2_out_of_range);
+        dr_raw <= d2_raw;
+        dr_address <= d2_address;
+        dr_bad <= d2_bad;
+        dr_negative <= d2_product[94];
+        dr_rounded <= d2_half[94:30];
+        d3_address <= dr_address;
+        d3_value <= scale_mode ? dr_value : dr_raw;
+        d3_invalid <= scale_mode && (dr_bad || dr_out_of_range);
     end
 
 `ifndef SYNTHESIS

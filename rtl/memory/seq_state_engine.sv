@@ -245,9 +245,11 @@ module seq_state_engine #(
     reg [$clog2(LAYERS)-1:0] compare_layer;
     reg [63:0] key_end_q, value_end_q;
     reg [ADDR_BITS-1:0] key_base_q, value_base_q;
-    wire [63:0] region_bytes=64'(head_stride[derive_layer])*kv_heads[derive_layer];
-    wire [63:0] key_end=64'(key_base[derive_layer])+region_bytes;
-    wire [63:0] value_end=64'(value_base[derive_layer])+region_bytes;
+    // Region size and bases, then the ends, then the compares.
+    reg derive_sum;
+    reg [$clog2(LAYERS)-1:0] sum_layer;
+    reg [63:0] region_bytes;
+    reg [ADDR_BITS-1:0] sum_key_base, sum_value_base;
     always @(posedge clk) begin
         if (reset) begin
             derive_pending <= 0;
@@ -256,19 +258,24 @@ module seq_state_engine #(
             derive_pending <= cfg_write && cfg_legal;
             if (cfg_write && cfg_legal) derive_layer <= cfg_index;
         end
-        derive_compare <= !reset && derive_pending;
-        compare_layer <= derive_layer;
-        key_end_q <= key_end;
-        value_end_q <= value_end;
-        key_base_q <= key_base[derive_layer];
-        value_base_q <= value_base[derive_layer];
+        derive_sum <= !reset && derive_pending;
+        sum_layer <= derive_layer;
+        region_bytes <= 64'(head_stride[derive_layer])*kv_heads[derive_layer];
+        sum_key_base <= key_base[derive_layer];
+        sum_value_base <= value_base[derive_layer];
+        derive_compare <= !reset && derive_sum;
+        compare_layer <= sum_layer;
+        key_end_q <= 64'(sum_key_base)+region_bytes;
+        value_end_q <= 64'(sum_value_base)+region_bytes;
+        key_base_q <= sum_key_base;
+        value_base_q <= sum_value_base;
         if (derive_compare) begin
             region_fits[compare_layer] <= key_end_q<=(64'd1<<ADDR_BITS) && value_end_q<=(64'd1<<ADDR_BITS) &&
                 (key_end_q<=64'(value_base_q) || value_end_q<=64'(key_base_q));
             region_low[compare_layer] <= key_end_q<=(64'd16<<30) && value_end_q<=(64'd16<<30);
         end
     end
-    assign cfg_settling = derive_pending || derive_compare;
+    assign cfg_settling = derive_pending || derive_sum || derive_compare;
     // Reservation of the queried sequence against the head stride. Registered:
     // legality of a paged query (sequence != 0) is valid from the third cycle
     // the query is held still, and the top waits that long before sampling it.
@@ -655,7 +662,7 @@ module seq_state_engine #(
     wire gear_pop = gear_count >= ATT_LANES && !spare_full;
     wire out_taken = att_valid && att_ready;
     wire out_open = out_taken || !out_full;
-    wire out_drained = !spare_full && out_open;
+    wire out_drained = !spare_full && !out_full;
     reg [32*ATT_LANES-1:0] gear_words;
     integer gw;
     always @* for (gw = 0; gw < ATT_LANES; gw = gw + 1) gear_words[32*gw +: 32] = gear[GP'(gear_read + GP'(gw))];
@@ -714,8 +721,10 @@ module seq_state_engine #(
         hint_base[SIZE-1:0] == 0 && hint_end <= {1'b1,{ADDR_BITS{1'b0}}} &&
         hint_capacity;
     wire warming = state == P_READ;
+    reg take_some;                                // gear_take != 0
+    wire align_open = align_count == 0 || gear_count <= BW;
     wire align_take = align_count != 0 && gear_count <= BW;
-    wire gear_accept = (replay != 0 || reader_valid) && (align_count == 0 || gear_count <= BW) && gear_take != 0;
+    wire gear_accept = (replay != 0 || reader_valid) && align_open && take_some;
     wire [8*DATA_BYTES-1:0] incoming = replay != 0 ? prefix[3'(prefix_size-replay)] : reader_data;
     wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
     wire [31:0] request_offset = {{(32-SIZE+2){1'b0}}, seg_address[segment][SIZE-1:2]};
@@ -727,7 +736,7 @@ module seq_state_engine #(
     reg [31:0] request_beats_q;
     wire hit = prefix_valid && segment == 0 && prefix_base == seg_address[0] &&
                seg_words[0] > prefix_size * BW;
-    wire issue_request = request_settled && state == S_ISSUE && reader_ready && gear_take == 0;
+    wire issue_request = request_settled && state == S_ISSUE && reader_ready && !take_some;
     always @(posedge clk) begin
         request_settled <= !reset && state == S_ISSUE && filled && seg_words[segment] != 0 && !issue_request;
         hit_q <= hit;
@@ -869,6 +878,9 @@ module seq_state_engine #(
     wire [31:0] take_left = gear_take - 32'(beat_kept);
 `ifndef SYNTHESIS
     always @(posedge clk)
+        if (!reset && take_some !== (gear_take != 0))
+            $fatal(1, "take_some %0d differs from gear_take %0d", take_some, gear_take);
+    always @(posedge clk)
         if (!reset && gear_accept && beat_kept !== keep_of(gear_take, gear_skip[WORD_SEL-1:0]))
             $fatal(1, "registered beat count %0d differs from take %0d skip %0d", beat_kept, gear_take, gear_skip);
 `endif
@@ -968,7 +980,7 @@ module seq_state_engine #(
             gear_write <= 0;
             align_count <= 0;
             gear_skip <= 0;
-            gear_take <= 0;
+            gear_take <= 0; take_some <= 0;
             segment <= 0;
             filled <= 0;
             filling <= 0;
@@ -1011,11 +1023,12 @@ module seq_state_engine #(
                           (align_take ? ($clog2(GW+1))'(align_count) : 0) + tail_push;
             if (gear_accept) align_count <= beat_kept;
             else if (align_take) align_count <= 0;
-            if (gear_accept) align_data <= incoming >> (32 * gear_skip[WORD_SEL-1:0]);
+            // Taken or not, a beat may land in an open slot: align_count says if it counts.
+            if (align_open) align_data <= incoming >> (32 * gear_skip[WORD_SEL-1:0]);
             if (gear_accept && replay != 0) replay <= replay - 1'b1;
             if (gear_accept) begin
                 gear_skip <= 0;
-                gear_take <= take_left;
+                gear_take <= take_left; take_some <= take_left != 0;
                 beat_kept <= keep_of(take_left, {WORD_SEL{1'b0}});
             end
 
@@ -1129,7 +1142,7 @@ module seq_state_engine #(
                         gear_write <= 0;
                         align_count <= 0;
                         gear_skip <= 0;
-                        gear_take <= 0;
+                        gear_take <= 0; take_some <= 0;
                         state <= S_ISSUE;
                     end else if (state_write_start) begin
                         state_dirty[ql] <= 0;
@@ -1165,7 +1178,7 @@ module seq_state_engine #(
                         gear_write <= 0;
                         align_count <= 0;
                         gear_skip <= 0;
-                        gear_take <= 0;
+                        gear_take <= 0; take_some <= 0;
                         state <= S_ISSUE;
                         // The segment table is filled in S_ISSUE's first cycle
                         // (the layer registers are valid from the next cycle).
@@ -1332,7 +1345,7 @@ module seq_state_engine #(
                         replay <= hit_q ? prefix_size : 0;
                         if (hit_q) prefix_valid <= 0;
                         gear_skip <= seg_address[segment][SIZE-1:2];
-                        gear_take <= seg_words[segment];
+                        gear_take <= seg_words[segment]; take_some <= 1;
                         beat_kept <= keep_of(seg_words[segment], seg_address[segment][SIZE-1:2]);
                         state <= S_RUN;
                     end
@@ -1347,7 +1360,7 @@ module seq_state_engine #(
                             gear_read <= 0;
                             gear_write <= 0;
                             align_count <= 0;
-                            gear_take <= 0;
+                            gear_take <= 0; take_some <= 0;
                             state <= IDLE;
                         end else if (paged) begin
                             filled<=0;
