@@ -17,8 +17,11 @@
 
 Conditions for step 4:
 
-- Compare with static, analytical, linear, MLP and GRU predictors
-  (`optimizer/temporal.py`), not only with the SSM.
+- Compare in this order (owner, 2026-12-22) and move up only when the next model clearly
+  wins on held-out workloads: best fixed setting, linear model, small MLP or GRU, small
+  diagonal SSM (8 to 32 states), then a tiny Mamba only if the diagonal SSM beats the
+  simpler models and leaves clear room. Start from `optimizer/temporal.py`. Keep the
+  analytical cost model as a reference.
 - An earlier decoder experiment found equal cycles for the fixed eight-column and SSM
   policies ([PROJECT_STATE](PROJECT_STATE.md)), because one setting always won. First
   sweep the runtime settings on the card (prefetch, batch, block layout, placement) and
