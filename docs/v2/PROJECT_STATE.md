@@ -1,12 +1,19 @@
 # V2 project state
 
-## 2026-12-22 · Stage 1b structural cuts (simulation only)
+## 2026-12-22 · Stage 1c pipelines
+
+[Accumulator, divider and legality pipelines](handoffs/37-stage1c-pipelines.md).
+Qwen3-size WNS at 4 ns: -6.856 ns (Stage 1), -3.448 ns (1b), -1.466 ns (1c with
+UltraRAM scratch), post-synthesis. LUTs 17%, block RAM 29%, UltraRAM 10%.
+Bit-exact, at +2.90% decode cycles on the Stories260K shape and +0.07% at Qwen3 shape
+against Stage 1.
+
+## 2026-12-22 · Stage 1b structural cuts
 
 [Registered command decode, gather and scaled write port](handoffs/34-registered-decode.md),
 [append beats built from lines](handoffs/35-append-beats.md), and
 [attention sums in LUTRAM with an optional UltraRAM scratch](handoffs/36-qwen-memories.md).
 Bit-exact, at +1.46% decode cycles on the Stories260K shape and +0.03% at Qwen3 shape.
-No Vivado run yet.
 
 ## 2026-12-19 · F2 Stage 1 synthesis and timing
 

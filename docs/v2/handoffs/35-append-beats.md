@@ -1,6 +1,7 @@
 # 35 · Sequence append beats built from lines
 
-**Simulation only. Vivado has not been run on this change.** Item 5 of the
+Measured in Vivado on 2026-12-22 (post-synthesis): [handoff 37](37-stage1c-pipelines.md).
+Item 5 of the
 [pre-place-and-route bottlenecks](../F2_PRE_PNR_BOTTLENECKS.md): the worst path at
 Qwen3 size (-6.86 ns, 1,024 endpoints, `entry_address` to `m_axi_wdata`).
 

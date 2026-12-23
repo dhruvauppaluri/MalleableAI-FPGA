@@ -13,10 +13,11 @@ the Vivado/Python scripts under `tools/`). Handoffs [30](handoffs/30-timing-rope
 [31](handoffs/31-timing-region.md), [32](handoffs/32-timing-score.md),
 [33](handoffs/33-timing-borrowed.md).
 
-> **Update 2026-12-22, not yet measured in Vivado:** items 1 to 7 have RTL changes in
-> [handoff 34](handoffs/34-registered-decode.md), [35](handoffs/35-append-beats.md) and
-> [36](handoffs/36-qwen-memories.md). Every number below predates them. Re-run
-> `tools/f2/run_synth.sh` and `tools/f2/qwen_ooc.tcl 8 128` before using the ranking.
+> **Update 2026-12-22:** items 1 to 7 are done and measured
+> ([34](handoffs/34-registered-decode.md), [35](handoffs/35-append-beats.md),
+> [36](handoffs/36-qwen-memories.md)). [Handoff 37](handoffs/37-stage1c-pipelines.md) has the
+> next round and the current ranking: Qwen3-size WNS is -1.466 ns. Everything below
+> describes the older RTL.
 
 ## Where timing stands
 

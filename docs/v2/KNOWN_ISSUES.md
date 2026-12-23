@@ -34,8 +34,9 @@ block RAM is 67% before the shell, URAM is unused, and the attention `weighted`
 accumulator (76,800 bits) sits in flip-flops and needs a Vivado dissolve setting
 to elaborate. Out-of-context runs do not time the `command` port, so legality
 paths are optimistic.
-The [Stage 1b cuts](handoffs/34-registered-decode.md) (2026-12-22) address these paths
-but have not been synthesised in Vivado, so the figures above describe older RTL.
+The [Stage 1b cuts](handoffs/34-registered-decode.md) and
+[Stage 1c pipelines](handoffs/37-stage1c-pipelines.md) (2026-12-22) address these paths;
+the figures above describe older RTL. Qwen3 size still misses 4 ns by 1.466 ns after synthesis.
 Yosys structural checks do not establish device mapping or frequency.
 The simulation model uses synthetic stalls. No F2 shell integration,
 post-route timing or board throughput has been verified. The HBM clock

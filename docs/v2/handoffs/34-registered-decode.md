@@ -1,7 +1,7 @@
 # 34 · Registered command decode, gather and scaled write port
 
-**Simulation only. Vivado has not been run on this change**, so its effect on
-timing and area is unmeasured. The paths come from the
+Measured in Vivado on 2026-12-22 (post-synthesis): [handoff 37](37-stage1c-pipelines.md).
+The paths come from the
 [pre-place-and-route bottlenecks](../F2_PRE_PNR_BOTTLENECKS.md) (items 1 to 4 and 7).
 
 ## Command decode (`v2_axi_top`)

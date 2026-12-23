@@ -1,0 +1,878 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Wed Dec 23 00:06:57 2026
+| Host              : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 10 -nworst 1 -sort_by slack -file timing_top10.rpt
+| Design            : v2_axi_top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Synthesized
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[2].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[2].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[2].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[2].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[3].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[3].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[3].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[3].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[4].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[4].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[4].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[4].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[5].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[5].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[5].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[5].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[6].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[6].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[6].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[6].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.466ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[7].ultra.memory_reg_uram_0/ADDR_A[9]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.969ns  (logic 1.250ns (25.156%)  route 3.719ns (74.844%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=3 LUT4=3 LUT5=2 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    sequence_state/slot_cursor_reg[8]_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     4.777 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_3/O
+                         net (fo=9, unplaced)         0.220     4.997    scratch_ram/port[2].registered_select.hit_q_reg_0[9]
+                         URAM288                                      r  scratch_ram/port[2].bank[7].ultra.memory_reg_uram_0/ADDR_A[9]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[7].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[9])
+                                                     -0.498     3.531    scratch_ram/port[2].bank[7].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.531    
+                         arrival time                          -4.997    
+  -------------------------------------------------------------------
+                         slack                                 -1.466    
+
+Slack (VIOLATED) :        -1.439ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/ADDR_A[11]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.975ns  (logic 1.250ns (25.126%)  route 3.725ns (74.874%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=2 LUT4=3 LUT5=3 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    scaled_transform/mean_div/port[2].registered_select.hit_q_reg_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     4.777 r  scaled_transform/mean_div/port[2].bank[0].ultra.memory_reg_uram_0_i_1/O
+                         net (fo=9, unplaced)         0.226     5.003    scratch_ram/port[2].registered_select.hit_q_reg_0[11]
+                         URAM288                                      r  scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/ADDR_A[11]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[11])
+                                                     -0.465     3.564    scratch_ram/port[2].bank[0].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.564    
+                         arrival time                          -5.003    
+  -------------------------------------------------------------------
+                         slack                                 -1.439    
+
+Slack (VIOLATED) :        -1.439ns  (required time - arrival time)
+  Source:                 scaled_transform/index_reg[5]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/ADDR_A[11]
+                            (rising edge-triggered cell URAM288 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        4.975ns  (logic 1.250ns (25.126%)  route 3.725ns (74.874%))
+  Logic Levels:           19  (CARRY8=2 LUT2=1 LUT3=2 LUT4=3 LUT5=3 LUT6=8)
+  Clock Path Skew:        0.036ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.064ns = ( 4.064 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=128951, unset)       0.028     0.028    scaled_transform/clk
+                         FDRE                                         r  scaled_transform/index_reg[5]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 r  scaled_transform/index_reg[5]/Q
+                         net (fo=53, unplaced)        0.169     0.274    scaled_transform/score_read[5]
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.399 r  scaled_transform/index[11]_i_10/O
+                         net (fo=13, unplaced)        0.224     0.623    scaled_transform/index[11]_i_10_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     0.661 r  scaled_transform/index[15]_i_21/O
+                         net (fo=2, unplaced)         0.185     0.846    scaled_transform/index[15]_i_21_n_0
+                         LUT4 (Prop_LUT4_I1_O)        0.038     0.884 r  scaled_transform/index[15]_i_12/O
+                         net (fo=13, unplaced)        0.224     1.108    scaled_transform/index[15]_i_12_n_0
+                         LUT2 (Prop_LUT2_I0_O)        0.070     1.178 r  scaled_transform/index[3]_i_11/O
+                         net (fo=1, unplaced)         0.242     1.420    scaled_transform/index[3]_i_11_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[0])
+                                                      0.057     1.477 r  scaled_transform/index_reg[3]_i_7/CO[0]
+                         net (fo=32, unplaced)        0.245     1.722    scaled_transform/n_index2
+                         LUT3 (Prop_LUT3_I1_O)        0.038     1.760 f  scaled_transform/index[2]_i_10/O
+                         net (fo=1, unplaced)         0.185     1.945    scaled_transform/index[2]_i_10_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     1.983 f  scaled_transform/index[2]_i_8/O
+                         net (fo=1, unplaced)         0.185     2.168    scaled_transform/index[2]_i_8_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038     2.206 f  scaled_transform/index[2]_i_7/O
+                         net (fo=1, unplaced)         0.185     2.391    scaled_transform/index[2]_i_7_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     2.429 r  scaled_transform/index[2]_i_4/O
+                         net (fo=1, unplaced)         0.185     2.614    scaled_transform/attention_div/index_reg[2]_rep__2
+                         LUT4 (Prop_LUT4_I3_O)        0.038     2.652 f  scaled_transform/attention_div/index[2]_i_2/O
+                         net (fo=6, unplaced)         0.207     2.859    scaled_transform/attention_div/index[2]_i_2_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.897 r  scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71/O
+                         net (fo=8, unplaced)         0.213     3.110    scaled_transform/attention_div/port[4].registered_select.select_q[2]_i_71_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.037     3.147 r  scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39/O
+                         net (fo=1, unplaced)         0.028     3.175    scaled_transform/attention_div/port[2].registered_select.select_q[0]_i_39_n_0
+                         CARRY8 (Prop_CARRY8_S[2]_O[6])
+                                                      0.188     3.363 r  scaled_transform/attention_div/port[2].registered_select.select_q_reg[0]_i_23/O[6]
+                         net (fo=1, unplaced)         0.138     3.501    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_112_0[6]
+                         LUT4 (Prop_LUT4_I0_O)        0.038     3.539 f  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186/O
+                         net (fo=2, unplaced)         0.185     3.724    scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_186_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     3.762 r  scaled_transform/mean_div/port[0].bank[0].ultra.memory_reg_uram_0_i_114/O
+                         net (fo=3, unplaced)         0.191     3.953    sequence_state/port[3].bank[0].ultra.memory_reg_uram_0_i_1[4]
+                         LUT3 (Prop_LUT3_I2_O)        0.038     3.991 r  sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20/O
+                         net (fo=16, unplaced)        0.149     4.140    sequence_state/port[1].bank[0].ultra.memory_reg_uram_0_i_20_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.150     4.290 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14/O
+                         net (fo=6, unplaced)         0.162     4.452    sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_14_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     4.542 r  sequence_state/port[2].bank[0].ultra.memory_reg_uram_0_i_13/O
+                         net (fo=4, unplaced)         0.197     4.739    scaled_transform/mean_div/port[2].registered_select.hit_q_reg_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     4.777 r  scaled_transform/mean_div/port[2].bank[0].ultra.memory_reg_uram_0_i_1/O
+                         net (fo=9, unplaced)         0.226     5.003    scratch_ram/port[2].registered_select.hit_q_reg_0[11]
+                         URAM288                                      r  scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/ADDR_A[11]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=128951, unset)       0.064     4.064    scratch_ram/clk
+                         URAM288                                      r  scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0/CLK
+                         clock pessimism              0.000     4.064    
+                         clock uncertainty           -0.035     4.029    
+                         URAM288 (Setup_URAM288_CLK_ADDR_A[11])
+                                                     -0.465     3.564    scratch_ram/port[2].bank[1].ultra.memory_reg_uram_0
+  -------------------------------------------------------------------
+                         required time                          3.564    
+                         arrival time                          -5.003    
+  -------------------------------------------------------------------
+                         slack                                 -1.439    
+
+
+
+

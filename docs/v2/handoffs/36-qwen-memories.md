@@ -1,7 +1,7 @@
 # 36 · Attention sums in LUTRAM, optional UltraRAM scratch
 
-**Simulation only. Vivado has not been run on this change**, so the mapping is
-expected, not confirmed. Item 6 and the block RAM limit in the
+Measured in Vivado on 2026-12-22 (post-synthesis): [handoff 37](37-stage1c-pipelines.md).
+Both mappings are confirmed. Item 6 and the block RAM limit in the
 [pre-place-and-route bottlenecks](../F2_PRE_PNR_BOTTLENECKS.md).
 
 ## Attention sums (`v2_scaled_ops`)

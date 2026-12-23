@@ -4,7 +4,8 @@
 
 See the [installment handoffs](v2/handoffs/) and [project state](v2/PROJECT_STATE.md).
 Start with the highest numbered handoff. The active branch is
-`claude/f2-stage1b-structural`, stacked on `claude/f2-stage1-timing` (PR #23).
+`claude/f2-stage1c-timing`, stacked on `claude/f2-stage1b-structural` (PR #24) and
+`claude/f2-stage1-timing` (PR #23).
 
 ## Earlier — sequence state engine and HBM lanes (2026-12-15)
 

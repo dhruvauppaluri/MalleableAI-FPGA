@@ -1,0 +1,48 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Wed Dec 23 00:04:51 2026
+| Host         : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command      : report_utilization -hierarchical -file utilization_hierarchical.rpt
+| Design       : v2_axi_top
+| Device       : xcvu47p-fsvh2892-2-e
+| Speed File   : -2
+| Design State : Synthesized
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+
+|        Instance        |              Module             | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | URAM | DSP Blocks |
++------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+
+| v2_axi_top             |                           (top) |     220231 |     140010 |   77700 | 2521 | 40956 |    518 |    137 |   96 |        928 |
+|   (v2_axi_top)         |                           (top) |       1588 |       1588 |       0 |    0 |  3909 |      0 |      0 |    0 |          9 |
+|   dma                  |                    axi_word_dma |       1372 |       1372 |       0 |    0 |    90 |      0 |      0 |    0 |          0 |
+|   lanes                |                 hbm_lane_fabric |        210 |        194 |      16 |    0 |   128 |      0 |      0 |    0 |          0 |
+|   scaled_transform     |                   v2_scaled_ops |      23120 |      19247 |    1448 | 2425 | 10988 |     70 |      9 |    0 |        376 |
+|     (scaled_transform) |                   v2_scaled_ops |      10058 |       8590 |    1448 |   20 |  5131 |     70 |      0 |    0 |        154 |
+|     attention_div      | reciprocal_pipe__parameterized2 |       5564 |       4769 |       0 |  795 |  1888 |      0 |      2 |    0 |         82 |
+|     mean_div           |                         div_seq |        446 |        446 |       0 |    0 |   233 |      0 |      0 |    0 |          0 |
+|     quantise_div       | reciprocal_pipe__parameterized0 |       1081 |        790 |       0 |  291 |   524 |      0 |      1 |    0 |         16 |
+|     rms_div            | reciprocal_pipe__parameterized1 |       3778 |       3125 |       0 |  653 |  1753 |      0 |      2 |    0 |         72 |
+|     sigmoid[0].divide  |                 reciprocal_pipe |        560 |        393 |       0 |  167 |   350 |      0 |      1 |    0 |         13 |
+|     sigmoid[1].divide  |               reciprocal_pipe_1 |        561 |        394 |       0 |  167 |   349 |      0 |      1 |    0 |         13 |
+|     sigmoid[2].divide  |               reciprocal_pipe_2 |        559 |        393 |       0 |  166 |   380 |      0 |      1 |    0 |         13 |
+|     sigmoid[3].divide  |               reciprocal_pipe_3 |        559 |        393 |       0 |  166 |   380 |      0 |      1 |    0 |         13 |
+|   scratch_ram          |                     scratch_mem |       5471 |       5471 |       0 |    0 |   823 |      0 |      0 |   96 |          0 |
+|   sequence_state       |                seq_state_engine |     135616 |      96952 |   38664 |    0 | 19195 |    448 |      0 |    0 |         17 |
+|     (sequence_state)   |                seq_state_engine |      27676 |      26788 |     888 |    0 | 16384 |    448 |      0 |    0 |         17 |
+|     blocks             |                 seq_block_table |        888 |        632 |     256 |    0 |   173 |      0 |      0 |    0 |          0 |
+|     reader             |            hbm_striped_reader_0 |     107052 |      69532 |   37520 |    0 |  2638 |      0 |      0 |    0 |          0 |
+|   weight_reader        |              hbm_striped_reader |      49712 |      12192 |   37520 |    0 |  2862 |      0 |      0 |    0 |          0 |
+|   weight_stream        |                     stream_gemv |       3142 |       2994 |      52 |   96 |  2961 |      0 |    128 |    0 |        526 |
++------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+------+------------+
+
+
