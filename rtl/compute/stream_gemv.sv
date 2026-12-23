@@ -223,7 +223,7 @@ module stream_gemv #(
     wire accept_row = accept && !header_expected;
     assign stalled = state == STREAM && beats_left != 0 && !in_valid;
 
-    // ----- Drain pipeline: d0 read -> d1 *scale -> d2 *step -> dr round -> d3 sign, range -> write -----
+    // ----- Drain pipeline: d0 read -> d1 *scale -> dm *step halves -> d2 their sum -> dr round -> d3 sign, range -> write -----
     wire drain = state == STREAM && result_count != 0;
     wire drain_last = drain_token + 8'd1 == token_count;
     reg d0_valid, d1_valid, d2_valid, d3_valid;
@@ -234,6 +234,12 @@ module stream_gemv #(
     reg d0_bad, d1_bad, d2_bad;
     reg signed [63:0] d1_product;
     reg signed [94:0] d2_product;
+    reg dm_valid, dm_bad;
+    reg signed [31:0] dm_raw;
+    reg [15:0] dm_address;
+    reg signed [80:0] dm_low;                     // product * step[15:0]
+    reg signed [79:0] dm_high;                    // product * step[30:16]
+    wire [31:0] d1_step = step[d1_token];
     reg [31:0] d3_value;
     reg d3_invalid;
     // |product| + half in one addition: -x is ~x + 1.
@@ -260,7 +266,7 @@ module stream_gemv #(
     generate for (gt = 0; gt < MAX_TOKENS; gt = gt + 1) begin : activation_bank
         for (gw = 0; gw < WORDS_PER_BEAT; gw = gw + 1) begin : word
             (* ram_style = "block" *) reg [31:0] memory [0:MAX_BEATS-1];
-            reg [31:0] q;
+            (* keep = "true" *) reg [31:0] q;   // stays by the memory, not in a DSP
             always @(posedge clk) begin
                 if (state == LOAD && read_valid && load_token == gt && (load_word % WORDS_PER_BEAT) == gw)
                     memory[load_word / WORDS_PER_BEAT] <= load_value;
@@ -354,13 +360,15 @@ module stream_gemv #(
         if (flush_drain) begin
             d0_valid <= 0;
             d1_valid <= 0;
+            dm_valid <= 0;
             d2_valid <= 0;
             dr_valid <= 0;
             d3_valid <= 0;
         end else begin
             d0_valid <= drain;
             d1_valid <= d0_valid;
-            d2_valid <= d1_valid;
+            dm_valid <= d1_valid;
+            d2_valid <= dm_valid;
             dr_valid <= d2_valid;
             d3_valid <= dr_valid;
         end
@@ -374,10 +382,15 @@ module stream_gemv #(
         d1_address <= d0_address;
         d1_token <= d0_token;
         d1_bad <= d0_bad;
-        d2_raw <= d1_raw;
-        d2_product <= d1_product * $signed({33'd0, step[d1_token][30:0]});
-        d2_address <= d1_address;
-        d2_bad <= d1_bad || step[d1_token][31] || step[d1_token] == 0;
+        dm_raw <= d1_raw;
+        dm_low <= d1_product * $signed({1'b0, d1_step[15:0]});
+        dm_high <= d1_product * $signed({1'b0, d1_step[30:16]});
+        dm_address <= d1_address;
+        dm_bad <= d1_bad || d1_step[31] || d1_step == 0;
+        d2_raw <= dm_raw;
+        d2_product <= 95'(dm_low) + (95'(dm_high) <<< 16);
+        d2_address <= dm_address;
+        d2_bad <= dm_bad;
         dr_raw <= d2_raw;
         dr_address <= d2_address;
         dr_bad <= d2_bad;

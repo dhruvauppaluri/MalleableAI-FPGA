@@ -205,6 +205,7 @@ module seq_state_engine #(
     reg l_state_copy;
     reg l_full, l_dst_live, l_dst_empty, l_dst_draft, l_snapshot_ok, l_table_legal;
     reg [PID:0] l_dst_length, l_dst_extent;
+    reg l_copy_fits;                              // one cycle after the rest, for SEQ_COPY only
     reg [POS_BITS:0] l_ring;
     reg [ADDR_BITS-1:0] l_head_stride, l_key_base, l_value_base;
     reg [8:0] l_dim;
@@ -343,7 +344,7 @@ module seq_state_engine #(
         destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
         (l_window ? copy_count==l_published : copy_count<=l_published) &&
         q_required<=((POS_BITS+1)'(l_dst_length)<<OFFSET) &&
-        64'(l_dst_extent)*BLOCK_TOKENS*l_dim*4<=64'(l_head_stride) &&
+        l_copy_fits &&
         !l_borrowed && l_dst_empty && !l_owns_tail &&
         !(!l_tail_free && l_dst_draft);
     integer h;
@@ -396,6 +397,7 @@ module seq_state_engine #(
         l_dst_live <= destination_live;
         l_dst_length <= destination_length;
         l_dst_extent <= destination_extent;
+        l_copy_fits <= 64'(l_dst_extent)*BLOCK_TOKENS*l_dim*4<=64'(l_head_stride);
         l_dst_empty <= lengths[dst_row]==0;
         l_dst_draft <= draft_owner[ql]==destination;
         l_snapshot_ok <= snapshot_ok;
@@ -545,12 +547,14 @@ module seq_state_engine #(
     // Entry address in stages: the head's region and the slot, the entry, then
     // its last byte. region_q is also the base of a paged attend segment, and
     // key_region / value_region those of a contiguous one. address_age counts the
-    // cycles an append or a migration has held the inputs still.
+    // cycles an append or a migration has held the inputs still. head_offset is
+    // one stage behind head, which every user allows for.
     reg [ADDR_BITS-1:0] region_q, key_region, value_region, append_address, append_last;
     reg [POS_BITS-1:0] slot_q;
-    reg [1:0] address_age;
-    wire address_ready = address_age == 2'd3;
-    wire [ADDR_BITS-1:0] head_offset = head * active_stride;
+    reg [2:0] address_age;
+    wire address_ready = address_age == 3'd4;
+    reg [ADDR_BITS-1:0] head_offset;
+    always @(posedge clk) head_offset <= head * active_stride;
     wire [POS_BITS-1:0] entry_slot = paged ? physical_slot : logical_slot;
     always @(posedge clk) begin
         region_q <= append_base + head_offset;
@@ -559,8 +563,8 @@ module seq_state_engine #(
         slot_q <= entry_slot;
         append_address <= region_q + ADDR_BITS'(slot_q) * entry_bytes;
         append_last <= append_address + entry_bytes - 1'b1;
-        address_age <= reset || !(state == A_READ || state == A_ADDR || state == MOVE_ENTRY) ? 2'd0 :
-                       address_ready ? 2'd3 : address_age + 1'b1;
+        address_age <= reset || !(state == A_READ || state == A_ADDR || state == MOVE_ENTRY) ? 3'd0 :
+                       address_ready ? 3'd4 : address_age + 1'b1;
     end
     // The word offset is needed two cycles into A_READ, before append_address. It
     // needs only the low bits of each term (bases and strides are word aligned).
@@ -571,9 +575,15 @@ module seq_state_engine #(
         if (!reset && address_ready && state == A_READ && !staging && entry_offset !== append_address[SIZE-1:2])
             $fatal(1, "entry offset %0d differs from address %h", entry_offset, append_address);
     always @(posedge clk)
-        if (!reset && address_ready && !staging && append_address !== append_base + head_offset +
+        if (!reset && address_ready && !staging && append_address !== append_base + ADDR_BITS'(head * active_stride) +
             ADDR_BITS'(paged ? physical_slot : logical_slot) * entry_bytes)
             $fatal(1, "registered entry address %h is stale", append_address);
+    always @(posedge clk)
+        if (!reset && state == S_ISSUE && filling &&
+            (paged ? region_q !== append_base + ADDR_BITS'(head * active_stride) :
+                     key_region !== active_key_base + ADDR_BITS'(head * active_stride) ||
+                     value_region !== active_value_base + ADDR_BITS'(head * active_stride)))
+            $fatal(1, "segment filled from a stale region");
 `endif
     wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
                                      {8'd0, head} * {7'd0, active_dim};

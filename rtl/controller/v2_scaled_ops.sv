@@ -58,7 +58,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     output reg [VLANES-1:0] write_mask
 );
     localparam integer ATT_LANES = VLANES < HEAD_DIM ? VLANES : HEAD_DIM;
-    reg [32*VLANES-1:0] data_a_lanes, data_b_lanes, data_c_lanes;
+    // Kept in fabric: absorbed into the multipliers' input registers, they would
+    // leave one path from the scratch memory all the way to a DSP.
+    (* keep = "true" *) reg [32*VLANES-1:0] data_a_lanes, data_b_lanes, data_c_lanes;
     always @(posedge clk) begin
         data_a_lanes <= data_a_in;
         data_b_lanes <= data_b_in;
@@ -922,8 +924,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // The scalar rotation issues two reads per element; the second one writes.
     reg [READ_LATENCY:1] d_second;
     always @(posedge clk) d_second <= {d_second[READ_LATENCY-1:1], state == ROPE_WRITE};
-    wire c_rope_first = c_kind[K_ROPE1] && !d_second[READ_LATENCY];
-    wire c_rope_write = c_kind[K_ROPE1] && d_second[READ_LATENCY];
+    // Vector builds never issue K_ROPE1; the constant removes the scalar products.
+    wire c_rope_first = ROT == 1 && c_kind[K_ROPE1] && !d_second[READ_LATENCY];
+    wire c_rope_write = ROT == 1 && c_kind[K_ROPE1] && d_second[READ_LATENCY];
 
     // ----- Read addresses, registered per lane -----
     wire [15:0] rope_pair = (index % HEAD_SIZE) >> 1;
