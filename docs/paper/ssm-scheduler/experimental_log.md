@@ -41,6 +41,25 @@ checked word equal: 24.1 tokens/s, first token 587.8 ms, 41.573 ms between token
 
 Qwen shape, synthetic weights, two layers. Not a card result.
 
+Fast memory (no added stalls), two decode steps, cycles. Every output word matched.
+
+| Prompt | Prefetch hint | Prompt batch | Prompt cycles | Decode steps |
+| ---: | --- | ---: | ---: | --- |
+| 2 | off | 1 | 187,062 | 91,553 and 92,065 |
+| 2 | off | 2 | 152,715 | 91,553 and 92,065 |
+| 2 | on | 1 | 187,068 | 91,559 and 92,071 |
+| 2 | on | 2 | 152,715 | 91,559 and 92,071 |
+| 16 | off | 1 | 1,505,120 | 96,853 and 97,205 |
+| 16 | off | 2 | 1,230,130 | 96,853 and 97,205 |
+| 16 | on | 1 | 1,505,192 | 96,859 and 97,211 |
+| 16 | on | 2 | 1,230,109 | 96,859 and 97,211 |
+
+Finding: a batch of two always wins, by 18%. The hint costs 6 cycles in each decode step and
+never helps by more than 21 cycles. With fast memory there is no trade-off to learn.
+
+Uneven memory (added stalls), 16-token prompt: all four runs hit a 500-second limit and gave
+no result. Repeated with shorter prompts; pending.
+
 ## E3. The same settings (card)
 
 Not run.
