@@ -76,9 +76,12 @@ Training that guesser (58,496 validation positions, one seed, `optimizer/serving
 | The same | 10 min | 16.4 | 63.5% |
 | The model's probabilities for all words | 4 min | 4.4 | 64.3% |
 | The same | 11 min | 12.4 | 65.5% |
+| The same, with 916,076 more tokens of plain text | 22 min | 5.2 | 66.3% |
+| The same | 60 min | 13.0 | 66.8% |
 
 The first target overfits and the second does not yet. It also needs no greedy output of the model, so any text can serve.
-On the eight card texts the last one takes 822 steps for 1,280 tokens without copied guesses (exact integers).
+The plain text is Python source files and the prompts themselves, without held-out sources.
+On the eight card texts the last one takes 811 steps for 1,280 tokens without copied guesses (exact integers).
 
 ## Consequences
 
