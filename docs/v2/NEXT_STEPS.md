@@ -3,7 +3,8 @@
 ## Agreed order (owner, 2026-12-22)
 
 1. **Core timing.** Repeat place, rank, fix and re-test until the Qwen3-size core meets
-   5 ns after routing, then 4 ns (250 MHz).
+   4 ns (250 MHz) after routing. The later steps wait for this, although the shell could
+   run the core on a slower clock.
 2. **F2 shell.** HBM, host control, command ring and clock crossings; time the whole design.
 3. **Card.** Build the image (AFI), load it, check output tokens against the bit-exact
    reference, then measure time to first token, inter-token latency and tokens/s.
