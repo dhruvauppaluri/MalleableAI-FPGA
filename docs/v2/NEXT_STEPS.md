@@ -7,7 +7,8 @@
 2. **F2 shell.** HBM, host control, command ring and clock crossings; time the whole design.
 3. **Card.** Build the image (AFI), load it, check output tokens against the bit-exact
    reference, then measure time to first token, inter-token latency and tokens/s.
-   Creating the AFI and any new paid resource still needs the owner's yes.
+   The owner approved creating the AFI on 2026-12-22. Other new paid resources still
+   need a yes.
 4. **Learned scheduler (SSM) study.** A small host-side model reads the
    [hardware counters](TELEMETRY.md) as a sequence and predicts the cost of each legal
    runtime setting. The scheduler picks the cheapest, including switching cost. Metrics:
