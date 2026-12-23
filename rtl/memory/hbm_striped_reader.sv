@@ -215,7 +215,8 @@ module hbm_striped_reader #(
         wire push = beat_now[g] && !failed;
         wire take = pop && merge_lane == g;
         always @(posedge clk) begin
-            if (push)
+            // A refused beat may land in the free slot: only fifo_tail makes it count.
+            if (beat_now[g])
                 fifo[fifo_tail[g]] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
         end
         always @(posedge clk) begin

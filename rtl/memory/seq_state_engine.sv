@@ -200,6 +200,7 @@ module seq_state_engine #(
     reg l_live, l_owns_tail, l_tail_free, l_borrowed, l_frozen, l_parent_busy, l_closing_dirty;
     reg [POS_BITS-1:0] l_capacity, l_published, l_borrowed_count;
     // Copy destination, and the answers that need no other registered value.
+    reg [POS_BITS-1:0] l_local_end;               // min(query position, l_published)
     reg [POS_BITS-1:0] l_first;                   // first position of an attend
     reg [ADDR_BITS-1:0] l_slot_address;           // committed copy of a STATE slot
     reg l_state_copy;
@@ -394,6 +395,7 @@ module seq_state_engine #(
         l_state_copy <= state_copy[ql];
         l_slot_address <= l_key_base + (l_state_copy ? l_head_stride : {ADDR_BITS{1'b0}});
         l_first <= query_position - l_positions;
+        l_local_end <= query_position<l_published ? query_position : l_published;
         l_dst_live <= destination_live;
         l_dst_length <= destination_length;
         l_dst_extent <= destination_extent;
@@ -648,7 +650,16 @@ module seq_state_engine #(
     wire [POS_BITS-1:0] run_left=active_mode==WINDOW && att_window-logical_slot<page_left ?
                                   att_window-logical_slot : page_left;
     reg [POS_BITS-1:0] committed_end;
-    wire [POS_BITS-1:0] local_end=position<committed_end ? position : committed_end;
+    reg [POS_BITS-1:0] local_end;                 // min(position, committed_end), taken with the start
+    // Whether another run or tail entry follows. Their terms hold still for
+    // several cycles before S_RUN or T_READ looks.
+    reg run_more, tail_more;
+    reg [POS_BITS-1:0] next_cursor;
+    always @(posedge clk) begin
+        next_cursor <= page_cursor+fill_count;
+        run_more <= page_cursor+fill_count<position;
+        tail_more <= page_cursor+1'b1<position;
+    end
     wire [POS_BITS-1:0] memory_end=shared_run && active_borrowed<local_end ?
         active_borrowed : local_end;
     wire [POS_BITS-1:0] run_count=memory_left_q<run_left_q ? memory_left_q : run_left_q;
@@ -889,17 +900,38 @@ module seq_state_engine #(
 
     // read_capture + entry_offset is {line, lane} of the captured word.
     wire [31:0] line_slot = 32'(read_capture) + 32'(entry_offset);
+    // The write is registered; A_ADDR is the cycle in which the last one lands.
+    reg line_we;
+    reg [LINE_BITS+WORD_SEL-1:0] line_at;
+    reg [31:0] line_data;
+    always @(posedge clk) begin
+        line_we <= !reset && state == A_READ && capture;
+        line_at <= line_slot[LINE_BITS+WORD_SEL-1:0];
+        line_data <= publishing ? tail_word : scratch_q;
+    end
     always @(posedge clk) begin
         // offset_now depends only on registers that hold still for all of A_READ.
         // Its first cycle captures nothing, so the offset is ready.
-        if (state == A_READ && !capture) begin
+        if (line_we) begin
+            line_word[line_at] <= line_data;
+            line_valid[line_at] <= 1'b1;
+        end else if (state == A_READ && !capture) begin
             entry_offset <= offset_now;
             line_valid <= 0;
-        end else if (state == A_READ && capture) begin
-            line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_q;
-            line_valid[line_slot[LINE_BITS+WORD_SEL-1:0]] <= 1'b1;
         end
     end
+
+`ifndef SYNTHESIS
+    always @(posedge clk) if (!reset) begin
+        if (state==S_ISSUE && paged && !filled && local_end!==(position<committed_end ? position : committed_end))
+            $fatal(1, "local end %0d differs for position %0d of %0d", local_end, position, committed_end);
+        if (state==S_RUN && paged && reader_done &&
+            (run_more!==(page_cursor+fill_count<position) || next_cursor!==POS_BITS'(page_cursor+fill_count)))
+            $fatal(1, "stale run end at %0d", page_cursor);
+        if (state==T_READ && tail_push && pushed+1'b1==active_dim && tail_more!==(page_cursor+1'b1<position))
+            $fatal(1, "stale tail end at %0d", page_cursor);
+    end
+`endif
 
     // min(gear_take, BW - gear_skip), updated wherever either changes.
     reg [WORD_SEL:0] beat_kept;
@@ -940,8 +972,12 @@ module seq_state_engine #(
     reg [8*DATA_BYTES-1:0] state_beat;
     reg [DATA_BYTES-1:0] state_strobe;
     wire [WORD_SEL-1:0] state_offset = state_address[SIZE-1:2];
-    assign state_in_ready = state == W_COLLECT && state_started && state_left != 0;
-    wire state_take = state_in_valid && state_in_ready;
+    // Registered, and low for a cycle after each group so that it sees the new count.
+    reg state_ready;
+    assign state_in_ready = state_ready;
+    wire state_take = state_in_valid && state_ready;
+    always @(posedge clk)
+        state_ready <= !reset && state == W_COLLECT && state_started && state_left != 0 && !state_take;
     wire state_beat_full = {1'b0, state_offset} + ATT_LANES == BW || state_left == ATT_LANES;
     reg [8*DATA_BYTES-1:0] state_beat_next;
     reg [DATA_BYTES-1:0] state_strobe_next;
@@ -1205,6 +1241,7 @@ module seq_state_engine #(
                         paged<=query_sequence!=0;
                         owner<=query_id;
                         committed_end<=l_published;
+                        local_end<=l_local_end;
                         page_cursor<=l_first;
                         att_count<=l_positions;
                         att_first<=l_first;
@@ -1254,14 +1291,12 @@ module seq_state_engine #(
                                 state<=IDLE;
                             end
                         end else begin
-                            state <= address_ready ? A_BEAT : A_ADDR;
+                            state <= A_ADDR;
                             beat_line <= 0;
-                            beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
-                            last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                         end
                     end
                 end
-                // Entries of one or two words can be read before the address is ready.
+                // The last captured word is stored here, and short entries wait for the address.
                 A_ADDR: if (address_ready) begin
                     beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                     last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
@@ -1408,8 +1443,8 @@ module seq_state_engine #(
                             state <= IDLE;
                         end else if (paged) begin
                             filled<=0;
-                            if (page_cursor+fill_count<position) begin
-                                page_cursor<=page_cursor+fill_count;
+                            if (run_more) begin
+                                page_cursor<=next_cursor;
                                 state<=S_ISSUE;
                             end else if (!value_pass) begin
                                 page_cursor<=att_first;
@@ -1428,7 +1463,7 @@ module seq_state_engine #(
                     if (tail_fetch) component<=component+1'b1;
                     if (tail_push) pushed<=pushed+1'b1;
                     if (tail_push && pushed+1'b1==active_dim) begin
-                        if (page_cursor+1'b1<position) begin
+                        if (tail_more) begin
                             page_cursor<=page_cursor+1'b1;
                             state<=S_ISSUE;
                         end else if (!value_pass) begin
