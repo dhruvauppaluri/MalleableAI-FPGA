@@ -2,14 +2,13 @@
 
 // Q16 transformer operations (ADR-0012).
 //
-// Scratch reads are synchronous (one cycle of latency, read-first): the read
-// port address presented in cycle t is the one whose data is consumed in cycle
-// t+1, and a write performed in cycle t is visible to a read presented in
-// cycle t+1 on. The top level supplies the registered read data. Every read
-// address is therefore formed from the NEXT state and index (n_state, n_index,
-// n_lane), computed without the error checks so that no data path reaches an
-// address. A value needed as an address (the SwiGLU table index, the attention
-// table index) is registered and presented one cycle later.
+// Scratch reads take READ_LATENCY = 3 cycles from the state that issues them:
+// the address is registered (read_*_lanes), the scratch registers its read, and
+// the data is registered here (data_*_q). The state machine issues elements; a
+// control delay line (d_*) carries what each element is, and the c_* signals mark
+// the cycle in which its data is consumed. No scratch data and no error check
+// reaches a scratch address in the same cycle. The *_DRAIN states empty the
+// pipeline before a result is used or the command ends.
 //
 // VLANES consecutive words arrive on the a and b read ports (lane i reads
 // read_a + i). The division-free hot loops retire VLANES elements per clock:
@@ -33,9 +32,9 @@
 // Stream mode (stream_mode high at start, attention only): keys and values
 // arrive on kv_lanes (ATT_LANES words per beat, keys for every position, then
 // values for every position) instead of scratch port B. ATT_DOT and ATT_ACCUM
-// hold a beat for one cycle per query pair. When kv_valid is low a cycle
-// changes no register and re-presents the current read addresses, so the query
-// lanes stay aligned. Every attention sum is an exact integer sum, so results
+// hold a beat for one cycle per query pair. When kv_valid is low nothing is
+// issued. An accepted beat is delayed by READ_LATENCY, so it meets the query lanes
+// read for it. Every attention sum is an exact integer sum, so results
 // are bit-identical to the scratch-fed path. abort ends a stalled command with
 // an error (the stream failed).
 module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1,
@@ -51,16 +50,20 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     input wire [7:0] operation,
     input wire [15:0] source, destination, auxiliary, extra, count, table_base,
     output reg done, error,
-    output reg [15:0] read_a, read_b,
-    output wire [16*VLANES-1:0] read_c_lanes,
-    input wire [32*VLANES-1:0] data_a_lanes, data_b_lanes,
-    input wire [32*VLANES-1:0] data_c_lanes,
+    output reg [16*VLANES-1:0] read_a_lanes, read_b_lanes, read_c_lanes,
+    input wire [32*VLANES-1:0] data_a_in, data_b_in, data_c_in,
     output reg write_enable,
     output reg [15:0] write_address,
     output reg [32*VLANES-1:0] write_data_lanes,
     output reg [VLANES-1:0] write_mask
 );
     localparam integer ATT_LANES = VLANES < HEAD_DIM ? VLANES : HEAD_DIM;
+    reg [32*VLANES-1:0] data_a_lanes, data_b_lanes, data_c_lanes;
+    always @(posedge clk) begin
+        data_a_lanes <= data_a_in;
+        data_b_lanes <= data_b_in;
+        data_c_lanes <= data_c_in;
+    end
     wire [31:0] data_a = data_a_lanes[31:0];
     wire [31:0] data_c = data_c_lanes[31:0];
     wire [31:0] data_b = data_b_lanes[31:0];
@@ -68,13 +71,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     localparam [7:0] QUANTIZE = 11, RMS = 12, ROPE = 13, RESIDUAL = 14, SWIGLU = 15, REMAINDER = 17, RESTORE = 18;
     // QPACK, RMS_WRITE, GLU_WRITE and ATT_WRITE are pipelined "run" states:
     // issue one masked group per clock and retire in lane order.
-    // ATT_EXP presents the attention table address and ATT_PROB consumes it.
+    // ATT_LOAD issues one query's table lookup per cycle; ATT_EXP waits until the
+    // last probability is ready for the first value issued by ATT_ACCUM.
     localparam [4:0] IDLE = 0, QMAX = 1, QSTEP = 2, QPACK = 3, RMS_SUM = 4,
                      RMS_MEAN = 5, RMS_ROOT = 6, RMS_WRITE = 7, ROPE_WRITE = 8,
                      ADD_WRITE = 9, ROPE_FIRST = 10, GLU_WRITE = 11,
                      ATT_DOT = 12, ATT_SCORE = 13, ATT_EXP = 14,
                      ATT_ACCUM = 15, ATT_WRITE = 16, RMS_MEAN_WAIT = 17, ATT_LOAD = 18,
-                     ATT_PROB = 19, UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22,
+                     UNPACK = 20, ROPE_DRAIN = 21, ATT_DRAIN = 22,
                      QMAX_DRAIN = 23, UNPACK_DRAIN = 24, ADD_DRAIN = 25,
                      RMS_DRAIN = 26;
     localparam signed [95:0] Q16 = 96'sd65536;
@@ -100,7 +104,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [15:0] n_index;
     reg [LANE_BITS-1:0] lane, n_lane;
     wire [15:0] lane_offset = {{(16-LANE_BITS){1'b0}}, lane};
-    wire [15:0] n_lane_offset = {{(16-LANE_BITS){1'b0}}, n_lane};
     reg [31:0] maximum, step_size, packed_word;
     reg [63:0] mean_square;
     reg [31:0] root, root_bit;
@@ -114,8 +117,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // use a separate single-query cursor.
     reg [2:0] last_q, q_cursor;
     reg [1:0] pair_index;
-    wire [2:0] even_q={pair_index,1'b0};
-    wire [2:0] odd_q={pair_index,1'b1};
     wire final_pair=pair_index==last_q[2:1];
     wire [1:0] next_pair=final_pair ? 2'd0 : pair_index+1'b1;
     reg signed [95:0] dot_sum [0:7], peak [0:7];
@@ -125,7 +126,6 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     localparam integer BANK_DEPTH=4*(1<<SCORE_BITS);
     (* ram_style="block" *) reg signed [71:0] score_even [0:BANK_DEPTH-1];
     (* ram_style="block" *) reg signed [71:0] score_odd [0:BANK_DEPTH-1];
-    wire [SCORE_BITS+1:0] score_write={pair_index,index[SCORE_BITS-1:0]};
     wire [SCORE_BITS+1:0] score_read={q_cursor[2:1],index[SCORE_BITS-1:0]};
     reg signed [71:0] even_hold, odd_hold;
     always @(posedge clk) begin
@@ -134,26 +134,47 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             odd_hold<=score_odd[score_read];
         end
     end
-    wire signed [71:0] stored_score=q_cursor[0] ? odd_hold : even_hold;
+    // Table lookup: score read (ATT_LOAD), distance from the peak (x1), table
+    // address (x2, an issue like any other), probability (c_prob).
+    reg x1_valid, x2_valid, exp_wait;
+    reg [2:0] x1_q, x2_q;
+    reg [95:0] x2_distance;
+    wire signed [71:0] stored_score=x1_q[0] ? odd_hold : even_hold;
     wire signed [95:0] score_hold={{24{stored_score[71]}},stored_score};
     integer q;
     // Stream mode: keys/values come from kv_lanes in ATT_DOT/ATT_ACCUM.
     reg streaming;
     wire stream_state = streaming && (state == ATT_DOT || state == ATT_ACCUM);
     wire stall = stream_state && !kv_valid;
-    wire [1:0] read_pair=state==ATT_DOT ? (stall ? pair_index : next_pair) : 2'd0;
     assign stalled = stall;
     assign kv_ready = stream_state && kv_valid && final_pair;
-    wire [32*VLANES-1:0] b_lanes = stream_state ? kv_lanes : data_b_lanes;
 
-    // Operand bases: the command's inputs in IDLE (the dispatch cycle), the
-    // registers afterwards.
-    wire [15:0] base_src = state == IDLE ? source : src;
-    wire [15:0] base_aux = state == IDLE ? auxiliary : aux;
-    wire [15:0] base_spare = state == IDLE ? extra : spare;
-    wire [15:0] base_table = state == IDLE ? table_base : table_addr;
+    // ----- Issue and consume -----
+    localparam integer READ_LATENCY = 3;
+    localparam integer KINDS = 13;
+    localparam integer K_MAX = 0, K_RMS = 1, K_DOT = 2, K_SCORE = 3, K_PACK = 4, K_SCALE = 5,
+                       K_GLU = 6, K_ROPE = 7, K_UNPACK = 8, K_ADD = 9, K_ACCUM = 10,
+                       K_ROPE1 = 11, K_PROB = 12;
+    wire [KINDS-1:0] issue_kind;
+    reg [KINDS-1:0] d_kind [1:READ_LATENCY];
+    reg [15:0] d_index [1:READ_LATENCY];
+    reg [LANE_BITS-1:0] d_lane [1:READ_LATENCY];
+    reg [1:0] d_pair [1:READ_LATENCY];
+    reg [2:0] d_query [1:READ_LATENCY];
+    reg [32*VLANES-1:0] d_kv [1:READ_LATENCY];
+    wire [KINDS-1:0] c_kind = d_kind[READ_LATENCY];
+    wire [15:0] c_index = d_index[READ_LATENCY];
+    wire [15:0] c_lane_offset = {{(16-LANE_BITS){1'b0}}, d_lane[READ_LATENCY]};
+    wire [1:0] c_pair = d_pair[READ_LATENCY];
+    wire [2:0] c_query = d_query[READ_LATENCY];
+    wire c_odd = {c_pair, 1'b1} <= last_q;
+    // Elements issued but not yet consumed; `waiting` excludes the consume cycle.
+    wire [KINDS-1:0] waiting = d_kind[1] | d_kind[2];
+    wire [KINDS-1:0] pending = waiting | c_kind;
+    wire [32*VLANES-1:0] b_lanes = streaming && (c_kind[K_DOT] || c_kind[K_ACCUM]) ?
+                                   d_kv[READ_LATENCY] : data_b_lanes;
 
-    // The current index and lane are the ones whose data is consumed this cycle.
+    // The current index and lane are the ones whose reads are issued this cycle.
     wire last = index == length - 1'b1;
     wire vector_last = {16'd0, index} + VLANES >= {16'd0, length};
     wire last_lane = {16'd0, lane_offset} + ATT_LANES >= HEAD_DIM;
@@ -174,13 +195,13 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         for (vl = 0; vl < VLANES; vl = vl + 1) begin
             lane_a = data_a_lanes[32*vl +: 32];
             lane_b = b_lanes[32*vl +: 32];
-            lane_valid[vl] = {16'd0, index} + vl < {16'd0, length};
+            lane_valid[vl] = {16'd0, c_index} + vl < {16'd0, length};
             lane_sum[vl] = {{64{lane_a[31]}}, lane_a} + {{64{lane_b[31]}}, lane_b};
         end
     end
 
     // ----- Multiply-accumulate pipeline (RMS_SUM, RMS_WRITE, ATT_DOT, QMAX) -----
-    // Three stages after the scratch read: operands and magnitudes (m1), lane
+    // Three stages after the consume cycle: operands and magnitudes (m1), lane
     // products and the lane maximum (m2), then the accumulators. ATT_SCORE
     // events travel through the same stages, so every accumulator sees its
     // additions, its read for the score and its clear in the order the state
@@ -208,26 +229,42 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         end
     end
     wire pipe_kill = reset || invalid || (abort && state != IDLE);
+    integer dl;
     always @(posedge clk) begin
-        m1_dot <= !pipe_kill && state == ATT_DOT && !stall;
-        m1_rms <= !pipe_kill && state == RMS_SUM;
-        m1_max <= !pipe_kill && state == QMAX;
-        m1_score <= !pipe_kill && state == ATT_SCORE;
+        for (dl = 1; dl <= READ_LATENCY; dl = dl + 1) begin
+            d_kind[dl] <= pipe_kill ? KINDS'(0) : dl == 1 ? issue_kind : d_kind[dl-1];
+            d_index[dl] <= dl == 1 ? index : d_index[dl-1];
+            d_lane[dl] <= dl == 1 ? lane : d_lane[dl-1];
+            d_pair[dl] <= dl == 1 ? pair_index : d_pair[dl-1];
+            d_query[dl] <= dl == 1 ? x2_q : d_query[dl-1];
+            d_kv[dl] <= dl == 1 ? kv_lanes : d_kv[dl-1];
+        end
+        x1_valid <= !pipe_kill && state == ATT_LOAD;
+        x2_valid <= !pipe_kill && x1_valid;
+        x1_q <= q_cursor;
+        x2_q <= x1_q;
+        x2_distance <= peak[x1_q] - score_hold;
+    end
+    always @(posedge clk) begin
+        m1_dot <= !pipe_kill && c_kind[K_DOT];
+        m1_rms <= !pipe_kill && c_kind[K_RMS];
+        m1_max <= !pipe_kill && c_kind[K_MAX];
+        m1_score <= !pipe_kill && c_kind[K_SCORE];
         m2_dot <= !pipe_kill && m1_dot;
         m2_rms <= !pipe_kill && m1_rms;
         m2_max <= !pipe_kill && m1_max;
         m2_score <= !pipe_kill && m1_score;
-        m1_pair <= pair_index;
-        m1_odd <= odd_q <= last_q;
-        m1_first <= index == 0;
-        m1_address <= score_write;
+        m1_pair <= c_pair;
+        m1_odd <= c_odd;
+        m1_first <= c_index == 0;
+        m1_address <= {c_pair, c_index[SCORE_BITS-1:0]};
         {m2_pair, m2_odd, m2_first, m2_address} <= {m1_pair, m1_odd, m1_first, m1_address};
         m1_valid <= lane_valid;
         m2_abs_max <= m1_abs_max;
         for (ml = 0; ml < VLANES; ml = ml + 1) begin
             m1_a[ml] <= data_a_lanes[32*ml +: 32];
             m1_abs[ml] <= data_a_lanes[32*ml+31] ? -data_a_lanes[32*ml +: 32] : data_a_lanes[32*ml +: 32];
-            m1_b[ml] <= state == RMS_SUM ? data_a_lanes[32*ml +: 32] : b_lanes[32*ml +: 32];
+            m1_b[ml] <= c_kind[K_RMS] ? data_a_lanes[32*ml +: 32] : b_lanes[32*ml +: 32];
             m1_b2[ml] <= data_b_lanes[32*ml +: 32];
             // Lanes past the vector end (RMS) or the head lanes (dot) add zero.
             if (m1_dot ? ml < ATT_LANES : m1_valid[ml]) begin
@@ -317,7 +354,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [2:0] sc1_q, sc2_q, sc3_q;
     reg sc1_odd_ok, sc2_odd_ok, sc3_odd_ok, sc1_first, sc2_first, sc3_first;
     reg signed [95:0] normalized_score, normalized_score2;
-    wire score_busy = m1_score || m2_score || |sc_valid[1:0];
+    wire score_busy = pending[K_SCORE] || m1_score || m2_score || |sc_valid[1:0];
     always @(posedge clk) begin
         if (reset || (abort && state != IDLE))
             sc_valid <= 0;
@@ -346,11 +383,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     end
     wire signed [63:0] rope_product = sb * sc;
     wire signed [71:0] rope_term = {{8{rope_product[63]}}, rope_product};
-    wire signed [71:0] rope_value = index[0] ? sum[71:0] + rope_term : sum[71:0] - rope_term;
+    wire signed [71:0] rope_value = c_index[0] ? sum[71:0] + rope_term : sum[71:0] - rope_term;
 
     // ----- Pipelined dividers (one per divisor kind) -----
 
-    // One register stage after the scratch read for the operations that would
+    // One register stage after the consume cycle for the operations that would
     // otherwise chain it into wide arithmetic and the fault check:
     //   UNPACK  value * scale, then the residual and the range check;
     //   ADD     lane sums, then the range check.
@@ -366,10 +403,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     integer al;
     always @(posedge clk) begin
         late_valid <= !reset && !invalid && !abort &&
-                      (state == UNPACK || state == ADD_WRITE);
-        late_address <= dst + index;
-        unpack_product <= $signed(data_a[8*index[1:0] +: 8]) * $signed({1'b0, data_c});
-        unpack_residual <= data_b[8*index[1:0] +: 8];
+                      (c_kind[K_UNPACK] || c_kind[K_ADD]);
+        late_address <= dst + c_index;
+        unpack_product <= $signed(data_a[8*c_index[1:0] +: 8]) * $signed({1'b0, data_c});
+        unpack_residual <= data_b[8*c_index[1:0] +: 8];
         unpack_negative <= data_c[31];
         add_mask <= lane_valid;
         for (al = 0; al < VLANES; al = al + 1)
@@ -390,8 +427,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg qd_valid, rd_operands, rd_valid;
     wire [32*VLANES-1:0] qd_words;
     always @(posedge clk) begin
-        qd_valid <= !reset && !flush && state == QPACK && !issue_done;
-        rd_operands <= !reset && !flush && state == RMS_WRITE && !issue_done;
+        qd_valid <= !reset && !flush && c_kind[K_PACK];
+        rd_operands <= !reset && !flush && c_kind[K_SCALE];
         rd_valid <= !reset && !flush && rd_operands;
     end
     reg emit_remainder;
@@ -422,21 +459,21 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     // Independent table reads keep changing sigmoid divisors aligned with
     // their gate and up values. All lanes use the same valid pipeline.
-    wire c_glu = state == GLU_WRITE && !issue_done;
+    wire c_glu = c_kind[K_GLU];
     wire [VLANES-1:0] glu_done, glu_bad;
     wire [32*VLANES-1:0] glu_result;
     reg [15:0] base_read_c;
+    wire [16*VLANES-1:0] glu_lookup;
     generate for (v=0; v<VLANES; v=v+1) begin: sigmoid
         wire [31:0] a=data_a_lanes[32*v +: 32];
         wire [31:0] absolute=a[31] ? -a : a;
         wire [31:0] exponent=data_c_lanes[32*v +: 32];
         wire bad=exponent>Q30_U;
         wire [31:0] divisor=bad ? Q30_U : Q30_U+exponent;
-        reg [15:0] lookup;
-        reg [63:0] inputs1, inputs2, inputs3;
+        reg [63:0] inputs1, inputs2, inputs3, inputs4;
         reg [31:0] divisor_q;
         reg bad_q;
-        reg v1,v2,v3,p1,p2,p3,p4;
+        reg v1,v2,v3,v4,p1,p2,p3,p4;
         wire dv,ovf;
         wire [64:0] side;
         wire [16:0] q;
@@ -449,17 +486,18 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         wire signed [71:0] rounded=rshift_round72(value,16);
         reg [31:0] rounded_q;
         reg bad4;
-        assign read_c_lanes[16*v +: 16]=state==GLU_WRITE ? lookup : base_read_c+16'(v);
+        // Registered in read_c_lanes; the table word arrives with inputs3.
+        assign glu_lookup[16*v +: 16]=spare+exponential_index({64'd0,absolute});
         reciprocal_pipe #(.NW(48),.DW(32),.QB(17),.SIDE(65)) divide (
-            .clk(clk),.reset(reset),.flush(flush),.in_valid(v3),
+            .clk(clk),.reset(reset),.flush(flush),.in_valid(v4),
             .num(48'd70368744177664+{16'd0,divisor_q>>1}),.den(divisor_q),
-            .in_side({bad_q,inputs3}),.out_valid(dv),.quotient(q),
+            .in_side({bad_q,inputs4}),.out_valid(dv),.quotient(q),
             .overflow(ovf),.out_side(side));
         always @(posedge clk) begin
-            lookup<=spare+exponential_index({64'd0,absolute});
             inputs1<={a,data_b_lanes[32*v +: 32]};
             inputs2<=inputs1;
             inputs3<=inputs2;
+            inputs4<=inputs3;
             divisor_q<=divisor;
             bad_q<=bad;
             product<=$signed(side[63:32])*factor;
@@ -473,9 +511,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             rounded_q<=rounded[31:0];
             bad4<=bad3 || rounded>72'sd2147483647 || rounded< -72'sd2147483648;
             if (reset || flush) begin
-                v1<=0; v2<=0; v3<=0; p1<=0; p2<=0; p3<=0; p4<=0;
+                v1<=0; v2<=0; v3<=0; v4<=0; p1<=0; p2<=0; p3<=0; p4<=0;
             end else begin
-                v1<=c_glu; v2<=v1; v3<=v2; p1<=dv; p2<=p1; p3<=p2; p4<=p3;
+                v1<=c_glu; v2<=v1; v3<=v2; v4<=v3; p1<=dv; p2<=p1; p3<=p2; p4<=p3;
             end
         end
         assign glu_done[v]=p4;
@@ -488,8 +526,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     //
     // Vector builds (ROT > 1) pipeline the rotation in three register stages:
     // operands, products, then the rounded value and its overflow flag. Stage
-    // three drives the write port, so a group consumed in ROPE_WRITE is written
-    // three cycles later and ROPE_DRAIN empties the pipeline before `done`.
+    // three drives the write port, so a group is written three cycles after it is
+    // consumed and ROPE_DRAIN empties the pipeline before `done`.
     // The decoder runs RoPE in place (destination == source) or into a disjoint
     // range, so no later group reads a word an earlier group writes and the
     // delay cannot change a value (checked in simulation below). A fault in
@@ -500,15 +538,15 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [2:0] rope_valid;
     reg [15:0] rope_address1, rope_address2, rope_address3;
     wire rotate_group=ROT>1 && rope_valid[2];
-    wire rope_busy=|rope_valid[1:0];
+    wire rope_busy=pending[K_ROPE] || waiting[K_ROPE1] || |rope_valid[1:0];
     wire [VLANES-1:0] rope_bad;
     wire [32*VLANES-1:0] rope_result;
     always @(posedge clk) begin
         if (reset || (abort && state != IDLE) || invalid)
             rope_valid <= 0;
         else
-            rope_valid <= {rope_valid[1:0], ROT>1 && state==ROPE_WRITE};
-        rope_address1 <= dst + index;
+            rope_valid <= {rope_valid[1:0], c_kind[K_ROPE]};
+        rope_address1 <= dst + c_index;
         rope_address2 <= rope_address1;
         rope_address3 <= rope_address2;
     end
@@ -554,8 +592,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // One bank per value lane and query parity, WROWS rows of {pair, group},
     // each with one registered read and one write port. ATT_ACCUM registers the
     // products and reads the old sums; the next cycle writes the new ones. The
-    // same row returns only after ATT_LOAD, ATT_EXP and ATT_PROB for the next
-    // key, so no forwarding is needed. ATT_WRITE waits for the last write
+    // same row returns only after ATT_LOAD and ATT_EXP for the next key, so no forwarding is needed. ATT_WRITE waits for the last write
     // (accum_busy), then reads one group per cycle for the divider.
     localparam integer GROUPS = HEAD_DIM / ATT_LANES;
     localparam integer WROWS = 4 * GROUPS;
@@ -564,15 +601,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         $fatal(1, "the vector lanes must divide HEAD_DIM");
     reg accum_busy, accum_first, accum_odd;
     reg [WROW_BITS-1:0] accum_row;
-    wire accum_issue = state == ATT_ACCUM && !stall;
-    wire [WROW_BITS-1:0] weighted_row = state == ATT_WRITE ?
-        WROW_BITS'(32'(q_cursor[2:1]) * GROUPS + 32'(index) / ATT_LANES) :
-        WROW_BITS'(32'(pair_index) * GROUPS + 32'(lane_offset) / ATT_LANES);
+    wire [WROW_BITS-1:0] weighted_row = c_kind[K_ACCUM] ?
+        WROW_BITS'(32'(c_pair) * GROUPS + 32'(c_lane_offset) / ATT_LANES) :
+        WROW_BITS'(32'(q_cursor[2:1]) * GROUPS + 32'(index) / ATT_LANES);
     wire [VALUE_BITS*ATT_LANES-1:0] weighted_even, weighted_odd;
     always @(posedge clk) begin
-        accum_busy <= !reset && !abort && !invalid && accum_issue;
-        accum_first <= index == 0;
-        accum_odd <= odd_q <= last_q;
+        accum_busy <= !reset && !abort && !invalid && c_kind[K_ACCUM];
+        accum_first <= c_index == 0;
+        accum_odd <= c_odd;
         accum_row <= weighted_row;
     end
     generate for (v=0; v<ATT_LANES; v=v+1) begin: weighted_bank
@@ -583,8 +619,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         always @(posedge clk) begin
             even_q_sum <= even[weighted_row];
             odd_q_sum <= odd[weighted_row];
-            even_term <= VALUE_BITS'(value * $signed({1'b0,prob[even_q]}));
-            odd_term <= VALUE_BITS'(value * $signed({1'b0,prob[odd_q]}));
+            even_term <= VALUE_BITS'(value * $signed({1'b0,prob[{c_pair,1'b0}]}));
+            odd_term <= VALUE_BITS'(value * $signed({1'b0,prob[{c_pair,1'b1}]}));
             if (accum_busy)
                 even[accum_row] <= (accum_first ? VALUE_BITS'(0) : even_q_sum) + even_term;
             if (accum_busy && accum_odd)
@@ -597,7 +633,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // Share one reciprocal across all output components of the current beat.
     wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
     wire [MASS_BITS-1:0] ad_divisor = selected_total == 0 ? MASS_BITS'(1) : selected_total;
-    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy;
+    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy && !pending[K_ACCUM];
     reg ad_valid;       // the sums read for ad_issue are at the divider input
     always @(posedge clk) ad_valid <= !reset && !flush && ad_issue;
     wire ad_out_valid;
@@ -660,9 +696,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [95:0] result;
 
     // ----- Next state (ignores `invalid`) -----
-    // n_state, n_index and n_lane are the state, index and lane of the element
-    // whose data is consumed in the NEXT cycle. Read addresses are formed from
-    // them, so each address is presented one cycle before it is consumed.
+    // The state, index and lane name the element whose reads are issued.
     wire output_fire = rotate_group || (state == QPACK && qd_out_valid) || (state == RMS_WRITE && rd_out_valid) ||
                        (state == GLU_WRITE && glu_done[0]) || (state == ATT_WRITE && ad_out_valid);
     always @* begin
@@ -688,7 +722,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_state = QMAX_DRAIN;
             end else
                 n_index = index + VLANES[15:0];
-            QMAX_DRAIN: if (!m1_max) n_state = QSTEP;
+            QMAX_DRAIN: if (!pending[K_MAX] && !m1_max) n_state = QSTEP;
             QSTEP: n_state = QPACK;
             QPACK: begin
                 if (!issue_done) n_index = issue_next >= {1'b0,elem_count} ? elem_count : issue_next[15:0];
@@ -699,7 +733,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_state = RMS_DRAIN;
             end else
                 n_index = index + VLANES[15:0];
-            RMS_DRAIN: if (!m1_rms) n_state = RMS_MEAN;
+            RMS_DRAIN: if (!pending[K_RMS] && !m1_rms) n_state = RMS_MEAN;
             RMS_MEAN: n_state = RMS_MEAN_WAIT;
             RMS_MEAN_WAIT: if (ds_done) n_state = RMS_ROOT;
             RMS_ROOT: if (root_bit == 1) n_state = RMS_WRITE;
@@ -708,14 +742,14 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ROPE_WRITE: if (ROT>1) begin
                     if ({16'd0,index}+ROT >= {16'd0,length}) n_state=ROPE_DRAIN;
                     else n_index=index+16'(ROT);
-                end else if (last) n_state = IDLE;
+                end else if (last) n_state = ROPE_DRAIN;
                 else begin
                     n_index = index + 1'b1;
                     n_state = ROPE_FIRST;
                 end
             UNPACK: if (last) n_state = UNPACK_DRAIN;
                     else n_index = index + 1'b1;
-            UNPACK_DRAIN, ADD_DRAIN: n_state = IDLE;
+            UNPACK_DRAIN, ADD_DRAIN: if (!pending[K_UNPACK] && !pending[K_ADD]) n_state = IDLE;
             ADD_WRITE: if (vector_last) n_state = ADD_DRAIN;
                 else n_index = index + VLANES[15:0];
             RMS_WRITE, GLU_WRITE: begin
@@ -738,11 +772,10 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 n_state = ATT_DOT;
             end
             ATT_DRAIN: if (!score_busy) n_state = ATT_LOAD;
-            ATT_LOAD: n_state = ATT_EXP;
-            ATT_EXP: n_state = ATT_PROB;
-            ATT_PROB: begin
+            ATT_LOAD: if (q_cursor == last_q) n_state = ATT_EXP;
+            ATT_EXP: if (exp_wait) begin
                 n_lane = 0;
-                n_state = q_cursor!=last_q ? ATT_LOAD : ATT_ACCUM;
+                n_state = ATT_ACCUM;
             end
             ATT_ACCUM: if (!final_pair) n_lane=lane;
             else if (attention_last_lane) begin
@@ -773,53 +806,60 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         end
     end
 
-    // ----- Read addresses: the address consumed in the next cycle -----
-    // In IDLE they are formed for the offered operation whether or not it
-    // starts, which keeps the dispatch decision out of the scratch address.
-    reg [4:0] a_state;
+    assign issue_kind[K_MAX] = state == QMAX;
+    assign issue_kind[K_RMS] = state == RMS_SUM;
+    assign issue_kind[K_DOT] = state == ATT_DOT && !stall;
+    assign issue_kind[K_SCORE] = state == ATT_SCORE;
+    assign issue_kind[K_PACK] = state == QPACK && !issue_done;
+    assign issue_kind[K_SCALE] = state == RMS_WRITE && !issue_done;
+    assign issue_kind[K_GLU] = state == GLU_WRITE && !issue_done;
+    assign issue_kind[K_ROPE] = ROT > 1 && state == ROPE_WRITE;
+    assign issue_kind[K_UNPACK] = state == UNPACK;
+    assign issue_kind[K_ADD] = state == ADD_WRITE;
+    assign issue_kind[K_ACCUM] = state == ATT_ACCUM && !stall;
+    assign issue_kind[K_ROPE1] = ROT == 1 && (state == ROPE_FIRST || state == ROPE_WRITE);
+    assign issue_kind[K_PROB] = x2_valid;
+    // The scalar rotation issues two reads per element; the second one writes.
+    reg [READ_LATENCY:1] d_second;
+    always @(posedge clk) d_second <= {d_second[READ_LATENCY-1:1], state == ROPE_WRITE};
+    wire c_rope_first = c_kind[K_ROPE1] && !d_second[READ_LATENCY];
+    wire c_rope_write = c_kind[K_ROPE1] && d_second[READ_LATENCY];
+
+    // ----- Read addresses, registered per lane -----
+    wire [15:0] rope_pair = (index % HEAD_SIZE) >> 1;
+    reg [15:0] request_a, request_b;
+    integer ra;
     always @* begin
-        a_state = n_state;
-        if (state == IDLE)
-            case (operation)
-                QUANTIZE, REMAINDER: a_state = QMAX;
-                RMS: a_state = RMS_SUM;
-                ROPE: a_state = ROT>1 ? ROPE_WRITE : ROPE_FIRST;
-                RESTORE: a_state = UNPACK;
-                RESIDUAL: a_state = ADD_WRITE;
-                SWIGLU: a_state = GLU_WRITE;
-                default: a_state = ATT_DOT;
-            endcase
-    end
-    wire [15:0] a_index = state == IDLE ? 16'd0 : n_index;
-    wire [15:0] a_lane_offset = state == IDLE ? 16'd0 : n_lane_offset;
-    wire [15:0] a_rope_pair = (a_index % HEAD_SIZE) >> 1;
-    always @* begin
-        read_a = base_src + a_index;
-        read_b = base_aux + a_index;
-        base_read_c = base_spare;
-        case (a_state)
+        request_a = src + index;
+        request_b = aux + index;
+        base_read_c = spare;
+        case (state)
             UNPACK: begin
-                read_a = base_src + (a_index >> 2);
-                read_b = base_aux + (a_index >> 2);
+                request_a = src + (index >> 2);
+                request_b = aux + (index >> 2);
             end
             ROPE_FIRST, ROPE_WRITE: begin
-                read_a = base_src + (a_index & 16'hfffe);
-                read_b = ROT>1 ? base_aux+a_rope_pair : read_a + 1'b1;
-                base_read_c = base_aux + a_rope_pair +
-                         ((ROT>1 || a_index[0] == (a_state == ROPE_FIRST)) ? PAIRS : 16'd0);
+                request_a = src + (index & 16'hfffe);
+                request_b = ROT>1 ? aux+rope_pair : request_a + 1'b1;
+                base_read_c = aux + rope_pair +
+                         ((ROT>1 || index[0] == (state == ROPE_FIRST)) ? PAIRS : 16'd0);
             end
             ATT_DOT: begin
-                read_a = base_src + a_lane_offset + 16'(read_pair)*2*HEAD_SIZE;
-                read_b = (state == IDLE ? last_query!=0 : last_q!=0) ?
-                         read_a + HEAD_SIZE :
-                         base_aux + a_index * HEAD_SIZE + a_lane_offset;
+                request_a = src + lane_offset + 16'(pair_index)*2*HEAD_SIZE;
+                request_b = last_q!=0 ? request_a + HEAD_SIZE :
+                            aux + index * HEAD_SIZE + lane_offset;
             end
-            // Presented in ATT_EXP for ATT_PROB; score_hold is loaded in ATT_LOAD.
-            ATT_PROB: base_read_c = base_table + exponential_index(peak[q_cursor] - score_hold);
-            ATT_ACCUM: read_b = base_spare + a_index * HEAD_SIZE + a_lane_offset;
+            ATT_ACCUM: request_b = spare + index * HEAD_SIZE + lane_offset;
             default: begin end
         endcase
+        if (x2_valid) base_read_c = table_addr + exponential_index(x2_distance);
     end
+    always @(posedge clk)
+        for (ra = 0; ra < VLANES; ra = ra + 1) begin
+            read_a_lanes[16*ra +: 16] <= request_a + 16'(ra);
+            read_b_lanes[16*ra +: 16] <= request_b + 16'(ra);
+            read_c_lanes[16*ra +: 16] <= state == GLU_WRITE ? glu_lookup[16*ra +: 16] : base_read_c + 16'(ra);
+        end
 
     always @* begin
         wlane = 0;
@@ -835,8 +875,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 result = $signed({64'd0, next_step == 0 ? 32'd1 : next_step});
                 write_enable = !emit_remainder;
             end
-            QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_WRITE, ROPE_DRAIN: begin
-                if (state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address3 : dst+index;
+            QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_FIRST, ROPE_WRITE, ROPE_DRAIN: begin
+                if (state==ROPE_FIRST || state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address3 : dst+c_index;
                 if (state==ATT_WRITE) write_address=dst+16'(q_cursor)*HEAD_SIZE+out_index;
                 write_mask=0;
                 // Complete the prefix before the first fault, even mid-beat.
@@ -856,7 +896,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         write_mask[wlane]=output_fire && pack_ready && !invalid && active_result[4*wlane];
                 end
                 write_enable=|write_mask;
-                if (state==ROPE_WRITE && ROT==1) begin
+                if (c_rope_write) begin
                     result=96'(rshift_round72(rope_value,30));
                     write_enable=1;
                     write_mask=1;
@@ -874,9 +914,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 write_mask = add_mask;
                 invalid = late_valid && add_overflow;
             end
-            ATT_PROB: invalid = data_c == 0 || data_c > Q30_U;
             default: begin end
         endcase
+        if (c_kind[K_PROB]) invalid = data_c == 0 || data_c > Q30_U;
         write_data = result[31:0];
         if (write_enable && state != ADD_WRITE && state != ADD_DRAIN &&
             (result > 96'sd2147483647 || result < -96'sd2147483648))
@@ -920,6 +960,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             sum <= 0;
             attention_second_pass <= 0;
             streaming <= 0;
+            exp_wait <= 0;
         end else begin
             done <= 0;
             if (abort && state != IDLE) begin
@@ -935,6 +976,12 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 state <= n_state;
                 index <= n_index;
                 lane <= n_lane;
+                exp_wait <= state == ATT_EXP && !exp_wait;
+                if (c_rope_first) sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
+                if (c_kind[K_PROB]) begin
+                    prob[c_query]<=data_c;
+                    mass[c_query]<=mass[c_query]+MASS_BITS'(data_c);
+                end
                 if (!stall) case (state)
                     IDLE: if (start) begin
                         error <= 0;
@@ -989,14 +1036,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         root <= accepted_root;
                         root_bit <= root_bit >> 1;
                     end
-                    ROPE_FIRST: begin
-                        // The first product is held while the next cycle
-                        // consumes the other coefficient of the interleaved pair.
-                        // Vector builds never enter this state.
-                        if (ROT == 1) sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
-                    end
                     ROPE_WRITE, ROPE_DRAIN: if (n_state==IDLE) done<=1;
-                    UNPACK_DRAIN, ADD_DRAIN: done <= 1;
+                    UNPACK_DRAIN, ADD_DRAIN: if (n_state==IDLE) done <= 1;
                     RMS_WRITE, GLU_WRITE: begin
                         if (output_fire) begin
                             out_index <= out_index + stride;
@@ -1009,11 +1050,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         pair_index<=next_pair;
                         if (last && final_pair) attention_second_pass<=1;
                     end
-                    ATT_PROB: begin
-                        prob[q_cursor]<=data_c;
-                        mass[q_cursor]<=mass[q_cursor]+MASS_BITS'(data_c);
-                        q_cursor<=q_cursor==last_q ? 0 : q_cursor+1'b1;
-                    end
+                    ATT_LOAD: q_cursor<=q_cursor==last_q ? 0 : q_cursor+1'b1;
                     ATT_ACCUM: begin
                         pair_index<=next_pair;
                         if (final_pair && attention_last_lane && last) begin
