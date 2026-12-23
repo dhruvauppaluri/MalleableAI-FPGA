@@ -591,8 +591,15 @@ module seq_state_engine #(
     // ----- Gearbox: beats of BW words -> ATT_LANES-word stream -----
     // gear_skip leading words of the next beat belong to the previous region,
     // gear_take words of the request remain to be kept. A beat is first shifted
-    // to word 0 (align_*), then inserted behind the words already queued.
+    // to word 0 (align_*), then written behind the words already queued. The
+    // queue is a ring: words never move, so a pop only advances gear_read, and
+    // the write position depends on gear_write alone. gear_read is always a
+    // multiple of ATT_LANES.
     localparam integer GW = 2 * BW;
+    localparam integer GP = $clog2(GW);
+    initial if ((ATT_LANES & (ATT_LANES - 1)) != 0 || (GW & (GW - 1)) != 0)
+        $fatal(1, "the gearbox needs power-of-two beats and ATT_LANES");
+    reg [GP-1:0] gear_read, gear_write;
     reg [31:0] gear [0:GW-1];
     reg [$clog2(GW+1)-1:0] gear_count;
     reg [WORD_SEL:0] gear_skip;
@@ -609,7 +616,7 @@ module seq_state_engine #(
     wire out_drained = !spare_full && out_open;
     reg [32*ATT_LANES-1:0] gear_words;
     integer gw;
-    always @* for (gw = 0; gw < ATT_LANES; gw = gw + 1) gear_words[32*gw +: 32] = gear[gw];
+    always @* for (gw = 0; gw < ATT_LANES; gw = gw + 1) gear_words[32*gw +: 32] = gear[GP'(gear_read + GP'(gw))];
     always @(posedge clk) begin
         if (out_open) out_words <= spare_full ? spare_words : gear_words;
         if (!spare_full) spare_words <= gear_words;
@@ -805,25 +812,20 @@ module seq_state_engine #(
         if (!reset && gear_accept && beat_kept !== keep_of(gear_take, gear_skip[WORD_SEL-1:0]))
             $fatal(1, "registered beat count %0d differs from take %0d skip %0d", beat_kept, gear_take, gear_skip);
 `endif
-    reg [31:0] gear_next [0:GW-1];
     integer gi;
-    reg [$clog2(GW+1)-1:0] base_count;
-    always @* begin
-        for (gi = 0; gi < GW; gi = gi + 1)
-            gear_next[gi] = gear[gi];
-        base_count = gear_count;
-        if (gear_pop) begin
-            for (gi = 0; gi < GW; gi = gi + 1)
-                gear_next[gi] = gi + ATT_LANES < GW ? gear[gi + ATT_LANES] : 32'd0;
-            base_count = gear_count - ATT_LANES[$clog2(GW+1)-1:0];
-        end
-        if (tail_push)
-            gear_next[base_count]=tail_word;
-        if (align_take)
-            for (gi = 0; gi < BW; gi = gi + 1)
-                if (gi < 32'(align_count))
-                    gear_next[base_count + gi] = align_data[32 * gi +: 32];
+    // Ring word gi takes beat word gi - gear_write; the beat repeats once around
+    // the ring, so only the low bits select data and the full distance enables.
+    reg [GP-1:0] gear_distance [0:GW-1];
+    reg [GW-1:0] gear_we;
+    always @* for (gi = 0; gi < GW; gi = gi + 1) begin
+        gear_distance[gi] = GP'(gi) - gear_write;
+        gear_we[gi] = tail_push ? gear_distance[gi] == 0 :
+                      align_take && 32'(gear_distance[gi]) < 32'(align_count);
     end
+    always @(posedge clk)
+        for (gi = 0; gi < GW; gi = gi + 1)
+            if (gear_we[gi])
+                gear[gi] <= tail_push ? tail_word : align_data[32*(gear_distance[gi] % BW) +: 32];
 
     // ----- STATE write: ATT_LANES-word chunks into aligned beats -----
     reg [ADDR_BITS-1:0] state_address;            // byte address of the next word
@@ -901,6 +903,8 @@ module seq_state_engine #(
             m_axi_wdata <= 0;
             m_axi_wstrb <= 0;
             gear_count <= 0;
+            gear_read <= 0;
+            gear_write <= 0;
             align_count <= 0;
             gear_skip <= 0;
             gear_take <= 0;
@@ -937,8 +941,8 @@ module seq_state_engine #(
             end
 
             // Gearbox runs whenever a stream is active.
-            for (gi = 0; gi < GW; gi = gi + 1)
-                gear[gi] <= gear_next[gi];
+            if (gear_pop) gear_read <= gear_read + GP'(ATT_LANES);
+            gear_write <= gear_write + (align_take ? GP'(align_count) : GP'(0)) + GP'(tail_push);
             gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
                           (align_take ? ($clog2(GW+1))'(align_count) : 0) + tail_push;
             if (gear_accept) align_count <= beat_kept;
@@ -1057,6 +1061,8 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        gear_read <= 0;
+                        gear_write <= 0;
                         align_count <= 0;
                         gear_skip <= 0;
                         gear_take <= 0;
@@ -1091,6 +1097,8 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        gear_read <= 0;
+                        gear_write <= 0;
                         align_count <= 0;
                         gear_skip <= 0;
                         gear_take <= 0;
@@ -1269,6 +1277,8 @@ module seq_state_engine #(
                             done <= 1;
                             busy <= 0;
                             gear_count <= 0;
+                            gear_read <= 0;
+                            gear_write <= 0;
                             align_count <= 0;
                             gear_take <= 0;
                             state <= IDLE;

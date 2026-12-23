@@ -587,31 +587,32 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // Rotate complete adjacent pairs. Scalar builds retain the two-cycle
     // coefficient sequence. A group never straddles a head boundary.
     //
-    // Vector builds (ROT > 1) pipeline the rotation in three register stages:
-    // operands, products, then the rounded value and its overflow flag. Stage
-    // three drives the write port, so a group is written three cycles after it is
+    // Vector builds (ROT > 1) pipeline the rotation in four register stages:
+    // operands, products, their sum, then the rounded value and its overflow flag.
+    // Stage four drives the write port, so a group is written four cycles after it is
     // consumed and ROPE_DRAIN empties the pipeline before `done`.
     // The decoder runs RoPE in place (destination == source) or into a disjoint
     // range, so no later group reads a word an earlier group writes and the
     // delay cannot change a value (checked in simulation below). A fault in
-    // stage three ends the command exactly as before: lanes before it are
+    // stage four ends the command exactly as before: lanes before it are
     // written, the faulting lane, the rest of its group and every younger group
     // are not.
     localparam integer ROT = ATT_LANES%2==0 && HEAD_DIM%ATT_LANES==0 ? ATT_LANES : 1;
-    reg [2:0] rope_valid;
-    reg [15:0] rope_address1, rope_address2, rope_address3;
-    wire rotate_group=ROT>1 && rope_valid[2];
-    wire rope_busy=pending[K_ROPE] || waiting[K_ROPE1] || |rope_valid[1:0];
+    reg [3:0] rope_valid;
+    reg [15:0] rope_address1, rope_address2, rope_address3, rope_address4;
+    wire rotate_group=ROT>1 && rope_valid[3];
+    wire rope_busy=pending[K_ROPE] || waiting[K_ROPE1] || |rope_valid[2:0];
     wire [VLANES-1:0] rope_bad;
     wire [32*VLANES-1:0] rope_result;
     always @(posedge clk) begin
         if (reset || (abort && state != IDLE) || fault)
             rope_valid <= 0;
         else
-            rope_valid <= {rope_valid[1:0], c_kind[K_ROPE]};
+            rope_valid <= {rope_valid[2:0], c_kind[K_ROPE]};
         rope_address1 <= dst + c_index;
         rope_address2 <= rope_address1;
         rope_address3 <= rope_address2;
+        rope_address4 <= rope_address3;
     end
 `ifndef SYNTHESIS
     // The pipelined rotation must not read a word an earlier group writes.
@@ -632,7 +633,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             wire signed [31:0] sine=data_c_lanes[32*(v/2) +: 32];
             wire signed [71:0] lhs={{8{u[63]}},u};
             wire signed [71:0] rhs={{8{t[63]}},t};
-            wire signed [71:0] rounded=rshift_round72(v%2==0 ? lhs-rhs : lhs+rhs,30);
+            reg signed [71:0] total;
+            wire signed [71:0] rounded=rshift_round72(total,30);
             always @(posedge clk) begin
                 a <= data_a_lanes[32*(v/2*2) +: 32];
                 b <= data_a_lanes[32*(v/2*2+1) +: 32];
@@ -640,6 +642,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 coeff_b <= v%2==0 ? sine : cosine;
                 u <= a*coeff_a;
                 t <= b*coeff_b;
+                total <= v%2==0 ? lhs-rhs : lhs+rhs;
                 value <= rounded[31:0];
                 bad <= rounded>72'sd2147483647 || rounded< -72'sd2147483648;
             end
@@ -938,7 +941,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 write_enable = !emit_remainder && step_ready;
             end
             QPACK, RMS_WRITE, ATT_WRITE, GLU_WRITE, ROPE_FIRST, ROPE_WRITE, ROPE_DRAIN: begin
-                if (state==ROPE_FIRST || state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address3 : dst+c_index;
+                if (state==ROPE_FIRST || state==ROPE_WRITE || state==ROPE_DRAIN) write_address=ROT>1 ? rope_address4 : dst+c_index;
                 if (state==ATT_WRITE) write_address=dst+16'(q_cursor)*HEAD_SIZE+out_index;
                 write_mask=0;
                 // Complete the prefix before the first fault, even mid-beat.

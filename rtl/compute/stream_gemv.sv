@@ -86,10 +86,9 @@ module stream_gemv #(
     reg [15:0] row_beats;
     reg [31:0] outputs_left;
 
-    // LOAD walks every word of every token's padded activation row. The
-    // row base advances by `stride` per token, so the scratch address is one add.
+    // LOAD stores every word of every token's padded activation row.
     reg [7:0] load_token;
-    reg [15:0] load_word, load_row_base;
+    reg [15:0] load_word;
     wire [15:0] padded_words = row_beats * WORDS_PER_BEAT;
     wire load_valid_word = load_word < stride;
     wire [1:0] tail_bytes = column_count[1:0];
@@ -101,39 +100,57 @@ module stream_gemv #(
     wire [31:0] load_value = read_data & byte_mask;
     wire load_last = load_word + 16'd1 == padded_words && load_token + 8'd1 == token_count;
 
-    // ----- Read address: one cycle ahead -----
-    // Scratch data arrives one cycle after its address (registered read), so
-    // the address presented in cycle t is the word consumed in cycle t+1. It is
-    // formed from the counter values that hold after this clock edge. PRIME presents
-    // the first one, so the start inputs never reach the scratch in the same cycle.
-    reg [2:0] n_state;
-    reg [7:0] n_step_index;
-    reg [15:0] n_step_addr, n_load_word, n_load_row_base;
-    always @* begin
-        n_state = state;
-        n_step_index = step_index;
-        n_step_addr = step_addr;
-        n_load_word = load_word;
-        n_load_row_base = load_row_base;
-        case (state)
-            PRIME: n_state = scale_mode ? STEP : LOAD;
-            STEP: if (step_index + 8'd1 == token_count) begin
-                n_step_index = 0;
-                n_state = LOAD;
-            end else
-                n_step_index = step_index + 1'b1;
-            LOAD: if (load_last)
-                n_state = STREAM;
-            else if (load_word + 16'd1 == padded_words) begin
-                n_load_word = 0;
-                n_load_row_base = load_row_base + stride;
-            end else
-                n_load_word = load_word + 1'b1;
-            default: begin end
-        endcase
+    // ----- Read issue -----
+    // The issue side walks the step words and then every padded activation word,
+    // one registered address per cycle from the cycle after start. Its data is
+    // read_data two cycles after issue (address register, then the scratch read),
+    // marked by read_valid. The consumer counters above advance only then, so
+    // both sides walk the same sequence.
+    reg issue_step, issue_load;
+    reg [7:0] issue_index, issue_token;
+    reg [15:0] issue_word, issue_row_base;
+    reg read_sent, read_valid;
+    reg [15:0] read_address_q;
+    assign read_address = read_address_q;
+    always @(posedge clk) begin
+        read_address_q <= issue_step ? step_addr + {8'd0, issue_index} : issue_row_base + issue_word;
+        if (reset || abort) begin
+            issue_step <= 0;
+            issue_load <= 0;
+            read_sent <= 0;
+            read_valid <= 0;
+        end else begin
+            read_sent <= issue_step || issue_load;
+            read_valid <= read_sent;
+            if (state == IDLE) begin
+                issue_step <= start && scaled && rows != 0 && columns != 0 && tokens != 0;
+                issue_load <= start && !scaled && rows != 0 && columns != 0 && tokens != 0;
+                issue_index <= 0;
+                issue_token <= 0;
+                issue_word <= 0;
+                issue_row_base <= activation;
+            end else if (issue_step) begin
+                issue_index <= issue_index + 1'b1;
+                if (issue_index + 8'd1 == token_count) begin
+                    issue_step <= 0;
+                    issue_load <= 1;
+                end
+            end else if (issue_load) begin
+                if (issue_word + 16'd1 == padded_words) begin
+                    issue_word <= 0;
+                    issue_token <= issue_token + 1'b1;
+                    issue_row_base <= issue_row_base + stride;
+                    if (issue_token + 8'd1 == token_count) issue_load <= 0;
+                end else
+                    issue_word <= issue_word + 1'b1;
+            end
+        end
     end
-    assign read_address = n_state == STEP ? n_step_addr + {8'd0, n_step_index} :
-                          n_load_row_base + n_load_word;
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && !abort && read_valid && state != STEP && state != LOAD)
+            $fatal(1, "stream_gemv scratch data arrived outside STEP and LOAD");
+`endif
 
     // ----- Stream pipeline -----
     // accept -> s1 activation read -> w registered operands -> m products ->
@@ -231,7 +248,7 @@ module stream_gemv #(
             (* ram_style = "block" *) reg [31:0] memory [0:MAX_BEATS-1];
             reg [31:0] q;
             always @(posedge clk) begin
-                if (state == LOAD && load_token == gt && (load_word % WORDS_PER_BEAT) == gw)
+                if (state == LOAD && read_valid && load_token == gt && (load_word % WORDS_PER_BEAT) == gw)
                     memory[load_word / WORDS_PER_BEAT] <= load_value;
                 if (accept_row)
                     q <= memory[beat_index];
@@ -396,7 +413,6 @@ module stream_gemv #(
                     outputs_left <= rows * tokens;
                     load_token <= 0;
                     load_word <= 0;
-                    load_row_base <= activation;
                     beat_index <= 0;
                     row_index <= 0;
                     result_count <= 0;
@@ -410,8 +426,8 @@ module stream_gemv #(
                         accumulator[t] <= 0;
                     state <= PRIME;
                 end
-                PRIME: state <= n_state;
-                STEP: begin
+                PRIME: state <= scale_mode ? STEP : LOAD;
+                STEP: if (read_valid) begin
                     step[step_index] <= read_data;
                     if (step_index + 8'd1 == token_count) begin
                         step_index <= 0;
@@ -419,13 +435,12 @@ module stream_gemv #(
                     end else
                         step_index <= step_index + 1'b1;
                 end
-                LOAD: begin
+                LOAD: if (read_valid) begin
                     if (load_last)
                         state <= STREAM;
                     else if (load_word + 16'd1 == padded_words) begin
                         load_word <= 0;
                         load_token <= load_token + 1'b1;
-                        load_row_base <= load_row_base + stride;
                     end else
                         load_word <= load_word + 1'b1;
                 end
