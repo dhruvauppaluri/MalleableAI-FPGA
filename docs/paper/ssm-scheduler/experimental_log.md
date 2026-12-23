@@ -139,6 +139,21 @@ MLP 10 µs, SSM 20 µs, GRU 66 µs. A decision is made every 50 ms, so its cost 
 SSM matches the GRU at lower cost) holds: 20 against 66 µs, 1,322 against 2,458 parameters. It has no
 value here, since the rule costs nothing and does as well.
 
+The table above states each policy's saving relative to the rule, so a fixed setting at -11.36% costs 11.36% more
+than the rule. Turned round (from the same stored results, all four fixed settings), the rule's saving in price
+against a fixed setting is:
+
+| Fixed setting | Bursty | Long requests | Steady |
+| --- | ---: | ---: | ---: |
+| Always single | 8.54 ± 2.98% | -0.97 ± 1.71% | 0.45 ± 1.16% |
+| Always shared | 9.00 ± 3.48% | 27.57 ± 4.11% | 33.44 ± 3.08% |
+| One prompt and one decode position | 68.79 ± 1.83% | 64.56 ± 1.46% | 63.96 ± 1.72% |
+| Prompts first | 88.14 ± 0.76% | 87.76 ± 0.84% | 86.20 ± 0.80% |
+| Best fixed setting of each trace, known in hindsight | -1.18 ± 1.00% | -2.51 ± 0.89% | 0.12 ± 0.97% |
+
+So the rule is worth 8.5% on bursty traffic and nothing on the other two kinds, and what it is worth is not having
+to know beforehand which fixed setting suits the traffic.
+
 ### Exploration before the study (2026-12-23, estimated costs, not evidence for the paper)
 
 Queue model `optimizer/serving/queue.c`; step costs scaled from simulated cycles. Four
