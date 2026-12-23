@@ -220,3 +220,11 @@ Baselines: copied guesses with every rule of E5, a table of the most frequent ne
 the last one or two tokens (same training text), a GRU of equal size. Training text: greedy
 Qwen3-0.6B output on prompts from the standard library, PyTorch and general topics. Final
 texts: prompts from NumPy and other topics, used once, after all choices are made.
+
+Amendment, same day, before any E6 data was looked at: the guesser also reads the model's own
+final hidden state of the newest finished position (1,024 values the card already computes)
+and the token chosen from it, and predicts the token after that one. This follows known work
+on draft heads (Medusa, EAGLE), which must be cited; an SSM as the draft model is also known.
+What is new here can only be the fit to this accelerator and the measured gain. The host work
+now lies between two steps, so D3 becomes: speeds are given with the host's time included.
+A further baseline is a head without memory on the same inputs.

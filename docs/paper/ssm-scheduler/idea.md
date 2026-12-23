@@ -48,3 +48,18 @@ interleaving, so a policy's choices can be replayed on the card.
 Only those the log supports. If H1 fails for a decision, the paper says so. If the SSM ties a
 simpler model, the paper reports the tie. "Useful" means a measured gain on held-out
 workloads over the best fixed setting and over the best model without memory.
+
+## What is already known (abstracts read on 2026-12-23)
+
+- An SSM that guesses tokens from the main model's hidden state is **not new**.
+  [H-Spec](https://arxiv.org/abs/2609.24197) starts Mamba modules from the last hidden state
+  and drafts blocks of tokens on GPUs; [Mamba Drafters](https://arxiv.org/abs/2506.01206) uses
+  Mamba as the draft model.
+- [EAGLE](https://arxiv.org/abs/2401.15077) drafts from hidden states;
+  [Dynamic Speculation Lookahead](https://arxiv.org/abs/2405.04304) decides how far to guess.
+- [SpecMamba](https://arxiv.org/abs/2509.19873) speculates on an FPGA, for Mamba as the main model.
+
+Our search found no SSM guesser paired with an FPGA running a transformer, which is not proof
+that none exists. The paper may claim: the cost of checking a guess when an engine takes two
+inputs a weight pass, exact output, a comparison of simple and learned choices on that
+cost, and speeds measured on the card. It may not claim the SSM guesser as its own idea.
