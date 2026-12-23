@@ -15,7 +15,7 @@ import sys
 import time
 
 from .codegen import COUNTER_NAMES
-from .command_ring import publish
+from .command_ring import SLOT_BYTES, encode, publish_encoded
 from .decoder import DecoderProgram
 from .transport import Result
 
@@ -169,7 +169,7 @@ class Card:
         started = self._clock()
         self._store(0, _bytes(program.memory))
         self.load_seconds = self._clock() - started
-        self._program, self._commands, self._syncs, self._ring = program, commands, syncs, ring
+        self._program, self._encoded, self._count, self._syncs, self._ring = program, encode(commands), len(commands), syncs, ring
         self._state = 'loaded'
 
     def execute(self):
@@ -188,11 +188,74 @@ class Card:
         read = self.windows.register_read
         self._start = read(DOORBELL) | read(DOORBELL+4) << 32
 
-    def _publish(self):
-        if self._issued == len(self._commands):
+    def _extend(self, parts):
+        """Encoded commands, with one SYNC at their end, for a program that has run out of them."""
+        if self._state != 'complete':
+            raise RuntimeError('the last commands are still running')
+        self._encoded, self._issued = b''.join(parts), 0
+        self._count += len(self._encoded) // SLOT_BYTES
+        self._syncs += 1
+        self._state = 'running'
+        self._publish(most=64)                     # the card starts while the rest is written
+        self._publish()
+
+    def generate(self, program, tokens, *, copied=None, timeout=60.0):
+        """Run a live program (ADR-0023) for `tokens` more tokens than the prompt's own.
+
+        `copied`, a CopiedGuess of the prompt, may replace guesses of the network. Returns the
+        generated tokens, the first of them picked by the prompt, a list of (position, guess was
+        right, guess was copied) for every step, and the cycles of every SYNC interval.
+        """
+        live = program.live
+        if live is None or tokens < 1:
+            raise ValueError('expected a live program')
+        starts = [encode(part) for part in live.starts]
+        steps = {position: encode(part) for position, part in live.steps.items()}
+        self.load(program)
+        self.execute()
+
+        def outcome():
+            end = self._clock() + timeout
+            while not self.poll():
+                if self._clock() > end:
+                    raise CardError('the step did not finish')
+            return struct.unpack('<4I', self.windows.memory_read(4*live.outcome, 16))
+        row = outcome()
+        token, guess = row[2:] if live.paired else row[:2]
+        right, position = live.paired, min(steps)
+        text, kinds, size = [token], [], 4*live.record_words
+        if copied is not None:
+            copied.add(token)
+        while len(text) <= tokens:
+            network = guess = live.words[guess]
+            copy = None if copied is None else copied.find()
+            if copy is not None and copied.better:
+                guess = copy
+                if copy != network:
+                    record = live.records + copy*live.record_words
+                    self._store(4*live.spare, _bytes(program.memory[record:record+live.record_words]))
+                    self._store(4*live.outcome + (12 if right else 4), struct.pack('<I', len(live.words)))
+            self._extend((starts[right], steps[position]))
+            row = outcome()
+            right = guess == row[0]
+            picked = row[0::2] if right else row[:1]
+            text += picked
+            kinds.append((position, right, guess != network))
+            if copied is not None:
+                if copy is not None:
+                    copied.score(network == row[0], copy == row[0])
+                for token in picked:
+                    copied.add(token)
+            position += 1 + right
+            guess = row[3] if right else row[1]
+        return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
+
+    def _publish(self, most=None):
+        rest = memoryview(self._encoded)[SLOT_BYTES*self._issued:]
+        if not rest:
             return
-        step = publish(self._commands[self._issued:self._issued+self.slots], base=self._ring, slots=self.slots,
-                       producer=self._producer, consumer=self.windows.register_read(CONSUMER))
+        step = publish_encoded(rest[:SLOT_BYTES*most] if most else rest, base=self._ring, slots=self.slots,
+                               producer=self._producer, consumer=self.windows.register_read(CONSUMER))
         if not step.count:
             return
         for address, data in step.writes:
@@ -211,7 +274,7 @@ class Card:
         if status & FAILED or status & IN_RESET:
             self._state = 'failed'
             raise CardError(f'run failed: status {status:#x}, last tags {read(TAGS):#06x}, '
-                            f'HBM ports {read(PORT_ERRORS):#x}, {read(COMPLETIONS)} of {len(self._commands)} commands')
+                            f'HBM ports {read(PORT_ERRORS):#x}, {read(COMPLETIONS)} of {self._count} commands')
         self._publish()
         done = read(SYNCS)
         # The card keeps the last 256 completion times.
@@ -225,7 +288,7 @@ class Card:
             self._stamps.append(low | read(STAMP+4) << 32)
         if done < self._syncs:
             return False
-        if done != self._syncs or read(COMPLETIONS) != len(self._commands) or read(STATUS) & FAILED:
+        if done != self._syncs or read(COMPLETIONS) != self._count or read(STATUS) & FAILED:
             self._state = 'failed'
             raise CardError(f'{done} SYNCs and {read(COMPLETIONS)} commands completed, status {read(STATUS):#x}')
         self._state = 'complete'

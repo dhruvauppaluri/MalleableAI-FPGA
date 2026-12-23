@@ -300,7 +300,7 @@ module f2_core_tb #(
         repeat (5) @(negedge clk);
         reset = 0;
         ocl_read(32'h000, value); if (value !== 32'h4d4c4132) $fatal(1, "identity %h", value);
-        ocl_read(32'h004, value); if (value !== (KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
+        ocl_read(32'h004, value); if (value !== (SIDES != 1 && BATCHED != 0 ? 4 : KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
         ocl_read(32'h008, value); if (value !== {8'(RING_LG), 8'd10, 16'd8}) $fatal(1, "shape %h", value);
         ocl_read(32'h00c, value); if (value !== SCRATCH_WORDS) $fatal(1, "scratch size %h", value);
         ocl_write(32'h010, 32'hc001d00d);

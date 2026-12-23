@@ -16,6 +16,20 @@ class DecoderProgram:
     scratch_words: int
     telemetry: tuple = ()
     prefill_syncs: int = 0
+    live: 'LiveSteps | None' = None
+
+
+@dataclass(frozen=True)
+class LiveSteps:
+    """Decode steps to choose from while the program runs (ADR-0023)."""
+    starts: tuple                                  # commands after a wrong guess, after a right one
+    steps: dict                                    # commands by the position they start at
+    outcome: int                                   # word address of: token, next guess, and those of a right guess
+    words: tuple                                   # the token of every entry a guess can name
+    paired: bool                                   # the prompt ended in a batch of two
+    records: int                                   # word address of the embedding records of all tokens
+    record_words: int
+    spare: int                                     # word address of the record a guess of len(words) names
 
 
 def rope_coefficients(position, theta, head_dim=4):

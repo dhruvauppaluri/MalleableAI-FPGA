@@ -174,6 +174,22 @@ def cache_shifts(spec):
     return shifts.astype(np.int64)
 
 
+def scaled_rows(value):
+    """A matrix as signed bytes and one Q30 scale a row."""
+    # Bound temporaries even for six-figure vocabularies. Activation
+    # vectors remain int64, so matmul still accumulates in int64.
+    rows = np.empty(value.shape, dtype=np.int8)
+    scales = np.empty(len(value), dtype=np.int64)
+    for first in range(0, len(value), 2048):
+        span = slice(first, first + 2048)
+        scale = np.maximum(np.max(np.abs(value[span]), axis=1), 1e-12) / 127
+        scales[span] = np.rint(scale * (1 << 30)).astype(np.int64)
+        if np.any(scales[span] >= 1 << 31):
+            raise OverflowError('Q30 matrix scale exceeds positive INT32')
+        rows[span] = np.rint(value[span] / scale[:, None]).astype(np.int8)
+    return rows, scales
+
+
 class ScaledIntegerDecoder:
     def __init__(self, spec, weights):
         spec = dict(spec)
@@ -193,17 +209,7 @@ class ScaledIntegerDecoder:
             if value.ndim == 1 or name == 'model.embed_tokens.weight':
                 self.constants[name] = np.rint(value * Q).astype(np.int32)
                 continue
-            # Bound temporaries even for six-figure vocabularies. Activation
-            # vectors remain int64, so matmul still accumulates in int64.
-            rows = np.empty(value.shape, dtype=np.int8)
-            scales = np.empty(len(value), dtype=np.int64)
-            for first in range(0, len(value), 2048):
-                span = slice(first, first + 2048)
-                scale = np.maximum(np.max(np.abs(value[span]), axis=1), 1e-12) / 127
-                scales[span] = np.rint(scale * (1 << 30)).astype(np.int64)
-                if np.any(scales[span] >= 1 << 31):
-                    raise OverflowError('Q30 matrix scale exceeds positive INT32')
-                rows[span] = np.rint(value[span] / scale[:, None]).astype(np.int8)
+            rows, scales = scaled_rows(value)
             self.matrices[name] = (rows, scales)
             # weight_correction=False keeps only the finer input (ADR-0020).
             if (spec.get('residual_projection') and spec.get('weight_correction', True)

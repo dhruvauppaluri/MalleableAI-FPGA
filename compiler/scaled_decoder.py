@@ -5,7 +5,7 @@ from array import array
 import numpy as np
 
 from .codegen import COUNTER_NAMES, LANE_MODES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
-from .decoder import DecoderProgram
+from .decoder import DecoderProgram, LiveSteps
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
 
@@ -56,7 +56,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
                            fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True,
-                           turns=None, pass_inputs=None, sides=1, batched=False):
+                           turns=None, pass_inputs=None, sides=1, batched=False, guesser=None):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -111,6 +111,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     With ``sides=2`` (ADR-0021) the two positions of a batch have the same scratch addresses on
     two scratch memories, and each command serves both. ``batched`` uses the commands of ADR-0022.
     Observations are unchanged by either.
+
+    ``guesser`` (ADR-0023, a GuesserReference) compiles one step for every generated position but
+    the last, which the caller chooses between while the program runs: ``DecoderProgram.live``.
+    ``commands`` then end with the prompt, and only prompt tokens and caches are observed.
     """
     streaming = stream_bytes is not None
     wide = stream_bytes == WIDE_STREAM_BYTES
@@ -124,12 +128,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         raise ValueError('a second side needs wide streams and the byte cache')
     if batched and not (wide and pass_tokens == 4):
         raise ValueError('batched commands need wide streams and four inputs a pass')
+    if guesser is not None and (sides != 2 or not batched or turns is not None or capture_logits or capture_intermediates
+                                or decode_steps < 2 or not spec.get('compact_tied') or spec.get('weight_correction', True)
+                                or max(guesser.words) >= spec['vocab'] or len(guesser.constants['first']) != spec['d_model']):
+        raise ValueError('a guesser needs two sides, batched commands, one weight image and one request')
     prefill_batch = min(prefill_batch, stream_tokens(stream_bytes))
     sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
                       or stream_bytes & (stream_bytes - 1)):
         raise ValueError('stream width must be a power-of-two byte count')
     packed = ScaledIntegerDecoder(spec, weights)
+    if guesser is not None:
+        packed.matrices.update({f'guesser.{name}': pair for name, pair in guesser.matrices.items()})
     d, ff = spec['d_model'], spec['d_ff']
     heads, kv_heads, hd = spec['n_heads'], spec['n_kv_heads'], spec['head_dim']
     vocab, layers = spec['vocab'], spec['n_layers']
@@ -291,6 +301,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     matrices = [{name: matrix(f'model.layers.{layer}.{name}.weight', *shape) for name, shape in shapes.items()}
                 for layer in range(layers)]
     vocabulary = matrix('lm_head.weight', vocab, d)
+    if guesser is not None:
+        guess_matrices = {name: matrix(f'guesser.{name}', *pair[0].shape) for name, pair in guesser.matrices.items()}
     if wide:
         external([], align=32 * 4096)
         memory = array('I', spread_ports(memory))
@@ -337,7 +349,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     tokens = scratch(len(all_tokens))
     first_token = [tokens + sum(len(p) for p, _ in requests[:r]) for r in range(len(requests))]
     next_tokens = [scratch(1) for _ in requests]
-    guessed = scratch(1) if turns is not None and any(len(e) == 3 for turn in turns for e in turn) else None
+    guessed = (scratch(1) if guesser is not None or turns is not None and any(len(e) == 3 for turn in turns for e in turn)
+               else None)                          # next to the next token: a live start loads both
+    outcome = scratch(4) if guesser is not None else None
     token_out = scratch(batch)
     weights_base = None if streaming else scratch(weight_capacity)
     counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
@@ -409,6 +423,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             if not tile_rows:
                 raise ValueError('no scratch space for a vocabulary scale group')
     logits = scratch(held * tile_rows)
+    if guesser is not None:
+        if len(guesser.words) > tile_rows and tile_rows != vocab:
+            raise ValueError('no scratch space for the scores of the word list')
+        peak = max(peak, workspace + max(3 * d, len(guesser.words)))
+        if peak > 65536:
+            raise ValueError('scaled decoder scratchpad capacity exceeded')
     scratch_size = max(peak, scratch_size)
 
     def background(target, address, base, words):
@@ -529,6 +549,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             rows = np.ascontiguousarray(packed.matrices['lm_head.weight'][0]).view('<u4').reshape(vocab, -1)
             records = np.concatenate((rows, np.asarray(records, dtype='<u4').reshape(vocab, -1)), axis=1)
         embedding_address = external(records)
+        if guesser is not None:
+            # The host fills the last record to guess a token of its own choice.
+            guess_records = external(np.concatenate((records[list(guesser.words)], np.zeros_like(records[:1]))))
+            guess_gains = {name: external(gains_of) for name, gains_of in guesser.constants.items()}
+            outcome_address = external([0] * 4, align=64)
     else:
         embedding_address = constant('model.embed_tokens.weight')
     if not streaming:
@@ -560,7 +585,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         length = len(requests[0][0])
         groups = [[(0, position) for position in range(first, min(first + batch, length))]
                   for first in range(0, length, batch)]
-        groups += [[(0, position)] for position in range(length, steps)]
+        prompt_groups = len(groups)
+        groups += [[(0, position)] if guesser is None else [(0, position), (0, position + 1)]
+                   for position in range(length, steps - (guesser is not None))]
         guesses = [None] * len(groups)
     else:
         groups, guesses, reached = [], [], [0] * len(requests)
@@ -596,11 +623,65 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         for field, value in zip(('key_base', 'value_base'), caches[request][layer]):
             emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer, field=SEQ_FIELDS[field], value=value)
 
+    def guess_next(prefix, count):
+        """The guesser of ADR-0023 on every side: from the quantized hidden state the head just used
+        and the token picked from it."""
+        def multiply(name, source, scale, output, columns=d):
+            emit('STREAM_GEMV_Q16', f'{prefix}guesser.{name}', address=guess_matrices[name][0], activation=source,
+                 output=output, rows=guess_matrices[name][2], columns=columns, step=scale, tokens=count)
+
+        def step_of(name, source, output=packed_input, scale=step):
+            vector(f'{prefix}guesser.{name}', 'scaled_quantize', source, output, d, auxiliary=scale)
+
+        def normalized(name, source):
+            vector(f'{prefix}guesser.{name}', 'scaled_rmsnorm', source, norm[0], d, auxiliary=gains, extra=epsilon)
+
+        correction, state = workspace + d // 4, hidden[0][0]
+        for b in range(count):
+            if count > 1:
+                lane_mode('b' if b else 'a')
+            emit('DMA_GATHER', prefix + 'guesser.embedding', address=embedding_address,
+                 local=workspace, words=d // 4 + d // 4 + 1, index=outcome + 2 * b, limit=vocab)
+        lane_mode('twin' if count > 1 else 'both')
+        vector(prefix + 'guesser.embedding', 'restore_embedding', workspace, state, d, auxiliary=correction + 1, extra=correction)
+        step_of('token_input', state, low_input, low_step)
+        background(prefix + 'guesser.first', guess_gains['first'], gains, d)
+        multiply('hidden', packed_input, step, workspace)
+        multiply('token', low_input, low_step, workspace + d)
+        vector(prefix + 'guesser.sum', 'scaled_residual', workspace, state, d, auxiliary=workspace + d)
+        normalized('first', state)
+        step_of('gate_input', norm[0])
+        multiply('gate', packed_input, step, workspace)
+        multiply('up', packed_input, step, workspace + d)
+        vector(prefix + 'guesser.gated', 'scaled_swiglu', workspace, workspace + 2 * d, d, auxiliary=workspace + d, extra=gate_table)
+        step_of('down_input', workspace + 2 * d)
+        background(prefix + 'guesser.last', guess_gains['last'], gains, d)
+        multiply('down', packed_input, step, workspace)
+        vector(prefix + 'guesser.output', 'scaled_residual', norm[0], state, d, auxiliary=workspace)
+        normalized('last', state)
+        step_of('words_input', norm[0])
+        multiply('words', packed_input, step, workspace)
+        for b in range(count):
+            if b:
+                lane_mode('b')
+            vector(prefix + 'guess', 'argmax', workspace, outcome + 2 * b + 1, len(guesser.words))
+        lane_mode('both')
+        store(prefix + 'outcome', outcome_address, outcome, 2 * count)
+
+    marks = []                                     # where each part of a live program starts
     previous_config = config
     prefill_syncs = 0
     discarded = 'discarded.'
-    for group, guess in zip(groups, guesses, strict=True):
+    for turn, (group, guess) in enumerate(zip(groups, guesses, strict=True)):
         count = len(group)
+        live = guesser is not None and turn >= prompt_groups
+        if live:
+            lane_mode('both')
+            if turn == prompt_groups:
+                for start in range(2):             # after a wrong guess, after a right one
+                    marks.append(len(schedule))
+                    load('start', outcome_address + 8 * start, next_tokens[0], 2)
+            marks.append(len(schedule))
         owners, positions = [r for r, _ in group], [position for _, position in group]
         shared = len(set(owners)) > 1
         twin = sides == 2 and count == 2
@@ -618,7 +699,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         for b, position in enumerate(positions):
             generated = position >= len(requests[owners[b]][0])
             token = next_tokens[owners[b]] if generated else first_token[owners[b]] + position
-            if b and guess is not None:
+            if b and (guess is not None or live):
                 token = guessed
             if twin:
                 lane_mode('b' if b else 'a')
@@ -628,8 +709,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 packed_row = workspace
                 correction = workspace + d // 4
                 if wide:
-                    emit('DMA_GATHER', prefixes[b] + 'embedding_row', address=embedding_address,
-                         local=packed_row, words=d // 4 + d // 4 + 1, index=token, limit=vocab)
+                    listed = live and b            # a guess names an entry of the word list
+                    emit('DMA_GATHER', prefixes[b] + 'embedding_row', address=guess_records if listed else embedding_address,
+                         local=packed_row, words=d // 4 + d // 4 + 1, index=token, limit=len(guesser.words) + 1 if listed else vocab)
                 else:
                     emit('HEAD_GATHER', prefixes[b] + 'head_row', address=vocabulary[0],
                          local=packed_row, words=d // 4, index=token, limit=vocab)
@@ -818,11 +900,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 if guess is not None and not guess[1]:
                     last = b == 0                      # the guess was wrong, so its token is not used
                 destination = next_tokens[owners[b]] if last else token_out + b
+                if guesser is not None:
+                    destination = outcome + 2 * b
                 vector(prefixes[b] + 'token', 'argmax', source, destination, rows,
                        offset=first, slot=b if tile_rows != vocab else 0)
-                if first + rows == vocab:
+                if first + rows == vocab and not live:
                     observe(prefixes[b] + 'token', destination, 1, required=True)
             lane_mode(together)
+        if guesser is not None and turn >= prompt_groups - 1:
+            guess_next(prefixes[-1], count)
         if telemetry:
             emit('COUNTER_SNAPSHOT', prefixes[-1] + 'counters', local=counters)
             address = external([0] * (2 * len(COUNTER_NAMES)))
@@ -844,5 +930,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                                 local_words=scratch_size, head_dim=hd,
                                 stream_bytes=stream_bytes or 32, stream_tokens=pass_tokens)
     image = tuple(memory) if len(memory) < 1 << 23 else memoryview(memory).toreadonly()
+    live = None
+    if guesser is not None:
+        parts = [commands[a:b] for a, b in zip(marks, [*marks[1:], None])]
+        live = LiveSteps(tuple(parts[:2]), {group[0][1]: part for group, part in zip(groups[prompt_groups:], parts[2:], strict=True)},
+                         outcome_address // 4, tuple(guesser.words), len(groups[prompt_groups - 1]) == 2,
+                         embedding_address // 4, records.shape[1], guess_records // 4 + len(guesser.words) * records.shape[1])
+        commands = commands[:marks[0]]
     return DecoderProgram(commands, image, observations, scratch_size,
-                          tuple(telemetry_addresses), prefill_syncs)
+                          tuple(telemetry_addresses[:len(groups) if live is None else prompt_groups]), prefill_syncs, live)

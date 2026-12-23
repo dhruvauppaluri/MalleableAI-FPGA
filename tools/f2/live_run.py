@@ -1,0 +1,107 @@
+"""Generate real text with guesses the card makes itself (ADR-0023), checked against the exact reference.
+
+  prepare REF.npz GUESSER.npz OUT.run --checkpoint DIR --shifts S.npy     compile the live program
+  run     OUT.run RESULT.json --card PCI [--repeat 3] [--no-copies]       on the F2 card
+          OUT.run RESULT.json --simulator BINARY                          in RTL simulation
+
+REF comes from tools/f2/text_run.py. The run fails unless every generated token equals the reference.
+The time counted is from the last prompt token's result to the last generated token's, on the card's
+clock, so the host's own work between steps is included.
+"""
+import argparse
+from array import array
+from dataclasses import replace
+import gc
+import json
+from pathlib import Path
+import pickle
+import statistics
+
+import numpy as np
+
+
+def prepare(args):
+    from compiler.fabric import FabricConfig
+    from compiler.scaled_decoder import compile_scaled_decoder
+    from optimizer.serving.guesser_export import load
+    from tools.f2.text_run import workload
+    data = np.load(args.reference)
+    if not data['plain'] or not data['bytes']:
+        raise SystemExit('live guessing needs a reference with one weight image and the byte cache')
+    args.plain_weights = True
+    prompt, picked = data['prompt'].tolist(), data['picked'].tolist()
+    steps = len(picked) - len(prompt)
+    spec, weights = workload(args, len(picked) + 1)
+    guesser = load(args.guesser, round(spec.get('rms_norm_eps', 1e-6) * (1 << 32)))
+    built = compile_scaled_decoder(spec, weights, prompt, steps + 1, FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
+                                   stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=4, sides=2, batched=True,
+                                   telemetry=True, guesser=guesser)
+    built = replace(built, memory=bytes(memoryview(array('I', built.memory)).cast('B')))
+    with open(args.output, 'wb') as file:
+        pickle.dump(dict(program=built, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
+    print(args.output, 'prompt', len(prompt), 'tokens', steps, 'commands a step', len(next(iter(built.live.steps.values()))))
+
+
+def run(args):
+    from compiler.copied_guess import CopiedGuess
+    from compiler.f2_card import CLOCK_HZ, Card, PciWindows
+    with args.program.open('rb') as file:          # our own file: never load one from elsewhere
+        work = pickle.load(file)
+    program = replace(work['program'], memory=memoryview(work['program'].memory).cast('I'))
+    tokens = len(work['text']) - 1
+    if args.card:
+        windows = PciWindows(args.card)
+    else:
+        from sim.f2_cosim import SimulatedWindows
+        windows = SimulatedWindows(args.simulator, '+stall=0')
+    runs = []
+    try:
+        with Card(windows, timeout=60 if args.simulator else 10) as card:
+            if card.version < 4:
+                raise SystemExit(f'the image has interface {card.version}, live guessing needs 4')
+            gc.collect()                           # a collection during a run would stop the host loop
+            gc.freeze()
+            gc.disable()
+            for _ in range(args.repeat):
+                text, kinds, cycles = card.generate(program, tokens, copied=None if args.no_copies else CopiedGuess(work['prompt']))
+                if text[:tokens + 1] != work['text']:
+                    raise SystemExit('FAIL: the text differs from the reference')
+                steps = cycles[program.prefill_syncs:]
+                runs.append(dict(tokens=len(text) - 1, cycles=sum(steps), prompt_cycles=sum(cycles[:program.prefill_syncs]),
+                                 step_cycles=list(steps), kinds=kinds))
+    finally:
+        windows.close()
+    rate = statistics.median(r['tokens'] / r['cycles'] for r in runs)
+    right = sum(right for _, right, _ in runs[0]['kinds'])
+    report = dict(where='F2 card' if args.card else 'RTL simulation', source=work['source'], prompt_tokens=len(work['prompt']), copies=not args.no_copies,
+                  tokens_a_step=runs[0]['tokens'] / len(runs[0]['kinds']), runs=runs)
+    if args.card:
+        report.update(clock_hz=CLOCK_HZ, tokens_per_second=rate * CLOCK_HZ)
+    args.output.write_text(json.dumps(report) + '\n')
+    print(f"PASS on {report['where']}: {work['source']}, {tokens} tokens equal over {len(runs)} runs, {len(runs[0]['kinds'])} steps, {right} guesses right, "
+          f"{sum(c for *_, c in runs[0]['kinds'])} copied; step {statistics.median(runs[0]['step_cycles']):.0f} cycles"
+          + (f", {rate * CLOCK_HZ:.1f} tokens/s" if args.card else ' (simulated)'))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    first, second = commands.add_parser('prepare'), commands.add_parser('run')
+    first.add_argument('reference', type=Path)
+    first.add_argument('guesser', type=Path)
+    first.add_argument('output', type=Path)
+    first.add_argument('--checkpoint', type=Path, required=True)
+    first.add_argument('--shifts', type=Path, required=True)
+    second.add_argument('program', type=Path)
+    second.add_argument('output', type=Path)
+    where = second.add_mutually_exclusive_group(required=True)
+    where.add_argument('--card', help='PCI address of the FPGA slot')
+    where.add_argument('--simulator')
+    second.add_argument('--repeat', type=int, default=3)
+    second.add_argument('--no-copies', action='store_true')
+    args = parser.parse_args()
+    {'prepare': prepare, 'run': run}[args.command](args)
+
+
+if __name__ == '__main__':
+    main()

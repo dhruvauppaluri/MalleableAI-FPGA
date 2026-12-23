@@ -863,6 +863,13 @@ test-f2-lanes: $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
 	@set -e; for p in 0 2 5; do \
 		$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/lanes_guess +stall=1 +hbm_fault_port=$$p +hbm_fault_after=30; done
 
+# Guesses made on the chip and steps chosen by the card driver while it runs (ADR-0023).
+.PHONY: test-f2-live $(LIVE)
+LIVE := $(foreach s,0 2,$(foreach c,0 1 2 6 7,live-$(s)-$(c)))
+test-f2-live: $(LIVE)
+$(LIVE): $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
+
 test-f2-lanes-qwen: $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/lanes_qwen --corrected --plain-weights --stream-bytes 1024 \
 		--byte-cache --pass-inputs 4 --sides 2 --batched
@@ -872,7 +879,7 @@ $(BUILD_DIR)/f2_lanes_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
 		-GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_lanes_$* $(filter %.sv,$^)
 
-test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes
+test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-live
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.
