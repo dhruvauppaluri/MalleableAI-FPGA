@@ -1,7 +1,7 @@
 # 39 · Stage 2: F2 shell, host bridges and card driver
 
-The design decisions are in [ADR-0017](../../adr/0017-f2-shell-and-host-interface.md). All
-results below are simulation. **No image exists and nothing has run on a card.**
+The design decisions are in [ADR-0017](../../adr/0017-f2-shell-and-host-interface.md). The
+checks below are simulation. **Nothing has run on a card yet.**
 
 ## Paths and changes
 
@@ -31,7 +31,23 @@ results below are simulation. **No image exists and nothing has run on a card.**
 The Qwen-shaped fixture has synthetic weights and few layers. Its 457,091-cycle decode step
 is a simulation number, not a prediction for the full model.
 
+## Timing in AWS's shell
+
+| Build | Commit | Core | After placement | After routing |
+|---|---|---|---:|---:|
+| s2c1 | 642bbd5 | 1o | -0.595 | stopped |
+| s2c2 | b0dac81 | 1n | -0.184 | running |
+| **s2c3** | **b0dac81** | **1o** | **+0.060** | **+0.001, met** |
+
+The first placement missed on the command ring's path into the core (fixed by a register
+slice before s2c2 and s2c3) and on the wires from the shell's host ports (later commit, more
+slices and a two-step register read). s2c3 has [passed every timing
+check](../evidence/f2-shell-20261223/README.md) and its image was requested on 2026-12-23.
+
+s2c3 predates one fix: for one cycle after a core reset its status register can still show
+the old fault bits. The driver does not depend on that cycle.
+
 ## Next
 
-See [the image steps](../F2_IMAGE_STEPS.md). The build must meet 4 ns after routing in AWS's
-shell before an image is made.
+See [the image steps](../F2_IMAGE_STEPS.md): load the image, compare output with the
+reference, then measure.
