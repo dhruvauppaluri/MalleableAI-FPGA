@@ -7,6 +7,8 @@ from math import isqrt
 from numbers import Integral
 import numpy as np
 
+from . import kv8
+
 Q = 1 << 16
 
 
@@ -161,6 +163,17 @@ def layer_windows(spec):
     return [window if t == 'sliding_attention' else None for t in types]
 
 
+def cache_shifts(spec):
+    """Shifts of the 8-bit cache (spec kv_shifts), or None for a Q16 cache."""
+    if spec.get('kv_shifts') is None:
+        return None
+    shifts = np.asarray(spec['kv_shifts'])
+    if (shifts.dtype.kind not in 'iu' or shifts.min() < 0 or shifts.max() > kv8.MAX_SHIFT or
+            shifts.shape != (spec['n_layers'], 2, spec['n_kv_heads'], spec['head_dim'])):
+        raise ValueError('kv_shifts must hold one shift per layer, key/value, head and channel')
+    return shifts.astype(np.int64)
+
+
 class ScaledIntegerDecoder:
     def __init__(self, spec, weights):
         spec = dict(spec)
@@ -171,6 +184,8 @@ class ScaledIntegerDecoder:
         self.attention_layer = 0
         self.cache = [([], []) for _ in range(spec['n_layers'])]
         self.windows = layer_windows(spec)
+        # ADR-0019: shifts of an 8-bit cache, [layer, key/value, head, channel].
+        self.kv_shifts = cache_shifts(spec)
         self.constants = {}
         self.matrices = {}
         self.native_projection = None
@@ -364,15 +379,21 @@ class ScaledIntegerDecoder:
                 k_proj = self.record(prefix + 'key_norm', self.head_norm(k_proj, prefix + 'self_attn.k_norm.weight'))
             self.attention_layer = i
             query = self.record(prefix + 'query_rotary', self.rope(q_proj)).reshape(-1, hd)
-            keys.append(self.record(prefix + 'key_rotary', self.rope(k_proj)).reshape(-1, hd))
-            values.append(project('self_attn.v_proj', x).reshape(-1, hd))
+            key = self.record(prefix + 'key_rotary', self.rope(k_proj)).reshape(-1, hd)
+            value = project('self_attn.v_proj', x).reshape(-1, hd)
+            shifts = None if self.kv_shifts is None else self.kv_shifts[i]
+            keys.append(key if shifts is None else kv8.pack(key, shifts[0]))
+            values.append(value if shifts is None else kv8.pack(value, shifts[1]))
             context = []
             # A sliding-window layer attends over its last `window` positions.
             first = 0 if self.windows[i] is None else max(0, len(keys) - self.windows[i])
             history_k, history_v = np.asarray(keys)[first:], np.asarray(values)[first:]
             for j, q in enumerate(query):
                 kv = j * self.spec['n_kv_heads'] // self.spec['n_heads']
-                context.extend(self.attention(q, history_k[:, kv], history_v[:, kv]))
+                if shifts is None:
+                    context.extend(self.attention(q, history_k[:, kv], history_v[:, kv]))
+                else:
+                    context.extend(kv8.attend(q, history_k[:, kv], history_v[:, kv], shifts[0, kv], shifts[1, kv]))
             context = self.record(prefix + 'attention_context', context)
             hidden = self.record(prefix + 'attention_residual', hidden + project('self_attn.o_proj', context))
             x = self.norm(hidden, prefix + 'post_attention_layernorm.weight')
