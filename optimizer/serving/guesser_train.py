@@ -87,12 +87,14 @@ def main():
     parser.add_argument('--seconds', type=float, default=600)
     parser.add_argument('--words', type=int, default=4096)
     parser.add_argument('--batch', type=int, default=2048)
+    parser.add_argument('--soft', type=float, default=0, help="share of the loss that asks for the model's own probabilities")
     parser.add_argument('--everything', action='store_true')
     args = parser.parse_args()
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
     with safe_open(glob.glob(args.checkpoint + '/*.safetensors')[0], 'pt') as file:
         embedding = file.get_tensor('model.embed_tokens.weight').float()
-    embedding = embedding / embedding.std()
+    deviation = float(embedding.std())
+    embedding = embedding / deviation
     data = Positions(args.texts, args.states, args.middle, embedding)
     fitting = np.ones(len(data.token), bool) if args.everything else ~data.valid
     ranked = [token for token, _ in Counter(data.token[fitting].tolist()).most_common()]
@@ -110,7 +112,12 @@ def main():
             group['lr'] = 1e-3 * min(1, (step + 1) / 100) * (1 - 0.97 * done)
         index = random.choice(train, args.batch, replace=False)
         optimizer.zero_grad()
-        nn.functional.cross_entropy(net(*data.inputs(index, device)), torch.from_numpy(label[index]).to(device)).backward()
+        scores = net(*data.inputs(index, device))
+        loss = (1 - args.soft) * nn.functional.cross_entropy(scores, torch.from_numpy(label[index]).to(device))
+        if args.soft:                              # the state that picked the next token gives its probabilities
+            target = (data.rows(data.parts, index + 1).to(device) * deviation @ net.table.T).softmax(-1)
+            loss = loss + args.soft * nn.functional.cross_entropy(scores, target)
+        loss.backward()
         nn.utils.clip_grad_norm_(net.parameters(), 1.0)
         optimizer.step()
         step += 1

@@ -1604,39 +1604,42 @@ module seq_state_engine #(
                     if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready))
                         state <= W_B;
                 end
-                W_B: if (m_axi_bvalid) begin
+                W_B: begin
+                    // The beat is in m_axi_wdata, so it is cleared without waiting for the response.
                     state_beat <= 0;
                     state_strobe <= 0;
-                    if (m_axi_bresp != 2'b00) begin
-                        error <= 1;
-                        done <= 1;
-                        busy <= 0;
-                        state <= IDLE;
-                    end else if (migrating && state_left==0) begin
-                        state<=MOVE_ENTRY;
-                        if (!value_pass) value_pass<=1;
-                        else if (head+1'b1<kv_heads[layer]) begin
-                            head<=head+1'b1;
-                            value_pass<=0;
-                        end else if (position+1'b1<image_limit) begin
-                            position<=position+1'b1;
-                            head<=0;
-                            value_pass<=0;
-                        end else begin
-                            length_we<=restoring;
-                            length_value<=image_limit;
-                            done<=1;
-                            busy<=0;
-                            state<=IDLE;
-                        end
-                    end else if (state_left == 0) begin
-                        if (copying) state_copy[layer]<=!state_copy[layer];
-                        else state_dirty[layer] <= 1;
-                        done <= 1;
-                        busy <= 0;
-                        state <= IDLE;
-                    end else
-                        state <= copying ? COPY_ISSUE : W_COLLECT;
+                    if (m_axi_bvalid) begin
+                        if (m_axi_bresp != 2'b00) begin
+                            error <= 1;
+                            done <= 1;
+                            busy <= 0;
+                            state <= IDLE;
+                        end else if (migrating && state_left==0) begin
+                            state<=MOVE_ENTRY;
+                            if (!value_pass) value_pass<=1;
+                            else if (head+1'b1<kv_heads[layer]) begin
+                                head<=head+1'b1;
+                                value_pass<=0;
+                            end else if (position+1'b1<image_limit) begin
+                                position<=position+1'b1;
+                                head<=0;
+                                value_pass<=0;
+                            end else begin
+                                length_we<=restoring;
+                                length_value<=image_limit;
+                                done<=1;
+                                busy<=0;
+                                state<=IDLE;
+                            end
+                        end else if (state_left == 0) begin
+                            if (copying) state_copy[layer]<=!state_copy[layer];
+                            else state_dirty[layer] <= 1;
+                            done <= 1;
+                            busy <= 0;
+                            state <= IDLE;
+                        end else
+                            state <= copying ? COPY_ISSUE : W_COLLECT;
+                    end
                 end
                 default: state <= IDLE;
             endcase
