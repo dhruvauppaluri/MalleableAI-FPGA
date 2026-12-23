@@ -68,6 +68,18 @@ with 4,096 words (one seed; positions are drawn at random here, so the first row
 
 One inner state is enough. The extra inputs of the last two rows may need longer training.
 
+Training that guesser (58,496 validation positions, one seed, `optimizer/serving/guesser_train.py`):
+
+| Target | Time | Passes over the text | Right |
+|---|---:|---:|---:|
+| The word that was picked | 4 min | 6.6 | 64.4% |
+| The same | 10 min | 16.4 | 63.5% |
+| The model's probabilities for all words | 4 min | 4.4 | 64.3% |
+| The same | 11 min | 12.4 | 65.5% |
+
+The first target overfits and the second does not yet. It also needs no greedy output of the model, so any text can serve.
+On the eight card texts the last one takes 822 steps for 1,280 tokens without copied guesses (exact integers).
+
 ## Consequences
 
 - Output tokens and cache entries are those of plain greedy decoding, whatever the guesses are.
