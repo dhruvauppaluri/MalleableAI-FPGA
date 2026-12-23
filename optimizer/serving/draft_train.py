@@ -77,6 +77,7 @@ def propose(net, data, ids):
 
 def save(path, rows, ids, proposals):
     np.savez(path, values=np.concatenate(proposals), length=np.array([len(p) for p in proposals]),
+             prompt=np.array([len(rows[i]['prompt']) for i in ids]),
              task=np.array([rows[i]['task'] for i in ids]), source=np.array([rows[i]['source'] for i in ids]))
 
 

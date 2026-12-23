@@ -249,3 +249,42 @@ model that only decides when to use a copied token. But the memory adds nothing.
 model's final state already carries what the next guess needs, so the SSM, the GRU and the
 head without memory are level. If this holds on the final texts, D1 is met by all three, D2 is
 a tie, and the simplest guesser is the one to use.
+
+### Costs measured on the card (2026-12-23)
+
+Qwen3-0.6B, 28 layers, on the wide engine (build c6b). `serve-256.json`: 348 steps of two real
+requests up to 256 tokens each, three runs, every checked word exact. Median of each step,
+fitted by a straight line in the context n (mean of the two requests for a shared step):
+
+| Step | Steps | Milliseconds | Largest error |
+|---|---:|---|---:|
+| One position | 184 | 5.671 + 0.01973 n | 0.052 |
+| Two positions of one request | 74 | 8.870 + 0.03946 n | 0.050 |
+| One position of each of two requests | 90 | 8.853 + 0.03946 n | 0.079 |
+
+Two positions share the matrix work, not the attention. So a guess costs 1.56 steps at n = 0,
+1.68 at 100, 1.77 at 250, and nears 2. The constant 1.63 used so far is wrong for real texts,
+and the bar a guess must clear rises with the context.
+
+One guess on the host takes 0.9 to 1.3 ms (median, 1 to 8 threads, 16,120 candidate tokens,
+`host_time.py`), and it must run between two steps, since it reads the state of the last one.
+
+Validation text again with these costs (131 texts, thresholds as a margin over the bar):
+
+| | Host time 0 | 0.1 ms | 0.2 ms | 0.3 ms | 0.5 ms | 0.95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Copied guesses only | 1.005 | 1.005 | 1.005 | 1.005 | 1.005 | 1.005 |
+| Head, with copies (two seeds) | 1.044 | 1.036 | 1.029 | 1.021 | 1.006 | 0.975 |
+| GRU, with copies | 1.045 | 1.037 | 1.029 | 1.021 | 1.007 | 0.975 |
+| SSM, with copies | 1.045 | 1.037 | 1.029 | 1.021 | 1.007 | 0.976 |
+
+### Plan of the final test, fixed before any result on the final texts
+
+208 texts, 51,599 tokens, sources not used for training or validation text (NumPy, other
+topics; the topic generator's table names overlap, its prompts do not). Six saved models (three
+kinds, two seeds), policies and margins from validation text, card costs above. Scored once at
+host times 0, 0.2 and 0.95 ms; 0.95 is what the present host code needs, 0 is the limit of a
+guesser on the card. Main comparison: tokens per second against no guesses and against copied
+guesses alone, 95% intervals over sources. Expected from validation: a gain of about 4% at 0, a
+loss at 0.95, and no difference between the kinds. D1 (at least 2% over copies) is judged at 0,
+D2 as SSM against GRU, D3 at 0.95.
