@@ -49,7 +49,8 @@ def tied_corrections(embedding, rows, scales):
 def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
-                           fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True):
+                           fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True,
+                           turns=None):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -88,6 +89,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     Wide streams (ADR-0018) load each layer's normalization gains with PREFETCH,
     in the background of the matrix pass before they are needed. Without
     ``capture_logits`` the output head's rows are not stored, only its tokens.
+
+    ``turns`` interleaves several requests. ``prompt`` and ``decode_steps`` then hold
+    one entry per request, and ``turns`` lists (request, positions): each turn runs
+    that request's next prompt positions, or its next generated one, and ends in a
+    SYNC. Every request has its own KV cache; a change of request only rewrites the
+    layers' cache addresses. Observations are named ``r<request>.t<position>``.
+    Results are those of each request alone.
     """
     streaming = stream_bytes is not None
     wide = stream_bytes == WIDE_STREAM_BYTES
@@ -103,11 +111,18 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     d, ff = spec['d_model'], spec['d_ff']
     heads, kv_heads, hd = spec['n_heads'], spec['n_kv_heads'], spec['head_dim']
     vocab, layers = spec['vocab'], spec['n_layers']
-    prompt = tuple(prompt)
-    if (not prompt or any(type(token) is not int or not 0 <= token < vocab for token in prompt)
-            or type(decode_steps) is not int or decode_steps < 0):
+    requests = [(tuple(prompt), decode_steps)] if turns is None else [
+        (tuple(p), n) for p, n in zip(prompt, decode_steps, strict=True)]
+    if not requests or any(
+            not p or any(type(token) is not int or not 0 <= token < vocab for token in p)
+            or type(n) is not int or n < 0 for p, n in requests):
         raise ValueError('invalid prompt or decode length')
-    steps = len(prompt) + decode_steps
+    steps = max(len(p) + n for p, n in requests)
+    all_tokens = [token for p, _ in requests for token in p]
+    if turns is not None and (not seq_engine or not stream_bytes or not fuse_scales or step_configs is not None
+                              or spec.get('seq_block_order') is not None
+                              or any(w is not None for w in layer_windows(spec))):
+        raise ValueError('interleaved requests need fused streaming, the sequence engine and full caches')
     if steps > min(spec['seq'], spec.get('score_words', 4096) if seq_engine else 4096):
         raise ValueError('decode exceeds KV capacity')
     if step_configs is not None and len(step_configs) != steps:
@@ -146,7 +161,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # Signed INT8 activation quantization uses [-127, 127]. Keeping matrix
     # columns within the descriptor also bounds worst-case accumulation to INT32.
     resident = () if streaming else (vocab * d, weight_capacity)
-    if max(*resident, d, ff, 0 if streaming and fuse_scales else vocab, len(prompt)) > 65535:
+    if max(*resident, d, ff, 0 if streaming and fuse_scales else vocab, len(all_tokens)) > 65535:
         raise ValueError('model tensors exceed scaled command capacity')
 
     schedule = []
@@ -242,6 +257,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                                        *packed.constants[prefix + 'self_attn.k_norm.weight'].flat]))
         cache.append([external([0] * (storage_slots[layer] * kv_width), align=4096 if wide else 4)
                       for _ in range(2)])
+    caches = [cache] + [[[external([0] * (steps * kv_width), align=4096 if wide else 4) for _ in range(2)]
+                         for _ in range(layers)] for _ in requests[1:]]
     gain_final = constant('model.norm.weight')
 
     # Prompt positions are processed in batches that share each weight pass
@@ -256,8 +273,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     table = scratch(4097)
     gate_table = table if packed.activation == 'swiglu' else scratch(4097)
     embedding = None if streaming else scratch(vocab * d)
-    tokens = scratch(len(prompt))
-    next_token = scratch(1)
+    tokens = scratch(len(all_tokens))
+    first_token = [tokens + sum(len(p) for p, _ in requests[:r]) for r in range(len(requests))]
+    next_tokens = [scratch(1) for _ in requests]
     token_out = scratch(batch)
     weights_base = None if streaming else scratch(weight_capacity)
     counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
@@ -430,7 +448,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         embedding_address = constant('model.embed_tokens.weight')
     if not streaming:
         load('embedding_table', embedding_address, embedding, vocab * d)
-    load('tokens', external(prompt), tokens, len(prompt))
+    load('tokens', external(all_tokens), tokens, len(all_tokens))
     load('exponential', external(packed.exponential), table, 4097)
     if gate_table != table:
         load('gelu_coefficients', external(packed.gate_table), gate_table, 4097)
@@ -453,14 +471,36 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 emit('SEQ_SEED', 'page pool', block=block)
             emit('SEQ_OPEN', 'prompt', sequence=sequence, blocks=len(pages))
 
-    groups = [list(range(first, min(first + batch, len(prompt))))
-              for first in range(0, len(prompt), batch)]
-    groups += [[position] for position in range(len(prompt), steps)]
+    if turns is None:
+        length = len(requests[0][0])
+        groups = [(0, list(range(first, min(first + batch, length)))) for first in range(0, length, batch)]
+        groups += [(0, [position]) for position in range(length, steps)]
+    else:
+        groups, reached = [], [0] * len(requests)
+        for request, count in turns:
+            if not 0 <= request < len(requests) or type(count) is not int or not 1 <= count <= batch:
+                raise ValueError('invalid turn')
+            first, length = reached[request], len(requests[request][0])
+            if first + count > (length if first < length else first + 1):
+                raise ValueError('a turn is prompt positions or one generated position')
+            groups.append((request, list(range(first, first + count))))
+            reached[request] += count
+        if reached != [len(p) + n for p, n in requests]:
+            raise ValueError('turns must cover every request')
+    active = 0                                     # the request SEQ_CFG points at
     previous_config = config
     prefill_syncs = 0
-    for positions in groups:
+    for request, positions in groups:
         count = len(positions)
-        prefixes = [f't{position}.' for position in positions]
+        prompt, cache = requests[request][0], caches[request]
+        tokens, next_token = first_token[request], next_tokens[request]
+        prefixes = [('' if turns is None else f'r{request}.') + f't{position}.' for position in positions]
+        if request != active:
+            active = request
+            for layer, bases in enumerate(cache):
+                for field, value in zip(('key_base', 'value_base'), bases):
+                    emit('SEQ_CFG', f'{prefixes[0]}layer{layer}.{field}', layer=layer,
+                         field=SEQ_FIELDS[field], value=value)
         if step_configs is not None and step_configs[positions[0]] != previous_config:
             previous_config = step_configs[positions[0]]
             emit('CONFIG_UPDATE', prefixes[0], config=previous_config)
@@ -633,9 +673,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             emit('SEQ_CLOSE', 'prompt', sequence=sequence)
         emit('SYNC', prefixes[-1])
 
-    for layer, (keys, values) in enumerate(cache):
-        observations[f'cache{layer}.keys'] = (keys // 4, storage_slots[layer] * kv_width)
-        observations[f'cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
+    for r, layer_caches in enumerate(caches):
+        prefix = '' if turns is None else f'r{r}.'
+        for layer, (keys, values) in enumerate(layer_caches):
+            observations[f'{prefix}cache{layer}.keys'] = (keys // 4, storage_slots[layer] * kv_width)
+            observations[f'{prefix}cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,
                                 stream_bytes=stream_bytes or 32, stream_tokens=pass_tokens)

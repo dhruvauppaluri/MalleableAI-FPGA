@@ -39,8 +39,9 @@ tokens, bit for bit.
    stall running streams. The right size depends on arrivals to come, which is where a
    memory of past arrivals could matter.
 
-Decision 2 needs work that is not built: the sequence engine holds several sequences, but
-the compiler emits one request at a time.
+For decision 2 each request keeps its own KV cache in external memory. A change of request
+rewrites two address registers per layer; the compiler's `turns` option emits any legal
+interleaving, so a policy's choices can be replayed on the card.
 
 ## Claims this paper may make
 
