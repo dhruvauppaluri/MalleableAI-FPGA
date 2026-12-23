@@ -19,7 +19,9 @@ module reciprocal_pipe #(
     localparam integer ITER=QB<=7 ? 0 : QB<=17 ? 2 : 3;
     // Every wide product has two result registers, so it can use the pipeline
     // registers inside its DSP blocks.
-    localparam integer STEP=5, LAST=1+STEP*ITER, END_STAGE=LAST+7;
+    // SENT is the stage at which every lane holds its own copy of the reciprocal: the
+    // lanes lie far apart, and one register cannot feed all their multipliers in time.
+    localparam integer STEP=5, LAST=1+STEP*ITER, SENT=LAST+1, END_STAGE=SENT+7;
     initial if (DW<9 || QB<7 || QB>33 || NW<=QB || NW>DW+QB)
         $fatal(1,"unsupported reciprocal geometry");
 
@@ -34,8 +36,8 @@ module reciprocal_pipe #(
     wire [B-1:0] bits=bit_count(den);
     reg [DW-1:0] normalized [0:LAST];
     reg [W-1:0] x [0:LAST];
-    reg [B-1:0] shift [0:LAST+2];
-    reg [DW-1:0] d [0:LAST+5];
+    reg [B-1:0] shift [0:SENT+2];
+    reg [DW-1:0] d [0:SENT+5];
     reg [SIDE-1:0] tag [0:END_STAGE];
     reg [END_STAGE:0] valid;
     wire [W-1:0] seed [0:255];
@@ -55,10 +57,10 @@ module reciprocal_pipe #(
         normalized[0]<=den << (B'(DW)-bits);
         x[1]<=seed[normalized[0][DW-2 -: 8]];
         for (k=1;k<=END_STAGE;k=k+1) tag[k]<=tag[k-1];
-        for (k=1;k<=LAST+5;k=k+1) begin
+        for (k=1;k<=SENT+5;k=k+1) begin
             d[k]<=d[k-1];
         end
-        for (k=1;k<=LAST+2;k=k+1) shift[k]<=shift[k-1];
+        for (k=1;k<=SENT+2;k=k+1) shift[k]<=shift[k-1];
         for (k=1;k<=LAST;k=k+1) normalized[k]<=normalized[k-1];
     end
     // Five stages per iteration: D*x (two), the factor 2 - D*x, the update (two).
@@ -81,7 +83,8 @@ module reciprocal_pipe #(
     // One seed and refinement path serves all adjacent numerators.
     generate for (g=0;g<LANES;g=g+1) begin: correct
         wire [NW-1:0] numerator=num[g*NW +: NW];
-        reg [NW-1:0] n [0:LAST+5];
+        reg [NW-1:0] n [0:SENT+5];
+        (* keep = "true" *) reg [W-1:0] mine;
         reg [END_STAGE:0] saturated;
         reg [NW+W-1:0] product_m, product;
         reg [QB-1:0] estimate, delayed1, delayed2, delayed3, answer;
@@ -91,13 +94,14 @@ module reciprocal_pipe #(
         always @(posedge clk) begin
             saturated<={saturated[END_STAGE-1:0],(numerator >> QB) >= NW'(den)};
             n[0]<=numerator;
-            for (j=1;j<=LAST+5;j=j+1) n[j]<=n[j-1];
-            product_m<=n[LAST]*x[LAST];
+            for (j=1;j<=SENT+5;j=j+1) n[j]<=n[j-1];
+            mine<=x[LAST];
+            product_m<=n[SENT]*mine;
             product<=product_m;
-            estimate<=QB'((product >> F) >> shift[LAST+2]);
-            consumed_m<=estimate*d[LAST+3];
+            estimate<=QB'((product >> F) >> shift[SENT+2]);
+            consumed_m<=estimate*d[SENT+3];
             consumed<=consumed_m;
-            one_more<=((DW+QB)'(n[LAST+5])-consumed)>=(DW+QB)'(d[LAST+5]);
+            one_more<=((DW+QB)'(n[SENT+5])-consumed)>=(DW+QB)'(d[SENT+5]);
             delayed1<=estimate;
             delayed2<=delayed1;
             delayed3<=delayed2;
