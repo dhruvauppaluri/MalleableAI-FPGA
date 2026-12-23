@@ -115,3 +115,46 @@ end of the trace.
   of a single and a shared turn. A gap between adaptive and fixed scheduling can only be
   expected there, for traffic whose load changes. The study must say how narrow this
   region is.
+
+- Traffic whose load changes: a queue rule (shared turns while at least k requests are
+  present, else single turns) beats the best fixed setting by up to 14%. The reference that
+  knows the future adds 0.1% to 2.2% on top of the best rule of each case. H1, restated
+  against the best rule, fails here.
+
+### Learned models on request scheduling (2026-12-23, estimated costs)
+
+`python -m optimizer.serving.study OUT --train 120 --held-out 60 --seeds 5 --steps 4000 --seconds 90`.
+Nine inputs, ten settings including the rules. Rules tuned on training traffic, models chosen
+on validation traffic. Saving in price against the rule tuned on training traffic (k = 6),
+mean over 60 held-out traces and five seeds, with a 95% interval over traces:
+
+| Policy | Bursty | Long requests | Steady |
+| --- | ---: | ---: | ---: |
+| Always single | -8.06 ± 3.44% | 0.66 ± 1.67% | -0.90 ± 1.71% |
+| Always shared | -14.07 ± 5.11% | -44.54 ± 8.15% | -55.09 ± 6.91% |
+| Linear | -0.02 ± 0.03% | -0.09 ± 0.02% | -0.21 ± 0.05% |
+| MLP | 0.00 ± 0.03% | 0.00 ± 0.03% | -0.04 ± 0.03% |
+| GRU | 0.00 ± 0.02% | 0.00 ± 0.01% | -0.01 ± 0.01% |
+| SSM, 16 states | 0.00 ± 0.03% | -0.01 ± 0.03% | -0.04 ± 0.04% |
+| Knows the future | 2.59 ± 0.40% | 1.91 ± 0.37% | 1.80 ± 0.37% |
+
+Finding: no model beats the rule, and at most 2.6% was available. H2 fails for request
+scheduling under these costs: the current queue already says what matters. GRU and SSM
+training stopped at the time limit (2,150 to 3,600 steps); some seeds only copied the rule.
+
+## E5. When to guess the next token (new decision, hypotheses fixed before any data)
+
+Chosen after request scheduling gave nothing, so the paper must present it as a second
+attempt. A shared turn can hold the next position of a request and a guess for the one after
+it. The guess comes from the text so far (the token that followed the last occurrence of the
+same few tokens). Output stays exact: a wrong guess is discarded. With a shared turn costing c
+times a single one, guessing pays when the chance of a right guess exceeds c - 1, about 0.62.
+After every step the host knows whether the guess would have been right, even if unused.
+
+- **G1** On real greedy output, choosing per step with hindsight beats the better of "always"
+  and "never" by at least 5% in tokens a second.
+- **G2** The history of right and wrong guesses predicts the next one better than the current
+  match alone, and turns into more tokens a second on held-out text.
+- **G3** The SSM beats a single running average, which is the one-state case of the same model.
+
+Baselines: always, never, match-length rule, running average with a threshold, linear, MLP, GRU.

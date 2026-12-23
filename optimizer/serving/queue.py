@@ -34,7 +34,7 @@ def _library():
     subprocess.run(['cc', '-O2', '-shared', '-fPIC', '-o', target, source], check=True)
     lib = ctypes.CDLL(str(target))
     lib.run.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int, ctypes.c_double, ctypes.c_void_p]
-    lib.branch.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_void_p]
+    lib.branch.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int, ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_void_p]
     lib.observe.argtypes = [ctypes.c_void_p] * 3
     return lib
 
@@ -95,9 +95,9 @@ class Queue:
     def run(self, setting, until):
         LIB.run(self.state, ctypes.byref(self.trace.c), ctypes.byref(self.cost), setting, until, ctypes.byref(self.log))
 
-    def branch(self, epoch, horizon, after):
-        price = np.empty(len(SETTINGS))
-        LIB.branch(self.state, ctypes.byref(self.trace.c), ctypes.byref(self.cost), len(price), epoch, horizon, after, price.ctypes.data)
+    def branch(self, settings, epoch, horizon, after):
+        settings, price = np.asarray(settings, np.int32), np.empty(len(settings))
+        LIB.branch(self.state, ctypes.byref(self.trace.c), ctypes.byref(self.cost), len(price), settings.ctypes.data, epoch, horizon, after, price.ctypes.data)
         return price
 
     def observe(self):
@@ -118,13 +118,13 @@ def play(trace, policy, *, epoch=50.0, cost=COST):
     gaps = q.gaps[:q.log.ngaps]
     return {'price': q.price / len(trace.arrival), 'first_p50': np.median(q.first), 'first_p95': np.percentile(q.first, 95),
             'gap_p50': np.median(gaps), 'gap_p95': np.percentile(gaps, 95), 'makespan': q.now,
-            'mix': np.bincount(history, minlength=len(SETTINGS)) / len(history)}
+            'mix': {int(u): history.count(u) / len(history) for u in sorted(set(history))}}
 
 
 def fixed(setting):
     return lambda q, x: setting
 
 
-def clairvoyant(epoch, horizon, after):
+def clairvoyant(settings, epoch, horizon, after):
     """Picks each epoch with knowledge of the arrivals to come. A reference, not a bound."""
-    return lambda q, x: int(np.argmin(q.branch(epoch, horizon, after)))
+    return lambda q, x: int(settings[np.argmin(q.branch(settings, epoch, horizon, after))])

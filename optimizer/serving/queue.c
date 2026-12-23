@@ -8,6 +8,8 @@
 //   1  decode first, two positions a turn       more throughput, longer gaps
 //   2  one prompt and one decode position       both make progress
 //   3  prompts first, two positions a turn      shortest wait for a first token
+//  -k  the queue rule: setting 1 while at least k requests are present, else setting 0,
+//      decided anew before every turn
 //
 // The price of a schedule is the time requests spend waiting for a first token, plus
 // `late` times the time by which running streams exceed the gap limit.
@@ -54,7 +56,14 @@ static double wait_price(const State *s, const Trace *t, const Cost *c, double f
     return p;
 }
 
+static int present(const State *s, const Trace *t) {
+    int n = s->live;
+    for (int i = s->next; i < t->n && t->arrival[i] <= s->now; i++) n++;
+    return n;
+}
+
 static void turn(State *s, const Trace *t, const Cost *c, int setting, Log *log) {
+    if (setting < 0) setting = present(s, t) >= -setting;
     int a, b = -1, twice = 0;
     int d = oldest(s, 0, -1), p = oldest(s, 1, -1);
     if (setting == 0) a = d >= 0 ? d : p;
@@ -96,10 +105,10 @@ void run(State *s, const Trace *t, const Cost *c, int setting, double until, Log
 
 // Price of holding each setting for one epoch and `after` from then to the horizon,
 // with the arrivals that really follow.
-void branch(const State *s, const Trace *t, const Cost *c, int settings, double epoch, double horizon, int after, double *price) {
-    for (int u = 0; u < settings; u++) {
+void branch(const State *s, const Trace *t, const Cost *c, int n, const int *settings, double epoch, double horizon, int after, double *price) {
+    for (int u = 0; u < n; u++) {
         State x = *s;
-        run(&x, t, c, u, s->now + epoch, 0);
+        run(&x, t, c, settings[u], s->now + epoch, 0);
         run(&x, t, c, after, s->now + horizon, 0);
         price[u] = x.price - s->price;
     }
