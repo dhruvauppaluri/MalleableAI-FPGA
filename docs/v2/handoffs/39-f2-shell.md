@@ -1,7 +1,8 @@
 # 39 · Stage 2: F2 shell, host bridges and card driver
 
 The design decisions are in [ADR-0017](../../adr/0017-f2-shell-and-host-interface.md). The
-checks below are simulation. **Nothing has run on a card yet.**
+checks below are simulation. It has since [run Qwen3-0.6B on the
+card](../evidence/f2-card-20261223/README.md).
 
 ## Paths and changes
 
@@ -36,8 +37,10 @@ is a simulation number, not a prediction for the full model.
 | Build | Commit | Core | After placement | After routing |
 |---|---|---|---:|---:|
 | s2c1 | 642bbd5 | 1o | -0.595 | stopped |
-| s2c2 | b0dac81 | 1n | -0.184 | running |
+| s2c2 | b0dac81 | 1n | -0.184 | +0.013, met |
 | **s2c3** | **b0dac81** | **1o** | **+0.060** | **+0.001, met** |
+| s2c4 | 0d6acef | 1n | -0.128 | +0.028, met |
+| s2c5 | 0d6acef | 1o | not recorded | running |
 
 The first placement missed on the command ring's path into the core (fixed by a register
 slice before s2c2 and s2c3) and on the wires from the shell's host ports (later commit, more
@@ -49,5 +52,4 @@ the old fault bits. The driver does not depend on that cycle.
 
 ## Next
 
-See [the image steps](../F2_IMAGE_STEPS.md): load the image, compare output with the
-reference, then measure.
+The card runs are done. See [the next steps](../NEXT_STEPS.md).

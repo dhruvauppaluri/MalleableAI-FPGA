@@ -30,9 +30,11 @@ Conditions for step 4:
   small, no predictor can help, and new runtime settings come first.
 - The gap on the card, not simulated cycles, decides whether the SSM is worth training.
 
-Status, 2026-12-22: step 1 is met by [stage 1n](handoffs/38-timing-250mhz.md) with a 6 ps
-margin. Step 2 is [built and simulated](handoffs/39-f2-shell.md); timing in AWS's shell is
-open. Step 3 then follows [the image steps](F2_IMAGE_STEPS.md).
+Status, 2026-12-23: steps 1 to 3 are done. [Qwen3-0.6B decodes at 18.1 tokens/s on the
+card](evidence/f2-card-20261223/README.md), bit for bit. Step 4 is next, with one warning from
+those counters: matrix work is 85 to 90% of a decode step and is never starved. A runtime
+setting that leaves matrix work alone can therefore gain at most about 1.17x on this
+workload. A wider matrix engine is the larger lever for tokens/s.
 
 ## F2 timing after Stage 1c (superseded by handoff 38)
 

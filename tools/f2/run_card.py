@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a decoder on the F2 card, check it bit for bit, and report latency.
 
-  sudo .venv/bin/python -m tools.f2.run_card --card 0000:34:00.0 --shape stories OUTPUT.json
+  sudo .venv/bin/python -m tools.f2.run_card --card 0000:34:00.0 --shape qwen OUTPUT.json
   .venv/bin/python -m tools.f2.run_card --simulator build/f2_core8/Vf2_core_tb --shape tiny OUTPUT.json
 
 Times come from the card's own cycle counter at its 250 MHz clock. A simulated
@@ -95,6 +95,8 @@ def main():
     args = parser.parse_args()
     if min(args.prompt_tokens, args.decode_steps, args.repeat) < 1:
         parser.error('counts must be at least one')
+    if args.card and not (args.run or args.checkpoint) and args.shape != 'qwen':
+        parser.error('the F2 image has a head size of 128: use --shape qwen, --checkpoint or --run')
 
     if args.prepare:
         with args.output.open('wb') as target:

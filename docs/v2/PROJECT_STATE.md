@@ -1,5 +1,12 @@
 # V2 project state
 
+## 2026-12-23 · Qwen3-0.6B runs on the F2 card
+
+[Card results](evidence/f2-card-20261223/README.md): all 28 layers, 18.1 tokens/s decode at
+32 prompt and 32 generated tokens, every captured word equal to the integer reference. The
+matrix engine is busy for 85% of a decode step and never waits for weights. The image comes
+from the [first shell build that met 250 MHz](evidence/f2-shell-20261223/README.md).
+
 ## 2026-12-22 · F2 shell in simulation
 
 [Shell, host bridges and card driver](handoffs/39-f2-shell.md) around the core, checked bit

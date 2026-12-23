@@ -28,10 +28,11 @@
 The core alone meets 4 ns after routing at Qwen3 size, with 6 ps to spare and only at
 2835e48; the next version missed ([handoff 38](handoffs/38-timing-250mhz.md)). Results vary
 between placements, so treat 250 MHz as reached, not as safe.
-The F2 shell design ([handoff 39](handoffs/39-f2-shell.md)) has passed simulation only. Its
-timing, the real HBM's latency, PCIe ordering and write combining are untested.
+The whole design has met 250 MHz in AWS's shell and [runs Qwen3-0.6B on the
+card](evidence/f2-card-20261223/README.md), one sequence at a time and up to 64 positions.
+Longer contexts, long soak runs and power are untested. The image supports a head size of 128 only.
 The core's 32-bit data port reaches the first 4 GB of logical addresses only.
 Yosys structural checks do not establish device mapping or frequency.
-The simulation model uses synthetic stalls. No board throughput has been measured.
-The shell runs the HBM ports on the core clock, so there is no converter; its CDC report is
-still to be read.
+The simulation model uses synthetic stalls; use the card for throughput.
+The shell runs the HBM ports on the core clock, so there is no converter. Its CDC report
+lists three single-bit crossings with an unsafe or unknown endpoint, still to be traced.

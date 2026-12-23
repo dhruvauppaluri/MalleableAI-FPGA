@@ -49,5 +49,7 @@ pages do not state it either way, so check the bill after the first one.
    `available` in `describe-fpga-images`.
 3. `sudo fpga-load-local-image -S 0 -I agfi-...`
 4. `sudo .venv/bin/python -m tools.f2.run_card --card PCI_ADDRESS OUTPUT.json`, first with
-   `--shape tiny`, then `stories`, `qwen` and `--checkpoint`. It fails on the first word that
-   differs from the integer reference.
+   `--shape qwen`, then `--checkpoint` or a `--prepare`d run. It fails on the first word that
+   differs from the integer reference. The image has a head size of 128, so the tiny and
+   stories shapes run only in simulation. Done on 2026-12-23:
+   [results](evidence/f2-card-20261223/README.md).
