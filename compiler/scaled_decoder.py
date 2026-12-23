@@ -9,6 +9,8 @@ from .decoder import DecoderProgram
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, layer_windows
 
+STREAM_TOKENS = 4                                  # inputs one weight pass can serve (rtl STREAM_TOKENS)
+
 
 def tied_corrections(embedding, rows, scales):
     """Lossless byte corrections to the existing row-scaled head."""
@@ -232,10 +234,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     scales = None if fused else scratch(max(d, attention_width, ff, vocab))
     accumulators = None if fused else scratch(max(d, attention_width, ff, vocab))
     packed_input = scratch(batch * ((max(d, attention_width, ff) + 3) // 4))
-    step = scratch(batch)
     if corrected:
+        # Next to the high parts, so one weight pass can serve both.
         widest = max(d, attention_width, ff)
         low_input = scratch(batch * ((widest + 3) // 4))
+    step = scratch(batch)
+    if corrected:
         low_step = scratch(batch)
     coefficients = per_token(hd)
     gains = scratch(max(d, hd))
@@ -270,7 +274,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         # Shared with the normalized/rotary phase and the gated result.
         # During a projection only raw Q/K/V or gate/up are still live.
         scratch_size = workspace + batch * max(d, attention_width + 2 * kv_width, 2 * ff)
-        term = scratch(batch * widest)
+        term = scratch(max(batch, 2) * widest)
         gated = [term + b * ff for b in range(batch)]
     else:
         gated = per_token(ff)
@@ -294,8 +298,17 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             vector(names[b], 'scaled_rmsnorm', sources[b], norm[b], d, auxiliary=gains, extra=epsilon)
             observe(names[b], norm[b], d)
 
+    def low_parts(count, stride):
+        """Where the low parts of a batch live: directly after its high parts when
+        both fit in one weight pass, else in their own region."""
+        if 2 * count <= STREAM_TOKENS:
+            return packed_input + count * stride, step + count
+        return low_input, low_step
+
     def quantize(names, sources, count, width, *, correct=True):
         stride = (width + 3) // 4
+        if corrected and correct:
+            low_packed, low_scale = low_parts(count, stride)
         for b in range(count):
             vector(names[b], 'scaled_quantize', sources[b], packed_input + b * stride, width,
                    auxiliary=step + b)
@@ -304,8 +317,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 # beginning of the workspace. Other sources leave term free.
                 temp = workspace if sources[0] > workspace else term
                 vector(names[b] + '.error', 'scaled_remainder', sources[b], temp, width)
-                vector(names[b] + '.low', 'scaled_quantize', temp, low_input + b * stride, width,
-                       auxiliary=low_step + b)
+                vector(names[b] + '.low', 'scaled_quantize', temp, low_packed + b * stride, width,
+                       auxiliary=low_scale + b)
 
     def projection(names, descriptor, output, count, *, warm_layer=None):
         address, scale_address, rows, columns, weight_words = descriptor
@@ -318,6 +331,19 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * hd * 4 // stream_bytes)
                 if beats and cache[warm_layer][0] % stream_bytes == 0:
                     emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
+            if address in corrections and 2 * count <= STREAM_TOKENS:
+                # W0 is read once for both input parts. The sums keep the contract's
+                # order: (W0 X0 + W1 X0) + W0 X1.
+                size = count * rows
+                emit('STREAM_GEMV_Q16', names[0] + '.dw', address=corrections[address],
+                     activation=packed_input, output=output, rows=rows, columns=columns, step=step, tokens=count)
+                emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
+                     output=term, rows=rows, columns=columns, step=step, tokens=2 * count)
+                vector(names[0] + '.partial', 'scaled_residual', output, output, size, auxiliary=term)
+                vector(names[0] + '.corrected', 'scaled_residual', output, output, size, auxiliary=term + size)
+                for b in range(count):
+                    observe(names[b], output + b * rows, rows, required=names[b].endswith('lm_head.weight'))
+                return
             emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
                  output=output, rows=rows, columns=columns, step=step, tokens=count)
             if address in corrections:

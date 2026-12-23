@@ -10,6 +10,13 @@ Command: `tools/f2/run_card.py --card ... --repeat N`. Each run starts with a mo
 | Qwen3-0.6B, 32 prompt + 32 decode | 3 | 40,181,952, all equal | 587.8 ms | 55.4 ms | 18.1 tokens/s |
 | One Qwen3-shaped layer, made-up weights | 5 | 83,240, all equal | 2.2 ms | 1.7 ms | not a model |
 
+The same image, with the compiler reading the main weights once for both input parts
+(`qwen-32-32-pair.json`):
+
+| Run | Runs | Words checked | First token | Between tokens (median) | Decode |
+|---|---:|---:|---:|---:|---:|
+| Qwen3-0.6B, 32 prompt + 32 decode | 3 | 40,181,952, all equal | 587.8 ms | 41.6 ms | 24.1 tokens/s |
+
 Loading the 1.2 GB model image takes 2.6 s and is not in these times.
 
 ## What is measured
@@ -22,7 +29,7 @@ Loading the 1.2 GB model image takes 2.6 s and is not in these times.
 - The prompt is four tokens repeated, so the generated text soon repeats too.
 - Power was not measured.
 
-## Where a decode step goes (32 + 32 run, mean of 32 steps)
+## Where a decode step went before the shared pass (32 + 32 run, mean of 32 steps)
 
 | Counter | Cycles | Share |
 |---|---:|---:|
