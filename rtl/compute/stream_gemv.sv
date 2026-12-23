@@ -62,7 +62,7 @@ module stream_gemv #(
 );
     localparam integer WORDS_PER_BEAT = DATA_BYTES / 4;
     localparam integer MAX_BEATS = (MAX_COLUMNS + DATA_BYTES - 1) / DATA_BYTES;
-    localparam [1:0] IDLE = 0, LOAD = 1, STREAM = 2, STEP = 3;
+    localparam [2:0] IDLE = 0, LOAD = 1, STREAM = 2, STEP = 3, PRIME = 4;
     localparam integer GROUP = WORDS_PER_BEAT;
     // Lanes are summed in groups of 8, then the groups are summed.
     localparam integer PARTS = DATA_BYTES / 8;
@@ -75,7 +75,7 @@ module stream_gemv #(
             $fatal(1, "stream_gemv needs a power-of-two RESULT_DEPTH");
     end
 
-    reg [1:0] state;
+    reg [2:0] state;
     reg scale_mode;
     reg [15:0] step_addr;
     reg [7:0] step_index;
@@ -104,9 +104,9 @@ module stream_gemv #(
     // ----- Read address: one cycle ahead -----
     // Scratch data arrives one cycle after its address (registered read), so
     // the address presented in cycle t is the word consumed in cycle t+1. It is
-    // formed from the counter values that hold after this clock edge; in IDLE
-    // those come from the start inputs, since the first word is read at dispatch.
-    reg [1:0] n_state;
+    // formed from the counter values that hold after this clock edge. PRIME presents
+    // the first one, so the start inputs never reach the scratch in the same cycle.
+    reg [2:0] n_state;
     reg [7:0] n_step_index;
     reg [15:0] n_step_addr, n_load_word, n_load_row_base;
     always @* begin
@@ -116,13 +116,7 @@ module stream_gemv #(
         n_load_word = load_word;
         n_load_row_base = load_row_base;
         case (state)
-            IDLE: if (start && rows != 0 && columns != 0 && tokens != 0) begin
-                n_state = scaled ? STEP : LOAD;
-                n_step_index = 0;
-                n_step_addr = step_base;
-                n_load_word = 0;
-                n_load_row_base = activation;
-            end
+            PRIME: n_state = scale_mode ? STEP : LOAD;
             STEP: if (step_index + 8'd1 == token_count) begin
                 n_step_index = 0;
                 n_state = LOAD;
@@ -414,8 +408,9 @@ module stream_gemv #(
                         token_base[t] <= output_base + t * rows;
                     for (t = 0; t < MAX_TOKENS; t = t + 1)
                         accumulator[t] <= 0;
-                    state <= scaled ? STEP : LOAD;
+                    state <= PRIME;
                 end
+                PRIME: state <= n_state;
                 STEP: begin
                     step[step_index] <= read_data;
                     if (step_index + 8'd1 == token_count) begin

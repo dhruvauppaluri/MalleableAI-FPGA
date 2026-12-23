@@ -143,7 +143,8 @@ module v2_axi_top #(
     reg [127:0] cmd;
     reg cmd_held, decoded;
     // Some sequence legality takes more stages inside the sequence engine: a
-    // paged query one more cycle, a SEQ_PREFETCH hint three. seq_age counts the
+    // paged query one more cycle, an append or attend one more again, a
+    // SEQ_PREFETCH hint three. seq_age counts the
     // evaluation cycles of the waiting command and seq_settled gates `decoded`.
     reg [1:0] seq_age;
     wire seq_settled;
@@ -715,14 +716,27 @@ module v2_axi_top #(
     // Bits 114:112 encode the number of contiguous queries minus one.
     wire [31:0] seq_width = (32'(cmd[114:112])+1)*HEAD_DIM;
     wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
-    wire seq_attend_legal = seq_attend_ok && cmd[127:115] == 0 &&
-        {7'd0, seq_head_dim} == HEAD_DIM && seq_positions <= SCORE_WORDS &&
+    // Append and attend legality takes one evaluation cycle more than the engine's
+    // own (seq_settled): its answers are registered here, then combined.
+    reg seq_append_ok_r, seq_attend_ok_r;
+    reg [SEQ_POS_BITS-1:0] seq_positions_r;
+    reg [15:0] seq_kv_words_r;
+    reg [8:0] seq_head_dim_r;
+    always @(posedge clk) begin
+        seq_append_ok_r <= seq_append_ok;
+        seq_attend_ok_r <= seq_attend_ok;
+        seq_positions_r <= seq_positions;
+        seq_kv_words_r <= seq_kv_words;
+        seq_head_dim_r <= seq_head_dim;
+    end
+    wire seq_attend_legal = seq_attend_ok_r && cmd[127:115] == 0 &&
+        {7'd0, seq_head_dim_r} == HEAD_DIM && seq_positions_r <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
         legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
         legal_source(seq_table, 32'd4097, seq_output, seq_output_end);
-    wire seq_append_legal = seq_append_ok && cmd[127:89] == 0 &&
-        {16'b0, seq_key_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS &&
-        {16'b0, seq_value_source} + {16'b0, seq_kv_words} <= LOCAL_WORDS;
+    wire seq_append_legal = seq_append_ok_r && cmd[127:89] == 0 &&
+        {16'b0, seq_key_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS &&
+        {16'b0, seq_value_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS;
     wire seq_attend_start = dispatch && is_seq_attend && seq_attend_ok_q;
     wire seq_append_start = dispatch && is_seq_append && seq_append_ok_q;
     wire scaled_start = (transform_start && is_scaled) || seq_attend_start;
@@ -733,7 +747,9 @@ module v2_axi_top #(
         (migration_op || tail_op || opcode==SEQ_COPY) ? cmd[31:24] : is_seq_append ? cmd[87:80] : cmd[111:104];
     wire seq_paged_query = (migration_op || tail_op || opcode==SEQ_COPY || is_seq_append || is_seq_attend) &&
                            seq_query_id != 0;
-    assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 : !seq_paged_query || seq_age != 2'd0;
+    assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 :
+        is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 2'd2 : 2'd1) :
+        !seq_paged_query || seq_age != 2'd0;
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
                        .TAIL_WORDS(SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
@@ -1167,7 +1183,7 @@ module v2_axi_top #(
         seq_cfg_ok_q <= seq_cfg_legal && cmd[127:96] == 0;
         seq_append_ok_q <= seq_append_legal;
         seq_attend_ok_q <= seq_attend_legal;
-        seq_count_q <= seq_positions[15:0];
+        seq_count_q <= seq_positions_r[15:0];
         seq_hint_ok_q <= seq_hint_legal;
         slot_transfer_q <= slot_transfer_ok;
         slot_control_q <= slot_control_ok;

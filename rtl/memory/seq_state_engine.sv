@@ -214,13 +214,17 @@ module seq_state_engine #(
     wire [63:0] physical_bytes=64'(extent)*BLOCK_TOKENS*head_dim[ql]*4;
     // Key and value regions of a layer: base + head_stride * kv_heads. They
     // depend only on that layer's descriptors, so the bounds are evaluated in
-    // the cycle after each SEQ_CFG write (derive_pending) and kept per layer,
+    // the two cycles after each SEQ_CFG write (ends, then compares) and kept per layer,
     // which keeps the multiply out of the dispatch-cycle legality checks.
-    // The top holds command_ready low while derive_pending is set.
+    // The top holds command_ready low meanwhile (cfg_settling).
     reg derive_pending;
     reg [$clog2(LAYERS)-1:0] derive_layer;
     reg [LAYERS-1:0] region_fits;   // both regions end within the address space and do not overlap
     reg [LAYERS-1:0] region_low;    // both regions end at or below 16 GiB (migration)
+    reg derive_compare;
+    reg [$clog2(LAYERS)-1:0] compare_layer;
+    reg [63:0] key_end_q, value_end_q;
+    reg [ADDR_BITS-1:0] key_base_q, value_base_q;
     wire [63:0] region_bytes=64'(head_stride[derive_layer])*kv_heads[derive_layer];
     wire [63:0] key_end=64'(key_base[derive_layer])+region_bytes;
     wire [63:0] value_end=64'(value_base[derive_layer])+region_bytes;
@@ -232,13 +236,19 @@ module seq_state_engine #(
             derive_pending <= cfg_write && cfg_legal;
             if (cfg_write && cfg_legal) derive_layer <= cfg_index;
         end
-        if (derive_pending) begin
-            region_fits[derive_layer] <= key_end<=(64'd1<<ADDR_BITS) && value_end<=(64'd1<<ADDR_BITS) &&
-                (key_end<=64'(value_base[derive_layer]) || value_end<=64'(key_base[derive_layer]));
-            region_low[derive_layer] <= key_end<=(64'd16<<30) && value_end<=(64'd16<<30);
+        derive_compare <= !reset && derive_pending;
+        compare_layer <= derive_layer;
+        key_end_q <= key_end;
+        value_end_q <= value_end;
+        key_base_q <= key_base[derive_layer];
+        value_base_q <= value_base[derive_layer];
+        if (derive_compare) begin
+            region_fits[compare_layer] <= key_end_q<=(64'd1<<ADDR_BITS) && value_end_q<=(64'd1<<ADDR_BITS) &&
+                (key_end_q<=64'(value_base_q) || value_end_q<=64'(key_base_q));
+            region_low[compare_layer] <= key_end_q<=(64'd16<<30) && value_end_q<=(64'd16<<30);
         end
     end
-    assign cfg_settling = derive_pending;
+    assign cfg_settling = derive_pending || derive_compare;
     // Reservation of the queried sequence against the head stride. Registered:
     // legality of a paged query (sequence != 0) is valid from the second cycle
     // the query is held still, and the top waits that long before sampling it.
@@ -350,9 +360,11 @@ module seq_state_engine #(
 
     // ----- Command state -----
     localparam [4:0] IDLE = 0, A_READ = 1, A_BEAT = 2, T_READ=3, A_W = 4, A_B = 5,
-                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18;
+                     S_ISSUE = 6, S_RUN = 7, S_DRAIN = 8, W_COLLECT = 9, W_BEAT = 10, W_W = 11, W_B = 12, P_ISSUE = 13, P_READ = 14, TABLE_WAIT=15, COPY_ISSUE=16, COPY_READ=17, MOVE_ENTRY=18, A_ADDR=19;
     reg [4:0] state;
     reg copying, migrating, restoring;
+    reg staging, publishing;              // append to, or commit from, the draft tail
+    reg filled, filling;                  // attend: segment table state (see below)
     reg [ADDR_BITS-1:0] image_cursor;
     reg [POS_BITS-1:0] image_limit;
     reg [ADDR_BITS-1:0] copy_address;
@@ -362,7 +374,34 @@ module seq_state_engine #(
     reg [POS_BITS-1:0] position;          // append position / attend count
     reg [15:0] key_source, value_source;
 
-    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-9){1'b0}}, head_dim[layer]} << 2;
+    // Descriptors of the running append, attend or migration. Those commands load
+    // `layer` from ql when they leave IDLE, so the copies taken in IDLE equal the
+    // table entries for the whole command (checked in simulation below).
+    reg [ADDR_BITS-1:0] active_key_base, active_value_base, active_stride;
+    reg [8:0] active_dim;
+    reg [1:0] active_mode;
+    reg [4:0] active_window;
+    reg [POS_BITS-1:0] active_capacity;
+    always @(posedge clk)
+        if (state==IDLE) begin
+            active_key_base <= key_base[ql];
+            active_value_base <= value_base[ql];
+            active_stride <= head_stride[ql];
+            active_dim <= head_dim[ql];
+            active_mode <= mode[ql];
+            active_window <= window_log2[ql];
+            active_capacity <= capacity[ql];
+        end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && (state==A_READ || state==MOVE_ENTRY || state==T_READ || (state==S_ISSUE && !filled)) &&
+            (active_key_base !== key_base[layer] || active_value_base !== value_base[layer] ||
+             active_stride !== head_stride[layer] || active_dim !== head_dim[layer] ||
+             active_mode !== mode[layer] || active_window !== window_log2[layer] ||
+             active_capacity !== capacity[layer]))
+            $fatal(1, "registered descriptors differ from layer %0d", layer);
+`endif
+    wire [ADDR_BITS-1:0] entry_bytes = {{(ADDR_BITS-9){1'b0}}, active_dim} << 2;
 
     // ----- Append: read one head's words, then write the beats they touch -----
     // Words are stored where the bus needs them: line r, lane j holds the word
@@ -381,7 +420,7 @@ module seq_state_engine #(
     reg [SID-1:0] owner;
     reg [POS_BITS-1:0] page_cursor;
     wire [POS_BITS-1:0] logical_slot=slot_of(state==S_ISSUE || state==S_RUN ? page_cursor : position,
-                                            mode[layer], window_log2[layer]);
+                                            active_mode, active_window);
     wire [PID-1:0] physical_id;
     wire [31:0] active_row=owner*LAYERS+32'(layer);
     // The borrowed span and parent of the running history. owner and layer are
@@ -417,11 +456,42 @@ module seq_state_engine #(
         .logical_block(logical_slot[OFFSET +: PID]),.physical_block(physical_id),
         .first_lookup(hint_owner_q),.first_block(hint_block));
     wire [POS_BITS-1:0] physical_slot=POS_BITS'({physical_id,logical_slot[OFFSET-1:0]});
-    wire [ADDR_BITS-1:0] append_base = value_pass ? value_base[layer] : key_base[layer];
-    wire [ADDR_BITS-1:0] append_address = append_base + head * head_stride[layer] +
-        ADDR_BITS'(paged ? physical_slot : logical_slot) * entry_bytes;
+    wire [ADDR_BITS-1:0] append_base = value_pass ? active_value_base : active_key_base;
+    // Entry address in stages: the head's region and the slot, the entry, then
+    // its last byte. region_q is also the base of a paged attend segment, and
+    // key_region / value_region those of a contiguous one. address_age counts the
+    // cycles an append or a migration has held the inputs still.
+    reg [ADDR_BITS-1:0] region_q, key_region, value_region, append_address, append_last;
+    reg [POS_BITS-1:0] slot_q;
+    reg [1:0] address_age;
+    wire address_ready = address_age == 2'd3;
+    wire [ADDR_BITS-1:0] head_offset = head * active_stride;
+    wire [POS_BITS-1:0] entry_slot = paged ? physical_slot : logical_slot;
+    always @(posedge clk) begin
+        region_q <= append_base + head_offset;
+        key_region <= active_key_base + head_offset;
+        value_region <= active_value_base + head_offset;
+        slot_q <= entry_slot;
+        append_address <= region_q + ADDR_BITS'(slot_q) * entry_bytes;
+        append_last <= append_address + entry_bytes - 1'b1;
+        address_age <= reset || !(state == A_READ || state == A_ADDR || state == MOVE_ENTRY) ? 2'd0 :
+                       address_ready ? 2'd3 : address_age + 1'b1;
+    end
+    // The word offset is needed two cycles into A_READ, before append_address. It
+    // needs only the low bits of each term (bases and strides are word aligned).
+    wire [WORD_SEL-1:0] offset_now = append_base[SIZE-1:2] +
+        WORD_SEL'(head) * active_stride[SIZE-1:2] + WORD_SEL'(entry_slot) * WORD_SEL'(active_dim);
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && address_ready && state == A_READ && !staging && entry_offset !== append_address[SIZE-1:2])
+            $fatal(1, "entry offset %0d differs from address %h", entry_offset, append_address);
+    always @(posedge clk)
+        if (!reset && address_ready && !staging && append_address !== append_base + head_offset +
+            ADDR_BITS'(paged ? physical_slot : logical_slot) * entry_bytes)
+            $fatal(1, "registered entry address %h is stale", append_address);
+`endif
     wire [15:0] append_word_source = (value_pass ? value_source : key_source) +
-                                     {8'd0, head} * {7'd0, head_dim[layer]};
+                                     {8'd0, head} * {7'd0, active_dim};
     // Combinational: the word read_issue is presented this cycle, captured next.
     assign scratch_address = append_word_source + {7'd0, read_issue};
 
@@ -448,30 +518,28 @@ module seq_state_engine #(
     reg [1:0] segment;
     // The segment table takes two cycles per fill: counts and slots, then the
     // products (`filling` marks the second).
-    reg filled, filling;
     reg [POS_BITS-1:0] fill_count, fill_rest, fill_slot;
     reg [ADDR_BITS-1:0] seg_address [0:3];
     reg [31:0] seg_words [0:3];
-    wire [ADDR_BITS-1:0] att_head_offset = head * head_stride[layer];
-    wire [POS_BITS-1:0] att_count = mode[layer] == WINDOW && position > capacity[layer] ?
-        capacity[layer] : position;
+    wire [POS_BITS-1:0] att_count = active_mode == WINDOW && position > active_capacity ?
+        active_capacity : position;
     wire [POS_BITS-1:0] att_first = position - att_count;
-    wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, mode[layer], window_log2[layer]);
-    wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << window_log2[layer];
-    wire wraps = mode[layer] == WINDOW && att_first_slot + att_count > att_window;
+    wire [POS_BITS-1:0] att_first_slot = slot_of(att_first, active_mode, active_window);
+    wire [POS_BITS-1:0] att_window = {{(POS_BITS-1){1'b0}}, 1'b1} << active_window;
+    wire wraps = active_mode == WINDOW && att_first_slot + att_count > att_window;
     wire [POS_BITS-1:0] part_one = wraps ? att_window - att_first_slot : att_count;
     wire [POS_BITS-1:0] part_two = att_count - part_one;
     // Split a request at every page boundary and ring wrap. The gearbox
     // preserves partial beats across segments. All keys precede all values.
     wire [POS_BITS-1:0] page_left=POS_BITS'(BLOCK_TOKENS)-POS_BITS'(logical_slot[OFFSET-1:0]);
-    wire [POS_BITS-1:0] run_left=mode[layer]==WINDOW && att_window-logical_slot<page_left ?
+    wire [POS_BITS-1:0] run_left=active_mode==WINDOW && att_window-logical_slot<page_left ?
                                   att_window-logical_slot : page_left;
     reg [POS_BITS-1:0] committed_end;
     wire [POS_BITS-1:0] local_end=position<committed_end ? position : committed_end;
     wire [POS_BITS-1:0] memory_end=shared_run && active_borrowed<local_end ?
         active_borrowed : local_end;
     wire [POS_BITS-1:0] run_count=memory_end-page_cursor<run_left ? memory_end-page_cursor : run_left;
-    wire [31:0] dim32 = {23'd0, head_dim[layer]};
+    wire [31:0] dim32 = {23'd0, active_dim};
 
     wire reader_ready, reader_valid, reader_done, reader_error;
     wire [8*DATA_BYTES-1:0] reader_data;
@@ -486,7 +554,28 @@ module seq_state_engine #(
     reg [31:0] gear_take;
     reg [8*DATA_BYTES-1:0] align_data;
     reg [WORD_SEL:0] align_count;                 // 0: empty
-    wire gear_pop = att_valid && att_ready;
+    // A two-entry slice after the gearbox: att_ready stops at its flags instead of
+    // steering every gearbox word.
+    reg [32*ATT_LANES-1:0] out_words, spare_words;
+    reg out_full, spare_full;
+    wire gear_pop = gear_count >= ATT_LANES && !spare_full;
+    wire out_taken = att_valid && att_ready;
+    wire out_open = out_taken || !out_full;
+    wire out_drained = !spare_full && out_open;
+    reg [32*ATT_LANES-1:0] gear_words;
+    integer gw;
+    always @* for (gw = 0; gw < ATT_LANES; gw = gw + 1) gear_words[32*gw +: 32] = gear[gw];
+    always @(posedge clk) begin
+        if (out_open) out_words <= spare_full ? spare_words : gear_words;
+        if (!spare_full) spare_words <= gear_words;
+        if (reset || state == IDLE) begin
+            out_full <= 0;
+            spare_full <= 0;
+        end else if (out_open) begin
+            out_full <= spare_full || gear_pop;
+            spare_full <= 0;
+        end else if (gear_pop) spare_full <= 1;
+    end
     // Store complete beats. Replay them through the same gearbox while
     // the striped reader is fetching the rest of the first K segment.
     reg [8*DATA_BYTES-1:0] prefix [0:7];
@@ -508,12 +597,19 @@ module seq_state_engine #(
             ADDR_BITS'(hint_block_q)*BLOCK_TOKENS*head_dim[ql]*4);
     end
     // The hinted words lie inside the borrowed, published and mapped spans.
-    reg hint_spans, hint_capacity;
+    // Two stages, within the three cycles a hint is held: spans, then compares.
+    reg hint_spans, hint_capacity, hint_owned;
+    reg [63:0] hint_words, hint_borrowed, hint_published, hint_block_words, hint_capacity_words;
     always @(posedge clk) begin
-        hint_spans <= (borrowed[src_row]==0 || query_head*BW<=64'(borrowed[src_row])*head_dim[ql]) &&
-            query_head*BW<=64'(published)*head_dim[ql] &&
-            query_head*BW<=BLOCK_TOKENS*head_dim[ql];
-        hint_capacity <= query_head * BW <= 64'(capacity[ql]) * head_dim[ql];
+        hint_words <= query_head*BW;
+        hint_owned <= borrowed[src_row]==0;
+        hint_borrowed <= 64'(borrowed[src_row])*head_dim[ql];
+        hint_published <= 64'(published)*head_dim[ql];
+        hint_block_words <= BLOCK_TOKENS*head_dim[ql];
+        hint_capacity_words <= 64'(capacity[ql])*head_dim[ql];
+        hint_spans <= (hint_owned || hint_words<=hint_borrowed) && hint_words<=hint_published &&
+            hint_words<=hint_block_words;
+        hint_capacity <= hint_words <= hint_capacity_words;
     end
     wire hint_source_ok=query_sequence==0 ? !tables_live :
         pool_ok && hint_spans;
@@ -551,11 +647,11 @@ module seq_state_engine #(
         .m_axi_rvalid(m_axi_rvalid), .m_axi_rready(m_axi_rready)
     );
 
-    assign att_valid = gear_count >= ATT_LANES;
+    assign att_valid = out_full && state != IDLE;
     genvar ga;
     generate for (ga = 0; ga < VLANES; ga = ga + 1) begin : att_out
         if (ga < ATT_LANES) begin : used
-            assign att_data[32*ga +: 32] = gear[ga];
+            assign att_data[32*ga +: 32] = out_words[32*ga +: 32];
         end else begin : unused
             assign att_data[32*ga +: 32] = 32'd0;
         end
@@ -578,14 +674,13 @@ module seq_state_engine #(
     reg [31:0] tail_wd;
     // tail_word holds the read whose tail_live bit is the last one.
     wire [31:0] tail_word;
-    reg staging, publishing;
     wire [TAW-1:0] tail_base=TAW'(((32'(layer)*8+32'(tail_index))*2+32'(value_pass))*TAIL_WORDS+
-                                     32'(head)*32'(head_dim[layer]));
+                                     32'(head)*32'(active_dim));
     // Every read in flight already has a free gearbox word.
     wire tail_push=state==T_READ && tail_live[TAIL_LATENCY-1];
-    wire tail_fetch=state==T_READ && align_count==0 && component<head_dim[layer] &&
+    wire tail_fetch=state==T_READ && align_count==0 && component<active_dim &&
                     32'(gear_count)+32'(tail_flight)<GW;
-    wire tail_publish=publishing && state==A_READ && read_issue<head_dim[layer];
+    wire tail_publish=publishing && state==A_READ && read_issue<active_dim;
     // A word reaches the append line one cycle after its scratch read, or
     // TAIL_LATENCY cycles after its tail read.
     wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_pending;
@@ -636,10 +731,10 @@ module seq_state_engine #(
     // read_capture + entry_offset is {line, lane} of the captured word.
     wire [31:0] line_slot = 32'(read_capture) + 32'(entry_offset);
     always @(posedge clk) begin
-        // append_address depends only on registers that hold still for all of
-        // A_READ. Its first cycle captures nothing, so the offset is ready.
+        // offset_now depends only on registers that hold still for all of A_READ.
+        // Its first cycle captures nothing, so the offset is ready.
         if (state == A_READ && !capture) begin
-            entry_offset <= append_address[SIZE-1:2];
+            entry_offset <= offset_now;
             line_valid <= 0;
         end else if (state == A_READ && capture) begin
             line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_data;
@@ -958,12 +1053,12 @@ module seq_state_engine #(
                     if (capture) begin
                         read_capture <= read_capture + 1'b1;
                     end
-                    if (read_issue < head_dim[layer]) begin
+                    if (read_issue < active_dim) begin
                         read_issue <= read_issue + 1'b1;
                         capture_pending <= 1;
                     end else
                         capture_pending <= 0;
-                    if (capture && read_capture + 1'b1 == head_dim[layer]) begin
+                    if (capture && read_capture + 1'b1 == active_dim) begin
                         if (staging) begin
                             read_capture<=0;
                             read_issue<=0;
@@ -980,13 +1075,18 @@ module seq_state_engine #(
                                 state<=IDLE;
                             end
                         end else begin
+                            state <= address_ready ? A_BEAT : A_ADDR;
                             beat_line <= 0;
                             beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
-                            last_beat_address <= (append_address + entry_bytes - 1'b1) &
-                                                 ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
-                            state <= A_BEAT;
+                            last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                         end
                     end
+                end
+                // Entries of one or two words can be read before the address is ready.
+                A_ADDR: if (address_ready) begin
+                    beat_address <= append_address & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                    last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
+                    state <= A_BEAT;
                 end
                 A_BEAT: begin
                     m_axi_awaddr <= beat_address;
@@ -1075,22 +1175,22 @@ module seq_state_engine #(
                         fill_slot<=paged ? physical_slot : att_first_slot;
                         filling<=1;
                     end else if (!filled && paged) begin
-                        seg_address[0]<=append_base+att_head_offset+ADDR_BITS'(fill_slot)*entry_bytes;
+                        seg_address[0]<=region_q+ADDR_BITS'(fill_slot)*entry_bytes;
                         seg_words[0]<=32'(fill_count)*dim32;
                         segment<=0;
                         filled<=1;
                         filling<=0;
                     end else if (!filled) begin
                         // Keys: one or two parts; then values likewise.
-                        seg_address[0] <= key_base[layer] + att_head_offset +
+                        seg_address[0] <= key_region +
                             {{(ADDR_BITS-POS_BITS){1'b0}}, fill_slot} * entry_bytes;
                         seg_words[0] <= {{(32-POS_BITS){1'b0}}, fill_count} * dim32;
-                        seg_address[1] <= key_base[layer] + att_head_offset;
+                        seg_address[1] <= key_region;
                         seg_words[1] <= {{(32-POS_BITS){1'b0}}, fill_rest} * dim32;
-                        seg_address[2] <= value_base[layer] + att_head_offset +
+                        seg_address[2] <= value_region +
                             {{(ADDR_BITS-POS_BITS){1'b0}}, fill_slot} * entry_bytes;
                         seg_words[2] <= {{(32-POS_BITS){1'b0}}, fill_count} * dim32;
-                        seg_address[3] <= value_base[layer] + att_head_offset;
+                        seg_address[3] <= value_region;
                         seg_words[3] <= {{(32-POS_BITS){1'b0}}, fill_rest} * dim32;
                         filled <= 1;
                         filling <= 0;
@@ -1141,7 +1241,7 @@ module seq_state_engine #(
                 T_READ: begin
                     if (tail_fetch) component<=component+1'b1;
                     if (tail_push) pushed<=pushed+1'b1;
-                    if (tail_push && pushed+1'b1==head_dim[layer]) begin
+                    if (tail_push && pushed+1'b1==active_dim) begin
                         if (page_cursor+1'b1<position) begin
                             page_cursor<=page_cursor+1'b1;
                             state<=S_ISSUE;
@@ -1153,17 +1253,17 @@ module seq_state_engine #(
                     end
                 end
                 // All requests read; finish when the consumer has taken every word.
-                S_DRAIN: if (align_count == 0 && (gear_count == 0 || (gear_count == ATT_LANES && gear_pop))) begin
+                S_DRAIN: if (align_count == 0 && gear_count == 0 && out_drained) begin
                     done <= 1;
                     busy <= 0;
                     state <= IDLE;
                 end
                 // STATE write into the uncommitted copy (the layer register is
                 // valid from W_COLLECT's first cycle, which sets the address).
-                MOVE_ENTRY: begin
+                MOVE_ENTRY: if (address_ready) begin
                     copy_address<=restoring ? image_cursor : append_address;
                     state_address<=restoring ? append_address : image_cursor;
-                    state_left<=32'(head_dim[layer]);
+                    state_left<=32'(active_dim);
                     image_cursor<=image_cursor+entry_bytes;
                     state<=COPY_ISSUE;
                 end
