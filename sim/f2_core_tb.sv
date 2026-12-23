@@ -7,6 +7,7 @@
 //   +decoder=PREFIX  fixture files          +stall=0..2  HBM stalls
 //   +aborts=N        N runs reset at random points before the complete run
 //   +hbm_fault_port=P +hbm_fault_after=N  first run must report the bad beat
+//   +host=PREFIX     no fixture: obey PREFIX.in, answer on PREFIX.out (sim/f2_cosim.py)
 module f2_core_tb #(
     parameter integer HEAD_DIM = 8,
     parameter integer STREAM_BYTES = 128,
@@ -92,6 +93,8 @@ module f2_core_tb #(
         answered = answered + 1;
     end
     reg [511:0] line [0:63];
+    reg [63:0] strobe [0:63];
+    initial for (int n = 0; n < 64; n = n + 1) strobe[n] = '1;
     // One burst of `beats` from line[], address 64-byte aligned.
     task automatic pcis_write(input [63:0] address, input integer beats);
         integer b;
@@ -101,9 +104,8 @@ module f2_core_tb #(
             sent = sent + 1;
             do @(posedge clk); while (!pcis_awready);
             @(negedge clk) pcis_awvalid = 0;
-            pcis_wstrb = '1;
             for (b = 0; b < beats; b = b + 1) begin
-                pcis_wdata = line[b]; pcis_wlast = b == beats - 1; pcis_wvalid = 1;
+                pcis_wdata = line[b]; pcis_wstrb = strobe[b]; pcis_wlast = b == beats - 1; pcis_wvalid = 1;
                 do @(posedge clk); while (!pcis_wready);
                 @(negedge clk);
             end
@@ -214,15 +216,68 @@ module f2_core_tb #(
         end
     endtask
 
+    // ----- Operations from a host program -----
+    //   w OFFSET VALUE | r OFFSET | t CYCLES | q
+    //   W ADDRESS BEATS, then BEATS lines of DATA STROBES | R ADDRESS BEATS
+    task automatic serve(input string path);
+        integer from_host, to_host, n, b;
+        string op;
+        reg [63:0] a, v;
+        begin
+            from_host = $fopen({path, ".in"}, "r");
+            to_host = $fopen({path, ".out"}, "w");
+            if (!from_host || !to_host) $fatal(1, "cannot open host pipes");
+            forever begin
+                if ($fscanf(from_host, "%s", op) != 1) $fatal(1, "host closed the pipe");
+                n = 1;
+                case (op)
+                    "w": begin n = $fscanf(from_host, "%h %h", a, v); ocl_write(a[31:0], v[31:0]); n = n - 1; end
+                    "r": begin
+                        n = $fscanf(from_host, "%h", a);
+                        ocl_read(a[31:0], value);
+                        $fdisplay(to_host, "%08x", value);
+                    end
+                    "t": begin n = $fscanf(from_host, "%h", v); repeat (int'(v)) @(posedge clk); end
+                    "W": begin
+                        n = $fscanf(from_host, "%h %h", a, v) - 1;
+                        for (b = 0; b < v; b = b + 1)
+                            if ($fscanf(from_host, "%h %h", line[b], strobe[b]) != 2) $fatal(1, "host write data");
+                        pcis_write(a, int'(v));
+                    end
+                    "R": begin
+                        n = $fscanf(from_host, "%h %h", a, v) - 1;
+                        pcis_read(a, int'(v));
+                        for (b = 0; b < v; b = b + 1) $fdisplay(to_host, "%0128x", line[b]);
+                    end
+                    "q": begin
+                        pcis_settle();
+                        $display("HOST done after %0d cycles", cycle);
+                        $finish;
+                    end
+                    default: $fatal(1, "unknown host operation %s", op);
+                endcase
+                if (n != 1) $fatal(1, "malformed host operation %s", op);
+                $fflush(to_host);
+            end
+        end
+    endtask
+
     integer i, j, k, aborts, fault, begin_cycle, abort_at, page;
     reg [63:0] stamp, doorbell, previous;
     reg [511:0] pattern;
-    initial #2000000000 $fatal(1, "f2_core timeout: %0d of %0d commands issued", issued, commands);
+    initial #2000000000 $fatal(1, "f2_core timeout: status %h, %0d of %0d commands issued", value, issued, commands);
     initial begin
         aborts = 0;
         fault = $test$plusargs("hbm_fault_port");
-        if (!$value$plusargs("decoder=%s", prefix)) $fatal(1, "+decoder=PREFIX needed");
         void'($value$plusargs("stall=%d", stall));
+        if ($value$plusargs("host=%s", prefix)) begin
+            repeat (5) @(negedge clk);
+            reset = 0;
+            repeat (50) @(negedge clk);
+            hbm_ready = 1;
+            serve(prefix);
+        end
+        if (!$value$plusargs("decoder=%s", prefix)) $fatal(1, "+decoder=PREFIX needed");
         void'($value$plusargs("aborts=%d", aborts));
         need(".sizes"); need(".commands"); need(".memory"); need(".checks");
         $readmemh({prefix, ".sizes"}, sizes);

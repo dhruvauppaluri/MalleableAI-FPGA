@@ -805,7 +805,12 @@ $(BUILD_DIR)/f2_core128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_core128 $(filter %.sv,$^)
 
-test-rtl: test-f2-bridges test-f2-core
+# The card driver itself, operating the simulated design over a pipe.
+.PHONY: test-f2-driver
+test-f2-driver: $(BUILD_DIR)/f2_core8/Vf2_core_tb
+	$(PYTHON) -m sim.f2_cosim $<
+
+test-rtl: test-f2-bridges test-f2-core test-f2-driver
 
 # Sources of the F2 build, for f2/cl/setup_cl.sh.
 .PHONY: print-f2-rtl
