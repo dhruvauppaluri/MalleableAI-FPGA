@@ -228,3 +228,24 @@ on draft heads (Medusa, EAGLE), which must be cited; an SSM as the draft model i
 What is new here can only be the fit to this accelerator and the measured gain. The host work
 now lies between two steps, so D3 becomes: speeds are given with the host's time included.
 A further baseline is a head without memory on the same inputs.
+
+### Development on validation text (2026-12-23, estimated costs; not evidence for the paper)
+
+1,946 training texts and 131 validation texts (29,901 tokens), split by source. Every guesser
+trains for 3,000 steps on the same batches' sizes with the same optimiser. Turn cost 1.63 from
+simulation; the host's time is not included yet. Thresholds are chosen on this same text, so
+the speeds are slightly high. One seed so far (`draft_train.py`, `draft_study.py`).
+
+| Guesser | Parameters | Right | Loss | Alone | With copied guesses |
+|---|---|---|---|---|---|
+| Copied guesses only | 0 | 42.6% | | 1.0262 | |
+| Head without memory | 1,276,457 | 59.7% | 1.993 | 1.0792 | 1.0892 |
+| GRU | 1,149,177 | 59.2% | 2.007 | 1.0786 | 1.0890 |
+| SSM | 1,210,729 | 59.7% | 1.996 | 1.0778 | 1.0888 |
+| Every right guess known in advance (head) | | | | 1.1472 | |
+
+The guess is worth far more than its timing: about 1.09 against 1.05 or less for every rule and
+model that only decides when to use a copied token. But the memory adds nothing. The main
+model's final state already carries what the next guess needs, so the SSM, the GRU and the
+head without memory are level. If this holds on the final texts, D1 is met by all three, D2 is
+a tie, and the simplest guesser is the one to use.
