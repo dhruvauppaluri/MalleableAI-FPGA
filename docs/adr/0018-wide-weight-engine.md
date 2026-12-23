@@ -4,6 +4,10 @@ Status: accepted by the owner's instruction of 2026-12-23 ("widen the matrix eng
 as wide as can be"). It replaces `stream_gemv` and `hbm_striped_reader` in the F2 build only.
 The numeric contract (ADR-0012 and its residual projection) does not change.
 
+Outcome, 2026-12-23: it meets 250 MHz after routing and decodes Qwen3-0.6B at 151.3 tokens/s
+on the card at 32 prompt and 32 generated tokens, bit for bit
+([results](../v2/evidence/f2-wide-20261223/card/README.md)).
+
 ## Why
 
 On the card, matrix work took 85% of a decode step and never waited for weights

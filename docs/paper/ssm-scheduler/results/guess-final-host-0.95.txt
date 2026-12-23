@@ -1,0 +1,29 @@
+no guesses: 91.6 tokens/s, 208 texts, 51391 tokens
+gru-0 copy         92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+gru-0 model        87.0 tokens/s, -5.01% [-5.51, -4.38] over none {'code edit': 0.945, 'code explain': 0.95, 'correct': 0.943, 'new code': 0.942, 'open question': 0.912, 'story': 0.927, 'summarise': 0.943, 'to json': 1.029}
+gru-0 both         88.3 tokens/s, -3.56% [-4.32, -2.68] over none {'code edit': 1.004, 'code explain': 0.966, 'correct': 0.959, 'new code': 0.945, 'open question': 0.913, 'story': 0.93, 'summarise': 0.939, 'to json': 1.029}
+gru-1 copy         92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+gru-1 model        87.2 tokens/s, -4.74% [-5.23, -4.11] over none {'code edit': 0.946, 'code explain': 0.951, 'correct': 0.943, 'new code': 0.947, 'open question': 0.917, 'story': 0.928, 'summarise': 0.95, 'to json': 1.033}
+gru-1 both         88.6 tokens/s, -3.25% [-3.97, -2.39] over none {'code edit': 1.005, 'code explain': 0.969, 'correct': 0.961, 'new code': 0.949, 'open question': 0.92, 'story': 0.932, 'summarise': 0.945, 'to json': 1.032}
+head-0 copy        92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+head-0 model       87.0 tokens/s, -4.93% [-5.45, -4.29] over none {'code edit': 0.945, 'code explain': 0.952, 'correct': 0.941, 'new code': 0.944, 'open question': 0.912, 'story': 0.927, 'summarise': 0.947, 'to json': 1.03}
+head-0 both        88.4 tokens/s, -3.49% [-4.26, -2.63] over none {'code edit': 1.002, 'code explain': 0.967, 'correct': 0.958, 'new code': 0.947, 'open question': 0.913, 'story': 0.93, 'summarise': 0.942, 'to json': 1.033}
+head-1 copy        92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+head-1 model       87.0 tokens/s, -4.98% [-5.48, -4.31] over none {'code edit': 0.942, 'code explain': 0.952, 'correct': 0.941, 'new code': 0.947, 'open question': 0.911, 'story': 0.925, 'summarise': 0.943, 'to json': 1.033}
+head-1 both        88.2 tokens/s, -3.64% [-4.37, -2.80] over none {'code edit': 0.996, 'code explain': 0.969, 'correct': 0.957, 'new code': 0.946, 'open question': 0.911, 'story': 0.928, 'summarise': 0.938, 'to json': 1.033}
+ssm-0 copy         92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+ssm-0 model        87.0 tokens/s, -5.02% [-5.54, -4.39] over none {'code edit': 0.945, 'code explain': 0.952, 'correct': 0.942, 'new code': 0.945, 'open question': 0.908, 'story': 0.925, 'summarise': 0.941, 'to json': 1.03}
+ssm-0 both         88.3 tokens/s, -3.57% [-4.35, -2.69] over none {'code edit': 1.003, 'code explain': 0.967, 'correct': 0.96, 'new code': 0.948, 'open question': 0.908, 'story': 0.928, 'summarise': 0.936, 'to json': 1.032}
+ssm-1 copy         92.6 tokens/s, +1.11% [+0.70, +1.60] over none {'code edit': 1.042, 'code explain': 1.012, 'correct': 1.01, 'new code': 1.003, 'open question': 1.001, 'story': 1.002, 'summarise': 0.999, 'to json': 1.003}
+ssm-1 model        87.2 tokens/s, -4.81% [-5.31, -4.16] over none {'code edit': 0.944, 'code explain': 0.951, 'correct': 0.943, 'new code': 0.948, 'open question': 0.917, 'story': 0.926, 'summarise': 0.948, 'to json': 1.033}
+ssm-1 both         88.5 tokens/s, -3.36% [-4.10, -2.49] over none {'code edit': 1.001, 'code explain': 0.968, 'correct': 0.96, 'new code': 0.95, 'open question': 0.918, 'story': 0.928, 'summarise': 0.943, 'to json': 1.034}
+gru   (model) over copying alone -5.92% [-6.54, -5.17]
+ssm over gru   (model) -0.04% [-0.13, +0.03]
+head  (model) over copying alone -6.00% [-6.64, -5.23]
+ssm over head  (model) +0.04% [-0.04, +0.12]
+ssm   (model) over copying alone -5.96% [-6.60, -5.20]
+gru   (both) over copying alone -4.47% [-4.99, -3.84]
+ssm over gru   (both) -0.06% [-0.15, +0.02]
+head  (both) over copying alone -4.62% [-5.17, -3.98]
+ssm over head  (both) +0.10% [+0.01, +0.21]
+ssm   (both) over copying alone -4.53% [-5.07, -3.88]

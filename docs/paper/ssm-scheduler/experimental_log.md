@@ -74,9 +74,13 @@ Uneven memory (added stalls), one decode step. With a 16-token prompt all four r
 Finding: the same. A batch of two wins by 23%, and the hint is worth at most 0.2% of a
 decode step. H1 fails for the settings of a single request.
 
-## E3. The same settings (card)
+## E3. The same settings (card, 2026-12-23)
 
-Not run.
+[Evidence](../../v2/evidence/f2-wide-20261223/card/README.md). Wide engine, Qwen shape, synthetic
+weights, four layers, 128 prompt and 32 generated tokens, five runs, 26,320,000 checked words
+equal. A prompt batch of two takes 24,507,430 cycles against 28,883,797 (15% fewer), with or
+without the hint. The hint changes a decode step by 0.02%. One setting always wins, as in the
+simulation: H1 fails on the card for the settings of one request.
 
 ## E3b. Two requests in one weight pass (simulation, 2026-12-23)
 
@@ -94,9 +98,26 @@ Finding: a shared turn takes 1.62 to 1.65 times as long as a single one and adva
 requests, so it raises throughput by 1.22 to 1.23 times. This is the first setting with a
 trade-off: throughput against the time to each request's next token.
 
-## E4. Several requests (trace-driven)
+## E4. Several requests (trace-driven, costs from the card, 2026-12-23)
 
-Not run with card costs yet.
+The study below repeated with the card's costs (single 5.671 + 0.01973 ms a token of context,
+shared 8.853 + 0.01973 ms a token of both contexts): 120 training and 60 held-out traces of
+synthetic traffic of each kind, five seeds, up to 4,000 steps or 90 s
+([output](results/request-study-card-costs.txt)). Saving in price against the rule tuned on
+training traffic (shared steps while at least 6 requests are present):
+
+| Policy | Bursty | Long requests | Steady |
+| --- | ---: | ---: | ---: |
+| Always single | -11.36 ± 4.09% | 0.45 ± 2.00% | -0.68 ± 1.30% |
+| Always shared | -12.96 ± 5.29% | -44.84 ± 7.88% | -55.01 ± 6.85% |
+| Linear | 0.00 ± 0.06% | -0.02 ± 0.02% | -0.09 ± 0.06% |
+| MLP | -0.01 ± 0.02% | 0.00 ± 0.01% | -0.01 ± 0.02% |
+| GRU | 0.00 ± 0.01% | 0.00 ± 0.01% | 0.00 ± 0.01% |
+| SSM, 16 states | 0.00 ± 0.03% | 0.00 ± 0.02% | -0.01 ± 0.03% |
+| Knows the future | 2.22 ± 0.33% | 1.82 ± 0.34% | 1.68 ± 0.34% |
+
+Finding: with measured costs too, every learned model ties the rule, and at most 2.2% was
+available. H2 fails for request scheduling.
 
 ### Exploration before the study (2026-12-23, estimated costs, not evidence for the paper)
 
@@ -288,3 +309,35 @@ guesser on the card. Main comparison: tokens per second against no guesses and a
 guesses alone, 95% intervals over sources. Expected from validation: a gain of about 4% at 0, a
 loss at 0.95, and no difference between the kinds. D1 (at least 2% over copies) is judged at 0,
 D2 as SSM against GRU, D3 at 0.95.
+
+### Final test (2026-12-23, scored once; trace-driven with the card's costs)
+
+208 texts, 51,391 scored tokens. Gain in tokens per second over no guesses (91.6 tokens/s), 95%
+interval over sources, both seeds (`results/guess-final-host-*.txt`):
+
+| Policy | Host time 0 | 0.2 ms | 0.95 ms |
+|---|---|---|---|
+| Copied guesses only (no host time) | +1.11% [0.70, 1.60] | same | same |
+| Head, with copies | +3.17 and +3.18% | +1.50 and +1.53% | -3.49 and -3.64% |
+| GRU, with copies | +3.14 and +3.44% | +1.57 and +1.86% | -3.56 and -3.25% |
+| SSM, with copies | +3.13 and +3.41% | +1.48 and +1.77% | -3.57 and -3.36% |
+
+Mean of the seeds, difference between policies:
+
+| Comparison | Host time 0 | 0.2 ms | 0.95 ms |
+|---|---|---|---|
+| SSM over copies alone | +2.14% [1.70, 2.74] | +0.51% [0.10, 1.09] | -4.53% [-5.07, -3.88] |
+| GRU over copies alone | +2.15% [1.72, 2.75] | +0.60% [0.19, 1.16] | -4.47% [-4.99, -3.84] |
+| Head over copies alone | +2.04% [1.61, 2.65] | +0.40% [-0.02, 1.00] | -4.62% [-5.17, -3.98] |
+| SSM over GRU | -0.02% [-0.10, 0.06] | -0.08% [-0.17, -0.01] | -0.06% [-0.15, 0.02] |
+| SSM over head | +0.10% [0.01, 0.17] | +0.11% [0.02, 0.20] | +0.10% [0.01, 0.21] |
+
+By kind of text at host time 0, SSM (seed 0): JSON +9.0%, code edits +4.6%, new code +2.9%, code
+explanations +2.6%, stories +1.8%, corrections +1.4%, summaries +1.1%, open questions 0.0%.
+
+- **D1** holds only if the guess costs no time: 2.1% over copies, with 2% inside the interval.
+- **D2** is a tie. The SSM is level with the GRU, and 0.1% over a head without memory.
+- **D3** fails in practice. The step is longer than a guess, but the guess must run between two
+  steps, and at the measured 0.95 ms every learned guesser loses 3 to 4% against no guesses.
+
+The final texts are used up.

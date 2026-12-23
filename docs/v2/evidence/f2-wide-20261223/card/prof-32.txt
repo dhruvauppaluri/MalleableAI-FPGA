@@ -1,0 +1,17 @@
+other opcodes Counter({6: 51, 5: 17})
+positions 33 commands 93 cycles 144679 mismatches 0
+GATHER               n   1 cycles    89017
+GEMV_Q16             n  15 cycles    33145
+SEQ_ATTEND           n   8 cycles     7982
+VECTOR rmsnorm       n  27 cycles     3277
+op6                  n   3 cycles     2875
+VECTOR quantize      n   9 cycles     2307
+VECTOR residual      n  16 cycles     1984
+DMA_LOAD             n   2 cycles     1474
+VECTOR remainder     n   4 cycles     1068
+SEQ_APPEND           n   1 cycles      616
+VECTOR swiglu        n   1 cycles      434
+VECTOR rope          n   2 cycles      247
+DMA_STORE            n   2 cycles      174
+SNAP                 n   1 cycles       55
+VECTOR 1             n   1 cycles       24

@@ -38,7 +38,18 @@ workload. A wider matrix engine is the larger lever for tokens/s.
 
 Later on 2026-12-23 the compiler alone raised that to 24.1 tokens/s on the same image, and the
 owner put the wider engine ahead of step 4 ([ADR-0018](../adr/0018-wide-weight-engine.md)).
-It passes the full regression and is being placed. It has not run on the card yet.
+It meets 250 MHz after routing and [decodes at 151.3 tokens/s on the
+card](evidence/f2-wide-20261223/card/README.md), bit for bit.
+
+## Next levers for tokens/s (2026-12-23)
+
+1. **Attention.** A step costs 5.67 ms plus 0.0197 ms for each token of context. From about 290
+   tokens the second part is the larger one. More attention lanes, or running attention while the
+   matrix engine works on the next projection, helps every text.
+2. **A guesser on the card.** Learned guesses gain 3% only if they cost under about 0.1 ms. On
+   the host they take 0.95 ms and lose.
+3. **An image from the c8 source**, which holds the reset fix
+   ([handoff 40](handoffs/40-wide-engine-timing.md)).
 
 ## F2 timing after Stage 1c (superseded by handoff 38)
 

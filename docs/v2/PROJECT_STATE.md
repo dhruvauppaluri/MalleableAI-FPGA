@@ -1,5 +1,21 @@
 # V2 project state
 
+## 2026-12-23 · 151 tokens/s on the F2 card
+
+[Wide engine on the card](evidence/f2-wide-20261223/card/README.md): Qwen3-0.6B, 28 layers, 32
+prompt and 32 generated tokens, 151.3 tokens/s, first token 151.3 ms, every checked word equal to
+the integer reference. The speed falls with the context: 122 tokens/s at 128 tokens, 93 at 256.
+Matrix work is now 65% of a step, so attention is the next limit. The design
+[meets 250 MHz after routing](evidence/f2-wide-20261223/README.md) in AWS's shell.
+
+## 2026-12-23 · Learned scheduling, measured
+
+[Experimental log](../paper/ssm-scheduler/experimental_log.md). With costs from the card, no
+learned model beats a simple rule at scheduling requests, and at most 2.2% was available. Learned
+guesses of the next token would add 3.1 to 3.4%, 2.1% more than copied guesses, if they cost no
+time; at the host's measured 0.95 ms they lose 3 to 4%. The SSM ties the GRU and is 0.1% ahead
+of a head without memory.
+
 ## 2026-12-23 · Qwen3-0.6B runs on the F2 card
 
 [Card results](evidence/f2-card-20261223/README.md): all 28 layers, 18.1 tokens/s decode at

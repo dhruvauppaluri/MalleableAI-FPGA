@@ -1,0 +1,30 @@
+[
+ {
+  "hint": false,
+  "batch": 1,
+  "prompt_cycles": 28883797,
+  "step_cycles": 281988.75625,
+  "words": 6580000
+ },
+ {
+  "hint": false,
+  "batch": 2,
+  "prompt_cycles": 24507430,
+  "step_cycles": 282002.4,
+  "words": 6580000
+ },
+ {
+  "hint": true,
+  "batch": 1,
+  "prompt_cycles": 28878737,
+  "step_cycles": 281956.44375,
+  "words": 6580000
+ },
+ {
+  "hint": true,
+  "batch": 2,
+  "prompt_cycles": 24507460,
+  "step_cycles": 281975.3625,
+  "words": 6580000
+ }
+]

@@ -1,0 +1,101 @@
+{
+ "cost": {
+  "single0": 5.671,
+  "single1": 0.01973,
+  "pair0": 8.87,
+  "pair1": 0.03946
+ },
+ "host": 0.95,
+ "policies": {
+  "gru-0 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "gru-0 model": {
+   "speed": 0.9699104519217707,
+   "margin": 0.2,
+   "match": 99
+  },
+  "gru-0 both": {
+   "speed": 0.9748070832155424,
+   "margin": 0.2,
+   "match": 6
+  },
+  "gru-1 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "gru-1 model": {
+   "speed": 0.9703846655367079,
+   "margin": 0.2,
+   "match": 99
+  },
+  "gru-1 both": {
+   "speed": 0.9760916846224961,
+   "margin": 0.2,
+   "match": 6
+  },
+  "head-0 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "head-0 model": {
+   "speed": 0.9705925174891501,
+   "margin": 0.2,
+   "match": 99
+  },
+  "head-0 both": {
+   "speed": 0.975859267901897,
+   "margin": 0.2,
+   "match": 6
+  },
+  "head-1 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "head-1 model": {
+   "speed": 0.9699088190592715,
+   "margin": 0.2,
+   "match": 99
+  },
+  "head-1 both": {
+   "speed": 0.9749252349278449,
+   "margin": 0.18,
+   "match": 6
+  },
+  "ssm-0 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "ssm-0 model": {
+   "speed": 0.9698305605661982,
+   "margin": 0.2,
+   "match": 99
+  },
+  "ssm-0 both": {
+   "speed": 0.9756136535067502,
+   "margin": 0.2,
+   "match": 6
+  },
+  "ssm-1 copy": {
+   "speed": 1.0048661427036893,
+   "margin": 9.0,
+   "match": 12
+  },
+  "ssm-1 model": {
+   "speed": 0.9705492698039568,
+   "margin": 0.2,
+   "match": 99
+  },
+  "ssm-1 both": {
+   "speed": 0.9756524770979085,
+   "margin": 0.2,
+   "match": 6
+  }
+ }
+}

@@ -11,6 +11,7 @@ on every repeat, or the tool fails. Load the image first; this never loads one.
 import argparse
 from array import array
 from dataclasses import replace
+import gc
 import json
 from pathlib import Path
 import pickle
@@ -123,6 +124,9 @@ def main():
             if card.stream_bytes != wanted:
                 raise SystemExit(f'the card streams {card.stream_bytes} bytes a beat, the run needs {wanted}')
             runs, words = [], 0
+            gc.collect()                       # a collection of these large objects during a run
+            gc.freeze()                        # stops the refill of the ring for about 150 ms
+            gc.disable()
             for _ in range(args.repeat):
                 result = run_once(card, program, args.timeout)
                 for name, got in result.observations.items():
