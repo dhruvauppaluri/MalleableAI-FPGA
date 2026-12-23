@@ -57,8 +57,22 @@ Fast memory (no added stalls), two decode steps, cycles. Every output word match
 Finding: a batch of two always wins, by 18%. The hint costs 6 cycles in each decode step and
 never helps by more than 21 cycles. With fast memory there is no trade-off to learn.
 
-Uneven memory (added stalls), 16-token prompt: all four runs hit a 500-second limit and gave
-no result. Repeated with shorter prompts; pending.
+Uneven memory (added stalls), one decode step. With a 16-token prompt all four runs hit a
+500-second limit and gave no result, so these use shorter prompts:
+
+| Prompt | Prefetch hint | Prompt batch | Prompt cycles | Decode step |
+| ---: | --- | ---: | ---: | ---: |
+| 2 | off | 1 | 595,519 | 296,335 |
+| 2 | off | 2 | 460,959 | 296,537 |
+| 2 | on | 1 | 595,563 | 296,295 |
+| 2 | on | 2 | 460,959 | 296,537 |
+| 6 | off | 1 | 1,792,352 | 302,403 |
+| 6 | off | 2 | 1,388,142 | 302,715 |
+| 6 | on | 1 | 1,791,650 | 301,735 |
+| 6 | on | 2 | 1,388,142 | 302,715 |
+
+Finding: the same. A batch of two wins by 23%, and the hint is worth at most 0.2% of a
+decode step. H1 fails for the settings of a single request.
 
 ## E3. The same settings (card)
 
@@ -82,4 +96,22 @@ trade-off: throughput against the time to each request's next token.
 
 ## E4. Several requests (trace-driven)
 
-Not run. Needs measured prompt and decode costs from the card.
+Not run with card costs yet.
+
+### Exploration before the study (2026-12-23, estimated costs, not evidence for the paper)
+
+Queue model `optimizer/serving/queue.c`; step costs scaled from simulated cycles. Four
+settings, chosen every 50 ms; price = waiting for a first token plus lateness of running
+streams. The reference scheduler knows all future arrivals and simulates each setting to the
+end of the trace.
+
+- A first version of the reference looked only 0.4 to 1.5 s ahead. It lost to the best
+  fixed setting in most cases, so it was a bad reference and was replaced.
+- Steady average load (0.3 to 1.0), smooth and bursty arrivals, gap limits of 8, 12 and
+  20 ms, lateness weight 1 and 10: the reference beats the best fixed setting of the same
+  case by 0.1% to 5.5%. One case of 48 passes 5%. H1 fails for steady load.
+- With an 8 ms limit and lateness weight 10 the best fixed setting changes with load: single
+  turns at low load, shared turns at high load. The limit lies between the estimated times
+  of a single and a shared turn. A gap between adaptive and fixed scheduling can only be
+  expected there, for traffic whose load changes. The study must say how narrow this
+  region is.
