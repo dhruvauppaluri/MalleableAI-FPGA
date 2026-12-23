@@ -56,7 +56,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
                            fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True,
-                           turns=None):
+                           turns=None, pass_inputs=None):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -112,8 +112,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     wide = stream_bytes == WIDE_STREAM_BYTES
     if wide and not (fuse_scales and seq_engine):
         raise ValueError('wide streams need fused scales and the sequence engine')
-    pass_tokens = stream_tokens(stream_bytes)
-    prefill_batch = min(prefill_batch, pass_tokens)
+    # The image's INPUTS; the first wide images serve two.
+    pass_tokens = pass_inputs or stream_tokens(stream_bytes)
+    if pass_tokens not in (2, 4):
+        raise ValueError('a weight pass serves two or four inputs')
+    prefill_batch = min(prefill_batch, stream_tokens(stream_bytes))
     sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
                       or stream_bytes & (stream_bytes - 1)):
@@ -357,7 +360,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         # Shared with the normalized/rotary phase and the gated result.
         # During a projection only raw Q/K/V or gate/up are still live.
         scratch_size = workspace + batch * max(d, attention_width + 2 * kv_width, 2 * ff)
-        term = scratch(max(batch, 2) * widest)
+        term = scratch((2 if 2 * batch <= pass_tokens else 1) * max(batch, 2) * widest)
         gated = [term + b * ff for b in range(batch)]
     else:
         gated = per_token(ff)
@@ -420,6 +423,22 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * 4 * entry_words // kv_heads // sequence_bytes)
                 if beats and cache[warm_layer][0] % sequence_bytes == 0:
                     emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
+            if corrected and address not in corrections and not names[0].endswith('lm_head.weight'):
+                # One weight image for the high and low input parts (ADR-0020).
+                size = count * rows
+                if 2 * count <= pass_tokens:
+                    emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
+                         output=term, rows=rows, columns=columns, step=step, tokens=2 * count)
+                    vector(names[0] + '.corrected', 'scaled_residual', term, output, size, auxiliary=term + size)
+                else:
+                    emit('STREAM_GEMV_Q16', names[0], address=address, activation=packed_input,
+                         output=output, rows=rows, columns=columns, step=step, tokens=count)
+                    emit('STREAM_GEMV_Q16', names[0] + '.dx', address=address, activation=low_input,
+                         output=term, rows=rows, columns=columns, step=low_step, tokens=count)
+                    vector(names[0] + '.corrected', 'scaled_residual', output, output, size, auxiliary=term)
+                for b in range(count):
+                    observe(names[b], output + b * rows, rows)
+                return
             if address in corrections and 2 * count <= pass_tokens:
                 # W0 is read once for both input parts. The sums keep the contract's
                 # order: (W0 X0 + W1 X0) + W0 X1.

@@ -1,0 +1,75 @@
+{
+ "split_sha256": "2ff47aeddac842d89e28b2f551bd4215ef8aaf2acbfae132d057ef30879d85c4",
+ "documents": [
+  {
+   "name": "man ssh",
+   "tokens": 480,
+   "ids_sha256": "f6a7d59290781673c8b7d4a96a8f36ba301def03d8933a126bfc2acb1b0b9783"
+  },
+  {
+   "name": "man rsync",
+   "tokens": 480,
+   "ids_sha256": "5a506796747158a495ecdeb7cd549d67a0648b522897d68041a10f0941dd9570"
+  },
+  {
+   "name": "man curl",
+   "tokens": 480,
+   "ids_sha256": "4957469ba5b5aed233c59e65f5b8e46077b29b66b02d205e8146ba2c7904384b"
+  },
+  {
+   "name": "man git-rebase",
+   "tokens": 480,
+   "ids_sha256": "72c258501f306657741039125ef8e381cecae9416469951efebdb43a1691c2f6"
+  },
+  {
+   "name": "man zshexpn",
+   "tokens": 480,
+   "ids_sha256": "3ed83e3c45e7d1e3bdd6495760ba2301215523843e80417c2a2de31f98a6e02c"
+  },
+  {
+   "name": "man find",
+   "tokens": 480,
+   "ids_sha256": "266b150668a866e2a940a24db68e93ac75e802df0f656e8be275441ce2bba355"
+  },
+  {
+   "name": "man awk",
+   "tokens": 480,
+   "ids_sha256": "ce0c6cb05d4715e54da75ee2a3ca1ba4d78295d49f480b0887077b6294a6fa9e"
+  },
+  {
+   "name": "man openssl",
+   "tokens": 480,
+   "ids_sha256": "ebfc8caf9fe1354cfd31ced9e17a88748d05490459c4c5b07f5e20e5c2022506"
+  },
+  {
+   "name": "upgrading.md",
+   "tokens": 480,
+   "ids_sha256": "aa7c4b80b8b3562324283ba5f0c9e4a7c5c6a4168c530a6dced4007510f725a9"
+  },
+  {
+   "name": "SKILL.md",
+   "tokens": 480,
+   "ids_sha256": "871b5ee91a46db7294ba47cb484d2340db5f77b7be4ef1a63340caf45b41fe36"
+  },
+  {
+   "name": "_function_base_impl.py",
+   "tokens": 480,
+   "ids_sha256": "823af29d81e589e4134aebd879d94e6756811c12d10b6b6ea620362328fa7a8f"
+  },
+  {
+   "name": "adam.py",
+   "tokens": 480,
+   "ids_sha256": "024924c1dcc2a0695de0e6166c3600ef8e8d2eef0fc1e4096d806583400c5141"
+  },
+  {
+   "name": "logits_process.py",
+   "tokens": 480,
+   "ids_sha256": "3be3fe541929a29a063b5ad22f881f8a1e4e12abe9cef3c3eb8d3cf7a273def9"
+  },
+  {
+   "name": "hf_api.py",
+   "tokens": 480,
+   "ids_sha256": "7ed9159a3cf631812be25e9eb270fe760e8908096db5e75d126de1e856151540"
+  }
+ ]
+}

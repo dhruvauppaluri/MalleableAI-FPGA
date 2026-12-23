@@ -205,7 +205,9 @@ class ScaledIntegerDecoder:
                     raise OverflowError('Q30 matrix scale exceeds positive INT32')
                 rows[span] = np.rint(value[span] / scale[:, None]).astype(np.int8)
             self.matrices[name] = (rows, scales)
-            if spec.get('residual_projection') and name.startswith('model.layers.'):
+            # weight_correction=False keeps only the finer input (ADR-0020).
+            if (spec.get('residual_projection') and spec.get('weight_correction', True)
+                    and name.startswith('model.layers.')):
                 low = np.empty_like(rows)
                 low_scales = np.empty_like(scales)
                 for first in range(0, len(value), 2048):
@@ -269,13 +271,14 @@ class ScaledIntegerDecoder:
         self.projection_trace[name + '.packed_input'] = packed.copy()
         self.projection_trace[name + '.activation_step'] = np.asarray([activation_scale], dtype=np.int64)
         self.projection_trace[name + '.accumulator'] = accumulator.copy()
-        if name + '.low' in self.matrices:
+        if self.spec.get('residual_projection') and name.startswith('model.layers.'):
             error = value - packed * activation_scale
             low_step = max(1, (int(np.max(np.abs(error))) + 126) // 127)
             low_input = divide_round(error, low_step)
-            _, dw = restore(self.matrices[name + '.low'], packed, activation_scale)
+            if name + '.low' in self.matrices:
+                result = q16_array(result + restore(self.matrices[name + '.low'], packed, activation_scale)[1])
             _, dx = restore((weight, scales), low_input, low_step)
-            result = q16_array(result + dw) + dx
+            result = result + dx
         return self.record(name, result)
 
     def head_norm(self, value, name):

@@ -34,7 +34,10 @@ def workload(args):
     if args.checkpoint:
         from sim.qwen_checkpoint import load_qwen
         spec, weights = load_qwen(args.checkpoint, args.layers, positions)
-        spec.update(compact_tied=True, residual_projection=True)
+        spec.update(compact_tied=True, residual_projection=True, weight_correction=not args.plain_weights)
+        if args.shifts:
+            import numpy as np
+            spec['kv_shifts'] = np.load(args.shifts)
         prompt = [151643, 9707, 11, 1879]
         prompt = (prompt * (args.prompt_tokens//4 + 1))[:args.prompt_tokens]
         return spec, weights, prompt, f'Qwen3 checkpoint, {args.layers} layers'
@@ -46,7 +49,12 @@ def workload(args):
         spec = _spec(d_model=1024, head_dim=128, n_heads=16, n_kv_heads=8, d_ff=3072, vocab=32, seq=positions)
         spec.update(pair_queries=True, residual_projection=True, qk_norm=True, rope_layout='half_split')
     prompt = [(1 + 6*i) % spec['vocab'] for i in range(args.prompt_tokens)]
-    return spec, synthetic_weights(spec), prompt, f'synthetic weights, {args.shape} shape'
+    spec['weight_correction'] = not args.plain_weights
+    weights = synthetic_weights(spec)
+    if args.byte_cache:
+        from sim.scaled_decoder_fixture import byte_cache
+        byte_cache(spec, weights, prompt, args.decode_steps)
+    return spec, weights, prompt, f'synthetic weights, {args.shape} shape'
 
 
 def prepare(args):
@@ -54,7 +62,8 @@ def prepare(args):
     spec, weights, prompt, source = workload(args)
     config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, args.decode_steps, config, telemetry=True,
-                                     stream_bytes=args.stream_bytes, seq_engine=True, capture_intermediates=False, capture_logits=not args.tokens_only)
+                                     stream_bytes=args.stream_bytes, seq_engine=True, capture_intermediates=False, capture_logits=not args.tokens_only,
+                                     pass_inputs=args.pass_inputs)
     expected = apply_rings(reference_with_state(spec, weights, prompt, args.decode_steps), program.observations, spec)
     expected = {name: tuple(int(word) & 0xffffffff for word in expected[name]) for name in program.observations}
     program = replace(program, memory=bytes(memoryview(array('I', program.memory)).cast('B')))
@@ -91,6 +100,10 @@ def main():
     parser.add_argument('--stream-bytes', type=int, choices=(128, 1024), default=STREAM_BYTES)
     parser.add_argument('--tokens-only', action='store_true',
                         help='check tokens and KV state but do not store the logits, which takes card time')
+    parser.add_argument('--plain-weights', action='store_true', help='no weight correction pass (ADR-0020)')
+    parser.add_argument('--byte-cache', action='store_true', help='the same for synthetic weights')
+    parser.add_argument('--pass-inputs', type=int, choices=(2, 4), help='vectors a weight pass of the image serves')
+    parser.add_argument('--shifts', type=Path, help='byte key and value cache with these shifts (ADR-0019)')
     parser.add_argument('--layers', type=int, default=28)
     parser.add_argument('--prompt-tokens', type=int, default=4)
     parser.add_argument('--decode-steps', type=int, default=4)

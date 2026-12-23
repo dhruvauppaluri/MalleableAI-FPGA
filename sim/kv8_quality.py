@@ -1,8 +1,8 @@
 """Teacher-forced quality of the byte key and value cache on one document of a split.
 
 A split is a JSON list of {name, ids}. For one document this writes, a position each,
-the picked token and the loss of the floating-point model, of the integer reference with
-its Q16 cache, or of the integer reference with the byte cache. --report compares them.
+the picked token and the loss of the floating-point model, of the integer reference in one
+of its forms. --report compares them.
 """
 import argparse
 import json
@@ -18,20 +18,15 @@ def measure(logits, target):
 
 
 def report(directory, split):
-    rows = {}
-    for index, document in enumerate(split):
-        parts = [np.load(directory / f'{mode}-{index}.npy') for mode in ('float', 'q16', 'kv8')]
-        rows[document['name']] = np.stack([p[: len(document['ids']) - 1] for p in parts])
-    both = np.concatenate(list(rows.values()), axis=1)
-
-    def line(data):
-        full, q16, kv8 = data
-        return dict(targets=data.shape[1], float_nll=full[:, 1].mean(),
-                    q16_agreement=(q16[:, 0] == full[:, 0]).mean(), kv8_agreement=(kv8[:, 0] == full[:, 0]).mean(),
-                    kv8_same_as_q16=(kv8[:, 0] == q16[:, 0]).mean(),
-                    q16_nll_change=q16[:, 1].mean() / full[:, 1].mean() - 1,
-                    kv8_nll_change=kv8[:, 1].mean() / full[:, 1].mean() - 1)
-    result = dict(total=line(both), documents={name: line(data) for name, data in rows.items()})
+    modes = [m for m in ('q16', 'kv8', 'plain', 'plain8') if all((directory / f'{m}-{i}.npy').exists() for i in range(len(split)))]
+    rows = {mode: [np.load(directory / f'{mode}-{i}.npy') for i in range(len(split))] for mode in ('float', *modes)}
+    full = np.concatenate(rows['float'])
+    result = dict(documents=len(split), targets=len(full), float_nll=full[:, 1].mean())
+    for mode in modes:
+        data = np.concatenate(rows[mode])
+        same = [float((a[:, 0] == b[:, 0]).mean()) for a, b in zip(rows[mode], rows['float'])]
+        result[mode] = dict(next_token_agreement=(data[:, 0] == full[:, 0]).mean(), lowest_document=min(same),
+                            nll_degradation=data[:, 1].mean() / full[:, 1].mean() - 1)
     print(json.dumps(result, indent=1, default=float))
 
 
@@ -42,7 +37,8 @@ def main():
     parser.add_argument('--report', action='store_true')
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--index', type=int)
-    parser.add_argument('--mode', choices=('float', 'q16', 'kv8'))
+    parser.add_argument('--mode', choices=('float', 'q16', 'kv8', 'plain', 'plain8'),
+                        help='plain: no weight correction; 8: byte cache')
     parser.add_argument('--shifts', type=Path)
     parser.add_argument('--native', type=Path)
     parser.add_argument('--targets', type=int, default=1 << 20)
@@ -65,7 +61,8 @@ def main():
         from sim.qwen_checkpoint import load_qwen
         spec, weights = load_qwen(args.checkpoint, 28, len(ids) - 1)
         spec['residual_projection'] = True
-        if args.mode == 'kv8':
+        spec['weight_correction'] = not args.mode.startswith('plain')
+        if args.mode in ('kv8', 'plain8'):
             spec['kv_shifts'] = np.load(args.shifts)
         model = ScaledIntegerDecoder(spec, weights)
         del weights

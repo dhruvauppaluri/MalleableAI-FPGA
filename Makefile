@@ -834,7 +834,7 @@ test-f2-kv8-qwen: $(BUILD_DIR)/f2_kv8_128/Vf2_core_tb
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_qwen +stall=0
 
 $(BUILD_DIR)/f2_kv8_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
-	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GRING_LG=10 \
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_kv8_$* $(filter %.sv,$^)
 
 test-rtl: test-kv8-unit test-f2-kv8

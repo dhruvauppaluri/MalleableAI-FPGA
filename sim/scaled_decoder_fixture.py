@@ -79,14 +79,14 @@ def apply_rings(state, observations, spec, *, batch=4):
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
                  config=None, step_configs=None, stream_bytes=None, telemetry=False,
-                 fuse_scales=True, seq_engine=False):
+                 fuse_scales=True, seq_engine=False, pass_inputs=None):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
                                      telemetry=telemetry, fuse_scales=fuse_scales,
-                                     seq_engine=seq_engine)
+                                     seq_engine=seq_engine, pass_inputs=pass_inputs)
     expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
                            program.observations, spec, batch=stream_tokens(stream_bytes) if stream_bytes and fuse_scales and step_configs is None else 1)
     if stream_bytes and fuse_scales:
@@ -139,6 +139,7 @@ def main():
                         help='KV through the sequence state engine (SEQ_APPEND / SEQ_ATTEND)')
     parser.add_argument('--unfused', action='store_true',
                         help='with --stream-bytes, keep scale DMA and the separate requantise pass')
+    parser.add_argument('--pass-inputs', type=int, choices=(2, 4), help='vectors one weight pass serves')
     args = parser.parse_args()
     try:
         prompt = tuple(int(token) for token in args.prompt.split(','))
@@ -172,7 +173,7 @@ def main():
     make_fixture(args.prefix, spec, weights, prompt, args.decode_steps,
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
                  stream_bytes=args.stream_bytes, telemetry=args.telemetry,
-                 fuse_scales=not args.unfused, seq_engine=args.seq_engine)
+                 fuse_scales=not args.unfused, seq_engine=args.seq_engine, pass_inputs=args.pass_inputs)
 
 
 if __name__ == '__main__':

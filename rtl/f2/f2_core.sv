@@ -16,6 +16,7 @@ module f2_core #(
     parameter integer HEAD_DIM = 128,
     parameter integer LOCAL_WORDS = 65536,
     parameter integer SCORE_WORDS = 4096,
+    parameter integer INPUTS = 2,                  // vectors a weight pass serves, 2 or 4
     parameter integer KV8 = 0,                     // byte key and value cache (ADR-0019)
     parameter integer SEQ_LAYERS = 28,
     parameter integer VECTOR_LANES = 16,
@@ -393,7 +394,7 @@ module f2_core #(
     wire [L*STREAM_BYTES-1:0] l_wstrb;
     wire [L*2-1:0] l_rresp, l_bresp;
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(LOCAL_WORDS), .HEAD_DIM(HEAD_DIM),
-                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(2), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
+                 .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(INPUTS), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
                  .SCRATCH_BANKS(VECTOR_LANES > 8 ? VECTOR_LANES : 8), .LEGACY_OPS(0),
                  .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (

@@ -1,0 +1,25 @@
+{
+ "documents": 14,
+ "targets": 6706,
+ "float_nll": 2.5595492164751312,
+ "q16": {
+  "next_token_agreement": 0.967491798389502,
+  "lowest_document": 0.9498956158663883,
+  "nll_degradation": 0.0016341420810486174
+ },
+ "kv8": {
+  "next_token_agreement": 0.9479570533850283,
+  "lowest_document": 0.9081419624217119,
+  "nll_degradation": 0.005609049449340375
+ },
+ "plain": {
+  "next_token_agreement": 0.9572025052192067,
+  "lowest_document": 0.9373695198329853,
+  "nll_degradation": 0.003833890975492249
+ },
+ "plain8": {
+  "next_token_agreement": 0.9400536832687146,
+  "lowest_document": 0.9144050104384134,
+  "nll_degradation": 0.008311122278869654
+ }
+}
