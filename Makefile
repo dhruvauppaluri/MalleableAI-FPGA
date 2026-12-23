@@ -15,7 +15,7 @@ ACCELERATOR_RTL := \
 
 V2_AXI_RTL := rtl/arith/reciprocal_pipe.sv rtl/arith/div_seq.sv rtl/memory/scratch_mem.sv rtl/memory/axi_stream_reader.sv rtl/memory/hbm_striped_reader.sv rtl/memory/hbm_lane_fabric.sv rtl/memory/axi_slice.sv rtl/memory/seq_block_table.sv rtl/memory/seq_state_engine.sv rtl/compute/stream_gemv.sv rtl/compute/wide_gemv.sv rtl/int8_dot_product.sv rtl/int8_tiled_accumulator.sv rtl/int8_postprocess.sv \
 	rtl/controller/fabric_config.sv rtl/memory/axi_word_dma.sv rtl/controller/v2_axi_top.sv \
-	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/streaming_attention.sv \
+	rtl/controller/v2_transformer_ops.sv rtl/controller/v2_scaled_ops.sv rtl/attention/kv8_unit.sv rtl/attention/streaming_attention.sv \
 	rtl/vector/int8_residual.sv rtl/vector/int8_swiglu.sv rtl/vector/int8_rope.sv
 
 .PHONY: all test test-rtl test-v2-arith test-v2-axi test-v2-decoder test-v2-checkpoint test-v2-checkpoint-quality test-v2-scaled-requantize test-host lint synth synth-v2-axi formal-v2-dma verify verify-llm ui clean release-tiny release-check full-release-check verify-evidence
@@ -805,6 +805,39 @@ test-f2-core-qwen: $(BUILD_DIR)/f2_core128/Vf2_core_tb
 $(BUILD_DIR)/f2_core128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GRING_LG=10 \
 		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_core128 $(filter %.sv,$^)
+
+# The byte key and value cache (ADR-0019): the unit alone, then whole decoders with
+# 32-wide and 128-wide heads, one and two queries a head, stalls, resets and bus faults.
+.PHONY: test-kv8-unit test-f2-kv8 test-f2-kv8-qwen
+test-kv8-unit: $(BUILD_DIR)/kv8_unit_16/Vkv8_unit_tb $(BUILD_DIR)/kv8_unit_32/Vkv8_unit_tb $(BUILD_DIR)/kv8_unit_128/Vkv8_unit_tb
+	@set -e; for h in 16 32 128; do \
+		PYTHONPATH=. $(PYTHON) sim/kv8_vectors.py $(BUILD_DIR)/kv8_$$h --head-dim $$h --positions 300 --seed $$h; \
+		for g in 0 40; do $(CHECK_RTL) $(BUILD_DIR)/kv8_unit_$$h/Vkv8_unit_tb +vectors=$(BUILD_DIR)/kv8_$$h +gaps=$$g; done; done
+
+$(BUILD_DIR)/kv8_unit_%/Vkv8_unit_tb: rtl/attention/kv8_unit.sv sim/kv8_unit_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module kv8_unit_tb -GHEAD_DIM=$* \
+		-GSCRATCH_LATENCY=$(if $(filter 32,$*),1,2) --Mdir $(BUILD_DIR)/kv8_unit_$* $^
+
+test-f2-kv8: $(BUILD_DIR)/f2_kv8_32/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/kv8_pair --head-dim 32 --kv-heads 1 --qk-norm \
+		--stream-bytes 1024 --seq-engine --telemetry --decode-steps 12 --byte-cache
+	PYTHONPATH=. $(PYTHON) sim/scaled_decoder_fixture.py $(BUILD_DIR)/kv8_single --head-dim 32 --kv-heads 2 \
+		--stream-bytes 1024 --seq-engine --telemetry --decode-steps 3 --byte-cache
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_pair +stall=0
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_pair +stall=1 +aborts=40
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_single +stall=2 +aborts=10
+	@set -e; for p in 0 1 2 4 5; do \
+		$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_pair +stall=1 +hbm_fault_port=$$p +hbm_fault_after=30; done
+
+test-f2-kv8-qwen: $(BUILD_DIR)/f2_kv8_128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/kv8_qwen --corrected --stream-bytes 1024 --byte-cache
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/kv8_qwen +stall=0
+
+$(BUILD_DIR)/f2_kv8_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GRING_LG=10 \
+		-GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_kv8_$* $(filter %.sv,$^)
+
+test-rtl: test-kv8-unit test-f2-kv8
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.

@@ -4,7 +4,7 @@
 // registers at word-aligned offsets; unused offsets read zero and ignore writes.
 //
 //   0x000 RO  identity 0x4D4C4132 ("MLA2")
-//   0x004 RO  interface version 1
+//   0x004 RO  interface version (3: byte key and value cache, ADR-0019)
 //   0x008 RO  {log2 ring slots[31:24], stream bytes[23:16], HBM lanes[15:0]}
 //   0x00C RO  scratch words
 //   0x010 RW  scratch register, for link tests
@@ -34,6 +34,7 @@ module f2_regs #(
     parameter integer LG = 10,
     parameter integer PORTS = 11,
     parameter [31:0] SHAPE = 32'd0,
+    parameter [31:0] VERSION = 32'd2,
     parameter [31:0] SCRATCH = 32'd0
 ) (
     input wire clk,
@@ -135,7 +136,7 @@ module f2_regs #(
         if (read_q) begin
             case (read_at[2:0])
                 3'd0: group[0] <= 32'h4d4c4132;
-                3'd1: group[0] <= 32'd2;
+                3'd1: group[0] <= VERSION;
                 3'd2: group[0] <= SHAPE;
                 3'd3: group[0] <= SCRATCH;
                 3'd4: group[0] <= link_test;

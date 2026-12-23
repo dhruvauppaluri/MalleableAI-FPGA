@@ -15,7 +15,7 @@ module kv8_unit_tb #(parameter integer HEAD_DIM = 128, LANES = 16, SCRATCH_LATEN
     wire [LANES-1:0] wm;
     kv8_unit #(.HEAD_DIM(HEAD_DIM), .LANES(LANES), .SCRATCH_LATENCY(SCRATCH_LATENCY), .POSITIONS(POSITIONS)) dut (
         .clk(clk), .reset(reset), .pack_start(pack_start), .attend_start(attend_start), .source(source),
-        .destination(destination), .shifts(shifts), .count(count), .pair(pair), .cancel(cancel), .done(done), .error(error),
+        .destination(destination), .shifts(shifts), .count(count), .value_offset(16'(HEAD_DIM / 4)), .pair(pair), .cancel(cancel), .done(done), .error(error),
         .stalled(stalled), .beat_valid(beat_valid), .beat_ready(beat_ready), .beat(beat), .read_a_lanes(ra), .read_b_lanes(rb),
         .read_c_lanes(rc), .data_a_in(da[SCRATCH_LATENCY-1]), .data_b_in(db[SCRATCH_LATENCY-1]), .data_c_in(dc[SCRATCH_LATENCY-1]),
         .write_enable(write_enable), .write_address(wa), .write_data_lanes(wd), .write_mask(wm));

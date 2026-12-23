@@ -39,6 +39,7 @@
 // an error (the stream failed).
 module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES = 1,
                        parameter integer SCORE_WORDS = 4096,
+                       parameter integer ATTENTION = 1,    // 0 leaves attention to kv8_unit
                        parameter integer SCRATCH_LATENCY = 1) (
     input wire clk, reset, start,
     input wire stream_mode,
@@ -304,7 +305,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             d_query[dl] <= dl == 1 ? x3_q : d_query[dl-1];
             d_kv[dl] <= dl == 1 ? kv_lanes : d_kv[dl-1];
         end
-        x1_valid <= !pipe_kill && state == ATT_LOAD;
+        x1_valid <= !pipe_kill && ATTENTION != 0 && state == ATT_LOAD;
         x2_valid <= !pipe_kill && x1_valid;
         x1_q <= q_cursor;
         x2_q <= x1_q;
@@ -786,8 +787,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             if (accum_busy && accum_odd)
                 odd[accum_row] <= (accum_first ? VALUE_BITS'(0) : odd_q_sum) + odd_term;
         end
-        assign weighted_even[VALUE_BITS*v +: VALUE_BITS] = even_q_sum;
-        assign weighted_odd[VALUE_BITS*v +: VALUE_BITS] = odd_q_sum;
+        assign weighted_even[VALUE_BITS*v +: VALUE_BITS] = ATTENTION != 0 ? even_q_sum : '0;
+        assign weighted_odd[VALUE_BITS*v +: VALUE_BITS] = ATTENTION != 0 ? odd_q_sum : '0;
     end endgenerate
 
     // Share one reciprocal across all output components of the current beat.
@@ -795,7 +796,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire [MASS_BITS-1:0] selected_total = mass[q_cursor];
     reg [MASS_BITS-1:0] ad_divisor;
     always @(posedge clk) ad_divisor <= selected_total | MASS_BITS'(selected_total == 0);
-    wire ad_issue = state == ATT_WRITE && !issue_done && !accum_busy && !accum_pre && !pending[K_ACCUM];
+    wire ad_issue = ATTENTION != 0 && state == ATT_WRITE && !issue_done && !accum_busy && !accum_pre && !pending[K_ACCUM];
     reg ad_valid;       // the sums read for ad_issue are at the divider input
     always @(posedge clk) ad_valid <= !reset && !flush && ad_issue;
 `ifndef SYNTHESIS
@@ -918,7 +919,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                     RESTORE: n_state = UNPACK;
                     RESIDUAL: n_state = ADD_WRITE;
                     SWIGLU: n_state = GLU_WRITE;
-                    default: n_state = ATT_DOT;
+                    default: n_state = ATTENTION != 0 ? ATT_DOT : IDLE;
                 endcase
             end
             QMAX: if (vector_last) begin
@@ -1012,15 +1013,15 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
 
     assign issue_kind[K_MAX] = state == QMAX;
     assign issue_kind[K_RMS] = state == RMS_SUM;
-    assign issue_kind[K_DOT] = state == ATT_DOT && !stall;
-    assign issue_kind[K_SCORE] = state == ATT_SCORE;
+    assign issue_kind[K_DOT] = ATTENTION != 0 && state == ATT_DOT && !stall;
+    assign issue_kind[K_SCORE] = ATTENTION != 0 && state == ATT_SCORE;
     assign issue_kind[K_PACK] = state == QPACK && !issue_done;
     assign issue_kind[K_SCALE] = state == RMS_WRITE && !issue_done;
     assign issue_kind[K_GLU] = state == GLU_WRITE && !issue_done;
     assign issue_kind[K_ROPE] = ROT > 1 && state == ROPE_WRITE;
     assign issue_kind[K_UNPACK] = state == UNPACK;
     assign issue_kind[K_ADD] = state == ADD_WRITE;
-    assign issue_kind[K_ACCUM] = state == ATT_ACCUM && !stall;
+    assign issue_kind[K_ACCUM] = ATTENTION != 0 && state == ATT_ACCUM && !stall;
     assign issue_kind[K_ROPE1] = ROT == 1 && (state == ROPE_FIRST || state == ROPE_WRITE);
     assign issue_kind[K_PROB] = x3_valid;
     // The scalar rotation issues two reads per element; the second one writes.
@@ -1209,7 +1210,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                         last_q<=last_query;
                         q_cursor<=0;
                         pair_index<=0;
-                        streaming <= stream_mode;
+                        streaming <= ATTENTION != 0 && stream_mode;
                         sum <= 0;
                         root <= 0;
                         root_bit <= 0;

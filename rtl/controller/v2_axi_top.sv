@@ -41,6 +41,10 @@ module v2_axi_top #(
     parameter integer SEQ_BLOCK_TOKENS = 32, SEQ_PID_BITS = 7, SEQ_SID_BITS = 2,
     parameter integer SEQ_POS_BITS = 24,
     parameter integer SCORE_WORDS = 4096,
+    // 1 keeps keys and values as bytes (ADR-0019): kv8_unit attends, the state engine
+    // stores HEAD_DIM / 4 packed words an entry, and its addresses rotate over the lanes
+    // every 512 bytes, so that a short history already reads from all of them.
+    parameter integer KV8 = 0,
     // HBM lanes (ADR-0014): weights and sequence state are striped over
     // HBM_LANES ports in LANE_STRIPE-byte chunks; bursts are at most
     // LANE_MAX_BURST beats (16 for native AXI3 pseudo-channel ports).
@@ -131,7 +135,8 @@ module v2_axi_top #(
     localparam [7:0] ARGMAX = 1, REQUANTIZE = 2, EMBED = 3, RMS = 4, ROPE = 5,
                      RESIDUAL = 6, SWIGLU = 7, COPY = 8, ATTEND = 9;
     localparam [7:0] SCALED_QUANTIZE = 11, SCALED_RMS = 12, SCALED_ROPE = 13,
-                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18;
+                     SCALED_RESIDUAL = 14, SCALED_SWIGLU = 15, SCALED_ATTEND = 16, SCALED_REMAINDER = 17, RESTORE_EMBED = 18,
+                     KV_PACK = 19;
     localparam [7:0] SEQ_READ = 20, SEQ_WRITE = 21, SEQ_COMMIT = 22, SEQ_ROLLBACK = 23, SEQ_PREFETCH = 24;
     localparam [4:0] IDLE = 0, DMA_WAIT = 1, DOT_START = 2,
                      DOT_TILE = 3, DOT_WAIT = 4, VECTOR_ARGMAX = 5, VECTOR_REQUANTIZE = 6, TRANSFORMER_WAIT = 7,
@@ -668,7 +673,8 @@ module v2_axi_top #(
     wire [15:0] extra = cmd[103:88];
     wire [15:0] exp_table = cmd[119:104];
     wire is_scaled_attention = opcode == ATTENTION && transform_op == SCALED_ATTEND;
-    wire is_scaled = transform_op >= SCALED_QUANTIZE && transform_op <= RESTORE_EMBED;
+    wire is_kv_pack = KV8 != 0 && opcode == VECTOR_OP && transform_op == KV_PACK;
+    wire is_scaled = (transform_op >= SCALED_QUANTIZE && transform_op <= RESTORE_EMBED) || is_kv_pack;
     wire is_scaled_quantize = opcode == VECTOR_OP && transform_op == SCALED_QUANTIZE;
     reg [31:0] source_words, destination_words, auxiliary_words, extra_words;
     reg transform_shape;
@@ -692,6 +698,11 @@ module v2_axi_top #(
                     transform_shape = vector_count[1:0] == 0;
                 end
                 SCALED_REMAINDER: transform_shape = auxiliary == 0 && extra == 0;
+                KV_PACK: begin
+                    destination_words = {16'd0, vector_count} >> 2;
+                    auxiliary_words = destination_words;
+                    transform_shape = KV8 != 0 && vector_count[1:0] == 0 && extra == 0;
+                end
                 SCALED_QUANTIZE: begin
                     destination_words = ({16'b0, vector_count} + 32'd3) >> 2;
                     transform_shape = extra == 0;
@@ -774,7 +785,7 @@ module v2_axi_top #(
                       (auxiliary < LOCAL_WORDS &&
                        (auxiliary < vector_output || auxiliary >= transform_end) &&
                        (auxiliary < vector_input || auxiliary >= vector_end));
-    wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && cmd[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
+    wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && !(KV8 != 0 && is_scaled_attention) && cmd[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
                            transform_shape_r && vector_count != 0 && step_legal &&
                            transform_end <= LOCAL_WORDS &&
                            // A residual consumes each lane before replacing that exact lane.
@@ -833,7 +844,25 @@ module v2_axi_top #(
     //             [111:104] sequence ID.
     // SEQ_APPEND: [23:16] layer, [47:24] position, [63:48] key words,
     //             [79:64] value words (every KV head of the layer), [87:80] sequence ID.
-    localparam integer ATT_LANES = VECTOR_LANES < HEAD_DIM ? VECTOR_LANES : HEAD_DIM;
+    // With KV8 the engine's words are four packed bytes, and it delivers an entry a beat.
+    localparam integer SEQ_DIM = KV8 != 0 ? HEAD_DIM / 4 : HEAD_DIM;
+    localparam integer SEQ_VLANES = KV8 != 0 ? SEQ_DIM : VECTOR_LANES;
+    localparam integer ATT_LANES = SEQ_VLANES < SEQ_DIM ? SEQ_VLANES : SEQ_DIM;
+    localparam integer LANE_LOG2 = $clog2(HBM_LANES), STRIPE_LOG2 = $clog2(LANE_STRIPE);
+    localparam integer SEQ_TURN = KV8 != 0 && HBM_LANES > 1 && 9 + LANE_LOG2 <= STRIPE_LOG2;
+    initial if (KV8 != 0 && (HEAD_DIM > STREAM_BYTES || LEGACY_OPS != 0))
+        $fatal(1, "KV8 needs a beat an entry and the product build");
+    // Exchanges address bits [9 +: LANE_LOG2] with the lane number.
+    function automatic [ADDR_BITS-1:0] seq_turned(input [ADDR_BITS-1:0] address);
+        integer tb;
+        begin
+            seq_turned = address;
+            if (SEQ_TURN) for (tb = 0; tb < LANE_LOG2; tb = tb + 1) begin
+                seq_turned[STRIPE_LOG2 + tb] = address[9 + tb];
+                seq_turned[9 + tb] = address[STRIPE_LOG2 + tb];
+            end
+        end
+    endfunction
     wire tail_op=(opcode==SEQ_COMMIT || opcode==SEQ_ROLLBACK) && cmd[31:24]!=0;
     wire migration_op=opcode==SEQ_SPILL || opcode==SEQ_RESTORE;
     wire page_op = migration_op || tail_op || opcode==SEQ_SEED || opcode==SEQ_OPEN || opcode==SEQ_CLOSE || opcode==SEQ_COPY;
@@ -861,7 +890,7 @@ module v2_axi_top #(
     wire [SEQ_POS_BITS-1:0] slot_words;
     wire [15:0] slot_base = cmd[39:24];
     wire [15:0] slot_count = cmd[55:40];
-    wire slot_transfer_ok = slot_ok && cmd[127:56] == 0 && 32'(slot_words) == {16'd0,slot_count} &&
+    wire slot_transfer_ok = KV8 == 0 && slot_ok && cmd[127:56] == 0 && 32'(slot_words) == {16'd0,slot_count} &&
                             {1'b0,slot_base} + {1'b0,slot_count} <= LOCAL_WORDS;
     wire slot_control_ok = slot_ok && cmd[127:24] == 0;
     reg [15:0] slot_cursor;
@@ -877,7 +906,14 @@ module v2_axi_top #(
                     slot_age == SLOT_AGE ? SLOT_AGE : slot_age + 1'b1;
     end
     assign seq_att_ready = state == SLOT_READ || attention_ready;
-    wire [32*VECTOR_LANES-1:0] seq_att_data;
+    wire [32*SEQ_VLANES-1:0] seq_att_data;
+    wire [HBM_LANES*ADDR_BITS-1:0] seq_araddr;
+    wire [ADDR_BITS-1:0] seq_awaddr_plain;
+    genvar gt;
+    generate for (gt = 0; gt < HBM_LANES; gt = gt + 1) begin : seq_address
+        assign fab_araddr[(HBM_LANES+gt)*ADDR_BITS +: ADDR_BITS] = seq_turned(seq_araddr[gt*ADDR_BITS +: ADDR_BITS]);
+    end endgenerate
+    assign seq_awaddr = seq_turned(seq_awaddr_plain);
     // Bits 114:112 encode the number of contiguous queries minus one.
     wire [31:0] seq_width = (32'(cmd[114:112])+1)*HEAD_DIM;
     wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
@@ -894,18 +930,18 @@ module v2_axi_top #(
         seq_kv_words_r <= seq_kv_words;
         seq_head_dim_r <= seq_head_dim;
     end
-    wire seq_attend_legal = seq_attend_ok_r && cmd[127:115] == 0 &&
-        {7'd0, seq_head_dim_r} == HEAD_DIM && seq_positions_r <= SCORE_WORDS &&
+    wire seq_attend_legal = seq_attend_ok_r && cmd[127:115] == 0 && (KV8 == 0 || cmd[114:113] == 0) &&
+        32'(seq_head_dim_r) == SEQ_DIM && seq_positions_r <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
         legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
-        legal_source(seq_table, 32'd4097, seq_output, seq_output_end);
+        legal_source(seq_table, KV8 != 0 ? {16'd0, seq_kv_words_r} + HEAD_DIM / 4 : 32'd4097, seq_output, seq_output_end);
     wire seq_append_legal = seq_append_ok_r && cmd[127:89] == 0 &&
         {16'b0, seq_key_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS &&
         {16'b0, seq_value_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS;
     reg seq_go_attend, seq_go_append;
     wire seq_attend_start = dispatch && seq_go_attend && seq_attend_ok_q;
     wire seq_append_start = dispatch && seq_go_append && seq_append_ok_q;
-    wire scaled_start = (transform_start && is_scaled) || seq_attend_start;
+    wire ops_start = (transform_start && is_scaled && !is_kv_pack) || (KV8 == 0 && seq_attend_start);
     wire scaled_stalled;
     reg seq_attending, seq_engine_finished, seq_unit_finished, seq_failed;
 
@@ -948,10 +984,10 @@ module v2_axi_top #(
 `endif
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
-                       .TAIL_WORDS(SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
-                       .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES),
-                       .ATT_LANES(ATT_LANES), .OUTSTANDING(STREAM_OUTSTANDING),
-                       .LANES(HBM_LANES), .STRIPE_BYTES(LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
+                       .TAIL_WORDS(KV8 != 0 ? SEQ_TAIL_WORDS / 4 : SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
+                       .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(SEQ_DIM), .VLANES(SEQ_VLANES),
+                       .ATT_LANES(ATT_LANES), .OUTSTANDING(SEQ_TURN ? 2 * STREAM_OUTSTANDING : STREAM_OUTSTANDING),
+                       .LANES(HBM_LANES), .STRIPE_BYTES(SEQ_TURN ? 512 : LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
                        .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING), .READ_WORDS(SEQ_READ_WORDS), .SCRATCH_LATENCY(SCRATCH_LATENCY),
                        .WRITE_BURST_BYTES(WIDE_PORTS == 0 ? STREAM_BYTES : 512)) sequence_state (
         .clk(clk), .reset(reset),
@@ -974,12 +1010,12 @@ module v2_axi_top #(
         .state_write_start(dispatch && seq_go_write && slot_transfer_q),
         .state_commit(dispatch && seq_go_commit && slot_control_q),
         .state_rollback(dispatch && seq_go_rollback && slot_control_q),
-        .state_in_valid(slot_age == SLOT_AGE), .state_in_data(slot_words_q),
+        .state_in_valid(slot_age == SLOT_AGE), .state_in_data((32*SEQ_VLANES)'(slot_words_q)),
         .state_in_ready(slot_ready),
         .busy(seq_busy), .done(seq_done), .error(seq_error),
         .scratch_address(seq_scratch_address), .scratch_data(scratch_rdata_q[32*SEQ_READ_WORDS-1:0]),
         .att_valid(seq_att_valid), .att_data(seq_att_data), .att_ready(seq_att_ready),
-        .m_axi_araddr(fab_araddr[HBM_LANES*ADDR_BITS +: HBM_LANES*ADDR_BITS]),
+        .m_axi_araddr(seq_araddr),
         .m_axi_arlen(fab_arlen[HBM_LANES*8 +: HBM_LANES*8]),
         .m_axi_arsize(fab_arsize[HBM_LANES*3 +: HBM_LANES*3]),
         .m_axi_arburst(fab_arburst[HBM_LANES*2 +: HBM_LANES*2]),
@@ -990,7 +1026,7 @@ module v2_axi_top #(
         .m_axi_rlast(fab_rlast[HBM_LANES +: HBM_LANES]),
         .m_axi_rvalid(fab_rvalid[HBM_LANES +: HBM_LANES]),
         .m_axi_rready(),
-        .m_axi_awaddr(seq_awaddr), .m_axi_awlen(seq_awlen), .m_axi_awsize(seq_awsize),
+        .m_axi_awaddr(seq_awaddr_plain), .m_axi_awlen(seq_awlen), .m_axi_awsize(seq_awsize),
         .m_axi_awburst(seq_awburst), .m_axi_awvalid(seq_awvalid), .m_axi_awready(seq_awready),
         .m_axi_wdata(seq_wdata), .m_axi_wstrb(seq_wstrb), .m_axi_wlast(seq_wlast),
         .m_axi_wvalid(seq_wvalid), .m_axi_wready(seq_wready),
@@ -1028,12 +1064,58 @@ module v2_axi_top #(
         assign legacy_write_data = 32'd0;
     end endgenerate
 
-    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS),
-                    .SCRATCH_LATENCY(SCRATCH_LATENCY)) scaled_transform (
-        .clk(clk), .reset(reset), .start(scaled_start),
-        .last_query(is_seq_attend ? cmd[114:112] : 3'd0), .stream_mode(is_seq_attend), .kv_valid(seq_att_valid), .kv_lanes(seq_att_data),
-        .kv_ready(attention_ready), .abort(seq_attending && seq_done && seq_error),
-        .stalled(scaled_stalled),
+    // The vector unit, and with KV8 the attention unit. Both register their addresses;
+    // kv8_active says whose command runs.
+    wire ops_done, ops_error, ops_stalled, ops_ready, ops_write_enable;
+    wire [16*VECTOR_LANES-1:0] ops_a, ops_b, ops_c;
+    wire [15:0] ops_write_address;
+    wire [32*VECTOR_LANES-1:0] ops_write_lanes;
+    wire [VECTOR_LANES-1:0] ops_write_mask;
+    generate if (KV8 != 0) begin : byte_attention
+        reg kv8_active;
+        always @(posedge clk)
+            if (reset) kv8_active <= 0;
+            else if (seq_attend_start) kv8_active <= 1;
+            else if (transform_start) kv8_active <= is_kv_pack;
+        wire unit_done, unit_error, unit_stalled, unit_write_enable;
+        wire [16*VECTOR_LANES-1:0] unit_a, unit_b, unit_c;
+        wire [15:0] unit_write_address;
+        wire [32*VECTOR_LANES-1:0] unit_write_lanes;
+        wire [VECTOR_LANES-1:0] unit_write_mask;
+        kv8_unit #(.HEAD_DIM(HEAD_DIM), .LANES(VECTOR_LANES), .POSITIONS(SCORE_WORDS),
+                   .SCRATCH_LATENCY(SCRATCH_LATENCY)) attention (
+            .clk(clk), .reset(reset), .pack_start(transform_start && is_kv_pack), .attend_start(seq_attend_start),
+            .source(is_seq_attend ? seq_query : vector_input), .destination(is_seq_attend ? seq_output : vector_output),
+            .shifts(is_seq_attend ? seq_table : auxiliary), .count(is_seq_attend ? seq_count_q : vector_count),
+            .value_offset(seq_kv_words_r), .pair(cmd[112]), .cancel(seq_attending && seq_done && seq_error), .done(unit_done), .error(unit_error),
+            .stalled(unit_stalled), .beat_valid(seq_att_valid), .beat_ready(attention_ready), .beat(seq_att_data),
+            .read_a_lanes(unit_a), .read_b_lanes(unit_b), .read_c_lanes(unit_c),
+            .data_a_in(scaled_data_a_lanes), .data_b_in(scaled_data_b_lanes),
+            .data_c_in(scratch_rdata_q[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(unit_write_enable),
+            .write_address(unit_write_address), .write_data_lanes(unit_write_lanes), .write_mask(unit_write_mask));
+        assign scaled_done = ops_done || unit_done;
+        assign scaled_error = kv8_active ? unit_error : ops_error;
+        assign scaled_stalled = unit_stalled;
+        assign scaled_a_addresses = kv8_active ? unit_a : ops_a;
+        assign scaled_b_addresses = kv8_active ? unit_b : ops_b;
+        assign scaled_c_addresses = kv8_active ? unit_c : ops_c;
+        assign scaled_write_enable = kv8_active ? unit_write_enable : ops_write_enable;
+        assign scaled_write_address = kv8_active ? unit_write_address : ops_write_address;
+        assign scaled_write_lanes = kv8_active ? unit_write_lanes : ops_write_lanes;
+        assign scaled_write_mask = kv8_active ? unit_write_mask : ops_write_mask;
+    end else begin : word_attention
+        assign {scaled_done, scaled_error, scaled_stalled, attention_ready} = {ops_done, ops_error, ops_stalled, ops_ready};
+        assign {scaled_a_addresses, scaled_b_addresses, scaled_c_addresses} = {ops_a, ops_b, ops_c};
+        assign {scaled_write_enable, scaled_write_address, scaled_write_lanes, scaled_write_mask} =
+               {ops_write_enable, ops_write_address, ops_write_lanes, ops_write_mask};
+    end endgenerate
+
+    v2_scaled_ops #(.HEAD_DIM(HEAD_DIM), .VLANES(VECTOR_LANES), .SCORE_WORDS(KV8 != 0 ? 2 : SCORE_WORDS),
+                    .ATTENTION(KV8 == 0), .SCRATCH_LATENCY(SCRATCH_LATENCY)) scaled_transform (
+        .clk(clk), .reset(reset), .start(ops_start),
+        .last_query(is_seq_attend ? cmd[114:112] : 3'd0), .stream_mode(KV8 == 0 && is_seq_attend), .kv_valid(KV8 == 0 && seq_att_valid),
+        .kv_lanes((32*VECTOR_LANES)'(seq_att_data)), .kv_ready(ops_ready), .abort(seq_attending && seq_done && seq_error),
+        .stalled(ops_stalled),
         .operation(is_seq_attend ? SCALED_ATTEND : transform_op),
         .source(is_seq_attend ? seq_query : vector_input),
         .destination(is_seq_attend ? seq_output : vector_output),
@@ -1041,12 +1123,12 @@ module v2_axi_top #(
         .extra(is_seq_attend ? 16'd0 : extra),
         .count(is_seq_attend ? seq_count_q : vector_count),
         .table_base(is_seq_attend ? seq_table : exp_table),
-        .done(scaled_done), .error(scaled_error),
-        .read_a_lanes(scaled_a_addresses), .read_b_lanes(scaled_b_addresses), .read_c_lanes(scaled_c_addresses),
+        .done(ops_done), .error(ops_error),
+        .read_a_lanes(ops_a), .read_b_lanes(ops_b), .read_c_lanes(ops_c),
         .data_a_in(scaled_data_a_lanes), .data_b_in(scaled_data_b_lanes),
-        .data_c_in(scratch_rdata_q[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(scaled_write_enable),
-        .write_address(scaled_write_address), .write_data_lanes(scaled_write_lanes),
-        .write_mask(scaled_write_mask)
+        .data_c_in(scratch_rdata_q[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(ops_write_enable),
+        .write_address(ops_write_address), .write_data_lanes(ops_write_lanes),
+        .write_mask(ops_write_mask)
     );
 
     // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
@@ -1100,7 +1182,7 @@ module v2_axi_top #(
     always @(posedge clk) critical_q <= reset ? 2'b00 : {scaled_stalled, stream_engine_stalled};
     hbm_lane_fabric #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
                       .STRIPE_BYTES(LANE_STRIPE), .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING),
-                      .GRANTS(4 * STREAM_OUTSTANDING)) lanes (
+                      .GRANTS((SEQ_TURN ? 8 : 4) * STREAM_OUTSTANDING)) lanes (
         .clk(clk), .reset(reset), .critical(critical_q),
         .s_araddr(fab_araddr), .s_arlen(fab_arlen), .s_arsize(fab_arsize), .s_arburst(fab_arburst),
         .s_arvalid(fab_arvalid), .s_arready(fab_arready), .s_rdata(fab_rdata), .s_rresp(fab_rresp),
@@ -1317,7 +1399,7 @@ module v2_axi_top #(
     always @(posedge clk) begin
         slot_we_q <= !reset && state == SLOT_READ && seq_att_valid;
         slot_wa_q <= slot_cursor;
-        slot_wd_q <= seq_att_data;
+        slot_wd_q <= (32*VECTOR_LANES)'(seq_att_data);
     end
     // Lane l of a vector write goes to the word l after the first, so the lanes reach
     // their banks by one rotation, in steps of 1, 2, 4... banks. Banks before the first

@@ -25,8 +25,9 @@ module kv8_unit #(
     input wire clk, reset,
     input wire pack_start, attend_start,
     // pack: source words, packed output, first shift, words.
-    // attend: first query, output, key shifts (value shifts follow), positions.
-    input wire [15:0] source, destination, shifts, count,
+    // attend: first query, output, key shifts, positions, and how far behind the key
+    // shifts the value shifts lie.
+    input wire [15:0] source, destination, shifts, count, value_offset,
     input wire pair,                               // attend: two queries
     input wire cancel,
     output wire done, error,
@@ -76,7 +77,7 @@ module kv8_unit #(
     localparam [3:0] IDLE = 0, PACK = 1, PACK_DRAIN = 2, SCAN = 3, SCAN_DRAIN = 4, ALIGN = 5, ALIGN_DRAIN = 6,
                      KEYS = 7, KEY_DRAIN = 8, VALUES = 9, VALUE_DRAIN = 10, DIVIDE = 11, WRITE = 12, WRITE_DRAIN = 13;
     reg [3:0] state;
-    reg [15:0] src, dst, table_base, length, index;
+    reg [15:0] src, dst, table_base, value_base, length, index;
     reg two;
     reg [4:0] wait_count;
     reg done_q, error_q;
@@ -113,6 +114,7 @@ module kv8_unit #(
                 src <= source;
                 dst <= destination;
                 table_base <= shifts;
+                value_base <= shifts + value_offset;
                 length <= count;
                 two <= pair;
                 index <= 0;
@@ -182,7 +184,7 @@ module kv8_unit #(
             request_b = src + HEAD_DIM[15:0] + index * LANES[15:0];
             request_c = table_base + index * SHIFT_WORDS[15:0];
             if (state == WRITE)
-                request_c = table_base + 16'(HEAD_DIM / 4) + (index & ROW_MASK) * SHIFT_WORDS[15:0];
+                request_c = value_base + (index & ROW_MASK) * SHIFT_WORDS[15:0];
         end
     end
     integer ra;

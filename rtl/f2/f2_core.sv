@@ -16,6 +16,7 @@ module f2_core #(
     parameter integer HEAD_DIM = 128,
     parameter integer LOCAL_WORDS = 65536,
     parameter integer SCORE_WORDS = 4096,
+    parameter integer KV8 = 0,                     // byte key and value cache (ADR-0019)
     parameter integer SEQ_LAYERS = 28,
     parameter integer VECTOR_LANES = 16,
     parameter integer SCRATCH_ULTRA = 1,
@@ -336,7 +337,7 @@ module f2_core #(
         .s_data(ocl_araddr), .m_valid(o_arvalid), .m_ready(o_arready), .m_data(o_araddr));
     axi_slices #(34) ocl_r (.clk(clk), .reset(reset), .s_valid(o_rvalid), .s_ready(o_rready),
         .s_data({o_rresp, o_rdata}), .m_valid(ocl_rvalid), .m_ready(ocl_rready), .m_data({ocl_rresp, ocl_rdata}));
-    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .SCRATCH(LOCAL_WORDS)) regs (
+    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .VERSION(KV8 != 0 ? 32'd3 : 32'd2), .SCRATCH(LOCAL_WORDS)) regs (
         .clk(clk), .reset(reset),
         .s_awaddr(o_awaddr), .s_awvalid(o_awvalid), .s_awready(o_awready), .s_wdata(o_wdata),
         .s_wstrb(o_wstrb), .s_wvalid(o_wvalid), .s_wready(o_wready), .s_bresp(o_bresp),
@@ -394,7 +395,7 @@ module f2_core #(
     v2_axi_top #(.LANES(16), .MATRIX_COLUMNS(8), .LOCAL_WORDS(LOCAL_WORDS), .HEAD_DIM(HEAD_DIM),
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(2), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
                  .SCRATCH_BANKS(VECTOR_LANES > 8 ? VECTOR_LANES : 8), .LEGACY_OPS(0),
-                 .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS),
+                 .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8),
                  .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (
         .clk(clk), .reset(core_reset),
         .command_valid(command_valid), .command_ready(command_ready), .command(command),

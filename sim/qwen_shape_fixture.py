@@ -4,11 +4,12 @@ from pathlib import Path
 
 import numpy as np
 
-from sim.scaled_decoder_fixture import make_fixture
+from sim.scaled_decoder_fixture import byte_cache, make_fixture
 from tests.test_fabric_decode import _spec, synthetic_weights
 
 
-def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_bytes=32, compact=False):
+def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_bytes=32, compact=False,
+             packed=False):
     if large_vocab:
         spec = _spec(d_model=4, head_dim=8, n_heads=2, vocab=large_vocab, seq=5)
         prompt = [large_vocab - 1, 1, 2, 3]
@@ -30,6 +31,8 @@ def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_byt
         weights['lm_head.weight'][[65536, large_vocab - 2]] = 0.5
         for token in (prompt[0], prompt[-1]):
             weights['model.embed_tokens.weight'][token] = [0.5] * 4
+    if packed:
+        byte_cache(spec, weights, prompt, 1)
     make_fixture(prefix, spec, weights, prompt, 1, stream_bytes=stream_bytes, seq_engine=True)
 
 
@@ -41,5 +44,7 @@ if __name__ == '__main__':
     parser.add_argument('--single-query', action='store_true')
     parser.add_argument("--stream-bytes", type=int, choices=(32, 64, 128, 1024), default=32)
     parser.add_argument('--compact-tied', action='store_true')
+    parser.add_argument('--byte-cache', action='store_true')
     args = parser.parse_args()
-    generate(args.prefix, args.large_vocab, args.corrected, not args.single_query, args.stream_bytes, args.compact_tied)
+    generate(args.prefix, args.large_vocab, args.corrected, not args.single_query, args.stream_bytes, args.compact_tied,
+             args.byte_cache)

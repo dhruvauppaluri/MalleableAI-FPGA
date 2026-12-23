@@ -1,0 +1,91 @@
+{
+ "shifts_sha256": "c5e61e866b256b8419f0f9cc18c853203e6ff7a2100b1ce21a4dfb8e84448aa8",
+ "key_margin": 1.1,
+ "value_margin": 1.1,
+ "texts": {
+  "STATUS.md": {
+   "tokens": 1024,
+   "sha256": "eb058683008b80991b0e85541d6d1b717259e6a4f5b7b874e0677b30a845e68d"
+  },
+  "0004-local-release-evidence-and-observations.md": {
+   "tokens": 400,
+   "sha256": "ed1ca8024a2ba837d97fd8695600cd9d6aff2d6e5c1a7c89b5ebef85d1b2dc0d"
+  },
+  "0008-v2-unified-runtime-fabric.md": {
+   "tokens": 443,
+   "sha256": "1dae1398bcc19d339c3ffc8f1886f2f1c8f348eae47d4e2bfd49e5e49c32a90e"
+  },
+  "0012-scaled-integer-transformer-contract.md": {
+   "tokens": 253,
+   "sha256": "6310174b6d1110486553946ebde01d0a0652b029936ac35af776bed63054d2e1"
+  },
+  "0016-integer-expert-routing.md": {
+   "tokens": 378,
+   "sha256": "63113c6cf6977af1764fb58aa79d5657c2fc84299d99a217d9deb00c449a4126"
+  },
+  "cursor-quality-continuation.md": {
+   "tokens": 1024,
+   "sha256": "0a1b7251e5d486122120d9e20e069e0b0ed25b18eaa3bc2034206047d4acf22f"
+  },
+  "numeric-contract.md": {
+   "tokens": 909,
+   "sha256": "2ef6256ab03941281ef9ab8c2bc385eeaeddd4ed8fd20aa04f93ac73696ac63d"
+  },
+  "qwen35-diagnostic-site-map.md": {
+   "tokens": 542,
+   "sha256": "2c9d64ff0126a35bf7c83aa736fe220f3b0f7815f8c958ecf6e48742b9792b32"
+  },
+  "standalone-acceptance-20260930.md": {
+   "tokens": 1024,
+   "sha256": "1bfd3bcf1f0d2a3769bd851376a4c170dc7fbcc0379436cb7572a6b211b1d341"
+  },
+  "DESIGN_DECISIONS.md": {
+   "tokens": 950,
+   "sha256": "41391111f3adc1081e4d172c5e94a16f337dbddf9763c33c7381ff93d81fc6c7"
+  },
+  "F2_PRE_PNR_BOTTLENECKS.md": {
+   "tokens": 1024,
+   "sha256": "af2430ee3b9e454baa331f895857ad11a7ff36bccc63aea58dd8c4e2c190df43"
+  },
+  "HBM_BENCHMARK.md": {
+   "tokens": 1024,
+   "sha256": "e3767e4edceb6002873948122c883cc69659c077710c6527f1c65f1ee112599c"
+  },
+  "NEXT_STEPS.md": {
+   "tokens": 1024,
+   "sha256": "57e7a351f84d47dd406290241eb52cf77d80a6f8af1c894368a456910857e7cb"
+  },
+  "PR13_CRITICAL_AUDIT.md": {
+   "tokens": 1024,
+   "sha256": "b00a999d735c54ae2ddf82af91596a858332204569e7d32e1c86ffd2f37d11eb"
+  },
+  "argparse.py": {
+   "tokens": 1024,
+   "sha256": "7cc582dcb3b76e2c957f78a3f74e9809d6c311d6aab7bcaa2c9954d0cbff5f30"
+  },
+  "ast.py": {
+   "tokens": 1024,
+   "sha256": "b515c23dbbc459329d3b802a3aac742cc456d7472e66f7ed6e9dc97e40596d7d"
+  },
+  "calendar.py": {
+   "tokens": 1024,
+   "sha256": "0010004d32c694e4afa554db2434952040819c09c438e88d465dcf6d9fb63718"
+  },
+  "codecs.py": {
+   "tokens": 1024,
+   "sha256": "7b7839e53a77961153240aecfe11edc8054d05b1dedd83894450dae21ec05785"
+  },
+  "csv.py": {
+   "tokens": 1024,
+   "sha256": "2fd2a39ec59a5cbcd71596a93205001e593c65dc2ca3bef6028f148372028a88"
+  },
+  "difflib.py": {
+   "tokens": 1024,
+   "sha256": "3eb2d371b4a171b063921de6bbf115108bc39de8bf72866315868ce2599213b7"
+  }
+ },
+ "range": [
+  5,
+  19
+ ]
+}

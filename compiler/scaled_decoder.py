@@ -7,9 +7,15 @@ import numpy as np
 from .codegen import COUNTER_NAMES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
 from .decoder import DecoderProgram
 from .isa import Instr
-from .scaled_integer import ScaledIntegerDecoder, layer_windows
+from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
 
 WIDE_STREAM_BYTES = 1024                           # one beat of all 32 HBM ports (ADR-0018)
+BYTE_CACHE_BLOCK = 32768                           # caches of bytes fill whole blocks (ADR-0019)
+
+
+def turn_lanes(words):
+    """Memory order of a byte cache: 512-byte pieces rotate over the eight lanes."""
+    return np.asarray(words).reshape(-1, 8, 8, 128).swapaxes(1, 2).reshape(-1)
 
 
 def stream_tokens(stream_bytes):
@@ -143,6 +149,11 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     # positions attends, so the ring also holds the batch's newer positions.
     ring_batch = prefill_batch if streaming and fuse_scales and step_configs is None else 1
     slots = [steps if w is None else 1 << (w + ring_batch - 2).bit_length() for w in windows]
+    # Packed entries take a quarter of the words.
+    shifts = cache_shifts(spec)
+    if shifts is not None and (not wide or hd > 128 or any(w is not None for w in windows)):
+        raise ValueError('a byte cache needs wide streams and full layers')
+    entry_words = kv_width if shifts is None else kv_width // 4
     # Explicit physical IDs use the product table geometry, 32 positions
     # per block and 128 distinct IDs. The pool is shared across layers.
     pages = spec.get('seq_block_order')
@@ -251,8 +262,17 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if wide:
         external([], align=32 * 4096)
         memory = array('I', spread_ports(memory))
+    def cache_words(slots):
+        words = slots * entry_words
+        return words if shifts is None else -(-words * 4 // BYTE_CACHE_BLOCK) * BYTE_CACHE_BLOCK // 4
+
+    def region(slots):
+        align = BYTE_CACHE_BLOCK if shifts is not None else 4096 if wide else 4
+        return external([0] * cache_words(slots), align=align)
+
     norms = []
     cache = []
+    shift_tables = []                              # key shifts of every head, then value shifts
     for layer in range(layers):
         prefix = f'model.layers.{layer}.'
         norms.append([constant(prefix + name + '.weight')
@@ -260,10 +280,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         if spec.get('qk_norm'):
             norms[-1].append(external([*packed.constants[prefix + 'self_attn.q_norm.weight'].flat,
                                        *packed.constants[prefix + 'self_attn.k_norm.weight'].flat]))
-        cache.append([external([0] * (storage_slots[layer] * kv_width), align=4096 if wide else 4)
-                      for _ in range(2)])
-    caches = [cache] + [[[external([0] * (steps * kv_width), align=4096 if wide else 4) for _ in range(2)]
-                         for _ in range(layers)] for _ in requests[1:]]
+        if shifts is not None:
+            shift_tables.append(external(shifts[layer].astype(np.uint8).reshape(-1).view('<u4')))
+        cache.append([region(storage_slots[layer]) for _ in range(2)])
+    caches = [cache] + [[[region(steps) for _ in range(2)] for _ in range(layers)] for _ in requests[1:]]
     gain_final = constant('model.norm.weight')
 
     # Prompt positions are processed in batches that share each weight pass
@@ -301,6 +321,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     qk_norm = bool(spec.get('qk_norm'))
     if wide and qk_norm:
         head_gains = scratch(2 * hd)               # outside the workspace: loaded behind a matrix pass
+    if shifts is not None:
+        shift_table = scratch(2 * entry_words)
     epsilon = scratch(1)
     hidden = [per_token(d), per_token(d)]
     norm = per_token(d)
@@ -320,6 +342,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     else:
         qr, kr = per_token(attention_width), per_token(kv_width)
         context = [q + b * attention_width for b in range(batch)]
+    if shifts is not None:
+        # The normalized keys are dead once rotated.
+        packed_keys = kn if qk_norm else per_token(2 * entry_words)
     if not seq_engine:
         history_keys, history_values = scratch(steps * hd), scratch(steps * hd)
     peak = scratch_size
@@ -392,7 +417,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             observe(names[b] + '.activation_step', step + b, 1)
         if fused:
             if warm_layer is not None and turns is None:
-                beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * hd * 4 // sequence_bytes)
+                beats = min(8, (min(32, positions[0]) if sequence else positions[0]) * 4 * entry_words // kv_heads // sequence_bytes)
                 if beats and cache[warm_layer][0] % sequence_bytes == 0:
                     emit('SEQ_PREFETCH', names[0] + '.prefetch', layer=warm_layer, beats=beats, sequence=sequence)
             if address in corrections and 2 * count <= pass_tokens:
@@ -467,8 +492,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             mode = SEQ_MODES['full'] if window is None else SEQ_MODES['window']
             log2_ring = 0 if window is None else slots[layer].bit_length() - 1
             for field, value in (('key_base', key_address), ('value_base', value_address),
-                                 ('head_stride', 4 * storage_slots[layer] * hd),
-                                 ('geometry', seq_geometry(kv_heads, hd, mode, log2_ring)),
+                                 ('head_stride', 4 * storage_slots[layer] * entry_words // kv_heads),
+                                 ('geometry', seq_geometry(kv_heads, entry_words // kv_heads, mode, log2_ring)),
                                  ('capacity', slots[layer] if window is None else window)):
                 emit('SEQ_CFG', f'layer{layer}.{field}', layer=layer,
                      field=SEQ_FIELDS[field], value=value)
@@ -574,6 +599,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 background(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
             for axis, output in [('q', q), ('k', k), ('v', v)]:
                 kind = f'self_attn.{axis}_proj'
+                if axis == 'k' and shifts is not None:
+                    background(names[0] + 'cache_shifts', shift_tables[layer], shift_table, 2 * entry_words)
                 projection([n + kind + '.weight' for n in names], descriptors[kind], output, count)
             q_in, k_in = [q + b * attention_width for b in range(count)], [k + b * kv_width for b in range(count)]
             if qk_norm:
@@ -600,11 +627,17 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
 
             key_address, value_address = cache[layer]
             queries = heads // kv_heads
+            for b in range(count if shifts is not None else 0):
+                for source, name in ((kr[b], 'packed_keys'), (v + b * kv_width, 'packed_values')):
+                    offset = entry_words * (name == 'packed_values')
+                    vector(names[b] + name, 'kv_pack', source, packed_keys[b] + offset, kv_width,
+                           auxiliary=shift_table + offset)
             if seq_engine:
                 def append(b, position):
                     serve(layer, owners[b])
                     emit('SEQ_APPEND', names[b] + 'kv', layer=layer, sequence=sequence, position=position,
-                         key=kr[b], value=v + b * kv_width, words=kv_width)
+                         words=entry_words, key=kr[b] if shifts is None else packed_keys[b],
+                         value=v + b * kv_width if shifts is None else packed_keys[b] + entry_words)
 
                 for b, position in enumerate(positions if not shared else ()):
                     append(b, position)
@@ -612,13 +645,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                     if shared:                     # one request at a time
                         append(b, position)
                     for kv_head in range(kv_heads):
-                        stride = 8 if spec.get('pair_queries', True) else 1
+                        stride = 1 if not spec.get('pair_queries', True) else 8 if shifts is None else 2
                         stop = (kv_head + 1) * queries
                         for head in range(kv_head * queries, stop, stride):
                             emit('SEQ_ATTEND', names[b] + 'attention_context', layer=layer, sequence=sequence,
                                  head=kv_head, query=qr[b] + head * hd, queries=min(stride, stop - head),
-                                 output=context[b] + head * hd, table=table,
-                                 positions=position + 1)
+                                 output=context[b] + head * hd, positions=position + 1,
+                                 **(dict(table=table) if shifts is None else
+                                    dict(table=shift_table + kv_head * hd // 4, packed=entry_words)))
             for kv_head in range(kv_heads if not seq_engine else 0):
                 key_head = key_address + 4 * kv_head * steps * hd
                 value_head = value_address + 4 * kv_head * steps * hd
@@ -716,8 +750,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     for r, layer_caches in enumerate(caches):
         prefix = '' if turns is None else f'r{r}.'
         for layer, (keys, values) in enumerate(layer_caches):
-            observations[f'{prefix}cache{layer}.keys'] = (keys // 4, storage_slots[layer] * kv_width)
-            observations[f'{prefix}cache{layer}.values'] = (values // 4, storage_slots[layer] * kv_width)
+            observations[f'{prefix}cache{layer}.keys'] = (keys // 4, cache_words(storage_slots[layer]))
+            observations[f'{prefix}cache{layer}.values'] = (values // 4, cache_words(storage_slots[layer]))
     observations = {n: v for n, v in observations.items() if not n.startswith(discarded)}
     commands = emit_hardware_v1(schedule, lanes=lanes, matrix_columns=matrix_columns,
                                 local_words=scratch_size, head_dim=hd,

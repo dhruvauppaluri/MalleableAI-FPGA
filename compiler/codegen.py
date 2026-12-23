@@ -244,10 +244,11 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 raise ValueError('invalid sequence append scratchpad dependencies')
             word |= (layer << 16) | (position << 24) | (key << 48) | (value << 64)
         elif op == 'SEQ_ATTEND':
+            meta = dict(meta)
+            packed = meta.pop('packed', 0)                       # words of a packed cache entry
             if 'queries' in meta:
                 if 'pair' in meta or type(meta['queries']) is not int or not 1 <= meta['queries'] <= 8:
                     raise ValueError('invalid sequence query group')
-                meta = dict(meta)
                 group = meta.pop('queries')
             else:
                 group = None
@@ -256,10 +257,14 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 ('layer', 'head', 'query', 'output', 'table', 'positions', 'pair', 'sequence'),
                 (8, 8, 16, 16, 16, 24, 1, 8))
             word |= sequence << 104
+            if packed and (group or 1 + pair) > 2:
+                raise ValueError('an 8-bit cache serves two queries at a time')
+            # A head's key shifts and value shifts, or the exponential.
+            table_words = packed + head_dim // 4 if packed else 4097
             queries = group if group is not None else 1 + pair
             word |= (queries - 1) << 112
             inputs = [_hardware_region(query, head_dim * queries, local_words),
-                      _hardware_region(table, 4097, local_words)]
+                      _hardware_region(table, table_words, local_words)]
             result = _hardware_region(output, head_dim * queries, local_words)
             if (not positions or any(not initialized.issuperset(region) for region in inputs)
                     or any(_overlaps(region, result) for region in inputs)):
@@ -317,6 +322,7 @@ _TRANSFORMERS = {
     'embed': 3, 'rmsnorm': 4, 'rope': 5, 'residual': 6, 'swiglu': 7,
     'scaled_requantize': 10, 'scaled_quantize': 11, 'scaled_rmsnorm': 12,
     'scaled_rope': 13, 'scaled_residual': 14, 'scaled_swiglu': 15, 'scaled_remainder': 17, 'restore_embedding': 18,
+    'kv_pack': 19,
 }
 
 
@@ -366,6 +372,11 @@ def _transform_payload(op, meta, capacity, head_dim):
         inputs = [(source, count // 4), (auxiliary, count // 4), (extra, 1)]
     elif subtype == 14:
         inputs = [(source, count), (auxiliary, count)]
+    elif subtype == 19:
+        if count % 4:
+            raise ValueError('incomplete packed cache entry')
+        inputs = [(source, count), (auxiliary, count // 4)]
+        output_count = count // 4
     elif subtype == 15:
         inputs = [(source, count), (auxiliary, count), (extra, 4097)]
     elif subtype == 16:

@@ -7,7 +7,7 @@ import numpy as np
 
 from compiler.decoder import pack_i8
 from compiler.fabric import FabricConfig
-from compiler.scaled_decoder import compile_scaled_decoder, stream_tokens
+from compiler.scaled_decoder import compile_scaled_decoder, stream_tokens, turn_lanes
 from compiler.scaled_integer import ScaledIntegerDecoder
 from sim.v2_decoder_fixture import write_fixture
 from tests.test_fabric_decode import _spec, synthetic_weights
@@ -48,6 +48,16 @@ def apply_rings(state, observations, spec, *, batch=4):
     p in slot p % slots, the latest write wins, untouched slots stay zero."""
     expected, windows, cache = state
     kv_width = spec['n_kv_heads'] * spec['head_dim']
+    if spec.get('kv_shifts') is not None:
+        for layer, entries in enumerate(cache):
+            for name, rows in zip(('keys', 'values'), entries):
+                region = f'cache{layer}.{name}'
+                heads = np.ascontiguousarray(np.asarray(rows, dtype=np.int8).transpose(1, 0, 2))
+                words = heads.reshape(-1).view('<u4')
+                memory = np.zeros(observations[region][1], dtype=np.uint32)
+                memory[:len(words)] = words
+                expected[region] = turn_lanes(memory).tolist()
+        return expected
     for layer, window in enumerate(windows):
         pages = spec.get('seq_block_order')
         if window is None and pages is None:
@@ -89,6 +99,20 @@ def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_interme
     return write_fixture(prefix, program, expected)
 
 
+def byte_cache(spec, weights, prompt, decode_steps):
+    """Give a synthetic model shifts that fit the keys and values of its own run,
+    except a few that clip."""
+    model = ScaledIntegerDecoder(spec, weights)
+    token = prompt[0]
+    for position in range(len(prompt) + decode_steps):
+        logits, _ = model.step(token)
+        token = prompt[position + 1] if position + 1 < len(prompt) else int(np.argmax(logits))
+    peaks = np.array([[np.abs(np.asarray(part)).max(0) for part in layer] for layer in model.cache])
+    shifts = np.ceil(np.log2(np.maximum(peaks, 1) / 127)).clip(0, 24).astype(int)
+    shifts[..., ::7] = np.maximum(shifts[..., ::7] - 1, 0)
+    spec['kv_shifts'] = shifts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('prefix', type=Path)
@@ -97,6 +121,7 @@ def main():
     parser.add_argument('--decode-steps', type=int, default=1)
     parser.add_argument('--head-dim', type=int, choices=(4, 8, 16, 32, 64, 128, 256), default=8)
     parser.add_argument('--no-intermediates', action='store_true')
+    parser.add_argument('--byte-cache', action='store_true', help='8-bit keys and values (ADR-0019)')
     parser.add_argument('--reconfigure', action='store_true')
     parser.add_argument('--stream-bytes', type=int, default=None,
                         help='stream weights from the wide port (STREAM_GEMV) at this beat width')
@@ -136,6 +161,8 @@ def main():
         spec = dict(spec, sliding_window=args.window,
                     layer_types=[{'full': 'full_attention', 'sliding': 'sliding_attention'}[t]
                                  for t in args.layer_types.split(',')])
+    if args.byte_cache:
+        byte_cache(spec, weights, prompt, args.decode_steps)
     step_configs = None
     if args.reconfigure:
         cycle = [FabricConfig(active_columns=columns, active_lanes=lanes, exec_mode='gemv')
