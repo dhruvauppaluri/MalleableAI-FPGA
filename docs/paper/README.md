@@ -11,7 +11,7 @@ each call for papers for its rules on overlap, deadline and page limit before su
 | Contribution | Weight engine beside all 32 HBM ports, residual-corrected INT8 projection, timing closure at 250 MHz | Trade-offs measured on hardware, SSM scheduler, comparison with simpler models |
 | Main evidence | Tokens/s, time per operation, FPGA resources, before and after the wide engine | Oracle gap, share recovered, latency under bursty requests |
 | Depends on | The wide image running on the card | The hardware paper's measured costs, and a gap worth winning |
-| Inputs | To be written after the card run | [ssm-scheduler/](ssm-scheduler/idea.md) |
+| Inputs | [hardware/](hardware/idea.md) | [ssm-scheduler/](ssm-scheduler/idea.md) |
 
 ## Venue facts, read on the official pages on 2026-12-23
 
