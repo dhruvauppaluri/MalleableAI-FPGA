@@ -192,26 +192,40 @@ module seq_state_engine #(
     wire [$clog2(LAYERS)-1:0] ql = query_layer[$clog2(LAYERS)-1:0];
     wire q_window = mode[ql] == WINDOW;
     wire q_state = mode[ql] == STATE;
-    assign state_words = capacity[ql];
-    wire [ADDR_BITS+1:0] slot_end = {2'b0,key_base[ql]} + {2'b0,head_stride[ql]} +
-                                    ({{(ADDR_BITS+2-POS_BITS){1'b0}},capacity[ql]} << 2);
-    assign state_legal = q_layer_ok && q_state && have_base[ql] && have_stride[ql] &&
-        have_capacity[ql] && slot_end <= {2'b01,{ADDR_BITS{1'b0}}} &&
-        capacity[ql] % ATT_LANES == 0 &&
-        key_base[ql][SIZE-1:0] == 0 && head_stride[ql][SIZE-1:0] == 0 &&
-        {{(ADDR_BITS-POS_BITS){1'b0}}, capacity[ql]} * 4 <= head_stride[ql];
+    // Legality reads a registered copy of everything the query selects (l_*), so
+    // the table lookups and the checks each have a cycle. Legality is therefore
+    // valid from the second cycle an unpaged query is held still, and from the
+    // third for a paged one (span_fits); the top waits that long (seq_settled).
+    reg l_layer_ok, l_window, l_state, l_base, l_value, l_stride, l_have_capacity, l_fits, l_low, l_opened;
+    reg l_live, l_owns_tail, l_tail_free, l_borrowed, l_frozen, l_parent_busy, l_closing_dirty;
+    reg [POS_BITS-1:0] l_capacity, l_published;
+    reg [POS_BITS:0] l_ring;
+    reg [ADDR_BITS-1:0] l_head_stride, l_key_base, l_value_base;
+    reg [8:0] l_dim;
+    reg [7:0] l_heads;
+    reg [3:0] l_pending;
+    reg [PID:0] l_reserved, l_extent;
+    assign state_words = l_capacity;
+    wire [ADDR_BITS+1:0] slot_end = {2'b0,l_key_base} + {2'b0,l_head_stride} +
+                                    ({{(ADDR_BITS+2-POS_BITS){1'b0}},l_capacity} << 2);
+    assign state_legal = l_layer_ok && l_state && l_base && l_stride &&
+        l_have_capacity && slot_end <= {2'b01,{ADDR_BITS{1'b0}}} &&
+        l_capacity % ATT_LANES == 0 &&
+        l_key_base[SIZE-1:0] == 0 && l_head_stride[SIZE-1:0] == 0 &&
+        {{(ADDR_BITS-POS_BITS){1'b0}}, l_capacity} * 4 <= l_head_stride;
     // WINDOW: capacity is the window (at most the ring); FULL: the slot count.
     wire [POS_BITS:0] ring_size = {{POS_BITS{1'b0}}, 1'b1} << window_log2[ql];
     assign attend_positions = q_window && query_position > capacity[ql] ? capacity[ql] : query_position;
+    wire [POS_BITS-1:0] l_positions = l_window && query_position > l_capacity ? l_capacity : query_position;
     // Only published appends can be read. Length is per sequence and layer,
     // so the next layer may trail a batched prefill. Sequence zero is
     // unavailable while the pool is live to prevent contiguous aliases.
     wire [SID-1:0] query_id=SID'(query_sequence-1'b1);
     reg [POS_BITS-1:0] lengths [0:(1<<SID)*LAYERS-1];
     wire [POS_BITS-1:0] published=lengths[query_id*LAYERS+32'(ql)];
-    wire [POS_BITS:0] mapped_slots=(POS_BITS+1)'(reserved)<<OFFSET;
-    wire [POS_BITS:0] q_required=q_window ? ring_size : {1'b0,capacity[ql]};
-    wire [63:0] physical_bytes=64'(extent)*BLOCK_TOKENS*head_dim[ql]*4;
+    wire [POS_BITS:0] mapped_slots=(POS_BITS+1)'(l_reserved)<<OFFSET;
+    wire [POS_BITS:0] q_required=l_window ? l_ring : {1'b0,l_capacity};
+    wire [63:0] physical_bytes=64'(l_extent)*BLOCK_TOKENS*l_dim*4;
     // Key and value regions of a layer: base + head_stride * kv_heads. They
     // depend only on that layer's descriptors, so the bounds are evaluated in
     // the two cycles after each SEQ_CFG write (ends, then compares) and kept per layer,
@@ -250,19 +264,19 @@ module seq_state_engine #(
     end
     assign cfg_settling = derive_pending || derive_compare;
     // Reservation of the queried sequence against the head stride. Registered:
-    // legality of a paged query (sequence != 0) is valid from the second cycle
+    // legality of a paged query (sequence != 0) is valid from the third cycle
     // the query is held still, and the top waits that long before sampling it.
     reg span_fits;
-    always @(posedge clk) span_fits <= physical_bytes<=64'(head_stride[ql]);
-    wire pool_ok=opened && have_base[ql] && have_value[ql] && have_stride[ql] &&
-        have_capacity[ql] && q_required<=mapped_slots && span_fits &&
-        region_fits[ql];
+    always @(posedge clk) span_fits <= physical_bytes<=64'(l_head_stride);
+    wire pool_ok=l_opened && l_base && l_value && l_stride &&
+        l_have_capacity && q_required<=mapped_slots && span_fits &&
+        l_fits;
     // One speculative workspace per layer. Other sequences retain independent
     // committed histories. No tentative write touches a live ring entry.
     reg [3:0] pending [0:LAYERS-1];
     reg [SID-1:0] draft_owner [0:LAYERS-1];
     wire owns_tail=pending[ql]!=0 && draft_owner[ql]==query_id;
-    wire [POS_BITS-1:0] visible=published+(owns_tail ? POS_BITS'(pending[ql]) : 0);
+    wire [POS_BITS-1:0] l_visible=l_published+(l_owns_tail ? POS_BITS'(l_pending) : 0);
     wire speculative=page_command[88];
     // A borrowed span is addressed by absolute position. A child writing
     // the rest of a partial block never touches its parent's reservation.
@@ -276,14 +290,14 @@ module seq_state_engine #(
         image_length-ring_size[POS_BITS-1:0] : 0;
     wire [63:0] image_base=64'(page_command[92:56]);
     wire [63:0] image_bytes=64'(image_length-image_start)*kv_heads[ql]*head_dim[ql]*8;
-    wire migration_ok=ADDR_BITS>=37 && q_layer_ok && !q_state && pool_ok && !owns_tail &&
+    wire migration_ok=ADDR_BITS>=37 && l_layer_ok && !l_state && pool_ok && !l_owns_tail &&
         page_command[127:93]==0 && image_length!=0 && 24'(image_length)==page_command[55:32] &&
         image_base>=(64'd16<<30) && image_base+image_bytes<=(64'd80<<30) &&
-        region_low[ql] &&
-        image_base[SIZE-1:0]==0 && head_dim[ql]%BW==0 &&
-        key_base[ql][SIZE-1:0]==0 && value_base[ql][SIZE-1:0]==0 && head_stride[ql][SIZE-1:0]==0 &&
-        (q_window ? {1'b0,capacity[ql]}<=ring_size : image_length<=capacity[ql]) &&
-        (restore_op ? published==0 : published==image_length);
+        l_low &&
+        image_base[SIZE-1:0]==0 && l_dim%BW==0 &&
+        l_key_base[SIZE-1:0]==0 && l_value_base[SIZE-1:0]==0 && l_head_stride[SIZE-1:0]==0 &&
+        (l_window ? {1'b0,l_capacity}<=l_ring : image_length<=l_capacity) &&
+        (restore_op ? l_published==0 : l_published==image_length);
     wire copy_op=page_command[7:0]==28;
     wire [SID-1:0] destination=SID'(page_command[39:32]-1'b1);
     wire [POS_BITS-1:0] copy_count=POS_BITS'(page_command[63:40]);
@@ -303,13 +317,13 @@ module seq_state_engine #(
         key_base[target_layer][SIZE-1:0]==0 && head_stride[target_layer][SIZE-1:0]==0 &&
         ADDR_BITS'(capacity[ql])*4<=head_stride[target_layer] &&
         (slot_end<={2'b0,key_base[target_layer]} || target_end<={2'b0,key_base[ql]});
-    wire copy_ok=q_layer_ok && !q_state && pool_ok && destination_live &&
+    wire copy_ok=l_layer_ok && !l_state && pool_ok && destination_live &&
         destination!=query_id && page_command[127:64]==0 && copy_count!=0 &&
-        (q_window ? copy_count==published : copy_count<=published) &&
+        (l_window ? copy_count==l_published : copy_count<=l_published) &&
         q_required<=((POS_BITS+1)'(destination_length)<<OFFSET) &&
-        64'(destination_extent)*BLOCK_TOKENS*head_dim[ql]*4<=64'(head_stride[ql]) &&
-        borrowed[src_row]==0 && lengths[dst_row]==0 && !owns_tail &&
-        !(pending[ql]!=0 && draft_owner[ql]==destination);
+        64'(destination_extent)*BLOCK_TOKENS*l_dim*4<=64'(l_head_stride) &&
+        !l_borrowed && lengths[dst_row]==0 && !l_owns_tail &&
+        !(!l_tail_free && draft_owner[ql]==destination);
     integer h;
     reg parent_busy, frozen;
     always @* begin
@@ -322,10 +336,10 @@ module seq_state_engine #(
                 frozen=1;
         end
     end
-    wire can_append=query_sequence==0 ? !tables_live && !speculative :
-        pool_ok && !(q_window && frozen) && query_position==visible && !(&visible) &&
-        (speculative ? (pending[ql]==0 || owns_tail) && pending[ql]<8 &&
-                       32'(layer_kv_words)<=TAIL_WORDS : !owns_tail);
+    wire can_append=query_sequence==0 ? !l_live && !speculative :
+        pool_ok && !(l_window && l_frozen) && query_position==l_visible && !(&l_visible) &&
+        (speculative ? (l_tail_free || l_owns_tail) && l_pending<8 &&
+                       32'(l_heads)*32'(l_dim)<=TAIL_WORDS : !l_owns_tail);
     wire tail_op=page_command[7:0]==22 || page_command[7:0]==23;
     wire table_legal;
     integer check_layer;
@@ -336,14 +350,45 @@ module seq_state_engine #(
             if (pending[check_layer]!=0 && draft_owner[check_layer]==SID'(page_command[23:16]-1'b1))
                 closing_dirty=1;
     end
-    assign page_legal=migrating_op ? migration_ok : snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? q_layer_ok && !q_state && pool_ok && owns_tail &&
-        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (closing_dirty || parent_busy));
-    wire can_read=query_sequence==0 ? !tables_live : pool_ok && query_position<=visible &&
-        (!q_window || query_position-attend_positions>=published || {1'b0,published} - {1'b0,query_position-attend_positions} <= ring_size);
-    assign append_legal = can_append && q_layer_ok && !q_state && (q_window ? {1'b0, capacity[ql]} <= ring_size :
-                                                    query_position < capacity[ql]);
-    assign attend_legal = can_read && q_layer_ok && !q_state && query_head < kv_heads[ql] && query_position != 0 &&
-                          (q_window ? {1'b0, capacity[ql]} <= ring_size : query_position <= capacity[ql]);
+    // The registered query (l_*, declared with the legality queries above).
+    always @(posedge clk) begin
+        l_layer_ok <= q_layer_ok;
+        l_window <= q_window;
+        l_state <= q_state;
+        l_base <= have_base[ql];
+        l_value <= have_value[ql];
+        l_stride <= have_stride[ql];
+        l_have_capacity <= have_capacity[ql];
+        l_fits <= region_fits[ql];
+        l_low <= region_low[ql];
+        l_opened <= opened;
+        l_live <= tables_live;
+        l_owns_tail <= owns_tail;
+        l_tail_free <= pending[ql]==0;
+        l_borrowed <= borrowed[src_row]!=0;
+        l_frozen <= frozen;
+        l_parent_busy <= parent_busy;
+        l_closing_dirty <= closing_dirty;
+        l_capacity <= capacity[ql];
+        l_published <= published;
+        l_ring <= ring_size;
+        l_head_stride <= head_stride[ql];
+        l_key_base <= key_base[ql];
+        l_value_base <= value_base[ql];
+        l_dim <= head_dim[ql];
+        l_heads <= kv_heads[ql];
+        l_pending <= pending[ql];
+        l_reserved <= reserved;
+        l_extent <= extent;
+    end
+    assign page_legal=migrating_op ? migration_ok : snapshot ? snapshot_ok : copy_op ? copy_ok : tail_op ? l_layer_ok && !l_state && pool_ok && l_owns_tail &&
+        page_command[127:32]==0 : table_legal && !(page_command[7:0]==27 && (l_closing_dirty || l_parent_busy));
+    wire can_read=query_sequence==0 ? !l_live : pool_ok && query_position<=l_visible &&
+        (!l_window || query_position-l_positions>=l_published || {1'b0,l_published} - {1'b0,query_position-l_positions} <= l_ring);
+    assign append_legal = can_append && l_layer_ok && !l_state && (l_window ? {1'b0, l_capacity} <= l_ring :
+                                                    query_position < l_capacity);
+    assign attend_legal = can_read && l_layer_ok && !l_state && query_head < l_heads && query_position != 0 &&
+                          (l_window ? {1'b0, l_capacity} <= l_ring : query_position <= l_capacity);
     assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {7'd0, head_dim[ql]} : 16'd0;
     assign layer_head_dim = q_layer_ok ? head_dim[ql] : 9'd0;
 
@@ -681,13 +726,20 @@ module seq_state_engine #(
     wire tail_fetch=state==T_READ && align_count==0 && component<active_dim &&
                     32'(gear_count)+32'(tail_flight)<GW;
     wire tail_publish=publishing && state==A_READ && read_issue<active_dim;
-    // A word reaches the append line one cycle after its scratch read, or
+    // A word reaches the append line two cycles after its scratch read, or
     // TAIL_LATENCY cycles after its tail read.
-    wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_pending;
+    // The scratch word is registered on arrival, next to the append lines.
+    reg [31:0] scratch_q;
+    reg capture_scratch;
+    wire capture=publishing ? tail_live[TAIL_LATENCY-1] : capture_scratch;
     always @(posedge clk) begin
-        tail_we<=state==A_READ && staging && capture_pending;
+        scratch_q<=scratch_data;
+        capture_scratch<=!reset && state==A_READ && capture_pending;
+    end
+    always @(posedge clk) begin
+        tail_we<=state==A_READ && staging && capture_scratch;
         tail_wa<=tail_base+TAW'(read_capture);
-        tail_wd<=scratch_data;
+        tail_wd<=scratch_q;
         tail_ra<=tail_base+TAW'(state==T_READ ? component : read_issue);
         if (reset) begin
             tail_live<=0;
@@ -737,7 +789,7 @@ module seq_state_engine #(
             entry_offset <= offset_now;
             line_valid <= 0;
         end else if (state == A_READ && capture) begin
-            line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_data;
+            line_word[line_slot[LINE_BITS+WORD_SEL-1:0]] <= publishing ? tail_word : scratch_q;
             line_valid[line_slot[LINE_BITS+WORD_SEL-1:0]] <= 1'b1;
         end
     end
@@ -1048,7 +1100,7 @@ module seq_state_engine #(
                         filled <= 0;
                     end
                 end
-                // Present read addresses source..source+dim-1; capture one cycle later.
+                // Present read addresses source..source+dim-1; capture two cycles later.
                 A_READ: begin
                     if (capture) begin
                         read_capture <= read_capture + 1'b1;

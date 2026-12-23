@@ -152,6 +152,14 @@ module seq_state_engine_tb #(
     integer kbase [0:7], vbase [0:7], stride [0:7];
     reg [31:0] model [0:MEM_WORDS-1];
 
+    // Legality is valid from the second cycle an unpaged query is held still.
+    task automatic settle;
+        begin
+            @(negedge clk);
+            #1;
+        end
+    endtask
+
     task automatic configure(input integer l, input integer field, input [63:0] value, input expect_legal);
         begin
             @(negedge clk);
@@ -213,7 +221,7 @@ module seq_state_engine_tb #(
             @(negedge clk);
             query_layer = l;
             query_position = p;
-            #1;
+            settle();
             if (!append_legal) $fatal(1, "append unexpectedly illegal");
             append_key_source = ks;
             append_value_source = vs;
@@ -249,7 +257,7 @@ module seq_state_engine_tb #(
             query_layer = l;
             query_head = h;
             query_position = count;
-            #1;
+            settle();
             if (!attend_legal) $fatal(1, "attend unexpectedly illegal");
             if (attend_positions != n) $fatal(1, "attend positions %0d expected %0d", attend_positions, n);
             attend_start = 1;
@@ -286,7 +294,7 @@ module seq_state_engine_tb #(
         begin
             @(negedge clk);
             query_layer = l;
-            #1;
+            settle();
             if (!state_legal) $fatal(1, "STATE layer %0d not legal", l);
             case (which)
                 0: state_commit = 1;
@@ -303,7 +311,7 @@ module seq_state_engine_tb #(
         begin
             @(negedge clk);
             query_layer = l;
-            #1;
+            settle();
             if (!state_legal) $fatal(1, "STATE layer %0d not legal", l);
             state_write_start = 1;
             @(negedge clk);
@@ -376,7 +384,7 @@ module seq_state_engine_tb #(
         @(negedge clk);
         query_layer = 0;
         query_position = 1;
-        #1;
+        settle();
         if (attend_legal || append_legal) $fatal(1, "unconfigured layer accepted");
 
         // Layer 0: FULL, 3 heads, unaligned bases. Layer 1: WINDOW of 8, 2 heads.
@@ -389,17 +397,17 @@ module seq_state_engine_tb #(
         @(negedge clk);
         query_layer = 0;
         query_position = 40;
-        #1;
+        settle();
         if (append_legal) $fatal(1, "append beyond capacity accepted");
         query_position = 41;
-        #1;
+        settle();
         if (attend_legal) $fatal(1, "attend beyond capacity accepted");
         query_position = 0;
-        #1;
+        settle();
         if (attend_legal) $fatal(1, "empty attend accepted");
         query_position = 5;
         query_head = 3;
-        #1;
+        settle();
         if (attend_legal) $fatal(1, "attend head beyond kv heads accepted");
         query_head = 0;
 
@@ -420,12 +428,12 @@ module seq_state_engine_tb #(
         @(negedge clk);
         query_layer = 4;
         query_position = 1;
-        #1;
+        settle();
         if (append_legal || attend_legal) $fatal(1, "STATE layer accepted append/attend");
         setup_layer(5, 1, ATT_LANES, 2, 0, 24, 32'h38004, 0, 128);      // unaligned slot
         @(negedge clk);
         query_layer = 5;
-        #1;
+        settle();
         if (state_legal) $fatal(1, "unaligned STATE slot accepted");
         state_write(4, 1);
         state_pulse(4, 0);                // commit A

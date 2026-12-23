@@ -135,9 +135,11 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         end
     end
     // Table lookup: score read (ATT_LOAD), distance from the peak (x1), table
-    // address (x2, an issue like any other), probability (c_prob).
-    reg x1_valid, x2_valid, exp_wait;
-    reg [2:0] x1_q, x2_q;
+    // index (x2), table address (x3, an issue like any other), probability (c_prob).
+    reg x1_valid, x2_valid, x3_valid;
+    reg [1:0] exp_wait;
+    reg [2:0] x1_q, x2_q, x3_q;
+    reg [15:0] x3_index;
     reg [95:0] x2_distance;
     wire signed [71:0] stored_score=x1_q[0] ? odd_hold : even_hold;
     wire signed [95:0] score_hold={{24{stored_score[71]}},stored_score};
@@ -251,13 +253,16 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             d_index[dl] <= dl == 1 ? index : d_index[dl-1];
             d_lane[dl] <= dl == 1 ? lane : d_lane[dl-1];
             d_pair[dl] <= dl == 1 ? pair_index : d_pair[dl-1];
-            d_query[dl] <= dl == 1 ? x2_q : d_query[dl-1];
+            d_query[dl] <= dl == 1 ? x3_q : d_query[dl-1];
             d_kv[dl] <= dl == 1 ? kv_lanes : d_kv[dl-1];
         end
         x1_valid <= !pipe_kill && state == ATT_LOAD;
         x2_valid <= !pipe_kill && x1_valid;
         x1_q <= q_cursor;
         x2_q <= x1_q;
+        x3_valid <= !pipe_kill && x2_valid;
+        x3_q <= x2_q;
+        x3_index <= exponential_index(x2_distance);
         x2_distance <= peak[x1_q] - score_hold;
     end
     always @(posedge clk) begin
@@ -830,7 +835,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             ATT_DRAIN: if (!score_busy) n_state = ATT_LOAD;
             ATT_LOAD: if (q_cursor == last_q) n_state = ATT_EXP;
-            ATT_EXP: if (exp_wait) begin
+            ATT_EXP: if (exp_wait == 2'd2) begin
                 n_lane = 0;
                 n_state = ATT_ACCUM;
             end
@@ -875,7 +880,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     assign issue_kind[K_ADD] = state == ADD_WRITE;
     assign issue_kind[K_ACCUM] = state == ATT_ACCUM && !stall;
     assign issue_kind[K_ROPE1] = ROT == 1 && (state == ROPE_FIRST || state == ROPE_WRITE);
-    assign issue_kind[K_PROB] = x2_valid;
+    assign issue_kind[K_PROB] = x3_valid;
     // The scalar rotation issues two reads per element; the second one writes.
     reg [READ_LATENCY:1] d_second;
     always @(posedge clk) d_second <= {d_second[READ_LATENCY-1:1], state == ROPE_WRITE};
@@ -909,7 +914,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             ATT_ACCUM: request_b = spare + index * HEAD_SIZE + lane_offset;
             default: begin end
         endcase
-        if (x2_valid) base_read_c = table_addr + exponential_index(x2_distance);
+        if (x3_valid) base_read_c = table_addr + x3_index;
     end
     always @(posedge clk)
         for (ra = 0; ra < VLANES; ra = ra + 1) begin
@@ -1040,7 +1045,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 index <= n_index;
                 lane <= n_lane;
                 step_wait <= state == QSTEP ? step_wait + 1'b1 : 2'd0;
-                exp_wait <= state == ATT_EXP && !exp_wait;
+                exp_wait <= state == ATT_EXP ? exp_wait + 1'b1 : 2'd0;
                 if (c_rope_first) sum <= {{32{lane_ropeproduct[63]}}, lane_ropeproduct};
                 if (c_kind[K_PROB]) begin
                     prob[c_query]<=data_c;

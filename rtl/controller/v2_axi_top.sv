@@ -128,9 +128,10 @@ module v2_axi_top #(
                      GATHER_ADDRESS = 15, GATHER_ISSUE = 16;
 
     // ----- Registered command decode -----
-    // Two register stages separate the command port from every side effect:
+    // Three register stages separate the command port from every side effect:
     //   cmd       copy of the port, taken in the first cycle the command waits;
-    //   *_q       legality and derived operands of cmd, evaluated from cmd and
+    //   *_r       end addresses, sizes and table entries that cmd selects;
+    //   *_q       legality and derived operands, evaluated from cmd, *_r and
     //             the settled descriptor, bounds and running-maximum state.
     // command_ready is raised only once both hold the waiting command, so the
     // handshake, dispatch and all side effects still happen in one cycle and
@@ -142,9 +143,9 @@ module v2_axi_top #(
     // low then, which discards the evaluation, so a stale one cannot dispatch.
     reg [127:0] cmd;
     reg cmd_held, decoded;
-    // Some sequence legality takes more stages inside the sequence engine: a
-    // paged query one more cycle, an append or attend one more again, a
-    // SEQ_PREFETCH hint three. seq_age counts the
+    // Every command is held one cycle for *_r. Sequence legality takes more stages
+    // inside the engine: a paged query one more, an append or attend one more
+    // again, a SEQ_PREFETCH hint three in all. seq_age counts the
     // evaluation cycles of the waiting command and seq_settled gates `decoded`.
     reg [1:0] seq_age;
     wire seq_settled;
@@ -234,9 +235,20 @@ module v2_axi_top #(
     reg [5:0] requant_shift;
     reg [31:0] packed_word;
     wire signed [31:0] vector_value = rd_a0;          // legacy requantize (combinational read)
-    wire signed [31:0] argmax_value = rq_a0;          // argmax (one-cycle read latency)
-    wire argmax_update = (tile_offset == 0 && row == 0) || argmax_value > best_value[tile_slot];
-    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, row} : best_index[tile_slot];
+    // Argmax: read issue (row), registered value (arg_*), then one compare per
+    // cycle with the running maximum, which feeds only itself.
+    reg arg_issued, arg_read, arg_valid;
+    reg [15:0] arg_read_row, arg_row;
+    reg signed [31:0] argmax_value;
+    always @(posedge clk) begin
+        arg_read <= !reset && state == VECTOR_ARGMAX && !arg_issued;
+        arg_valid <= !reset && arg_read;
+        arg_read_row <= row;
+        arg_row <= arg_read_row;
+        argmax_value <= rq_a0;
+    end
+    wire argmax_update = (tile_offset == 0 && arg_row == 0) || argmax_value > best_value[tile_slot];
+    wire [31:0] winning_index = argmax_update ? tile_offset + {16'b0, arg_row} : best_index[tile_slot];
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
     generate if (LEGACY_OPS != 0) begin : legacy_requantize
@@ -329,23 +341,29 @@ module v2_axi_top #(
     wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats + stream_scale_beats;
     wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_tokens} * stream_stride;
     wire [31:0] stream_out_end = {16'b0, stream_out} + {24'b0, stream_tokens} * {16'b0, stream_rows};
+    reg [31:0] stream_beats_r, stream_act_end_r, stream_out_end_r;
+    always @(posedge clk) begin
+        stream_beats_r <= stream_beats;
+        stream_act_end_r <= stream_act_end;
+        stream_out_end_r <= stream_out_end;
+    end
     wire [31:0] stream_step_end = {16'b0, stream_step} + {24'b0, stream_tokens};
-    wire [63:0] stream_byte_end = {32'b0, stream_address} + {32'b0, stream_beats} * STREAM_BYTES;
+    wire [63:0] stream_byte_end = {32'b0, stream_address} + {32'b0, stream_beats_r} * STREAM_BYTES;
     wire stream_step_legal = !stream_scaled || (stream_step_end <= LOCAL_WORDS &&
-                        (stream_out_end <= {16'b0, stream_step} || {16'b0, stream_out} >= stream_step_end));
+                        (stream_out_end_r <= {16'b0, stream_step} || {16'b0, stream_out} >= stream_step_end));
     wire stream_legal = (stream_scaled || cmd[127:120] == 0) && stream_rows != 0 &&
                         stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS &&
                         stream_tokens != 0 && stream_tokens <= STREAM_TOKENS &&
                         stream_address % STREAM_BYTES == 0 &&
-                        stream_act_end <= LOCAL_WORDS && stream_out_end <= LOCAL_WORDS &&
-                        (stream_out_end <= stream_act || stream_out >= stream_act_end) &&
+                        stream_act_end_r <= LOCAL_WORDS && stream_out_end_r <= LOCAL_WORDS &&
+                        (stream_out_end_r <= stream_act || stream_out >= stream_act_end_r) &&
                         stream_step_legal && stream_byte_end <= 64'h1_0000_0000;
-    wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end > prefetch_start) ||
-                            ({16'b0, stream_out} < prefetch_end && stream_out_end > prefetch_start) ||
+    wire stream_conflicts = ({16'b0, stream_act} < prefetch_end && stream_act_end_r > prefetch_start) ||
+                            ({16'b0, stream_out} < prefetch_end && stream_out_end_r > prefetch_start) ||
                             (stream_scaled && {16'b0, stream_step} < prefetch_end &&
                              stream_step_end > prefetch_start);
 
-    // Registered legality (one evaluation cycle after cmd is captured).
+    // Registered legality (two evaluation cycles after cmd is captured).
     reg bypass_q, config_ok_q, dma_ok_q, gather_shape_q, stream_ok_q, snapshot_ok_q,
         gemv_ok_q, argmax_ok_q, requant_ok_q, transform_ok_q, seq_cfg_ok_q, seq_append_ok_q,
         seq_attend_ok_q, seq_hint_ok_q, slot_transfer_q, slot_control_q, page_ok_q;
@@ -604,7 +622,15 @@ module v2_axi_top #(
         endcase
     end
 
-    wire [31:0] transform_end = {16'b0, vector_output} + destination_words;
+    reg [31:0] transform_end, source_words_r, auxiliary_words_r, extra_words_r;
+    reg transform_shape_r;
+    always @(posedge clk) begin
+        transform_end <= {16'b0, vector_output} + destination_words;
+        source_words_r <= source_words;
+        auxiliary_words_r <= auxiliary_words;
+        extra_words_r <= extra_words;
+        transform_shape_r <= transform_shape;
+    end
     function automatic legal_source;
         input [15:0] address;
         input [31:0] words;
@@ -622,13 +648,13 @@ module v2_axi_top #(
                        (auxiliary < vector_output || auxiliary >= transform_end) &&
                        (auxiliary < vector_input || auxiliary >= vector_end));
     wire transform_legal = (LEGACY_OPS != 0 || is_scaled) && cmd[127:120] == 0 && (is_scaled_attention || exp_table == 0) &&
-                           transform_shape && vector_count != 0 && step_legal &&
+                           transform_shape_r && vector_count != 0 && step_legal &&
                            transform_end <= LOCAL_WORDS &&
                            // A residual consumes each lane before replacing that exact lane.
                            ((opcode == VECTOR_OP && transform_op == SCALED_RESIDUAL && vector_input == vector_output) ||
-                            legal_source(vector_input, source_words, vector_output, transform_end)) &&
-                           legal_source(auxiliary, auxiliary_words, vector_output, transform_end) &&
-                           legal_source(extra, extra_words, vector_output, transform_end) &&
+                            legal_source(vector_input, source_words_r, vector_output, transform_end)) &&
+                           legal_source(auxiliary, auxiliary_words_r, vector_output, transform_end) &&
+                           legal_source(extra, extra_words_r, vector_output, transform_end) &&
                            legal_source(exp_table, is_scaled_attention ? 32'd4097 : 32'd0, vector_output, transform_end);
 
     reg scaled_active;
@@ -748,8 +774,8 @@ module v2_axi_top #(
     wire seq_paged_query = (migration_op || tail_op || opcode==SEQ_COPY || is_seq_append || is_seq_attend) &&
                            seq_query_id != 0;
     assign seq_settled = opcode == SEQ_PREFETCH ? seq_age == 2'd3 :
-        is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 2'd2 : 2'd1) :
-        !seq_paged_query || seq_age != 2'd0;
+        is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 2'd3 : 2'd2) :
+        seq_age >= (seq_paged_query ? 2'd2 : 2'd1);
 
     seq_state_engine #(.DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS), .POS_BITS(SEQ_POS_BITS),
                        .TAIL_WORDS(SEQ_TAIL_WORDS), .TAIL_ULTRA(SCRATCH_ULTRA), .BLOCK_TOKENS(SEQ_BLOCK_TOKENS), .PID(SEQ_PID_BITS), .SID(SEQ_SID_BITS),
@@ -1104,24 +1130,21 @@ module v2_axi_top #(
 
     // ----- Scratch read ports -----
     // One-cycle-latency readers present the address for the data they consume
-    // in the NEXT cycle, so in IDLE the port already serves the command being
-    // dispatched (its first read). The scaled operations register their addresses
-    // and issue their first read after dispatch.
+    // in the NEXT cycle. In IDLE the port serves only the gather index of the
+    // command being dispatched; every other command issues its first read after
+    // dispatch, so no command decode reaches the scratch.
+    wire [15:0] slot_address = slot_ready ? slot_next : slot_cursor;
     reg [15:0] a0_address;
     always @* begin
         a0_address = gather_index_address;              // IDLE: gather index at dispatch
         case (state)
-            IDLE: if (is_stream)
-                    a0_address = stream_read_address;
-                else if (opcode == VECTOR_OP && transform_op == ARGMAX)
-                    a0_address = vector_input;
             STREAM_WAIT: a0_address = stream_read_address;
-            VECTOR_ARGMAX: a0_address = activation_base + row + 1'b1;    // next row's word
+            VECTOR_ARGMAX: a0_address = activation_base + row;
             VECTOR_REQUANTIZE: a0_address = activation_base + row;
             DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
             SEQ_ATTEND_WAIT: a0_address = scaled_read_a;
-            SLOT_WRITE: a0_address = slot_ready ? slot_next : slot_cursor;
+            SLOT_WRITE: a0_address = slot_address;
             SEQ_WAIT: a0_address = seq_scratch_address;
             default: begin end
         endcase
@@ -1131,7 +1154,7 @@ module v2_axi_top #(
     assign scratch_raddr[16*2*VECTOR_LANES +: 16] = scaled_active ? scaled_read_c : legacy_read_c;
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
-        assign scratch_raddr[16*gl +: 16] = state == SLOT_WRITE ? a0_address + gl : scaled_a_addresses[16*gl +: 16];
+        assign scratch_raddr[16*gl +: 16] = state == SLOT_WRITE ? slot_address + gl : scaled_a_addresses[16*gl +: 16];
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_b_addresses[16*gl +: 16];
         assign scratch_raddr[16*(2*VECTOR_LANES+gl) +: 16]=scaled_c_addresses[16*gl +: 16];
     end endgenerate
@@ -1173,7 +1196,7 @@ module v2_axi_top #(
         gather_shape_q <= gather_shape && (opcode != HEAD_GATHER ||
             (external_address % STREAM_BYTES == 0 && word_count % (STREAM_BYTES/4) == 0));
         stream_ok_q <= stream_legal;
-        stream_beats_q <= stream_beats;
+        stream_beats_q <= stream_beats_r;
         snapshot_ok_q <= snapshot_legal;
         gemv_ok_q <= gemv_legal;
         stride_q <= stride;
@@ -1367,6 +1390,7 @@ module v2_axi_top #(
                                 if (argmax_ok_q) begin
                                     tile_offset <= arg_offset;
                                     tile_slot <= arg_slot;
+                                    arg_issued <= 0;
                                     state <= VECTOR_ARGMAX;
                                 end else begin
                                     requant_multiplier <= cmd[102:72];
@@ -1469,18 +1493,18 @@ module v2_axi_top #(
                     end
                 end
                 VECTOR_ARGMAX: begin
-                    if (argmax_update) begin
+                    if (row + 1'b1 == rows) arg_issued <= 1;
+                    else row <= row + 1'b1;
+                    if (arg_valid && argmax_update) begin
                         best_value[tile_slot] <= argmax_value;
                         best_index[tile_slot] <= winning_index;
                     end
-                    if (row + 1'b1 == rows) begin
+                    if (arg_valid && arg_row + 1'b1 == rows) begin
                         fw_valid[0] <= 1'b1;
                         fw_addr[0] <= output_base;
                         fw_data[0] <= winning_index;
                         next_offset[tile_slot] <= tile_offset + {16'b0, rows};
                         finish_command(1'b0);
-                    end else begin
-                        row <= row + 1'b1;
                     end
                 end
                 VECTOR_REQUANTIZE: begin
