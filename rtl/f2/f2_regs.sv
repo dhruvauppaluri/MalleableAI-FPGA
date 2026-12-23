@@ -121,45 +121,68 @@ module f2_regs #(
         end
     end
 
-    // Read: address, then the selected word one cycle later.
-    reg read_q;
+    // Read: address, one word from each group of eight, then the group. The high
+    // half of a 48-bit count is kept from the cycle that read its low half.
+    reg read_q, read_select;
     reg [7:0] read_at;
-    assign s_arready = !read_q && !s_rvalid;
+    reg [31:0] group [0:2];
+    // Fault bits clear one cycle after the core enters reset, so report it then.
+    reg reset_settled;
+    assign s_arready = !read_q && !read_select && !s_rvalid;
     always @(posedge clk) begin
+        reset_settled <= core_reset;
         if (s_arvalid && s_arready) read_at <= s_araddr[9:2];
         if (read_q) begin
-            s_rdata <= 0;
+            case (read_at[2:0])
+                3'd0: group[0] <= 32'h4d4c4132;
+                3'd1: group[0] <= 32'd1;
+                3'd2: group[0] <= SHAPE;
+                3'd3: group[0] <= SCRATCH;
+                3'd4: group[0] <= link_test;
+                3'd5: group[0] <= {30'd0, reset_force, reset_request};
+                3'd6: group[0] <= {25'd0, |port_seen, range_seen, command_error, memory_open,
+                                   fault_seen, core_reset && reset_settled, hbm_ready};
+                3'd7: group[0] <= {16'd0, failed_tag, last_tag};
+            endcase
+            case (read_at[2:0])
+                3'd0: group[1] <= ring_base[31:0];
+                3'd1: group[1] <= {30'd0, ring_base[33:32]};
+                3'd2: group[1] <= 32'(producer);
+                3'd3: group[1] <= 32'(consumer);
+                3'd4: group[1] <= completions;
+                3'd5: group[1] <= syncs;
+                3'd6: group[1] <= 32'(port_seen);
+                default: group[1] <= 0;
+            endcase
+            case (read_at[2:0])
+                3'd0: group[2] <= cycles[31:0];
+                3'd2: group[2] <= doorbell[31:0];
+                3'd4: group[2] <= 32'(stamp_index);
+                3'd5: group[2] <= stamp_q[31:0];
+                3'd1, 3'd3, 3'd6: group[2] <= high_half;
+                default: group[2] <= 0;
+            endcase
             case (read_at)
-                8'h00: s_rdata <= 32'h4d4c4132;
-                8'h01: s_rdata <= 32'd1;
-                8'h02: s_rdata <= SHAPE;
-                8'h03: s_rdata <= SCRATCH;
-                8'h04: s_rdata <= link_test;
-                8'h05: s_rdata <= {30'd0, reset_force, reset_request};
-                8'h06: s_rdata <= {25'd0, |port_seen, range_seen, command_error, memory_open,
-                                   fault_seen, core_reset, hbm_ready};
-                8'h07: s_rdata <= {16'd0, failed_tag, last_tag};
-                8'h08: s_rdata <= ring_base[31:0];
-                8'h09: s_rdata <= {30'd0, ring_base[33:32]};
-                8'h0a: s_rdata <= 32'(producer);
-                8'h0b: s_rdata <= 32'(consumer);
-                8'h0c: s_rdata <= completions;
-                8'h0d: s_rdata <= syncs;
-                8'h0e: s_rdata <= 32'(port_seen);
-                8'h10: begin s_rdata <= cycles[31:0]; high_half <= 32'(cycles[47:32]); end
-                8'h12: begin s_rdata <= doorbell[31:0]; high_half <= 32'(doorbell[47:32]); end
-                8'h14: s_rdata <= 32'(stamp_index);
-                8'h15: begin s_rdata <= stamp_q[31:0]; high_half <= 32'(stamp_q[47:32]); end
-                8'h11, 8'h13, 8'h16: s_rdata <= high_half;
+                8'h10: high_half <= 32'(cycles[47:32]);
+                8'h12: high_half <= 32'(doorbell[47:32]);
+                8'h15: high_half <= 32'(stamp_q[47:32]);
                 default: ;
             endcase
         end
+        if (read_select) case (read_at[7:3])
+            5'd0: s_rdata <= group[0];
+            5'd1: s_rdata <= group[1];
+            5'd2: s_rdata <= group[2];
+            default: s_rdata <= 0;
+        endcase
         if (reset) begin
             read_q <= 0;
+            read_select <= 0;
             s_rvalid <= 0;
         end else begin
             read_q <= s_arvalid && s_arready;
-            if (read_q) s_rvalid <= 1;
+            read_select <= read_q;
+            if (read_select) s_rvalid <= 1;
             else if (s_rready) s_rvalid <= 0;
         end
     end

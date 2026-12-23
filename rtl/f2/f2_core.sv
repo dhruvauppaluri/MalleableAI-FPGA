@@ -201,15 +201,15 @@ module f2_core #(
     wire [ID_BITS+514:0] h_r;
     wire h_awvalid, h_awready, h_wvalid, h_wready, h_bvalid, h_bready;
     wire h_arvalid, h_arready, h_rvalid, h_rready;
-    axi_slice #(AX) pcis_aw (.clk(clk), .reset(memory_reset), .s_valid(pcis_awvalid), .s_ready(pcis_awready),
+    axi_slices #(AX) pcis_aw (.clk(clk), .reset(memory_reset), .s_valid(pcis_awvalid), .s_ready(pcis_awready),
         .s_data({pcis_awid, pcis_awlen, pcis_awaddr}), .m_valid(h_awvalid), .m_ready(h_awready), .m_data(h_aw));
-    axi_slice #(577) pcis_w (.clk(clk), .reset(memory_reset), .s_valid(pcis_wvalid), .s_ready(pcis_wready),
+    axi_slices #(577) pcis_w (.clk(clk), .reset(memory_reset), .s_valid(pcis_wvalid), .s_ready(pcis_wready),
         .s_data({pcis_wlast, pcis_wstrb, pcis_wdata}), .m_valid(h_wvalid), .m_ready(h_wready), .m_data(h_w));
-    axi_slice #(ID_BITS+2) pcis_b (.clk(clk), .reset(memory_reset), .s_valid(h_bvalid), .s_ready(h_bready),
+    axi_slices #(ID_BITS+2) pcis_b (.clk(clk), .reset(memory_reset), .s_valid(h_bvalid), .s_ready(h_bready),
         .s_data(h_b), .m_valid(pcis_bvalid), .m_ready(pcis_bready), .m_data({pcis_bid, pcis_bresp}));
-    axi_slice #(AX) pcis_ar (.clk(clk), .reset(memory_reset), .s_valid(pcis_arvalid), .s_ready(pcis_arready),
+    axi_slices #(AX) pcis_ar (.clk(clk), .reset(memory_reset), .s_valid(pcis_arvalid), .s_ready(pcis_arready),
         .s_data({pcis_arid, pcis_arlen, pcis_araddr}), .m_valid(h_arvalid), .m_ready(h_arready), .m_data(h_ar));
-    axi_slice #(ID_BITS+515) pcis_r (.clk(clk), .reset(memory_reset), .s_valid(h_rvalid), .s_ready(h_rready),
+    axi_slices #(ID_BITS+515) pcis_r (.clk(clk), .reset(memory_reset), .s_valid(h_rvalid), .s_ready(h_rready),
         .s_data(h_r), .m_valid(pcis_rvalid), .m_ready(pcis_rready),
         .m_data({pcis_rid, pcis_rresp, pcis_rlast, pcis_rdata}));
 
@@ -236,13 +236,28 @@ module f2_core #(
     wire command_valid, command_ready, completion_valid, completion_ready, completion_error;
     wire [127:0] command;
     wire [7:0] completion_tag;
+    // The registers sit near the core and the shell's port is at the edge of the device.
+    wire [31:0] o_awaddr, o_wdata, o_araddr, o_rdata;
+    wire [3:0] o_wstrb;
+    wire [1:0] o_bresp, o_rresp;
+    wire o_awvalid, o_awready, o_wvalid, o_wready, o_bvalid, o_bready, o_arvalid, o_arready, o_rvalid, o_rready;
+    axi_slices #(32) ocl_aw (.clk(clk), .reset(reset), .s_valid(ocl_awvalid), .s_ready(ocl_awready),
+        .s_data(ocl_awaddr), .m_valid(o_awvalid), .m_ready(o_awready), .m_data(o_awaddr));
+    axi_slices #(36) ocl_w (.clk(clk), .reset(reset), .s_valid(ocl_wvalid), .s_ready(ocl_wready),
+        .s_data({ocl_wstrb, ocl_wdata}), .m_valid(o_wvalid), .m_ready(o_wready), .m_data({o_wstrb, o_wdata}));
+    axi_slices #(2) ocl_b (.clk(clk), .reset(reset), .s_valid(o_bvalid), .s_ready(o_bready),
+        .s_data(o_bresp), .m_valid(ocl_bvalid), .m_ready(ocl_bready), .m_data(ocl_bresp));
+    axi_slices #(32) ocl_ar (.clk(clk), .reset(reset), .s_valid(ocl_arvalid), .s_ready(ocl_arready),
+        .s_data(ocl_araddr), .m_valid(o_arvalid), .m_ready(o_arready), .m_data(o_araddr));
+    axi_slices #(34) ocl_r (.clk(clk), .reset(reset), .s_valid(o_rvalid), .s_ready(o_rready),
+        .s_data({o_rresp, o_rdata}), .m_valid(ocl_rvalid), .m_ready(ocl_rready), .m_data({ocl_rresp, ocl_rdata}));
     f2_regs #(.LG(RING_LG), .PORTS(PORTS), .SHAPE(SHAPE), .SCRATCH(LOCAL_WORDS)) regs (
         .clk(clk), .reset(reset),
-        .s_awaddr(ocl_awaddr), .s_awvalid(ocl_awvalid), .s_awready(ocl_awready), .s_wdata(ocl_wdata),
-        .s_wstrb(ocl_wstrb), .s_wvalid(ocl_wvalid), .s_wready(ocl_wready), .s_bresp(ocl_bresp),
-        .s_bvalid(ocl_bvalid), .s_bready(ocl_bready), .s_araddr(ocl_araddr), .s_arvalid(ocl_arvalid),
-        .s_arready(ocl_arready), .s_rdata(ocl_rdata), .s_rresp(ocl_rresp), .s_rvalid(ocl_rvalid),
-        .s_rready(ocl_rready),
+        .s_awaddr(o_awaddr), .s_awvalid(o_awvalid), .s_awready(o_awready), .s_wdata(o_wdata),
+        .s_wstrb(o_wstrb), .s_wvalid(o_wvalid), .s_wready(o_wready), .s_bresp(o_bresp),
+        .s_bvalid(o_bvalid), .s_bready(o_bready), .s_araddr(o_araddr), .s_arvalid(o_arvalid),
+        .s_arready(o_arready), .s_rdata(o_rdata), .s_rresp(o_rresp), .s_rvalid(o_rvalid),
+        .s_rready(o_rready),
         .reset_request(reset_request), .reset_force(reset_force), .ring_base(ring_base), .producer(producer),
         .hbm_ready(!memory_reset), .core_reset(core_reset), .ring_fault(ring_fault), .memory_open(memory_open),
         .consumer(consumer), .completed(completion_valid && completion_ready), .completed_error(completion_error),
