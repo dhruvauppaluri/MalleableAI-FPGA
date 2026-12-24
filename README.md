@@ -58,7 +58,7 @@ token rereads all of the model's weights. So the design tries to get more than o
 | The guesser on the chip, with copied guesses | 474.7 |
 | Always wrong | 296.2 |
 
-With good, bad and random guesses, 1,434 runs in a row gave 230,069 tokens, every one correct, and the speed of a text moved by at
+With good, bad and random guesses, 1,434 runs gave 230,069 tokens, every one correct, and the speed of a text moved by at
 most 0.16% over 15 minutes ([details](docs/v2/evidence/final-guesser-20261224/README.md#stress-test)).
 
 ## Limits
