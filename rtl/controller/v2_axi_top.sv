@@ -306,7 +306,7 @@ module v2_axi_top #(
     reg [3:0] arg_four_on;
     reg [1:0] arg_two_on;
     reg [2:0] arg_four_lane [0:3], arg_two_lane [0:1];
-    reg [31:0] arg_index;
+    reg [31:0] arg_index, arg_base;
     wire arg_valid = arg_flow[3];
     wire arg_last = arg_final[3];
     reg arg_start;
@@ -338,7 +338,8 @@ module v2_axi_top #(
         end
         arg_upper = arg_two_on[1] && arg_two[1] > arg_two[0];
         argmax_value <= arg_upper ? arg_two[1] : arg_two[0];
-        arg_index <= tile_offset + 32'(arg_rows[2]) + 32'(arg_upper ? arg_two_lane[1] : arg_two_lane[0]);
+        arg_base <= tile_offset + 32'(arg_rows[1]);
+        arg_index <= arg_upper ? arg_base + 32'(arg_two_lane[1]) : arg_base + 32'(arg_two_lane[0]);
         arg_start <= tile_offset == 0 && arg_rows[2] == 0;
     end
     // The slot's maximum so far is copied here until the first value arrives, and the

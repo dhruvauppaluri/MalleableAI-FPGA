@@ -376,15 +376,17 @@ module kv8_unit #(
         reg signed [17:0] rounded [0:LANES-1];     // on its own, so that only wires lead to the multipliers' inputs
         reg signed [17:0] aligned [0:HEAD_DIM-1];
         reg signed [19:0] twice_up;
+        reg [ROWS-1:0] align_row;                  // the row in `rounded`, decoded a cycle ahead
         integer r, c;
         always @(posedge clk) begin
+            for (r = 0; r < ROWS; r = r + 1) align_row[r] <= !reset && a_align[1] && 32'(a_index[1]) == r;
             for (r = 0; r < LANES; r = r + 1) begin
                 twice[r] <= 19'($signed({wide[r], 1'b0}) >>> drop);
                 twice_up = 20'(twice[r]) + 20'sd1;
                 rounded[r] <= 18'(twice_up >>> 1);
             end
             for (c = 0; c < HEAD_DIM; c = c + 1)
-                if (a_align[2] && 32'(a_index[2]) == c / LANES) aligned[c] <= rounded[c % LANES];
+                if (align_row[c / LANES]) aligned[c] <= rounded[c % LANES];
         end
 
         // Scores.

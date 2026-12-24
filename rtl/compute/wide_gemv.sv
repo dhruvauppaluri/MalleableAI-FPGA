@@ -760,6 +760,14 @@ module wide_slice #(
     reg planned;
     wire take = rvalid;
     wire [4:0] to_edge = 5'd16 - {1'b0, next[3:0]};
+    // The sizes stand still from the cycle before `fetch`; a copy in every slice shortens their way.
+    (* keep = "true" *) reg [28:0] base_q, exact_base_q;
+    (* keep = "true" *) reg [31:0] beats_q;
+    always @(posedge clk) begin
+        base_q <= base;
+        beats_q <= beats;
+        exact_base_q <= exact_base;
+    end
     // At most one address every other cycle, so the port's ready steers nothing else.
     wire issue = planned && !stop_q && !clear_q && !arvalid && open != 6'd63 &&
                  promised <= (FB+1)'(FIFO_BEATS - 16);
@@ -780,7 +788,7 @@ module wide_slice #(
         always @(posedge clk) begin
             asking_q <= asking;
             if (asking_q[POSITION_BITS]) waiting[ask_tail] <= asking_q[POSITION_BITS-1:0];
-            if (!ready || plan_asked) beat <= exact_base + 29'({waiting[ask_head], 1'b0});
+            if (!ready || plan_asked) beat <= exact_base_q + 29'({waiting[ask_head], 1'b0});
             if (reset_q || clear_q) begin
                 ask_head <= 0;
                 ask_tail <= 0;
@@ -808,8 +816,8 @@ module wide_slice #(
             promised <= 0;
         end else begin
             if (fetch_q) begin
-                next <= base;
-                left <= beats;
+                next <= base_q;
+                left <= beats_q;
                 planned <= 0;
             end else if (issue) begin
                 next <= next + 29'(burst);
