@@ -400,7 +400,8 @@ module f2_core #(
                  .STREAM_BYTES(STREAM_BYTES), .STREAM_TOKENS(INPUTS), .WIDE_PORTS(PORTS), .VECTOR_LANES(VECTOR_LANES),
                  .SCRATCH_BANKS(VECTOR_LANES > 8 ? VECTOR_LANES : 8), .LEGACY_OPS(0),
                  .SCRATCH_ULTRA(SCRATCH_ULTRA), .SEQ_LAYERS(SEQ_LAYERS), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .SIDES(SIDES), .BATCHED(BATCHED), .PICK(PICK),
-                 .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST)) core (
+                 .HBM_LANES(HBM_LANES), .LANE_STRIPE(4096), .LANE_MAX_BURST(CORE_MAX_BURST),
+                 .NARROW_WRITES(1)) core (
         .clk(clk), .reset(core_reset),
         .command_valid(command_valid), .command_ready(command_ready), .command(command),
         .completion_valid(completion_valid), .completion_ready(completion_ready),
@@ -436,7 +437,7 @@ module f2_core #(
         .m_bready(p_bready[WORD]));
 
     generate for (g = 0; g < L; g = g + 1) begin : lane
-        axi_lane_adapter #(.NARROW_BYTES(32), .RATIO(RATIO), .ADDR_BITS(34), .QUEUE(8)) adapter (
+        axi_lane_adapter #(.NARROW_BYTES(32), .RATIO(RATIO), .ADDR_BITS(34), .QUEUE(8), .NARROW_WRITES(1)) adapter (
             .clk(clk), .reset(core_reset),
             .s_araddr(l_araddr[34*g +: 34]), .s_arlen(l_arlen[8*g +: 8]), .s_arvalid(l_arvalid[g]),
             .s_arready(l_arready[g]), .s_rdata(l_rdata[8*STREAM_BYTES*g +: 8*STREAM_BYTES]),

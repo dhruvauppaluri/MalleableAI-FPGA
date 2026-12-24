@@ -14,7 +14,9 @@
 //
 // Writes: each wide burst of up to 16/RATIO beats becomes one AXI3 burst,
 // lowest part first, with the strobes split accordingly; B is passed back. AXI3
-// write interleaving is never used.
+// write interleaving is never used. With NARROW_WRITES the address still counts wide
+// beats, but the data comes as RATIO narrow beats for each, cut where it is made: a wide
+// bus to every lane would only fill the wiring above the HBM.
 //
 // Both sides use one clock. The F2 shell runs the HBM ports at the 250 MHz core
 // clock (ADR-0017); a faster port clock needs a converter after this adapter.
@@ -22,7 +24,8 @@ module axi_lane_adapter #(
     parameter integer NARROW_BYTES = 32,
     parameter integer RATIO = 2,
     parameter integer ADDR_BITS = 34,
-    parameter integer QUEUE = 8
+    parameter integer QUEUE = 8,
+    parameter integer NARROW_WRITES = 0            // W arrives in narrow beats already, in the low bits
 ) (
     input wire clk,
     input wire reset,
@@ -80,6 +83,7 @@ module axi_lane_adapter #(
     localparam integer QPTR = $clog2(QUEUE);
     localparam integer PB = RATIO > 1 ? $clog2(RATIO) : 1;
     localparam [PB-1:0] LAST_PART = PB'(RATIO - 1);
+    localparam [PB-1:0] LAST_WRITE = NARROW_WRITES != 0 ? '0 : LAST_PART;
     initial if (RATIO != 1 && RATIO != 2 && RATIO != 4) $fatal(1, "RATIO must be 1, 2 or 4");
     assign m_arsize = $clog2(NARROW_BYTES);
     assign m_arburst = 2'b01;
@@ -123,29 +127,19 @@ module axi_lane_adapter #(
     end
 
     // ----- Read: pack narrow beats into wide beats -----
+    // Each narrow beat goes straight to its place in the output register, which is valid
+    // for the cycle after the last one: no second copy of the wide beat.
     reg [PB-1:0] part;                             // narrow beats held of the next wide beat
-    reg [8*RATIO*NARROW_BYTES-1:0] held;
-    reg [1:0] held_resp;
     reg [8:0] wide_done;                           // wide beats delivered of the head burst
-    // Ready for a narrow beat unless it completes a wide beat with nowhere to go.
-    assign m_rready = part != LAST_PART || !s_rvalid || s_rready;
+    assign m_rready = !s_rvalid || s_rready;
     wire narrow_beat = m_rvalid && m_rready;
     wire wide_beat = narrow_beat && part == LAST_PART;
-    reg [8*RATIO*NARROW_BYTES-1:0] packed_beat;
-    always @* begin
-        packed_beat = held;
-        packed_beat[part*8*NARROW_BYTES +: 8*NARROW_BYTES] = m_rdata;
-    end
     always @(posedge clk) begin
         if (narrow_beat) begin
-            held <= packed_beat;
-            held_resp <= part == 0 ? m_rresp : held_resp | m_rresp;
+            s_rdata[part*8*NARROW_BYTES +: 8*NARROW_BYTES] <= m_rdata;
+            s_rresp <= part == 0 ? m_rresp : s_rresp | m_rresp;
         end
-        if (wide_beat) begin
-            s_rdata <= packed_beat;
-            s_rresp <= part == 0 ? m_rresp : held_resp | m_rresp;
-            s_rlast <= wide_done + 1'b1 == wide_q[q_head];
-        end
+        if (wide_beat) s_rlast <= wide_done + 1'b1 == wide_q[q_head];
         if (reset) begin
             part <= 0;
             s_rvalid <= 0;
@@ -204,13 +198,13 @@ module axi_lane_adapter #(
     assign m_wvalid = s_wvalid && aw_busy && !wait_b;
     assign m_wdata = s_wdata[w_part*8*NARROW_BYTES +: 8*NARROW_BYTES];
     assign m_wstrb = s_wstrb[w_part*NARROW_BYTES +: NARROW_BYTES];
-    assign m_wlast = w_part == LAST_PART && s_wlast;
-    assign s_wready = aw_busy && !wait_b && m_wready && w_part == LAST_PART;
+    assign m_wlast = w_part == LAST_WRITE && s_wlast;
+    assign s_wready = aw_busy && !wait_b && m_wready && w_part == LAST_WRITE;
     always @(posedge clk) begin
         if (reset)
             w_part <= 0;
         else if (m_wvalid && m_wready)
-            w_part <= w_part == LAST_PART ? '0 : w_part + 1'b1;
+            w_part <= w_part == LAST_WRITE ? '0 : w_part + 1'b1;
     end
     assign s_bvalid = m_bvalid;
     assign s_bresp = m_bresp;
@@ -258,18 +252,21 @@ module axi_lane_adapter #(
                 if (m_awready) address_pending <= 0;
             end
             if (s_wvalid && write_left != 0)
-                assume (s_wlast == (write_left <= RATIO));
+                assume (s_wlast == (write_left <= (NARROW_WRITES != 0 ? 1 : RATIO)));
             if (m_wvalid) begin
                 assert (write_left != 0);
                 assert (m_wlast == (write_left == 1));
             end
-            assert ((s_wready && s_wvalid) == (m_wvalid && m_wready && write_phase == RATIO - 1));
+            assert ((s_wready && s_wvalid) == (m_wvalid && m_wready &&
+                    (NARROW_WRITES != 0 || write_phase == RATIO - 1)));
+            if (NARROW_WRITES != 0 && m_wvalid)
+                assert (m_wdata == s_wdata[8*NARROW_BYTES-1:0] && m_wstrb == s_wstrb[NARROW_BYTES-1:0]);
             if (m_wvalid && m_wready) begin
                 write_left <= write_left - 1;
                 sent <= sent_next;
                 sent_mask <= sent_mask_next;
                 write_phase <= write_phase == RATIO - 1 ? 0 : write_phase + 1;
-                if (write_phase == RATIO - 1) begin
+                if (NARROW_WRITES == 0 && write_phase == RATIO - 1) begin
                     assert (sent_next == s_wdata);
                     assert (sent_mask_next == s_wstrb);
                 end

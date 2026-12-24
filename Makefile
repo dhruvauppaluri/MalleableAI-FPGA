@@ -549,6 +549,7 @@ formal-v2-lanes: formal-v2-multi | $(BUILD_DIR)
 		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 1' \
 		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 2' \
 		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 4' \
+		'axi_lane_adapter -set QUEUE 4 -set NARROW_BYTES 4 -set RATIO 4 -set NARROW_WRITES 1' \
 		'hbm_striped_reader -set LANES 2 -set DATA_BYTES 4 -set STRIPE_BYTES 8 -set MAX_BURST 2 -set OUTSTANDING 1 -set ORDER_DEPTH 4 -set LANE_FIFO 4'; do \
 		set -- $$config; top=$$1; shift; \
 		$(YOSYS) -q -l $(BUILD_DIR)/formal-$$top.log -p "read_verilog -formal -D SYNTHESIS -sv rtl/memory/$$top.sv; chparam -set ADDR_BITS 16 $$* $$top; prep -top $$top; memory_map; opt; async2sync; chformal -lower; sat -seq 10 -set-at 1 reset 1 -set-assumes -prove-asserts -verify" || exit 1; \

@@ -252,6 +252,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [31:0] m1_a [0:VLANES-1], m1_b [0:VLANES-1], m1_b2 [0:VLANES-1];
     reg [31:0] m1_abs [0:VLANES-1];
     reg signed [63:0] m2_p [0:VLANES-1], m2_p2 [0:VLANES-1];
+    reg [31:0] m1_tree [0:VLANES-1];
     reg [31:0] m1_quarter [0:3], m2_quarter [0:3], m2_half [0:1], mh_half [0:1], m3_abs_max;
     wire [31:0] e_half [0:1];
     reg m3_max;
@@ -298,16 +299,25 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [1:0] m3_pair;
     reg [SCORE_BITS+1:0] m3_address;
     reg signed [95:0] m3_sum, m3_sum2;
-    integer ml, mc;
+    integer ml, mc, mw;
     always @* begin
+        // The largest value of each quarter, as a tree: comparing the lanes one after the
+        // other was the deepest logic of the design.
+        for (mc = 0; mc < VLANES; mc = mc + 1) begin
+            m1_tree[mc] = 32'd0;
+            if (m1_valid[mc]) m1_tree[mc] = m1_abs[mc];
+        end
+        for (mw = VLANES / 2; mw >= 4; mw = mw / 2)
+            for (mc = 0; mc < mw; mc = mc + 1)
+                m1_tree[mc] = m1_tree[2*mc] > m1_tree[2*mc+1] ? m1_tree[2*mc] : m1_tree[2*mc+1];
         for (mc = 0; mc < 4; mc = mc + 1) m1_quarter[mc] = 0;
+        for (mc = 0; mc < 4 && mc < VLANES; mc = mc + 1) m1_quarter[VLANES < 4 ? 4*mc/VLANES : mc] = m1_tree[mc];
         for (mc = 0; mc < 2; mc = mc + 1) begin
             m2_sum[mc] = 0;
             m2_sum2[mc] = 0;
             m2_half[mc] = m2_quarter[2*mc] > m2_quarter[2*mc+1] ? m2_quarter[2*mc] : m2_quarter[2*mc+1];
         end
         for (mc = 0; mc < VLANES; mc = mc + 1) begin
-            if (m1_valid[mc] && m1_abs[mc] > m1_quarter[4*mc/VLANES]) m1_quarter[4*mc/VLANES] = m1_abs[mc];
             m2_sum[2*mc/VLANES] = m2_sum[2*mc/VLANES] + {{32{m2_p[mc][63]}}, m2_p[mc]};
             m2_sum2[2*mc/VLANES] = m2_sum2[2*mc/VLANES] + {{32{m2_p2[mc][63]}}, m2_p2[mc]};
         end

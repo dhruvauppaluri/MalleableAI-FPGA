@@ -59,7 +59,10 @@ module v2_axi_top #(
     parameter integer HBM_LANES = 1,
     parameter integer LANE_STRIPE = 4096,
     parameter integer LANE_MAX_BURST = 128,
-    parameter integer LANE_LOCAL_ADDRESSING = 0
+    parameter integer LANE_LOCAL_ADDRESSING = 0,
+    // Write data leaves in 32-byte pieces, STREAM_BYTES/32 for each beat of the address, in
+    // the low bits of hbm_wdata and hbm_wstrb.
+    parameter integer NARROW_WRITES = 0
 ) (
     input wire clk,
     input wire reset,
@@ -1197,6 +1200,38 @@ module v2_axi_top #(
     wire [HBM_LANES*STREAM_BYTES-1:0] lane_wstrb;
     wire [HBM_LANES-1:0] lane_arvalid, lane_arready, lane_awvalid, lane_awready, lane_wlast, lane_wvalid,
                          lane_wready, lane_bvalid, lane_bready;
+    // The engine writes one beat at a time, to one lane. With NARROW_WRITES the beat is cut
+    // into pieces of 32 bytes here and one narrow bus goes to all lanes; the HBM port takes
+    // 32 bytes a cycle in any case. The engine holds its address until the response.
+    localparam integer WRITE_BYTES = 32, PIECES = STREAM_BYTES / WRITE_BYTES;
+    localparam integer PIECE_LG = PIECES > 1 ? $clog2(PIECES) : 1, LANE_LG = HBM_LANES > 1 ? $clog2(HBM_LANES) : 1;
+    localparam integer NW = 9*WRITE_BYTES + 1;
+    wire cut_valid, fabric_wready;
+    wire [LANE_LG-1:0] cut_lane;
+    wire [NW-1:0] cut_data;
+    wire [HBM_LANES-1:0] cut_ready;
+    generate if (NARROW_WRITES != 0) begin : cut
+        initial if (STREAM_BYTES % WRITE_BYTES != 0) $fatal(1, "NARROW_WRITES needs whole 32-byte pieces");
+        reg [PIECE_LG-1:0] piece;
+        wire taken;
+        wire last_piece = piece == PIECE_LG'(PIECES - 1);
+        wire [LANE_LG-1:0] lane = HBM_LANES > 1 ? seq_awaddr[$clog2(LANE_STRIPE) +: LANE_LG] : 1'b0;
+        assign seq_wready = taken && last_piece;
+        always @(posedge clk)
+            if (reset) piece <= 0;
+            else if (seq_wvalid && taken) piece <= last_piece ? '0 : piece + 1'b1;
+        axi_slices #(.W(LANE_LG+NW), .STAGES(2)) bus (.clk(clk), .reset(reset),
+            .s_valid(seq_wvalid), .s_ready(taken),
+            .s_data({lane, seq_wlast && last_piece, seq_wstrb[piece*WRITE_BYTES +: WRITE_BYTES],
+                     seq_wdata[piece*8*WRITE_BYTES +: 8*WRITE_BYTES]}),
+            .m_valid(cut_valid), .m_ready(cut_ready[cut_lane]), .m_data({cut_lane, cut_data}));
+    end else begin : no_cut
+        assign seq_wready = fabric_wready;
+        assign cut_valid = 1'b0;
+        assign cut_lane = '0;
+        assign cut_data = '0;
+        assign cut_ready = '0;
+    end endgenerate
     genvar pl;
     generate for (pl = 0; pl < HBM_LANES; pl = pl + 1) begin : lane_port
         axi_slice #(.W(ADDR_BITS+13)) ar (.clk(clk), .reset(reset),
@@ -1209,11 +1244,24 @@ module v2_axi_top #(
             .s_data({lane_awaddr[pl*ADDR_BITS +: ADDR_BITS], lane_awlen[8*pl +: 8], lane_awsize[3*pl +: 3], lane_awburst[2*pl +: 2]}),
             .m_valid(hbm_awvalid[pl]), .m_ready(hbm_awready[pl]),
             .m_data({hbm_awaddr[pl*ADDR_BITS +: ADDR_BITS], hbm_awlen[8*pl +: 8], hbm_awsize[3*pl +: 3], hbm_awburst[2*pl +: 2]}));
-        axi_slices #(.W(9*STREAM_BYTES+1), .STAGES(3)) w (.clk(clk), .reset(reset),
-            .s_valid(lane_wvalid[pl]), .s_ready(lane_wready[pl]),
-            .s_data({lane_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], lane_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], lane_wlast[pl]}),
-            .m_valid(hbm_wvalid[pl]), .m_ready(hbm_wready[pl]),
-            .m_data({hbm_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], hbm_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], hbm_wlast[pl]}));
+        if (NARROW_WRITES == 0) begin : wide_w
+            axi_slices #(.W(9*STREAM_BYTES+1), .STAGES(3)) w (.clk(clk), .reset(reset),
+                .s_valid(lane_wvalid[pl]), .s_ready(lane_wready[pl]),
+                .s_data({lane_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], lane_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], lane_wlast[pl]}),
+                .m_valid(hbm_wvalid[pl]), .m_ready(hbm_wready[pl]),
+                .m_data({hbm_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], hbm_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], hbm_wlast[pl]}));
+        end else begin : narrow_w
+            axi_slices #(.W(NW), .STAGES(2)) w (.clk(clk), .reset(reset),
+                .s_valid(cut_valid && cut_lane == LANE_LG'(pl)), .s_ready(cut_ready[pl]), .s_data(cut_data),
+                .m_valid(hbm_wvalid[pl]), .m_ready(hbm_wready[pl]),
+                .m_data({hbm_wlast[pl], hbm_wstrb[pl*STREAM_BYTES +: WRITE_BYTES],
+                         hbm_wdata[pl*8*STREAM_BYTES +: 8*WRITE_BYTES]}));
+            if (STREAM_BYTES > WRITE_BYTES) begin : unused
+                assign hbm_wdata[pl*8*STREAM_BYTES + 8*WRITE_BYTES +: 8*(STREAM_BYTES-WRITE_BYTES)] = '0;
+                assign hbm_wstrb[pl*STREAM_BYTES + WRITE_BYTES +: STREAM_BYTES-WRITE_BYTES] = '0;
+            end
+            assign lane_wready[pl] = 1'b0;         // the fabric's own path is not used
+        end
         axi_slice #(.W(2)) b (.clk(clk), .reset(reset),
             .s_valid(hbm_bvalid[pl]), .s_ready(hbm_bready[pl]), .s_data(hbm_bresp[2*pl +: 2]),
             .m_valid(lane_bvalid[pl]), .m_ready(lane_bready[pl]), .m_data(lane_bresp[2*pl +: 2]));
@@ -1231,7 +1279,7 @@ module v2_axi_top #(
         .s_rlast(fab_rlast), .s_rvalid(fab_rvalid),
         .w_awaddr(seq_awaddr), .w_awlen(seq_awlen), .w_awsize(seq_awsize), .w_awburst(seq_awburst),
         .w_awvalid(seq_awvalid), .w_awready(seq_awready), .w_wdata(seq_wdata), .w_wstrb(seq_wstrb),
-        .w_wlast(seq_wlast), .w_wvalid(seq_wvalid), .w_wready(seq_wready), .w_bresp(seq_bresp),
+        .w_wlast(seq_wlast), .w_wvalid(seq_wvalid), .w_wready(fabric_wready), .w_bresp(seq_bresp),
         .w_bvalid(seq_bvalid), .w_bready(seq_bready),
         .m_axi_araddr(lane_araddr), .m_axi_arlen(lane_arlen), .m_axi_arsize(lane_arsize),
         .m_axi_arburst(lane_arburst), .m_axi_arvalid(lane_arvalid), .m_axi_arready(lane_arready),
@@ -1330,7 +1378,20 @@ module v2_axi_top #(
     reg [63:0] lane_busy_cycles [0:HBM_LANES-1];
     reg [63:0] lane_critical_wait_cycles;
     wire lane_page = cmd[21:16] != 0;
-    wire [HBM_LANES-1:0] lane_transfer = (hbm_rvalid & hbm_rready) | (hbm_wvalid & hbm_wready);
+    // A written beat counts once, with its last piece.
+    wire [HBM_LANES-1:0] lane_beat_ends;
+    genvar tl;
+    generate for (tl = 0; tl < HBM_LANES; tl = tl + 1) begin : lane_count
+        if (NARROW_WRITES == 0) assign lane_beat_ends[tl] = 1'b1;
+        else begin : pieces
+            reg [PIECE_LG-1:0] piece;
+            assign lane_beat_ends[tl] = piece == PIECE_LG'(PIECES - 1);
+            always @(posedge clk)
+                if (reset) piece <= '0;
+                else if (hbm_wvalid[tl] && hbm_wready[tl]) piece <= lane_beat_ends[tl] ? '0 : piece + 1'b1;
+        end
+    end endgenerate
+    wire [HBM_LANES-1:0] lane_transfer = (hbm_rvalid & hbm_rready) | (hbm_wvalid & hbm_wready & lane_beat_ends);
     wire weight_wait = stream_engine_stalled && |(fab_arvalid[0 +: HBM_LANES] &
                                                   ~fab_arready[0 +: HBM_LANES]);
     wire state_wait = scaled_stalled && |(fab_arvalid[HBM_LANES +: HBM_LANES] &
