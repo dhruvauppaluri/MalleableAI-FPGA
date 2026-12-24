@@ -119,6 +119,8 @@ def main():
     parser.add_argument('--memory', choices=('ssm',))
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--everything', action='store_true')
+    parser.add_argument('--classes', type=int, help='train on the most frequent tokens only: faster steps')
+    parser.add_argument('--start', type=Path, help='go on from the weights of a model trained on the same texts')
     args = parser.parse_args()
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
     with safe_open(glob.glob(args.checkpoint + '/*.safetensors')[0], 'pt') as file:
@@ -127,7 +129,7 @@ def main():
     embedding = embedding / deviation
     data = Positions(args.texts, args.states, args.middle, embedding)
     fitting = np.ones(len(data.token), bool) if args.everything else ~data.valid
-    ranked = [token for token, _ in Counter(data.token[fitting].tolist()).most_common()]
+    ranked = [token for token, _ in Counter(data.token[fitting].tolist()).most_common(args.classes)]
     place = np.full(len(embedding), -1)
     place[ranked] = np.arange(len(ranked))
     label = np.where(data.last, -2, place[np.r_[data.token[1:], 0]])
@@ -139,6 +141,11 @@ def main():
         train = np.flatnonzero(usable[args.window:] - usable[:-args.window] == args.window)
     torch.manual_seed(args.seed)
     random, net = np.random.default_rng(args.seed), Guesser(embedding[ranked].to(device), bool(args.middle), args.memory).to(device)
+    if args.start:
+        saved = torch.load(args.start, weights_only=True)
+        if saved['words'][:len(ranked)] != ranked[:len(saved['words'])] or abs(saved['scale'] - data.scale) > 1e-6 * data.scale:
+            raise SystemExit('the starting model comes from other texts')
+        net.load_state_dict(saved['state'])
     print(sum(value.numel() for value in net.parameters()), 'weights', flush=True)
     optimizer = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=0.05)
     start, step = time.time(), 0

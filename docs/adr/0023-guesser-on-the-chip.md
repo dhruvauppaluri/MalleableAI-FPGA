@@ -83,6 +83,22 @@ The first target overfits and the second does not yet. It also needs no greedy o
 The plain text is Python source files and the prompts themselves, without held-out sources.
 On the eight card texts the last one takes 811 steps for 1,280 tokens without copied guesses (exact integers).
 
+## A state-space memory in the guesser
+
+Tried again at equal size (`guesser_train.py --memory ssm`: 256 diagonal states, 7,340,801 weights; without memory 7,342,081).
+Same texts, target and training time in each pair. Held-out positions; intervals are 95% over held-out subjects. In software.
+
+| Pair | Without memory | SSM | Difference in points |
+|---|---:|---:|---:|
+| 11 min, both on runs of 64 positions, two seeds | 64.9% | 64.0% | -0.86 (-1.09 to -0.62) |
+| 30 min, both on runs of 64 positions, one seed | 66.0% | 66.6% | +0.57 (+0.26 to +0.89) |
+| 60 min, broader texts, the first on single positions, one seed | 57.9% | 56.4% | -1.56 (-1.80 to -1.32) |
+
+With the same sampling the memory ends slightly ahead after longer training. But it needs runs of neighbouring positions, whose
+batches are less varied, and that costs more than the memory gives: the plain network trained on single positions is better in every
+practical comparison. A memory would also have to be carried, and undone after a wrong guess, on the chip. Decision: no memory.
+The last pair's intervals say nothing about other seeds.
+
 ## Consequences
 
 - Output tokens and cache entries are those of plain greedy decoding, whatever the guesses are.
