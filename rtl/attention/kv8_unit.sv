@@ -519,10 +519,12 @@ module kv8_unit #(
     reg signed [32:0] w5_twice [0:LANES-1];
     reg signed [33:0] w5_up;
     integer wl;
+    (* keep = "true" *) reg [(LANES+3)/4-1:0] w_pick;  // w_second[2], once for every four lanes
     always @(posedge clk) begin
+        w_pick <= {(LANES+3)/4{w_second[1]}};
         for (wl = 0; wl < LANES; wl = wl + 1) begin
-            w3_row[wl] <= w_row[w_second[2]][wl];
-            w3_inverse[wl] <= {1'b0, w_inverse[w_second[2]]};
+            w3_row[wl] <= w_row[w_pick[wl/4]][wl];
+            w3_inverse[wl] <= {1'b0, w_inverse[w_pick[wl/4]]};
             w4_product[wl] <= w3_row[wl] * w3_inverse[wl];
             w5_twice[wl] <= 33'(w4_product[wl] >>> (5'd31 - w4_shift[wl]));
         end
