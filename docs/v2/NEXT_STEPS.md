@@ -45,6 +45,21 @@ Status, 2026-12-24: [485.3 tokens/s on eight real texts](evidence/two-lane-guess
 guesser on the chip and two position lanes. The owner's order from here: test an SSM as the guesser again, at
 equal size and with the training that works now, then write the paper around the guesser.
 
+## Future plan: guess several tokens ahead with an SSM (owner, 2026-12-24)
+
+After the paper. Today's guesser proposes one token, right after the model has read everything before it, and there an SSM memory
+gave no practical gain ([ADR-0023](../adr/0023-guesser-on-the-chip.md)). For the second and later tokens ahead the model has not yet read the
+guesses in between, so the guesser must carry them itself. That is where a memory may pay.
+
+1. **Software first, no chip work.** Extend `guesser_train.py` to 2, 3 and 4 tokens ahead. Compare at equal weights, each with its best sampling:
+   the present network fed with its own guesses, the same with an SSM memory, and copied guesses. Start the SSM from the trained
+   network without memory. At least two seeds, held-out subjects, all kinds of text.
+2. **Work out the gain.** Tokens a step against the cost of 3 or 4 positions. The second lane took 78,205 LUTs; four input vectors a pass now
+   carry two positions, so more positions need more vectors a pass or a second pass. Measure that cost in simulation.
+3. **Build only if** the estimate, all costs counted, beats the present design by at least 10% on the texts of other kinds.
+
+Prior work: H-Spec and Mamba Drafters (links below) already draft blocks with Mamba in software. The open question is the worth on a card.
+
 ## Next levers for tokens/s (2026-12-23)
 
 1. **Attention.** A step costs 5.67 ms plus 0.0197 ms for each token of context. From about 290
