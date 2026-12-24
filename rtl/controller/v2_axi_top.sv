@@ -294,10 +294,11 @@ module v2_axi_top #(
     // rounds of pairwise maxima that keep the lower index on a tie, then one
     // compare per cycle with the running maximum, which feeds only itself.
     reg arg_issued;
-    reg [SCRATCH_PIPE:0] arg_asked;                // a row on its way through the scratch, by age
-    reg [15:0] arg_asked_row [0:SCRATCH_PIPE];
-    wire arg_read = arg_asked[SCRATCH_PIPE];
-    wire [15:0] arg_read_row = arg_asked_row[SCRATCH_PIPE];
+    reg [SCRATCH_PIPE+1:0] arg_asked;              // a row on its way through the scratch, by age
+    reg [15:0] arg_asked_row [0:SCRATCH_PIPE+1];
+    wire arg_read = arg_asked[SCRATCH_PIPE+1];
+    wire [15:0] arg_read_row = arg_asked_row[SCRATCH_PIPE+1];
+    reg [15:0] arg_address;                        // of that row, a cycle before the scratch takes it
     reg [4:0] arg_flow;                            // valid, by stage
     reg [3:0] arg_final;
     reg [15:0] arg_rows [0:3];
@@ -313,8 +314,9 @@ module v2_axi_top #(
     integer ag, aa;
     reg arg_upper;
     always @(posedge clk) begin
-        arg_asked <= reset ? '0 : (SCRATCH_PIPE+1)'({arg_asked, state == VECTOR_ARGMAX && !arg_issued});
-        for (aa = 0; aa <= SCRATCH_PIPE; aa = aa + 1) arg_asked_row[aa] <= aa == 0 ? row : arg_asked_row[aa-1];
+        arg_asked <= reset ? '0 : (SCRATCH_PIPE+2)'({arg_asked, state == VECTOR_ARGMAX && !arg_issued});
+        arg_address <= activation_base + row;
+        for (aa = 0; aa <= SCRATCH_PIPE + 1; aa = aa + 1) arg_asked_row[aa] <= aa == 0 ? row : arg_asked_row[aa-1];
         arg_flow <= reset ? 5'd0 : {arg_flow[3:0], arg_read};
         arg_rows[0] <= arg_read_row;
         arg_rows[1] <= arg_rows[0];
@@ -1597,7 +1599,15 @@ module v2_axi_top #(
     // would tie the DMA's handshake to the write steering above.
     // A background load may run under a vector command of side B alone (mode 2).
     reg second_we_q;
-    always @(posedge clk) second_we_q <= !reset && scaled_active && second_write_enable;
+    reg [15:0] second_wa_q;
+    reg [VECTOR_LANES-1:0] second_wm_q;
+    reg [32*VECTOR_LANES-1:0] second_wd_q;
+    always @(posedge clk) begin
+        second_we_q <= !reset && scaled_active && second_write_enable;
+        second_wa_q <= second_write_address;
+        second_wm_q <= second_write_mask;
+        second_wd_q <= second_write_lanes;
+    end
     assign dma_write_ok = !scaled_we_q && !second_we_q && !slot_we_q && !stream_write_enable && fw_valid == 0 &&
                           !(!scaled_active && legacy_write_enable);
     reg [SCRATCH_BANKS-1:0] bwe;
@@ -1632,7 +1642,7 @@ module v2_axi_top #(
         a0_address = gather_index_address;              // IDLE: gather index at dispatch
         case (state)
             STREAM_WAIT: a0_address = stream_read_address;
-            VECTOR_ARGMAX: a0_address = activation_base + row;
+            VECTOR_ARGMAX: a0_address = arg_address;
             VECTOR_REQUANTIZE: a0_address = activation_base + row;
             DMA_WAIT: a0_address = dma_read_local;
             TRANSFORMER_WAIT: a0_address = scaled_active ? scaled_read_a : legacy_read_a;
@@ -1648,7 +1658,7 @@ module v2_axi_top #(
     genvar gl;
     generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : lane_ports
         assign scratch_raddr[16*gl +: 16] = state == SLOT_WRITE ? slot_cursor + gl :
-            state == VECTOR_ARGMAX ? activation_base + row + 16'(gl) :
+            state == VECTOR_ARGMAX ? arg_address + 16'(gl) :
             SEQ_READ_WORDS > 1 && state == SEQ_WAIT ? seq_scratch_address[16*(gl % SEQ_READ_WORDS) +: 16] :
             WIDE_PORTS != 0 && state == STREAM_WAIT ? stream_read_addresses[16*(gl % READ_LANES) +: 16] : scaled_a_addresses[16*gl +: 16];
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_b_addresses[16*gl +: 16];
@@ -1668,10 +1678,10 @@ module v2_axi_top #(
         wire copy = lane_mode == 2'd0;             // side B follows side A
         side_writes #(.LANES(VECTOR_LANES), .BANKS(SCRATCH_BANKS)) writes (
             .clk(clk), .reset(reset),
-            .vector_enable(scaled_active && (copy ? scaled_write_enable : second_write_enable)),
-            .vector_address(copy ? scaled_write_address : second_write_address),
-            .vector_mask(copy ? scaled_write_mask : second_write_mask),
-            .vector_data(copy ? scaled_write_lanes : second_write_lanes),
+            .vector_enable(copy ? scaled_we_q : second_we_q),
+            .vector_address(copy ? scaled_wa_q : second_wa_q),
+            .vector_mask(copy ? scaled_wm_q : second_wm_q),
+            .vector_data(copy ? scaled_wd_q : second_wd_q),
             .stream_enable(stream_write_enable && (stream_write_both || (lane_mode == 2'd3 ? stream_write_second : lane_mode != 2'd1))),
             .stream_address(stream_write_address), .stream_mask(stream_write_mask), .stream_data(stream_write_data),
             .word_enable(fw_valid[0]), .word_address(fw_addr[0]), .word_data(fw_data[0]),

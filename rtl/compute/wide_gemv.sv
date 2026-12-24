@@ -36,7 +36,7 @@ module wide_gemv #(
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
     parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 to 3
     parameter integer FIFO_BEATS = 128,            // per port
-    parameter integer SPREAD = 4,                  // register stages between here and the slices
+    parameter integer SPREAD = 5,                  // register stages between here and the slices
     parameter integer PICK = 0,                    // 1 adds pick; needs 32 ports
     parameter integer LIST_LG = 13                 // candidates an input can have
 ) (
@@ -850,17 +850,30 @@ module wide_slice #(
     end
 
     // ----- FIFO, read through the memory's output register -----
-    (* ram_style = "block" *) reg [255:0] fifo [0:FIFO_BEATS-1];
+    // In quarters, each with its own write enable; one register more on the way from the port.
     reg [FB-1:0] head, tail;
-    reg [255:0] near_data, in_data, fifo_q, weights;
-    reg near_valid, in_valid;
+    reg [255:0] port_data, near_data, in_data, weights;
+    wire [255:0] fifo_q;
+    reg port_valid, near_valid, in_valid;
+    (* keep = "true" *) reg [3:0] in_write;
+    genvar fq;
+    generate for (fq = 0; fq < 4; fq = fq + 1) begin : quarter
+        (* ram_style = "block" *) reg [63:0] fifo [0:FIFO_BEATS-1];
+        reg [63:0] q;
+        always @(posedge clk) begin
+            if (in_write[fq]) fifo[tail] <= in_data[64*fq +: 64];
+            q <= fifo[head];
+        end
+        assign fifo_q[64*fq +: 64] = q;
+    end endgenerate
     always @(posedge clk) begin
-        near_data <= rdata;
-        near_valid <= take && !reset_q && !stop_q;
+        port_data <= rdata;
+        port_valid <= take && !reset_q && !stop_q;
+        near_data <= port_data;
+        near_valid <= port_valid && !reset_q && !stop_q;
         in_data <= near_data;
         in_valid <= near_valid && !reset_q && !stop_q;
-        if (in_valid) fifo[tail] <= in_data;
-        fifo_q <= fifo[head];
+        in_write <= {4{near_valid && !reset_q && !stop_q}};
         weights <= fifo_q;
         arrived <= in_valid && !reset_q;
         // Held until the flush: weights may arrive while activations still load.

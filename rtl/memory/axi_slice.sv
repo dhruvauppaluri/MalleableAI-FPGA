@@ -52,3 +52,21 @@ module axi_slices #(parameter integer W = 32, parameter integer STAGES = 3) (
             .m_valid(valid[i+1]), .m_ready(ready[i+1]), .m_data(data[i+1]));
     end endgenerate
 endmodule
+
+// The last register before a memory port. `m_ready` ends in one flip-flop and not in
+// the enable of every data bit, for a transfer every other cycle.
+module axi_end #(parameter integer W = 32) (
+    input wire clk, reset,
+    input wire s_valid,
+    output wire s_ready,
+    input wire [W-1:0] s_data,
+    output reg m_valid,
+    input wire m_ready,
+    output reg [W-1:0] m_data
+);
+    assign s_ready = !m_valid;
+    always @(posedge clk) begin
+        m_valid <= !reset && (m_valid ? !m_ready : s_valid);
+        if (!m_valid) m_data <= s_data;
+    end
+endmodule

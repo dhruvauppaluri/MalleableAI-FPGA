@@ -155,7 +155,18 @@ module f2_core #(
     genvar g;
     generate for (g = 0; g < UNITS; g = g + 1) begin : port
         // The host port outlives a core reset; the others start over with it.
-        wire port_reset = g == HOST ? memory_reset : core_reset;
+        // Each has its own copy of the reset, in step with core_reset.
+        wire port_reset;
+        if (g == HOST) begin : host_reset
+            assign port_reset = memory_reset;
+        end else begin : unit_reset
+            (* keep = "true" *) reg near_reset;
+            always @(posedge clk) near_reset <= core_hold;
+            assign port_reset = near_reset;
+        end
+        wire aw_valid, aw_taken, w_valid, w_taken;
+        wire [37:0] aw_data;
+        wire [288:0] w_data;
         reg stop;
         always @(posedge clk) stop <= g != HOST && drain;
         reg [7:0] reads, writes, owed;             // open bursts; writes still owed data
@@ -175,11 +186,13 @@ module f2_core #(
             .s_data({p_arlen[g], f2_physical(p_araddr[g])}), .m_valid(q_arvalid[g]), .m_ready(q_arready[g]),
             .m_data({q_arlen[4*g +: 4], q_araddr[34*g +: 34]}));
         axi_slice #(38) aw (.clk(clk), .reset(port_reset), .s_valid(p_awvalid[g] && !stop), .s_ready(aw_ready),
-            .s_data({p_awlen[g], f2_physical(p_awaddr[g])}), .m_valid(q_awvalid[g]), .m_ready(q_awready[g]),
-            .m_data({q_awlen[4*g +: 4], q_awaddr[34*g +: 34]}));
+            .s_data({p_awlen[g], f2_physical(p_awaddr[g])}), .m_valid(aw_valid), .m_ready(aw_taken), .m_data(aw_data));
+        axi_end #(38) aw_end (.clk(clk), .reset(port_reset), .s_valid(aw_valid), .s_ready(aw_taken), .s_data(aw_data),
+            .m_valid(q_awvalid[g]), .m_ready(q_awready[g]), .m_data({q_awlen[4*g +: 4], q_awaddr[34*g +: 34]}));
         axi_slices #(289, g == HOST ? 3 : 1) w (.clk(clk), .reset(port_reset), .s_valid(p_wvalid[g] && data_ok), .s_ready(w_ready),
-            .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(q_wvalid[g]), .m_ready(q_wready[g]),
-            .m_data({q_wlast[g], q_wstrb[32*g +: 32], q_wdata[256*g +: 256]}));
+            .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(w_valid), .m_ready(w_taken), .m_data(w_data));
+        axi_end #(289) w_end (.clk(clk), .reset(port_reset), .s_valid(w_valid), .s_ready(w_taken), .s_data(w_data),
+            .m_valid(q_wvalid[g]), .m_ready(q_wready[g]), .m_data({q_wlast[g], q_wstrb[32*g +: 32], q_wdata[256*g +: 256]}));
         axi_slice #(259) r (.clk(clk), .reset(port_reset), .s_valid(q_rvalid[g]), .s_ready(q_rready[g]),
             .s_data({q_rlast[g], q_rresp[2*g +: 2], q_rdata[256*g +: 256]}), .m_valid(r_valid),
             .m_ready(p_rready[g] || stop), .m_data({p_rlast[g], p_rresp[g], p_rdata[g]}));
