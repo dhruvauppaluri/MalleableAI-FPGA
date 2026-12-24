@@ -6,6 +6,8 @@
 485.3 tokens/s over all of them, from 248.2 on the one-lane image, every token equal to plain greedy
 decoding. On that image one position a step gives 325.8 tokens/s; the guesser and the second lane make
 it 479.1 (1.47 times), copied guesses 485.3. A step with a guess costs 9% more time and gives 1.58 tokens.
+On ten prompts of kinds the guesser was not trained for it gives 1.19 times (1.24 with copies), and in German it loses 4%:
+training on broader text is next, and needs no new image.
 
 ## 2026-12-24 · 248 tokens/s on real texts on the F2 card
 

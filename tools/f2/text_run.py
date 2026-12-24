@@ -35,13 +35,15 @@ def reference(args):
         prompt = prompt[:args.prompt_tokens]
     count = len(prompt) + args.decode_steps
     spec, weights = workload(args, count)
+    if args.head_basis:
+        spec['head_basis'] = np.load(args.head_basis)
     model = ScaledIntegerDecoder(spec, weights)
     if args.native:
         model.native_projection = native_projection(args.native)
     tokens, picked, hidden, middle, start = list(prompt), [], [], [], time.time()
     for position in range(count):
         logits, _ = model.step(tokens[position])
-        picked.append(int(np.argmax(logits)))
+        picked.append(model.token if args.head_basis else int(np.argmax(logits)))
         hidden.append(np.asarray(model.trace['model.norm.weight']).reshape(-1))
         if args.middle:
             middle.append(np.asarray(model.trace[f'model.layers.{args.middle - 1}.output']).reshape(-1))
@@ -130,11 +132,11 @@ def main():
     second.add_argument('--pass-inputs', type=int, choices=(2, 4))
     second.add_argument('--sides', type=int, choices=(1, 2), default=1)
     second.add_argument('--batched', action='store_true')
-    second.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024); needs --batched')
     for each in (first, second):
         each.add_argument('output', type=Path)
         each.add_argument('--checkpoint', type=Path, required=True)
         each.add_argument('--shifts', type=Path)
+        each.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024); a program then needs --batched')
     args = parser.parse_args()
     {'reference': reference, 'program': program}[args.command](args)
 

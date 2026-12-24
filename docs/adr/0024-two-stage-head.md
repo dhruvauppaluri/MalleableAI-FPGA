@@ -41,6 +41,8 @@ A table in memory turns the winning position into its token.
   10,000 tokens of generated text changed and none of the 2,139 of the eight texts measured on the card; with the
   basis products in floating point, 7 of 30,000 from sources the basis was not fitted to. This is a change of the numeric
   contract for programs that use it: their reference applies the same rule, `ScaledIntegerDecoder.token`.
+- The basis must be fitted to text like the text it serves. Fitted to English and code, it changed 8 of 160 tokens of a German text
+  and one of a translation ([card runs](../v2/evidence/two-lane-guesser-20261224/README.md)).
 - Cost for that model: 37,984 beats, then two beats for each listed row, about 1,500 to 2,300 rows a position,
   in place of 152,530 beats. In simulation at full width with a vocabulary of 1,024 a step takes as long
   as with the full head, so the fixed cost is about that of reading 1,000 rows.

@@ -50,12 +50,40 @@ over the eight texts). So a guess costs 9% more time a step and gives 1.58 token
 The first row is 0.8% below the one-lane image with the same programs (246.2 against 248.2): the price of the register stages
 that the second lane needed to meet timing.
 
+## Other kinds of text
+
+None of the eight prompts above is in the guesser's training texts, but those come from the same eight kinds of
+task with the same wording of the request. So ten prompts of other kinds were written before any of them was run
+(`tools/f2/prompts/other_kinds.json`), and all ten are reported. Same image and guesser, 160 tokens, three runs, tokens/s:
+
+| Text | No guess | Guesser alone | Right | | With copies | |
+|---|---:|---:|---:|---:|---:|---:|
+| maths | 333.9 | 464.5 | 50% | 1.39x | 448.0 | 1.34x |
+| translation | 330.1 | 355.2 | 17% | 1.08x | 422.3 | 1.28x |
+| letter | 338.1 | 449.8 | 44% | 1.33x | 450.2 | 1.33x |
+| SQL | 333.0 | 405.7 | 32% | 1.22x | 416.4 | 1.25x |
+| chat, two turns | 332.4 | 407.1 | 32% | 1.22x | 403.8 | 1.21x |
+| puzzle | 334.2 | 415.2 | 34% | 1.24x | 418.1 | 1.25x |
+| Rust | 337.1 | 398.2 | 28% | 1.18x | 405.2 | 1.20x |
+| German | 335.4 | 321.9 | 4% | 0.96x | 362.3 | 1.08x |
+| arguments | 337.6 | 389.6 | 25% | 1.15x | 405.9 | 1.20x |
+| timetable | 334.1 | 414.0 | 34% | 1.24x | 430.1 | 1.29x |
+| All, tokens over time | 334.6 | 398.1 | 29% | **1.19x** | 414.8 | **1.24x** |
+
+**The gain is 1.19 times here, not 1.47.** The guesser was trained on English requests of eight kinds and on Python source. In German it
+is nearly always wrong and the decode is 4% slower than without it. Its weights are data, so a better one needs no new image.
+
+The two-stage head changes a token in two of the ten texts: once in the translation and eight times in the German text,
+9 of 1,600 positions along the reference texts. Its basis was fitted to English text and code. Those two texts were run against a reference that applies the
+same rule (`text_run.py reference --head-basis`). The translation and the timetable end after 79 and 91 tokens; the
+runs go on to 160 like the others.
+
 ## Quality
 
 The guesser does not change the output. The number format does: the byte cache and single weight image pick the
 same next token as the floating-point model for 94.01% of the test positions, against 96.75% for the first
 design ([measured earlier](../kv8-20261223/README.md)). The two-stage head may pick another token than the full
-one; on these eight texts it never does, and `tools/f2/live_run.py prepare` refuses a text where it would.
+one; on the first eight texts it never does, on the ten others 9 times, and `tools/f2/live_run.py prepare` refuses a text where it would.
 
 ## Build
 
@@ -67,11 +95,10 @@ shell the worst setup slack is +0.009 ns and hold +0.010 ns, no failing path. Th
 
 - Energy or board power.
 - Prompt tokens: they run in pairs without guesses, about 1.4 ms a token.
-- Texts of other kinds. None of the eight prompts is in the guesser's training texts, but those come from the same
-  eight kinds of task with the same wording of the request, so the share of right guesses may be lower elsewhere.
 - The guesser saw one training seed.
 
 ## Files
 
 `live/TEXT.json` with copied guesses, `live/TEXT-nocopy.json` without, `ablation/TEXT-one-lane.json`, `-b1` (batched commands),
 `-p1` (two-stage head too) and `-p4` (guesser with the full head). Each holds the cycles of every step.
+`other-kinds/` has the ten other texts with the same endings.
