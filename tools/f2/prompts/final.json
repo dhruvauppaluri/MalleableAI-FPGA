@@ -1,0 +1,14 @@
+{
+ "physics": [["user", "A ball is thrown straight up at 14 m/s from a balcony 6 m above the ground. How high does it get, and how long does it take to reach the ground? Use g = 9.8 m/s² and show the working."]],
+ "cplusplus": [["user", "My C++ program crashes when I erase elements from a std::vector inside a range-based for loop. Why does this happen, and what are two correct ways to write it?"]],
+ "minutes": [["user", "Turn these notes into meeting minutes with decisions and actions: started 14:05, Lena away; new logo liked by all, Tom sends final files Friday; website late, supplier change discussed, no decision; next meeting 3 March, book bigger room."]],
+ "italian": [["user", "Mia nonna compie ottant'anni sabato. Suggeriscimi un menù semplice per dodici persone, con una ricetta dettagliata per il primo piatto."]],
+ "chat3": [["user", "Which is better for a beginner, a film camera or a digital one?"], ["assistant", "A digital camera is usually easier, because you see the result at once and pay nothing for each photo. What do you want to photograph?"], ["user", "Mostly my children playing outside, and they never stand still."], ["assistant", "Then a digital camera with fast autofocus will help you most."], ["user", "What settings should I use for that, and what do the numbers mean?"]],
+ "contract": [["user", "Explain this clause in plain words and tell me what to watch out for: The tenant shall indemnify the landlord against all claims arising from the use of the premises, except where such claims result from the gross negligence of the landlord."]],
+ "bash": [["user", "Write a bash script that finds all files larger than 100 MB under a folder given as an argument, sorts them by size, and asks before deleting each one."]],
+ "poem": [["user", "Write a poem of four verses about an old lighthouse keeper who receives a letter after many years."]],
+ "spanish": [["user", "¿Cuáles son las diferencias principales entre el Senado y el Congreso en un país con dos cámaras? Explícalo con ejemplos y en un tono sencillo."]],
+ "classify": [["user", "Label each review as positive, negative or mixed and give a reason in one sentence. 1) Arrived early but the box was crushed. 2) Best headphones I have owned. 3) Stopped working after a week and nobody answers. 4) Good sound, terrible app. 5) Exactly as described."]],
+ "science": [["user", "Compare nuclear fission and nuclear fusion in terms of fuel, waste, safety and how close each is to supplying electricity today."]],
+ "javascript": [["user", "Write a JavaScript function that groups an array of objects by a key, without libraries, and show how to use it with three examples."]]
+}
