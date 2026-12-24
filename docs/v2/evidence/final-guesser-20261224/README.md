@@ -97,7 +97,32 @@ most, and gives one or two tokens. Prompt tokens run in pairs without guesses, a
 
 Tokenizing, compiling the program and loading it are not included. Compiling takes many seconds a prompt.
 
+## Stress test
+
+`tools/f2/stress.py` on eight of the texts (story, correction, to JSON, code explanation, German, maths, classification, chat), with
+the final guesser and copies. The host can replace the guess of the network, so the same programs also run with the best and the
+worst guesses. Every token of every run is compared with the reference, and the first difference stops the test. The program's memory is
+loaded once per text and mode turn, so runs follow each other on what the last one left behind.
+
+| Guesses | Runs | Tokens, all equal | Tokens/s | Slowest step |
+|---|---:|---:|---:|---:|
+| Always right (given by the host) | 43 | 6,880 | **598.5** | 3.72 ms |
+| The guesser with copies | 41 | 6,585 | 474.7 | 3.83 ms |
+| Random words or none | 38 | 6,090 | 370.7 | 3.90 ms |
+| No guess (another program, from the runs above) | | | 324.8 | |
+| Always wrong | 35 | 5,600 | 296.2 | 3.79 ms |
+| 15 minutes, the guesser with copies | 661 | 106,166 | 474.6 | 3.83 ms |
+| 15 minutes, random words or none | 616 | 98,748 | 375.0 | 3.92 ms |
+
+- 598.5 is the ceiling of one guess a step, not a speed of the system: the right guesses came from the reference. The guesser reaches 79% of it.
+- 1,434 runs and 230,069 tokens, no difference, no error or timeout counter of the shell above zero. In 15 minutes the rate of a text moved
+  by at most 0.16%.
+- The long test is not 30 minutes of pure decoding: about 8 minutes are generated tokens, the rest is prompts, resets and the host between runs.
+- The shell reported 14 to 24 W on the core supply (Vccint) during the long test, 26 W at most. That is one supply, sampled every
+  30 s across busy and idle time, not the power of the card.
+
 ## Files
 
 `runs/TEXT-p1.json` without a guess, `TEXT-old*.json` first guesser, `TEXT-v2*.json` final guesser; `-nocopy` is the guesser alone.
 Each holds the cycles of every step.
+`stress/` has the counts of the stress test by text.

@@ -5,7 +5,8 @@
 [The final guesser](evidence/final-guesser-20261224/README.md), trained on more kinds of text and nine languages, on the same
 image: 491.9 tokens/s on the eight usual texts (1.51 times no guess), 446.3 on ten other kinds (1.33), and 435.9 (1.30) on
 twelve prompts that were fixed before its training and run once. Every token equals plain greedy decoding. The two-stage head has a basis
-fitted to those languages and differs from the full head in 2 of about 4,800 tokens. The same page has the latency.
+fitted to those languages and differs from the full head in 2 of about 4,800 tokens. A stress test of 1,434 runs and 230,069 tokens found no
+wrong token; with only right guesses the design would reach 598.5 tokens/s, with only wrong ones 296.2.
 
 ## 2026-12-24 · 485 tokens/s on the F2 card, with the chip guessing its own next token
 

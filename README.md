@@ -50,6 +50,17 @@ token rereads all of the model's weights. So the design tries to get more than o
 | and the first guesser with copied guesses | 485.3 |
 | [and the final guesser](docs/v2/evidence/final-guesser-20261224/README.md) | **491.9** |
 
+## Stress test
+
+| Guesses, eight mixed texts | Tokens/s |
+| --- | ---: |
+| Always right (the ceiling of this design, not a real speed) | 598.5 |
+| The guesser on the chip, with copied guesses | 474.7 |
+| Always wrong | 296.2 |
+
+With good, bad and random guesses, 1,434 runs in a row gave 230,069 tokens, every one correct, and the speed of a text moved by at
+most 0.16% over 15 minutes ([details](docs/v2/evidence/final-guesser-20261224/README.md#stress-test)).
+
 ## Limits
 
 - **One model, one user, greedy decoding.** Nothing here has been compared with a GPU running the same model.
