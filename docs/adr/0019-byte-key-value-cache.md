@@ -2,8 +2,8 @@
 
 Status: accepted for the F2 build with `KV8=1`, by the owner's instruction of 2026-12-23 to make
 decoding much faster. The Q16 cache (ADR-0012) stays the contract of every other build, and its
-regressions stay bit-exact. Results are recorded under
-[evidence](../v2/evidence/kv8-20261223/README.md) as they arrive.
+regressions stay bit-exact. On the card since 2026-12-24:
+[evidence](../v2/evidence/kv8-20261223/README.md).
 
 ## Why
 

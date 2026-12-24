@@ -51,8 +51,36 @@ equal (`card/text-*.json`). The earlier column is the two-image program on the s
 
 The gain shrinks with length because the 32-bit cache of this image takes a growing share of the step.
 
-The byte cache and four inputs need a new chip image, which is being built. Until it runs, they
-have simulation results only.
+## Card, byte cache and four inputs in a new chip image, 2026-12-24
+
+`card/byte-cache/`: the one-lane image (`KV8=1`, `INPUTS=4`, source 0c3df48) meets 250 MHz after routing
+with 0.013 ns to spare, and ran on the F2 card. Same eight prompts and 160 generated tokens each, three
+runs each, 293,161,779 checked words, every token and cache word equal to the integer reference. The last column adds a
+guess of the next token to each step.
+
+| Prompt | Prompt tokens | One image, 32-bit cache | Byte cache | | With guesses |
+|---|---:|---:|---:|---:|---:|
+| open question | 16 | 177.8 | 258.7 | 1.46x | 240.3 |
+| new code | 23 | 174.2 | 257.9 | 1.48x | 281.0 |
+| story | 23 | 174.2 | 257.9 | 1.48x | 276.6 |
+| code edit | 100 | 137.7 | 249.4 | 1.81x | 263.2 |
+| code explanation | 133 | 126.4 | 245.3 | 1.94x | 270.4 |
+| summary | 151 | 121.0 | 243.4 | 2.01x | 275.9 |
+| to JSON | 170 | 115.8 | 241.3 | 2.08x | 310.1 |
+| correction | 243 | 99.2 | 233.9 | 2.36x | 271.7 |
+| All, tokens over time | | 135.0 | **248.2** | 1.84x | 272.4 |
+
+**The guesses are not live.** They were computed beforehand (`head-0`, the guesser
+without memory), and the time to make them is not in the figure, so 272.4 is an
+upper bound for this image, not a rate it can serve. 248.2 has no such exclusion. Copied guesses give 254.6.
+
+A step without a guess now costs 3.69 ms and 0.0018 ms for
+every past token (least squares over the eight texts); the first
+image needed 5.67 ms and 0.0197 ms. Generated texts can differ between the columns, since the
+arithmetic does; the quality of this variant is the row "Both" above (94.01% same next token, against
+96.75% for the first design).
+
+The two-lane image and the guesser that runs on the card have simulation results only.
 
 ## Simulation, two position lanes and batched commands
 

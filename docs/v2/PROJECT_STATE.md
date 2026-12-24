@@ -1,5 +1,14 @@
 # V2 project state
 
+## 2026-12-24 · 248 tokens/s on real texts on the F2 card
+
+[Byte cache and four inputs on the card](evidence/kv8-20261223/README.md): eight real prompts, 160
+generated tokens each, 248.2 tokens/s over all of them, from 135.0 with the same weights and a 32-bit
+cache and 107.1 with the first design. All 293,161,779 checked words equal the integer reference. A past
+token now costs 0.0018 ms a step, from 0.0197 ms, so the speed hardly falls with length (258.7 at 16
+prompt tokens, 233.9 at 243). With guesses computed beforehand it is 272.4, without the time to make
+them. The two-lane image, which guesses on the card itself, is still being built.
+
 ## 2026-12-23 · 151 tokens/s on the F2 card
 
 [Wide engine on the card](evidence/f2-wide-20261223/card/README.md): Qwen3-0.6B, 28 layers, 32

@@ -1,7 +1,8 @@
 # ADR-0020: One weight image, and four input vectors a pass
 
 Status: the single image is accepted as an option (`weight_correction=False`): it passed the
-quality check (docs/v2/evidence/kv8-20261223); four inputs are part of the `KV8=1` F2 build. ADR-0012 and its residual
+quality check (docs/v2/evidence/kv8-20261223); four inputs are part of the `KV8=1` F2 build,
+which ran on the card on 2026-12-24. ADR-0012 and its residual
 projection stay the default elsewhere.
 
 ## Why
