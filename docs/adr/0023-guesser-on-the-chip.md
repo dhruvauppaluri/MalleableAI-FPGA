@@ -99,6 +99,21 @@ batches are less varied, and that costs more than the memory gives: the plain ne
 practical comparison. A memory would also have to be carried, and undone after a wrong guess, on the chip. Decision: no memory.
 The last pair's intervals say nothing about other seeds.
 
+## Broader training texts
+
+The first guesser saw eight kinds of English request and Python source, and gained 1.47 times on such texts but 1.19 on others and
+nothing in German. The final one also saw 537,203 tokens of answers to requests of many more kinds in nine languages
+(`optimizer/serving/broad_texts.py`), 150 minutes of training in all, one seed. Its list has 8,192 words; 16,384 was no faster on the
+development texts. Weights and list are data, so the chip image is the same.
+
+| Card, guesser alone, against no guess | First | Final |
+|---|---:|---:|
+| Eight usual texts | 1.47x | 1.46x |
+| Ten other kinds | 1.19x | 1.30x |
+| Twelve new prompts, run once | 1.20x | 1.27x |
+
+[All runs](../v2/evidence/final-guesser-20261224/README.md). Copied guesses add 0.03 to 0.05.
+
 ## Consequences
 
 - Output tokens and cache entries are those of plain greedy decoding, whatever the guesses are.
