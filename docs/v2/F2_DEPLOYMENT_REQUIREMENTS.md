@@ -1,5 +1,9 @@
 # AWS F2 deployment requirements
 
+**2026-12-22:** the wrapper, memory map, host interface and device transport below now exist
+and pass in simulation ([handoff 39](handoffs/39-f2-shell.md)). Timing in the shell, the image
+and every on-device measurement are open. The rest of this page is the earlier checklist.
+
 Updated 2026-11-30. This checklist records gaps visible in the current V2 source and
 its acceptance notes. It is a preparation plan, not a claim that the design is
 ready to deploy or that an AWS F2 instance has been used.

@@ -73,7 +73,9 @@ def reference(spec, weights, prompt, steps):
 
 
 def write_words(path, words, digits):
-    path.write_text(''.join(f'{word:0{digits}x}\n' for word in words), encoding='utf-8')
+    with path.open('w', encoding='ascii') as output:
+        for start in range(0, len(words), 65536):
+            output.write(''.join(f'{word:0{digits}x}\n' for word in words[start:start + 65536]))
 
 
 def make_fixture(prefix, *, width=16, kv_heads=2, prompt_length=4, decode_steps=4,
@@ -108,7 +110,10 @@ def write_fixture(prefix, program, expected):
         checks.extend(((base + i) << 32) | (value & 0xffffffff)
                       for i, value in enumerate(values))
     write_words(prefix.with_suffix('.commands'), program.commands, 32)
-    write_words(prefix.with_suffix('.memory'), program.memory, 8)
+    bank_words = 1 << 28  # v2_axi_top_tb.BANK_WORDS
+    write_words(prefix.with_suffix('.memory'), program.memory[:bank_words], 8)
+    if len(program.memory) > bank_words:
+        write_words(prefix.with_suffix('.high'), program.memory[bank_words:], 8)
     write_words(prefix.with_suffix('.checks'), checks, 16)
     write_words(prefix.with_suffix('.sizes'), [
         len(program.commands), len(program.memory), len(checks), program.scratch_words,

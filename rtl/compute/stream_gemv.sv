@@ -62,7 +62,7 @@ module stream_gemv #(
 );
     localparam integer WORDS_PER_BEAT = DATA_BYTES / 4;
     localparam integer MAX_BEATS = (MAX_COLUMNS + DATA_BYTES - 1) / DATA_BYTES;
-    localparam [1:0] IDLE = 0, LOAD = 1, STREAM = 2, STEP = 3;
+    localparam [2:0] IDLE = 0, LOAD = 1, STREAM = 2, STEP = 3, PRIME = 4, FILL = 5;
     localparam integer GROUP = WORDS_PER_BEAT;
     // Lanes are summed in groups of 8, then the groups are summed.
     localparam integer PARTS = DATA_BYTES / 8;
@@ -75,7 +75,7 @@ module stream_gemv #(
             $fatal(1, "stream_gemv needs a power-of-two RESULT_DEPTH");
     end
 
-    reg [1:0] state;
+    reg [2:0] state;
     reg scale_mode;
     reg [15:0] step_addr;
     reg [7:0] step_index;
@@ -85,11 +85,14 @@ module stream_gemv #(
     reg [7:0] token_count;
     reg [15:0] row_beats;
     reg [31:0] outputs_left;
+    reg [1:0] setup;
+    reg [15:0] out_base, header_beats;
+    reg [31:0] weight_beats, output_words;
+    reg [15:0] token_first [0:MAX_TOKENS-1];
 
-    // LOAD walks every word of every token's padded activation row. The
-    // row base advances by `stride` per token, so the scratch address is one add.
+    // LOAD stores every word of every token's padded activation row.
     reg [7:0] load_token;
-    reg [15:0] load_word, load_row_base;
+    reg [15:0] load_word;
     wire [15:0] padded_words = row_beats * WORDS_PER_BEAT;
     wire load_valid_word = load_word < stride;
     wire [1:0] tail_bytes = column_count[1:0];
@@ -98,51 +101,69 @@ module stream_gemv #(
                             !partial_word ? 32'hffffffff :
                             tail_bytes == 2'd1 ? 32'h000000ff :
                             tail_bytes == 2'd2 ? 32'h0000ffff : 32'h00ffffff;
-    wire [31:0] load_value = read_data & byte_mask;
+    reg [31:0] read_word;                         // scratch word, registered
+    wire [31:0] load_value = read_word & byte_mask;
     wire load_last = load_word + 16'd1 == padded_words && load_token + 8'd1 == token_count;
 
-    // ----- Read address: one cycle ahead -----
-    // Scratch data arrives one cycle after its address (registered read), so
-    // the address presented in cycle t is the word consumed in cycle t+1. It is
-    // formed from the counter values that hold after this clock edge; in IDLE
-    // those come from the start inputs, since the first word is read at dispatch.
-    reg [1:0] n_state;
-    reg [7:0] n_step_index;
-    reg [15:0] n_step_addr, n_load_word, n_load_row_base;
-    always @* begin
-        n_state = state;
-        n_step_index = step_index;
-        n_step_addr = step_addr;
-        n_load_word = load_word;
-        n_load_row_base = load_row_base;
-        case (state)
-            IDLE: if (start && rows != 0 && columns != 0 && tokens != 0) begin
-                n_state = scaled ? STEP : LOAD;
-                n_step_index = 0;
-                n_step_addr = step_base;
-                n_load_word = 0;
-                n_load_row_base = activation;
+    // ----- Read issue -----
+    // The issue side walks the step words and then every padded activation word,
+    // one registered address per cycle from the cycle after start. Its data is
+    // read_data three cycles after issue (address register, scratch read, data
+    // register), marked by read_valid. The consumer counters above advance only then, so
+    // both sides walk the same sequence.
+    reg issue_step, issue_load;
+    reg [7:0] issue_index, issue_token;
+    reg [15:0] issue_word, issue_row_base;
+    reg read_sent, read_back, read_valid;
+    always @(posedge clk) read_word <= read_data;
+    reg [15:0] read_address_q;
+    assign read_address = read_address_q;
+    always @(posedge clk) begin
+        read_address_q <= issue_step ? step_addr + {8'd0, issue_index} : issue_row_base + issue_word;
+        if (reset || abort) begin
+            issue_step <= 0;
+            issue_load <= 0;
+            read_sent <= 0;
+            read_back <= 0;
+            read_valid <= 0;
+        end else begin
+            read_sent <= issue_step || issue_load;
+            read_back <= read_sent;
+            read_valid <= read_back;
+            if (state == IDLE) begin
+                issue_step <= start && scaled && rows != 0 && columns != 0 && tokens != 0;
+                issue_load <= start && !scaled && rows != 0 && columns != 0 && tokens != 0;
+                issue_index <= 0;
+                issue_token <= 0;
+                issue_word <= 0;
+                issue_row_base <= activation;
+            end else if (issue_step) begin
+                issue_index <= issue_index + 1'b1;
+                if (issue_index + 8'd1 == token_count) begin
+                    issue_step <= 0;
+                    issue_load <= 1;
+                end
+            end else if (issue_load) begin
+                if (issue_word + 16'd1 == padded_words) begin
+                    issue_word <= 0;
+                    issue_token <= issue_token + 1'b1;
+                    issue_row_base <= issue_row_base + stride;
+                    if (issue_token + 8'd1 == token_count) issue_load <= 0;
+                end else
+                    issue_word <= issue_word + 1'b1;
             end
-            STEP: if (step_index + 8'd1 == token_count) begin
-                n_step_index = 0;
-                n_state = LOAD;
-            end else
-                n_step_index = step_index + 1'b1;
-            LOAD: if (load_last)
-                n_state = STREAM;
-            else if (load_word + 16'd1 == padded_words) begin
-                n_load_word = 0;
-                n_load_row_base = load_row_base + stride;
-            end else
-                n_load_word = load_word + 1'b1;
-            default: begin end
-        endcase
+        end
     end
-    assign read_address = n_state == STEP ? n_step_addr + {8'd0, n_step_index} :
-                          n_load_row_base + n_load_word;
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && !abort && read_valid && state != STEP && state != LOAD)
+            $fatal(1, "stream_gemv scratch data arrived outside STEP and LOAD");
+`endif
 
     // ----- Stream pipeline -----
-    // a0 accept -> a1 products -> a2 group sums -> a3 row dot -> accumulate -> queue.
+    // accept -> s1 activation read -> x halfway -> w registered operands -> m products ->
+    // h sums of four -> g sums of eight -> r sums of 32 -> s2 row dot ->
+    // accumulate -> queue. One beat per cycle throughout.
     reg [15:0] beat_index, row_index;
     reg [31:0] beats_left;
     reg s1_valid, s1_last;
@@ -151,8 +172,24 @@ module stream_gemv #(
     reg header_expected;
     reg [15:0] group_row;
     reg [31:0] group_scale [0:GROUP-1];
-    reg [8*DATA_BYTES-1:0] s1_weights;
+    (* keep = "true" *) reg [8*DATA_BYTES-1:0] s1_weights;   // in fabric, between the reader and the DSPs
     wire [8*DATA_BYTES*MAX_TOKENS-1:0] s1_act_bus;
+
+    // Fabric registers between the activation memories and the multipliers.
+    reg x_valid, x_last;
+    reg [15:0] x_row;
+    reg [31:0] x_scale;
+    reg [8*DATA_BYTES-1:0] x_weights;
+    (* keep = "true" *) reg [8*DATA_BYTES*MAX_TOKENS-1:0] x_act_bus;
+
+    reg w_valid, w_last, h_valid, h_last, r_valid, r_last;
+    reg [15:0] w_row, h_row, r_row;
+    reg [31:0] w_scale, h_scale, r_scale;
+    reg [8*DATA_BYTES-1:0] w_weights;
+    reg [8*DATA_BYTES*MAX_TOKENS-1:0] w_act_bus;
+    reg signed [17:0] half_sum [0:MAX_TOKENS-1][0:2*PARTS-1];
+    localparam integer QUADS = (PARTS + 3) / 4;
+    reg signed [20:0] quad_sum [0:MAX_TOKENS-1][0:QUADS-1];
 
     reg m_valid, m_last;
     reg [15:0] m_row;
@@ -177,10 +214,14 @@ module stream_gemv #(
     reg [RP:0] result_count;
     reg [RP-1:0] result_head, result_tail;
     reg [7:0] drain_token;
-    wire [2:0] lasts_in_flight = (s1_valid && s1_last ? 3'd1 : 3'd0) +
-                                 (m_valid && m_last ? 3'd1 : 3'd0) +
-                                 (g_valid && g_last ? 3'd1 : 3'd0) +
-                                 (s2_valid && s2_last ? 3'd1 : 3'd0);
+    wire [3:0] lasts_in_flight = (s1_valid && s1_last ? 4'd1 : 4'd0) +
+                                 (x_valid && x_last ? 4'd1 : 4'd0) +
+                                 (w_valid && w_last ? 4'd1 : 4'd0) +
+                                 (m_valid && m_last ? 4'd1 : 4'd0) +
+                                 (h_valid && h_last ? 4'd1 : 4'd0) +
+                                 (g_valid && g_last ? 4'd1 : 4'd0) +
+                                 (r_valid && r_last ? 4'd1 : 4'd0) +
+                                 (s2_valid && s2_last ? 4'd1 : 4'd0);
     wire accept_is_last = beat_index + 16'd1 == row_beats;
     wire queue_room = {1'b0, result_count} + lasts_in_flight < RESULT_DEPTH;
     assign in_ready = state == STREAM && beats_left != 0 &&
@@ -190,23 +231,42 @@ module stream_gemv #(
     wire accept_row = accept && !header_expected;
     assign stalled = state == STREAM && beats_left != 0 && !in_valid;
 
-    // ----- Drain pipeline: d0 read -> d1 *scale -> d2 *step -> d3 round -> write -----
+    // ----- Drain pipeline: d0 read -> d1 *scale -> de operands -> dm *step halves -> dn again -> d2 their sum -> dr round -> d3 sign, range -> write -----
     wire drain = state == STREAM && result_count != 0;
     wire drain_last = drain_token + 8'd1 == token_count;
     reg d0_valid, d1_valid, d2_valid, d3_valid;
-    reg signed [31:0] d0_raw, d1_raw, d2_raw, d3_raw;
+    reg signed [31:0] d0_raw, d1_raw, d2_raw;
     reg [31:0] d0_scale;
     reg [15:0] d0_address, d1_address, d2_address, d3_address;
     reg [7:0] d0_token, d1_token;
     reg d0_bad, d1_bad, d2_bad;
     reg signed [63:0] d1_product;
     reg signed [94:0] d2_product;
+    // de and dn only hold values, so the wide product has registers on both sides.
+    reg de_valid, de_bad, dn_valid, dn_bad;
+    reg signed [31:0] de_raw, dn_raw;
+    reg [15:0] de_address, dn_address;
+    reg signed [63:0] de_product;
+    reg [31:0] de_step;
+    reg signed [80:0] dn_low;
+    reg signed [79:0] dn_high;
+    reg dm_valid, dm_bad;
+    reg signed [31:0] dm_raw;
+    reg [15:0] dm_address;
+    reg signed [80:0] dm_low;                     // product * step[15:0]
+    reg signed [79:0] dm_high;                    // product * step[30:16]
     reg [31:0] d3_value;
     reg d3_invalid;
-    wire [94:0] d2_magnitude = d2_product[94] ? -d2_product : d2_product;
-    wire [94:0] d2_rounded = (d2_magnitude + 95'd536870912) >> 30;
-    wire d2_out_of_range = d2_product[94] ? d2_rounded > 95'd2147483648 : d2_rounded > 95'd2147483647;
-    wire [31:0] d2_value = d2_product[94] ? -d2_rounded[31:0] : d2_rounded[31:0];
+    // |product| + half in one addition: -x is ~x + 1.
+    wire [94:0] d2_half = (d2_product[94] ? ~d2_product : d2_product) +
+                          (d2_product[94] ? 95'd536870913 : 95'd536870912);
+    reg dr_valid, dr_negative, dr_bad;
+    reg [64:0] dr_rounded;
+    reg [31:0] dr_raw;
+    reg [15:0] dr_address;
+    wire dr_out_of_range = dr_rounded[64:32] != 0 ||
+                           (dr_rounded[31] && (!dr_negative || dr_rounded[30:0] != 0));
+    wire [31:0] dr_value = dr_negative ? -dr_rounded[31:0] : dr_rounded[31:0];
     wire flush_drain = reset || abort || start || (d3_valid && d3_invalid && scale_mode);
 
     assign write_enable = d3_valid && !d3_invalid;
@@ -217,16 +277,26 @@ module stream_gemv #(
     assign busy = state != IDLE;
 
     // ----- Activation buffers: one 32-bit-wide memory per (token, word) -----
+    // The write is registered; FILL is the cycle in which the last one lands.
+    reg fill_valid;
+    reg [7:0] fill_token;
+    reg [15:0] fill_word;
+    reg [31:0] fill_value;
+    always @(posedge clk) begin
+        fill_valid <= !reset && !abort && state == LOAD && read_valid;
+        fill_token <= load_token;
+        fill_word <= load_word;
+        fill_value <= load_value;
+    end
     genvar gt, gw, gl, gp;
     generate for (gt = 0; gt < MAX_TOKENS; gt = gt + 1) begin : activation_bank
         for (gw = 0; gw < WORDS_PER_BEAT; gw = gw + 1) begin : word
             (* ram_style = "block" *) reg [31:0] memory [0:MAX_BEATS-1];
-            reg [31:0] q;
+            reg [31:0] q;                         // the memory's own output register
             always @(posedge clk) begin
-                if (state == LOAD && load_token == gt && (load_word % WORDS_PER_BEAT) == gw)
-                    memory[load_word / WORDS_PER_BEAT] <= load_value;
-                if (accept_row)
-                    q <= memory[beat_index];
+                if (fill_valid && fill_token == gt && (fill_word % WORDS_PER_BEAT) == gw)
+                    memory[fill_word / WORDS_PER_BEAT] <= fill_value;
+                q <= memory[beat_index];          // s1_valid says if it counts
             end
             assign s1_act_bus[gt*8*DATA_BYTES + 32*gw +: 32] = q;
         end
@@ -237,60 +307,81 @@ module stream_gemv #(
         for (gl = 0; gl < DATA_BYTES; gl = gl + 1) begin : lane
             (* use_dsp = "yes" *) reg signed [15:0] product;
             always @(posedge clk)
-                product <= $signed(s1_weights[8*gl +: 8]) *
-                           $signed(s1_act_bus[gt*8*DATA_BYTES + 8*gl +: 8]);
+                product <= $signed(w_weights[8*gl +: 8]) *
+                           $signed(w_act_bus[gt*8*DATA_BYTES + 8*gl +: 8]);
             assign product_bus[16*(gt*DATA_BYTES + gl) +: 16] = product;
         end
     end endgenerate
 
-    // Group sums: eight products per group.
+    // Sums of four products, of eight, of 32, then the row dot.
     integer t, p, l;
-    reg signed [18:0] group_value;
+    reg signed [17:0] half_value;
+    reg signed [20:0] quad_value;
     reg signed [15:0] product_value;
     always @(posedge clk) begin
-        for (t = 0; t < MAX_TOKENS; t = t + 1)
-            for (p = 0; p < PARTS; p = p + 1) begin
-                group_value = 0;
-                for (l = 0; l < 8; l = l + 1) begin
-                    product_value = product_bus[16*(t*DATA_BYTES + 8*p + l) +: 16];
-                    group_value = group_value + product_value;
+        s1_weights <= in_data;                    // s1_valid says if it counts
+        x_weights <= s1_weights;
+        x_act_bus <= s1_act_bus;
+        w_weights <= x_weights;
+        w_act_bus <= x_act_bus;
+        for (t = 0; t < MAX_TOKENS; t = t + 1) begin
+            for (p = 0; p < 2*PARTS; p = p + 1) begin
+                half_value = 0;
+                for (l = 0; l < 4; l = l + 1) begin
+                    product_value = product_bus[16*(t*DATA_BYTES + 4*p + l) +: 16];
+                    half_value = half_value + product_value;
                 end
-                group_sum[t][p] <= group_value;
+                half_sum[t][p] <= half_value;
             end
+            for (p = 0; p < PARTS; p = p + 1)
+                group_sum[t][p] <= half_sum[t][2*p] + half_sum[t][2*p+1];
+            for (p = 0; p < QUADS; p = p + 1) begin
+                quad_value = 0;
+                for (l = 0; l < 4; l = l + 1)
+                    if (4*p + l < PARTS)
+                        quad_value = quad_value + group_sum[t][4*p + l];
+                quad_sum[t][p] <= quad_value;
+            end
+        end
     end
 
-    // Row dot: sum of the group sums.
     reg signed [31:0] dot_total [0:MAX_TOKENS-1];
     always @* begin
         for (t = 0; t < MAX_TOKENS; t = t + 1) begin
             dot_total[t] = 0;
-            for (p = 0; p < PARTS; p = p + 1)
-                dot_total[t] = dot_total[t] + group_sum[t][p];
+            for (p = 0; p < QUADS; p = p + 1)
+                dot_total[t] = dot_total[t] + quad_sum[t][p];
         end
     end
 
     always @(posedge clk) begin
         if (reset || abort || start) begin
             s1_valid <= 0;
+            x_valid <= 0;
+            w_valid <= 0;
             m_valid <= 0;
+            h_valid <= 0;
             g_valid <= 0;
+            r_valid <= 0;
             s2_valid <= 0;
         end else if (state == STREAM) begin
             s1_valid <= accept_row;
-            m_valid <= s1_valid;
-            g_valid <= m_valid;
-            s2_valid <= g_valid;
+            x_valid <= s1_valid;
+            w_valid <= x_valid;
+            m_valid <= w_valid;
+            h_valid <= m_valid;
+            g_valid <= h_valid;
+            r_valid <= g_valid;
+            s2_valid <= r_valid;
         end
         if (state == STREAM) begin
-            m_last <= s1_last;
-            m_row <= s1_row;
-            m_scale <= s1_scale;
-            g_last <= m_last;
-            g_row <= m_row;
-            g_scale <= m_scale;
-            s2_last <= g_last;
-            s2_row <= g_row;
-            s2_scale <= g_scale;
+            {x_last, x_row, x_scale} <= {s1_last, s1_row, s1_scale};
+            {w_last, w_row, w_scale} <= {x_last, x_row, x_scale};
+            {m_last, m_row, m_scale} <= {w_last, w_row, w_scale};
+            {h_last, h_row, h_scale} <= {m_last, m_row, m_scale};
+            {g_last, g_row, g_scale} <= {h_last, h_row, h_scale};
+            {r_last, r_row, r_scale} <= {g_last, g_row, g_scale};
+            {s2_last, s2_row, s2_scale} <= {r_last, r_row, r_scale};
             for (t = 0; t < MAX_TOKENS; t = t + 1)
                 s2_dot[t] <= dot_total[t];
         end
@@ -300,13 +391,21 @@ module stream_gemv #(
         if (flush_drain) begin
             d0_valid <= 0;
             d1_valid <= 0;
+            de_valid <= 0;
+            dm_valid <= 0;
+            dn_valid <= 0;
             d2_valid <= 0;
+            dr_valid <= 0;
             d3_valid <= 0;
         end else begin
             d0_valid <= drain;
             d1_valid <= d0_valid;
-            d2_valid <= d1_valid;
-            d3_valid <= d2_valid;
+            de_valid <= d1_valid;
+            dm_valid <= de_valid;
+            dn_valid <= dm_valid;
+            d2_valid <= dn_valid;
+            dr_valid <= d2_valid;
+            d3_valid <= dr_valid;
         end
         d0_raw <= result[result_head][drain_token];
         d0_scale <= result_scale[result_head];
@@ -318,14 +417,33 @@ module stream_gemv #(
         d1_address <= d0_address;
         d1_token <= d0_token;
         d1_bad <= d0_bad;
-        d2_raw <= d1_raw;
-        d2_product <= d1_product * $signed({33'd0, step[d1_token][30:0]});
-        d2_address <= d1_address;
-        d2_bad <= d1_bad || step[d1_token][31] || step[d1_token] == 0;
-        d3_raw <= d2_raw;
-        d3_address <= d2_address;
-        d3_value <= scale_mode ? d2_value : d2_raw;
-        d3_invalid <= scale_mode && (d2_bad || d2_out_of_range);
+        de_raw <= d1_raw;
+        de_product <= d1_product;
+        de_step <= step[d1_token];
+        de_address <= d1_address;
+        de_bad <= d1_bad;
+        dm_raw <= de_raw;
+        dm_low <= de_product * $signed({1'b0, de_step[15:0]});
+        dm_high <= de_product * $signed({1'b0, de_step[30:16]});
+        dm_address <= de_address;
+        dm_bad <= de_bad || de_step[31] || de_step == 0;
+        dn_raw <= dm_raw;
+        dn_low <= dm_low;
+        dn_high <= dm_high;
+        dn_address <= dm_address;
+        dn_bad <= dm_bad;
+        d2_raw <= dn_raw;
+        d2_product <= 95'(dn_low) + (95'(dn_high) <<< 16);
+        d2_address <= dn_address;
+        d2_bad <= dn_bad;
+        dr_raw <= d2_raw;
+        dr_address <= d2_address;
+        dr_bad <= d2_bad;
+        dr_negative <= d2_product[94];
+        dr_rounded <= d2_half[94:30];
+        d3_address <= dr_address;
+        d3_value <= scale_mode ? dr_value : dr_raw;
+        d3_invalid <= scale_mode && (dr_bad || dr_out_of_range);
     end
 
 `ifndef SYNTHESIS
@@ -349,6 +467,7 @@ module stream_gemv #(
             drain_token <= 0;
             beats_left <= 0;
             outputs_left <= 0;
+            setup <= 0;
         end else begin
             done <= 0;
             case (state)
@@ -368,43 +487,38 @@ module stream_gemv #(
                     stride <= (columns + 16'd3) >> 2;
                     token_count <= tokens;
                     row_beats <= (columns + DATA_BYTES - 1) / DATA_BYTES;
-                    beats_left <= rows * ((columns + DATA_BYTES - 1) / DATA_BYTES) +
-                                  (scaled ? (rows + GROUP - 1) / GROUP : 0);
-                    outputs_left <= rows * tokens;
                     load_token <= 0;
                     load_word <= 0;
-                    load_row_base <= activation;
                     beat_index <= 0;
                     row_index <= 0;
                     result_count <= 0;
                     result_head <= 0;
                     result_tail <= 0;
                     drain_token <= 0;
-                    token_base[0] <= output_base;
-                    for (t = 1; t < MAX_TOKENS; t = t + 1)
-                        token_base[t] <= output_base + t * rows;
+                    out_base <= output_base;
                     for (t = 0; t < MAX_TOKENS; t = t + 1)
                         accumulator[t] <= 0;
-                    state <= scaled ? STEP : LOAD;
+                    state <= PRIME;
                 end
-                STEP: begin
-                    step[step_index] <= read_data;
+                PRIME: state <= scale_mode ? STEP : LOAD;       // set-up below
+                STEP: if (read_valid) begin
+                    step[step_index] <= read_word;
                     if (step_index + 8'd1 == token_count) begin
                         step_index <= 0;
                         state <= LOAD;
                     end else
                         step_index <= step_index + 1'b1;
                 end
-                LOAD: begin
+                LOAD: if (read_valid) begin
                     if (load_last)
-                        state <= STREAM;
+                        state <= FILL;
                     else if (load_word + 16'd1 == padded_words) begin
                         load_word <= 0;
                         load_token <= load_token + 1'b1;
-                        load_row_base <= load_row_base + stride;
                     end else
                         load_word <= load_word + 1'b1;
                 end
+                FILL: state <= STREAM;
                 STREAM: begin
                     // a0: accept a beat and read the matching activation beat.
                     if (accept)
@@ -416,7 +530,6 @@ module stream_gemv #(
                         group_row <= 0;
                     end
                     if (accept_row) begin
-                        s1_weights <= in_data;
                         s1_scale <= group_scale[group_row];
                         s1_last <= accept_is_last;
                         s1_row <= row_index;
@@ -469,6 +582,25 @@ module stream_gemv #(
                 end
                 default: state <= IDLE;
             endcase
+            // The sizes of a request are derived in two stages from the captured
+            // operands. STREAM, their only user, starts at least four cycles in.
+            setup <= {setup[0], state == IDLE && start};
+            if (setup[1]) begin
+                beats_left <= weight_beats + header_beats;
+                outputs_left <= output_words;
+                for (t = 0; t < MAX_TOKENS; t = t + 1)
+                    token_base[t] <= token_first[t];
+            end
         end
+        weight_beats <= row_count * row_beats;
+        header_beats <= scale_mode ? 16'((17'(row_count) + GROUP - 1) / GROUP) : 16'd0;
+        output_words <= row_count * token_count;
+        for (t = 0; t < MAX_TOKENS; t = t + 1)
+            token_first[t] <= 16'(out_base + t * row_count);
     end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && state == STREAM && setup != 0)
+            $fatal(1, "stream_gemv reached STREAM before its sizes");
+`endif
 endmodule

@@ -1,88 +1,74 @@
 # MalleableAI-FPGA
 
 An FPGA accelerator for running small language models, built from scratch: my own RTL, a
-compiler that turns a Llama-style decoder into a stream of hardware commands, and a
-datapath that the compiler configures at run time. The deployment target is an AWS EC2 F2
-instance (AMD Virtex UltraScale+ VU47P with HBM).
+compiler that turns a Llama-style decoder into a stream of hardware commands, and a chip that
+guesses its own next word. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
+UltraScale+ VU47P with HBM), at 250 MHz.
 
-## Why
+**Qwen3-0.6B writes 492 tokens/s on the card, for one user, with every token equal to plain
+greedy decoding.**
 
-Generating text one token at a time is limited by memory traffic more than by arithmetic:
-every new token rereads all of the model's weights. I wanted to understand that bottleneck
-at the hardware level, so the design is built around streaming weights efficiently rather
-than around a large multiply array. The longer-term question is whether one FPGA design can
-reshape itself around each model instead of forcing every model through one fixed
-datapath.
+## Results, measured on the card
 
-## Results (RTL simulation)
+| Texts | No guessing | With the guesser and copied guesses | Gain |
+| --- | ---: | ---: | ---: |
+| 8 texts of the usual kinds | 325.7 | **491.9** | 1.51× |
+| 10 other kinds (maths, German, SQL, letters, ...) | 334.6 | **446.3** | 1.33× |
+| 12 new prompts, fixed before the final training and run once | 334.7 | **435.9** | 1.30× |
 
-Nothing has run on an FPGA yet. All numbers below are Verilator simulation cycles, with no
-clock rate assumed.
+Tokens/s, 160 generated tokens a text, three runs, host round trips included. The
+[full results](docs/v2/evidence/final-guesser-20261224/README.md) list every text.
 
-- **A complete decoder runs bit-exact.** The compiler lowers a full Llama-style
-  grouped-query-attention decoder (embedding, RMSNorm, RoPE, attention, SwiGLU, KV cache,
-  LM head, argmax), and the RTL matches the host reference at every observed tensor, under
-  randomised AXI back-pressure.
-- **5.4× faster to the first token and 3.3× faster per decoded token** than the earlier
-  design, which staged weights through scratch memory. The gain comes from a wide AXI
-  weight-streaming engine, fused row-scale restoration, and sharing one weight pass across
-  up to 4 prompt tokens.
-- **77% less scratch memory** (48,060 → 11,143 words), and **84% fewer decode cycles when
-  memory is the bottleneck** (257,273 → 41,799).
-- **The INT8 format costs almost no accuracy.** Against the floating-point model, the
-  integer contract agrees on 97.25% of next tokens with 0.12% worse negative
-  log-likelihood (Stories260K, 2,799 positions).
+- **The first version on this card gave [18 to 24 tokens/s](docs/v2/evidence/f2-card-20261223/README.md)**, on a shorter
+  test. The steps since then are listed below.
+- **Steady.** A step takes 3.3 ms and 99% of them finish within 3.7 ms. A 56-token prompt gets its
+  first token after 76 ms, a 243-token prompt after 352 ms.
+- **The guesses never change the text.** They only decide how many tokens a step gives.
 
-| Weight path | Scratch words | Time to first token (cycles) | Decode cycles / token | Decode under memory pressure |
-| --- | ---: | ---: | ---: | ---: |
-| Staged through scratch (earlier design) | 48,060 | 777,875 | 96,671 | 257,273 |
-| Wide-port streaming | 7,100 | 260,073 | 36,076 | 56,783 |
-| + fused row-scale restoration | 6,076 | 205,729 | 29,282 | 42,145 |
-| + 4-token prefill batching (current) | 11,143 | 143,500 | 28,874 | 41,799 |
+## How it works
 
-Setup: Stories260K shape (5 layers, d=64, 8 query / 4 KV heads, vocab 512), synthetic
-weights, 8-token prompt plus 4 decoded tokens, 4 vector lanes. Every row is bit-exact
-against the host reference. Source:
-[results.json](docs/v2/evidence/scratch-banking-20261203/results.json).
+Generating text one token at a time is limited by memory traffic more than by arithmetic: every new
+token rereads all of the model's weights. So the design tries to get more than one token from each reading.
 
-These numbers include exact pipelined dividers that replaced combinational ones. They cost
-about 10% in decode cycles, but Vivado had placed the old dividers on a 75 ns path, so they
-should allow a much faster clock. That clock gain has not been measured yet.
+1. **One reading of the weights, two positions.** The weights stream from 32 HBM ports into a wide matrix
+   engine. Two lanes use the same stream: one computes the next token, the other checks a guess for
+   the one after ([ADR-0021](docs/adr/0021-second-position-lane.md)).
+2. **The chip makes the guesses itself.** A small trained network runs on the same engine, in the same step, and
+   takes about 2% of its time. It prepares a guess for both outcomes, right or wrong, so every
+   step starts with one ([ADR-0023](docs/adr/0023-guesser-on-the-chip.md)).
+3. **Picking a token without reading the whole vocabulary.** A quick score finds a short list among 151,936 words and
+   only those are computed exactly ([ADR-0024](docs/adr/0024-two-stage-head.md)).
+4. **A byte cache.** The model's memory of the text is stored in bytes, so long texts hardly slow it down
+   ([ADR-0019](docs/adr/0019-byte-key-value-cache.md)).
 
-## In progress: a real model, Qwen3-0.6B
+| Step, same eight texts | Tokens/s |
+| --- | ---: |
+| [One lane, byte cache](docs/v2/evidence/kv8-20261223/README.md) | 248.2 |
+| [Two-lane image](docs/v2/evidence/two-lane-guesser-20261224/README.md), one position a step | 246.2 |
+| and batched commands | 279.0 |
+| and the two-stage head | 325.8 |
+| and the first guesser with copied guesses | 485.3 |
+| [and the final guesser](docs/v2/evidence/final-guesser-20261224/README.md) | **491.9** |
 
-This work is on the branch
-[`claude/sequence-state-engine-plan`](https://github.com/dhruvauppaluri/MalleableAI-FPGA/tree/claude/sequence-state-engine-plan)
-and is not merged into `main` yet. Everything is still RTL simulation.
+## Stress test
 
-- **All 28 layers of Qwen3-0.6B run bit-exact.** With the real weights and the full
-  151,936-token vocabulary, Verilator matched all 3,172,818 checked values against the host
-  reference, through to the chosen token.
-- **INT8 accuracy recovered with a correction pass.** The plain INT8 path failed its quality
-  gate on Qwen3. Splitting each projection into two INT8 weight images agrees with floating
-  point on 96.6% of next tokens (1,203 of 1,245) with no measurable loss in likelihood, at
-  the cost of about 36% more weight memory.
-- **The KV cache moved off chip.** A new sequence state engine keeps each layer's attention
-  history in external memory and streams it into the attention unit. At 48 positions this
-  cut decode from 7,058 to 4,266 cycles per token (13,896 to 4,743 under memory congestion),
-  and narrow-port reads from 12,704 to 416 bytes per token, which no longer grow with
-  context. Attention is verified up to 4,096 positions.
-- **Serving features:** paged KV memory, shared prompt prefixes, up to eight speculative
-  draft positions, one KV stream shared by up to eight query heads, and weights striped
-  across 1–32 HBM ports.
+| Guesses, eight mixed texts | Tokens/s |
+| --- | ---: |
+| Always right (the ceiling of this design, not a real speed) | 598.5 |
+| The guesser on the chip, with copied guesses | 474.7 |
+| Always wrong | 296.2 |
 
-Sources on the branch: [Qwen3 baseline](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-q16/README.md),
-[corrected path](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/evidence/qwen3-correction/README.md),
-[project state](https://github.com/dhruvauppaluri/MalleableAI-FPGA/blob/claude/sequence-state-engine-plan/docs/v2/PROJECT_STATE.md).
+With good, bad and random guesses, 1,434 runs gave 230,069 tokens, every one correct, and the speed of a text moved by at
+most 0.16% over 15 minutes ([details](docs/v2/evidence/final-guesser-20261224/README.md#stress-test)).
 
-## Status
+## Limits
 
-| Done (in simulation) | Not done yet |
-| --- | --- |
-| Full decoder, bit-exact | Vivado synthesis and timing of the current design |
-| Weight streaming, embedding gather, hardware counters | F2 shell and HBM integration |
-| Banked block-RAM scratch memory | Tokens per second on a real board |
-| Exact registered dividers | Qwen3 on `main` (in progress on a branch), LFM2, INT4 |
+- **One model, one user, greedy decoding.** Nothing here has been compared with a GPU running the same model.
+- **The number format costs some accuracy.** It picks the same next token as the floating-point model for 94.0% of
+  test positions. Guessing adds no error to that. The two-stage head picked another token than the full head in 2 of about 4,800.
+- **Long prompts start slowly**, about 1.4 ms a token, because prompts are read two tokens at a time.
+- **The gain depends on the text.** Over the 30 texts it ranges from 1.20× to 1.72×.
+- The guesser is from one training run. Power has not been measured.
 
 The design went through one major rewrite. Version 1 compiled four separate hardware
 "personalities" around a vendored OpenTPU core. Version 2 replaced them with one
@@ -92,9 +78,11 @@ Version 1 is preserved at tag `v1-four-personality-baseline`.
 ## Layout
 
 ```text
+rtl/f2/           AWS F2 shell, bridges and card top
 rtl/controller/   command state machine, vector ops, fabric configuration
 rtl/compute/      stream_gemv weight-streaming matrix engine
-rtl/memory/       banked scratch memory, wide AXI stream reader, DMA
+rtl/memory/       banked scratch memory, wide AXI stream reader, DMA, sequence state engine
+                  and block tables, HBM lanes (striped reader, lane fabric, 512/256 adapter, benchmark)
 rtl/arith/        exact pipelined and sequential dividers
 compiler/         integer reference model, decoder lowering, code generation
 sim/              test benches, fixture generators, benchmarks
@@ -124,6 +112,7 @@ PYTHONPATH=. python3 sim/benchmark_stream.py build/scaled_checkpoint/Vv2_axi_top
 ## Further reading
 
 - [Project state](docs/v2/PROJECT_STATE.md) and [next steps](docs/v2/NEXT_STEPS.md)
+- [Sequence state engine plan](docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md), [remaining work](docs/v2/REMAINING_WORK_PLAN.md) and [HBM benchmark](docs/v2/HBM_BENCHMARK.md)
 - [Architecture audit](docs/v2/AUDIT_20261130.md) and [design critique](docs/v2/DESIGN_CRITIQUE.md)
 - [Integer decoder contract](docs/v2/SCALED_INTEGER_CONTRACT.md) and [numerical validation](docs/v2/NUMERICAL_VALIDATION.md)
 - [Hardware counters](docs/v2/TELEMETRY.md)

@@ -1,0 +1,181 @@
+#1 slack -3.448 ns  levels 30  datapath 7.43 ns  endpoints 1
+   cmd_reg[*]  ->  seq_hint_ok_q_reg
+   via: 
+#2 slack -3.083 ns  levels 26  datapath 7.09 ns  endpoints 80
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/sum_reg[*]
+   via: 
+#3 slack -2.942 ns  levels 25  datapath 6.92 ns  endpoints 29
+   cmd_reg[*]  ->  sequence_state/seg_address_reg[*][*]
+   via: 
+#4 slack -2.779 ns  levels 25  datapath 6.79 ns  endpoints 576
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/dot_sum_reg[*][*]
+   via: 
+#5 slack -2.702 ns  levels 27  datapath 6.71 ns  endpoints 32
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/lane_max_q_reg[*]
+   via: 
+#6 slack -2.379 ns  levels 22  datapath 6.36 ns  endpoints 32
+   sequence_state/layer_reg[*]  ->  sequence_state/seg_words_reg[*][*]
+   via: 
+#7 slack -2.258 ns  levels 26  datapath 6.27 ns  endpoints 4
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/rms_div/correct[*].saturated_reg[*]__0
+   via: 
+#8 slack -2.037 ns  levels 22  datapath 5.68 ns  endpoints 5440
+   scaled_transform/index_reg[*]  ->  scratch_ram/port[*].bank[*].block.memory_reg
+   via: 
+#9 slack -1.976 ns  levels 20  datapath 5.65 ns  endpoints 84
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0__0/DSP_A_B_DATA_INST
+   via: 
+#10 slack -1.976 ns  levels 20  datapath 5.65 ns  endpoints 84
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0__1/DSP_A_B_DATA_INST
+   via: 
+#11 slack -1.976 ns  levels 20  datapath 5.65 ns  endpoints 84
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0__4/DSP_A_B_DATA_INST
+   via: 
+#12 slack -1.976 ns  levels 20  datapath 5.65 ns  endpoints 84
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product_reg/DSP_A_B_DATA_INST
+   via: 
+#13 slack -1.976 ns  levels 20  datapath 5.65 ns  endpoints 84
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product_reg__0/DSP_A_B_DATA_INST
+   via: 
+#14 slack -1.971 ns  levels 28  datapath 5.82 ns  endpoints 688
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/mass_reg[*][*]
+   via: 
+#15 slack -1.949 ns  levels 23  datapath 5.93 ns  endpoints 27
+   cmd_reg[*]  ->  sequence_state/prefix_base_reg[*]
+   via: 
+#16 slack -1.908 ns  levels 21  datapath 5.89 ns  endpoints 29
+   cmd_reg[*]  ->  sequence_state/copy_address_reg[*]
+   via: 
+#17 slack -1.899 ns  levels 25  datapath 5.85 ns  endpoints 128
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/rms_div/correct[*].n_reg[*][*]_srl5
+   via: 
+#18 slack -1.886 ns  levels 23  datapath 5.87 ns  endpoints 5
+   cmd_reg[*]  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#19 slack -1.884 ns  levels 20  datapath 5.88 ns  endpoints 48
+   cmd_reg[*]  ->  sequence_state/last_beat_address1/DSP_OUTPUT_INST
+   via: 
+#20 slack -1.874 ns  levels 19  datapath 5.48 ns  endpoints 4544
+   cmd_reg[*]  ->  scratch_ram/port[*].bank[*].block.memory_reg
+   via: 
+#21 slack -1.802 ns  levels 21  datapath 5.79 ns  endpoints 29
+   cmd_reg[*]  ->  sequence_state/state_address_reg[*]
+   via: 
+#22 slack -1.758 ns  levels 20  datapath 5.43 ns  endpoints 42
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].dx_reg/DSP_A_B_DATA_INST
+   via: 
+#23 slack -1.758 ns  levels 20  datapath 5.43 ns  endpoints 42
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].dx_reg__0/DSP_A_B_DATA_INST
+   via: 
+#24 slack -1.758 ns  levels 20  datapath 5.43 ns  endpoints 42
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].dx_reg__1/DSP_A_B_DATA_INST
+   via: 
+#25 slack -1.758 ns  levels 20  datapath 5.43 ns  endpoints 42
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].updated__0/DSP_A_B_DATA_INST
+   via: 
+#26 slack -1.729 ns  levels 20  datapath 5.43 ns  endpoints 34
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].updated__1/DSP_A_B_DATA_INST
+   via: 
+#27 slack -1.706 ns  levels 20  datapath 5.38 ns  endpoints 8
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].updated/DSP_A_B_DATA_INST
+   via: 
+#28 slack -1.703 ns  levels 22  datapath 5.68 ns  endpoints 3968
+   sequence_state/gear_skip_reg[*]  ->  sequence_state/gear_reg[*][*]
+   via: 
+#29 slack -1.648 ns  levels 20  datapath 5.63 ns  endpoints 27
+   cmd_reg[*]  ->  sequence_state/beat_address_reg[*]
+   via: 
+#30 slack -1.626 ns  levels 27  datapath 5.49 ns  endpoints 80
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sum_reg[*]
+   via: 
+#31 slack -1.623 ns  levels 21  datapath 5.32 ns  endpoints 68
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0/DSP_A_B_DATA_INST
+   via: 
+#32 slack -1.623 ns  levels 21  datapath 5.32 ns  endpoints 68
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0__2/DSP_A_B_DATA_INST
+   via: 
+#33 slack -1.623 ns  levels 21  datapath 5.32 ns  endpoints 68
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product0__3/DSP_A_B_DATA_INST
+   via: 
+#34 slack -1.623 ns  levels 21  datapath 5.32 ns  endpoints 68
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/correct[*].product_reg__1/DSP_A_B_DATA_INST
+   via: 
+#35 slack -1.620 ns  levels 27  datapath 5.49 ns  endpoints 64
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/mean_square_reg[*]
+   via: 
+#36 slack -1.606 ns  levels 27  datapath 5.47 ns  endpoints 32
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/root_reg[*]
+   via: 
+#37 slack -1.582 ns  levels 23  datapath 5.56 ns  endpoints 32
+   sequence_state/layer_reg[*]  ->  sequence_state/state_reg[*]
+   via: 
+#38 slack -1.559 ns  levels 19  datapath 5.54 ns  endpoints 2
+   cmd_reg[*]  ->  sequence_state/entry_offset_reg[*]
+   via: 
+#39 slack -1.554 ns  levels 21  datapath 5.56 ns  endpoints 128
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/rms_div/correct[*].n_reg[*][*]__0
+   via: 
+#40 slack -1.550 ns  levels 26  datapath 5.32 ns  endpoints 80
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/prob_reg
+   via: 
+#41 slack -1.534 ns  levels 26  datapath 5.32 ns  endpoints 4
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/scale_outputs[*].residual0/DSP_A_B_DATA_INST
+   via: 
+#42 slack -1.534 ns  levels 26  datapath 5.32 ns  endpoints 4
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/scale_outputs[*].residual0__0/DSP_A_B_DATA_INST
+   via: 
+#43 slack -1.533 ns  levels 18  datapath 5.22 ns  endpoints 80
+   scaled_transform/rms_div/refine[*].dx_reg__0/DSP_OUTPUT_INST  ->  scaled_transform/rms_div/correct[*].product0__0/DSP_A_B_DATA_INST
+   via: 
+#44 slack -1.533 ns  levels 18  datapath 5.22 ns  endpoints 80
+   scaled_transform/rms_div/refine[*].dx_reg__0/DSP_OUTPUT_INST  ->  scaled_transform/rms_div/correct[*].product0__3/DSP_A_B_DATA_INST
+   via: 
+#45 slack -1.533 ns  levels 18  datapath 5.22 ns  endpoints 80
+   scaled_transform/rms_div/refine[*].dx_reg__0/DSP_OUTPUT_INST  ->  scaled_transform/rms_div/correct[*].product_reg/DSP_A_B_DATA_INST
+   via: 
+#46 slack -1.533 ns  levels 18  datapath 5.22 ns  endpoints 80
+   scaled_transform/rms_div/refine[*].dx_reg__0/DSP_OUTPUT_INST  ->  scaled_transform/rms_div/correct[*].product_reg__0/DSP_A_B_DATA_INST
+   via: 
+#47 slack -1.466 ns  levels 23  datapath 5.45 ns  endpoints 7
+   scaled_transform/index_reg[*]  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#48 slack -1.458 ns  levels 21  datapath 5.14 ns  endpoints 34
+   scaled_transform/attention_div/refine[*].dx_reg__1/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/refine[*].updated__2/DSP_A_B_DATA_INST
+   via: 
+#49 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/attention_div/valid_reg[*]
+   via: 
+#50 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/quantise_div/valid_reg[*]
+   via: 
+#51 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/rms_div/valid_reg[*]
+   via: 
+#52 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid[*].p3_reg
+   via: 
+#53 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r
+   via: 
+#54 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_0
+   via: 
+#55 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_1
+   via: 
+#56 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_10
+   via: 
+#57 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_11
+   via: 
+#58 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_12
+   via: 
+#59 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_2
+   via: 
+#60 slack -1.429 ns  levels 26  datapath 5.28 ns  endpoints 1
+   scaled_transform/sigmoid[*].value_reg/DSP_OUTPUT_INST  ->  scaled_transform/sigmoid_r_3
+   via: 
+families in worst 3000: 242  slack of path 3000: 0.685

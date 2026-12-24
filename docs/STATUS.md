@@ -1,5 +1,56 @@
 # Status
 
+## Current — V2 local integration
+
+See the [installment handoffs](v2/handoffs/) and [project state](v2/PROJECT_STATE.md).
+Start with the highest numbered handoff. The active branch is
+`claude/f2-stage2-shell`, stacked on `claude/f2-stage1c-timing`,
+`claude/f2-stage1b-structural` (PR #24) and `claude/f2-stage1-timing` (PR #23).
+
+## Earlier — sequence state engine and HBM lanes (2026-12-15)
+
+Branch `claude/sequence-state-engine-plan`. Plan and implementation status:
+`docs/v2/SEQUENCE_STATE_ENGINE_PLAN.md`. ADR-0014 is accepted for
+implementation, ADR-0013 for experiments; ADR-0015 (STATE numerics) is
+proposed.
+
+**Done (simulated, bit-exact):**
+- KV in external memory, streamed into attention (`SEQ_CFG`, `SEQ_APPEND`,
+  `SEQ_ATTEND`, opcodes 16–18); the history is no longer staged in scratch.
+- Sliding-window layers and local/global decoders.
+- STATE slots with commit/rollback (engine only).
+- 1–32 striped HBM lanes, the lane fabric, the 512/256 adapter, and the
+  standalone HBM benchmark.
+- Head dimensions 16–128 and Qwen3-style QK-norm (`test-v2-wide-heads`).
+- Counters 12–14.
+- `make test-rtl` adds `test-seq-state`, `test-v2-seq` and `test-v2-hbm`.
+
+**Not done:**
+- Vivado re-run (not available here).
+- The rest of plan P3: half-split RoPE, and vocabulary tiling past 65,535
+  rows (needs wider scratch addressing or a running argmax across tiles).
+- ADR-0013 ablations.
+- Convolution and recurrent engines (ADR-0015).
+- F2 (needs approval for each paid action).
+- MoE.
+
+**Previous plan notes:**
+
+**Owner decisions:**
+- Family order: Qwen3-0.6B, sliding window, LFM2, Qwen3.5, then MoE. MoE
+  interfaces are reserved now.
+- Lanes are 256-bit AXI3 or 512-bit AXI4; 370 GB/s is a stretch target,
+  measured by a standalone HBM benchmark.
+- Qwen3-0.6B Q16 baseline comes before any ADR-0013 ablation.
+- 4,096 positions is the first gate, with parameters sized for 32K and above.
+- Prefill and decode stay unified in V2.
+
+**Next:** the complete remaining-work plan is
+`docs/v2/REMAINING_WORK_PLAN.md` (2026-12-16). First: Vivado re-run of the
+new top, then the Qwen3-0.6B pieces (attention width, RoPE permutation,
+vocabulary tiling, one KV read per GQA group), then its Q16 baseline on a
+fresh split.
+
 ## Current — V2 streaming decoder (2026-11-30)
 
 Read `docs/v2/PROJECT_STATE.md`, `docs/v2/NEXT_STEPS.md`,

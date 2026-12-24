@@ -1,0 +1,61 @@
+#1 slack -4.761 ns  levels 33  datapath 8.71 ns  endpoints 12
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: sequence_state/head_dim_reg_r1_0_31_0_8/RAMA  >  sequence_state/physical_bytes0(DSP)  >  sequence_state/append_legal_INST_0  >  sequence_state/attend_legal_INST_0  >  sequence_state/attend_legal_INST  >  sequence_state  >  scaled_transform  >  scaled_transform/maximum[*]  >  scaled_transform/read_a[*]_INST_0  >  scaled_transform/read_a[*]_INST  >  scratch_ram  >  scratch_ram/port[*].registered_select.hit_q  >  scratch_ram/port[*].registered_select.hit_q_reg
+#2 slack -4.652 ns  levels 33  datapath 8.66 ns  endpoints 113
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_wa_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/local_write_INST  >  scratch_ram  >  scratch_ram/staged.stage_wa_reg[*]
+#3 slack -4.629 ns  levels 29  datapath 8.25 ns  endpoints 2112
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].bank[*].block.memory_reg
+   via: sequence_state/head_dim_reg_r1_0_31_0_8/RAMA  >  sequence_state/physical_bytes0(DSP)  >  sequence_state/append_legal_INST_0  >  sequence_state/attend_legal_INST_0  >  sequence_state/attend_legal_INST  >  sequence_state  >  scaled_transform  >  scaled_transform/maximum[*]  >  scaled_transform/read_a[*]_INST_0  >  scaled_transform/read_a[*]_INST  >  scratch_ram  >  scratch_ram/port[*].bank[*].block.memory_reg_bram
+#4 slack -4.411 ns  levels 32  datapath 8.42 ns  endpoints 256
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_wd_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/local_write_INST  >  scratch_ram  >  scratch_ram/staged.stage_wd_reg[*]
+#5 slack -4.298 ns  levels 31  datapath 8.22 ns  endpoints 32
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/address_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/address[*]  >  dma/address_reg[*]
+#6 slack -4.298 ns  levels 31  datapath 8.22 ns  endpoints 16
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/remaining_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/address[*]  >  dma/remaining_reg[*]
+#7 slack -4.274 ns  levels 31  datapath 8.23 ns  endpoints 256
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.forward_q_reg[*]
+   via: sequence_state/head_dim_reg_r1_0_31_0_8/RAMA  >  sequence_state/physical_bytes0(DSP)  >  sequence_state/append_legal_INST_0  >  sequence_state/attend_legal_INST_0  >  sequence_state/attend_legal_INST  >  sequence_state  >  scaled_transform  >  scaled_transform/maximum[*]  >  scaled_transform/read_a[*]_INST_0  >  scaled_transform/read_a[*]_INST  >  scratch_ram  >  scratch_ram/port[*].registered_select.forward_q_reg[*]
+#8 slack -4.223 ns  levels 31  datapath 8.15 ns  endpoints 3
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/FSM_sequential_state_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/FSM_sequential_state[*]  >  dma/FSM_sequential_state_reg[*]
+#9 slack -4.146 ns  levels 30  datapath 8.10 ns  endpoints 12
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.in_range_q_reg
+   via: sequence_state/head_dim_reg_r1_0_31_0_8/RAMA  >  sequence_state/physical_bytes0(DSP)  >  sequence_state/append_legal_INST_0  >  sequence_state/attend_legal_INST_0  >  sequence_state/attend_legal_INST  >  sequence_state  >  scaled_transform  >  scaled_transform/maximum[*]  >  scaled_transform/read_a[*]_INST_0  >  scaled_transform/read_a[*]_INST  >  scratch_ram  >  scratch_ram/port[*].registered_select.in_range_q  >  scratch_ram/port[*].registered_select.in_range_q_reg
+#10 slack -4.068 ns  levels 30  datapath 7.99 ns  endpoints 64
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  counter_reg[*][*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/m_axi_rready_INST  >  counter[*][*]  >  counter_reg[*][*]
+#11 slack -4.051 ns  levels 31  datapath 8.06 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/completion_error_reg
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/completion_valid  >  dma/completion_error  >  dma/completion_error_reg
+#12 slack -4.051 ns  levels 31  datapath 8.06 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/completion_valid_reg
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/completion_valid  >  dma/completion_valid_reg
+#13 slack -4.038 ns  levels 30  datapath 7.96 ns  endpoints 16
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/local_address_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/local_address[*]  >  dma/local_address_reg[*]
+#14 slack -4.037 ns  levels 30  datapath 7.96 ns  endpoints 9
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/beats_left_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/beats_left_reg[*]
+#15 slack -3.914 ns  levels 30  datapath 7.87 ns  endpoints 2
+   sequence_state/head_dim_reg  ->  scratch_ram/port[*].registered_select.select_q_reg[*]
+   via: sequence_state/head_dim_reg_r1_0_31_0_8/RAMA  >  sequence_state/physical_bytes0(DSP)  >  sequence_state/append_legal_INST_0  >  sequence_state/attend_legal_INST_0  >  sequence_state/attend_legal_INST  >  sequence_state  >  scaled_transform  >  scaled_transform/maximum[*]  >  scaled_transform/read_a[*]_INST_0  >  scaled_transform/read_a[*]_INST  >  scratch_ram  >  scratch_ram/port[*].registered_select.select_q_reg[*]
+#16 slack -3.910 ns  levels 30  datapath 7.92 ns  endpoints 16
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_we_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/local_write_INST  >  scratch_ram  >  scratch_ram/staged.stage_we_reg[*]
+#17 slack -3.828 ns  levels 30  datapath 7.84 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/read_error_reg
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/result1  >  scaled_transform/result1(DSP)  >  scaled_transform/result1__0(DSP)  >  scaled_transform/write_data_lanes[*]_INST_0  >  scaled_transform/write_enable_INST_0  >  scaled_transform/write_enable_INST  >  scratch_ram  >  dma  >  dma/beats_left[*]  >  dma/read_error  >  dma/read_error_reg
+#18 slack -3.712 ns  levels 29  datapath 7.64 ns  endpoints 32
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scaled_transform/maximum_reg[*]
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  scaled_transform/quantise_div  >  scaled_transform/sigmoid[*].lookup_reg[*]  >  scaled_transform/maximum[*]  >  scaled_transform/maximum_reg[*]  >  scaled_transform/maximum[*]  >  scaled_transform/maximum_reg[*]  >  scaled_transform/maximum[*]  >  scaled_transform/maximum_reg[*]  >  scaled_transform/maximum[*]  >  scaled_transform/maximum_reg[*]  >  scaled_transform/maximum[*]  >  scaled_transform/maximum_reg[*]
+#19 slack -3.661 ns  levels 27  datapath 7.67 ns  endpoints 1
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  dma/direction_write_reg
+   via: scratch_ram/port[*].bank[*].block.memory_reg_bram  >  scratch_ram/read_data[*]_INST_0  >  scratch_ram/read_data[*]_INST  >  gather_address0(DSP)  >  gather_address0__0(DSP)  >  dma  >  state_reg[*]  >  state[*]  >  dma  >  dma/completion_valid  >  dma/local_address[*]  >  dma/direction_write  >  dma/direction_write_reg
+#20 slack -3.563 ns  levels 31  datapath 7.46 ns  endpoints 45
+   sequence_state/borrowed_reg[*][*]  ->  sequence_state/state_reg[*]
+   via: sequence_state/borrowed_reg[*][*]  >  sequence_state/hint_source_ok5  >  sequence_state/prefetch_legal_INST_0  >  sequence_state/blocks  >  sequence_state/blocks/physical_reg_0_255_2_2/F8.DP  >  sequence_state/blocks/physical_block[*]_INST  >  sequence_state/hint_base2(DSP)  >  sequence_state/prefix_base[*]  >  sequence_state/prefix_base_reg[*]  >  sequence_state/prefetch_legal_INST_0  >  sequence_state/prefetch_legal_INST  >  sequence_state  >  sequence_state/paged  >  sequence_state/state[*]  >  sequence_state/state_reg[*]
+families in worst 3000: 20  slack of path 3000: -3.487

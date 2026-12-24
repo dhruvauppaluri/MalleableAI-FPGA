@@ -1,0 +1,15 @@
+PASS: prefetch alignment, mode, length, AXI failure and DMA/append invalidation
+SEQ read_beats=1632 write_beats=192 starved_cycles=2830
+PASS: RTL decoder verified 13 tokens and 34288 reference words
+HINT requests=24 simultaneous_stream_cycles=783
+SEQ read_beats=1632 write_beats=192 starved_cycles=2423
+PASS: RTL decoder verified 13 tokens and 34288 reference words
+Cycle totals 237894 -> 237894
+PASS: sequence prefetch starved cycles 2830 -> 2423
+SEQ read_beats=1632 write_beats=192 starved_cycles=11875
+PASS: RTL decoder verified 13 tokens and 34288 reference words
+HINT requests=24 simultaneous_stream_cycles=2024
+SEQ read_beats=1632 write_beats=192 starved_cycles=11448
+PASS: RTL decoder verified 13 tokens and 34288 reference words
+Cycle totals 256665 -> 256205
+PASS: sequence prefetch starved cycles 11875 -> 11448

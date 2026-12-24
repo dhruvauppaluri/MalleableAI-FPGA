@@ -1,0 +1,121 @@
+#1 slack -7.623 ns  levels 52  datapath 11.61 ns  endpoints 1024
+   sequence_state/entry_address_reg[*]  ->  sequence_state/m_axi_wdata_reg[*]
+   via: 
+#2 slack -7.162 ns  levels 38  datapath 10.79 ns  endpoints 9984
+   sequence_state/window_log2_reg  ->  scratch_ram/port[*].bank[*].block.memory_reg
+   via: 
+#3 slack -6.682 ns  levels 40  datapath 10.63 ns  endpoints 12
+   sequence_state/window_log2_reg  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#4 slack -6.083 ns  levels 39  datapath 10.04 ns  endpoints 384
+   sequence_state/window_log2_reg  ->  scratch_ram/port[*].registered_select.forward_q_reg[*]
+   via: 
+#5 slack -5.703 ns  levels 37  datapath 9.66 ns  endpoints 34
+   sequence_state/window_log2_reg  ->  scratch_ram/port[*].registered_select.select_q_reg[*]
+   via: 
+#6 slack -5.310 ns  levels 37  datapath 9.15 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/att_head_offset/DSP_A_B_DATA_INST
+   via: 
+#7 slack -5.310 ns  levels 37  datapath 9.15 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/att_head_offset__0/DSP_A_B_DATA_INST
+   via: 
+#8 slack -5.282 ns  levels 37  datapath 9.18 ns  endpoints 1024
+   sequence_state/owner_reg[*]  ->  sequence_state/state_beat_reg[*]
+   via: 
+#9 slack -5.217 ns  levels 38  datapath 9.20 ns  endpoints 32
+   sequence_state/owner_reg[*]  ->  sequence_state/state_strobe_reg[*]
+   via: 
+#10 slack -5.217 ns  levels 35  datapath 9.17 ns  endpoints 1
+   sequence_state/window_log2_reg  ->  scaled_transform/done_reg
+   via: 
+#11 slack -5.179 ns  levels 37  datapath 9.07 ns  endpoints 8
+   sequence_state/owner_reg[*]  ->  sequence_state/head_reg[*]
+   via: 
+#12 slack -5.000 ns  levels 37  datapath 8.98 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/value_pass_reg
+   via: 
+#13 slack -4.982 ns  levels 36  datapath 8.88 ns  endpoints 24
+   sequence_state/owner_reg[*]  ->  sequence_state/position_reg[*]
+   via: 
+#14 slack -4.973 ns  levels 37  datapath 8.96 ns  endpoints 28
+   sequence_state/owner_reg[*]  ->  sequence_state/state_copy_reg[*]
+   via: 
+#15 slack -4.967 ns  levels 37  datapath 8.95 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/capture_pending_reg
+   via: 
+#16 slack -4.953 ns  levels 36  datapath 8.85 ns  endpoints 9
+   sequence_state/owner_reg[*]  ->  sequence_state/read_capture_reg[*]
+   via: 
+#17 slack -4.953 ns  levels 36  datapath 8.85 ns  endpoints 9
+   sequence_state/owner_reg[*]  ->  sequence_state/read_issue_reg[*]
+   via: 
+#18 slack -4.948 ns  levels 36  datapath 8.84 ns  endpoints 87
+   sequence_state/owner_reg[*]  ->  sequence_state/state_reg[*]
+   via: 
+#19 slack -4.928 ns  levels 36  datapath 8.82 ns  endpoints 3
+   sequence_state/owner_reg[*]  ->  sequence_state/tail_index_reg[*]
+   via: 
+#20 slack -4.905 ns  levels 51  datapath 8.89 ns  endpoints 768
+   scaled_transform/pair_index_reg[*]  ->  scaled_transform/peak_reg[*][*]
+   via: 
+#21 slack -4.761 ns  levels 36  datapath 8.74 ns  endpoints 64
+   sequence_state/owner_reg[*]  ->  sequence_state/gear_take_reg[*]
+   via: 
+#22 slack -4.758 ns  levels 36  datapath 8.74 ns  endpoints 7
+   sequence_state/owner_reg[*]  ->  sequence_state/gear_count_reg[*]
+   via: 
+#23 slack -4.758 ns  levels 36  datapath 8.74 ns  endpoints 28
+   sequence_state/owner_reg[*]  ->  sequence_state/state_dirty_reg[*]
+   via: 
+#24 slack -4.715 ns  levels 35  datapath 8.61 ns  endpoints 16
+   sequence_state/owner_reg[*]  ->  sequence_state/key_source_reg[*]
+   via: 
+#25 slack -4.715 ns  levels 35  datapath 8.61 ns  endpoints 16
+   sequence_state/owner_reg[*]  ->  sequence_state/value_source_reg[*]
+   via: 
+#26 slack -4.709 ns  levels 35  datapath 8.59 ns  endpoints 134
+   sequence_state/owner_reg[*]  ->  sequence_state/seg_words_reg[*][*]
+   via: 
+#27 slack -4.706 ns  levels 35  datapath 8.60 ns  endpoints 2
+   sequence_state/owner_reg[*]  ->  sequence_state/owner_reg[*]
+   via: 
+#28 slack -4.698 ns  levels 35  datapath 8.59 ns  endpoints 35
+   sequence_state/owner_reg[*]  ->  sequence_state/seg_address_reg[*][*]
+   via: 
+#29 slack -4.690 ns  levels 35  datapath 8.59 ns  endpoints 24
+   sequence_state/owner_reg[*]  ->  sequence_state/page_cursor_reg[*]
+   via: 
+#30 slack -4.682 ns  levels 35  datapath 8.58 ns  endpoints 32
+   sequence_state/owner_reg[*]  ->  sequence_state/state_left_reg[*]
+   via: 
+#31 slack -4.660 ns  levels 36  datapath 8.64 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/filled_reg
+   via: 
+#32 slack -4.654 ns  levels 36  datapath 8.64 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  foreground_valid_reg
+   via: 
+#33 slack -4.583 ns  levels 35  datapath 8.48 ns  endpoints 2
+   sequence_state/owner_reg[*]  ->  sequence_state/segment_reg[*]
+   via: 
+#34 slack -4.542 ns  levels 35  datapath 8.44 ns  endpoints 14
+   sequence_state/owner_reg[*]  ->  state_reg[*]
+   via: 
+#35 slack -4.522 ns  levels 35  datapath 8.50 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/paged_reg
+   via: 
+#36 slack -4.503 ns  levels 35  datapath 8.48 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/prefix_valid_reg
+   via: 
+#37 slack -4.483 ns  levels 32  datapath 8.44 ns  endpoints 16
+   sequence_state/window_log2_reg  ->  scaled_transform/state_reg[*]
+   via: 
+#38 slack -4.478 ns  levels 35  datapath 8.46 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/error_reg
+   via: 
+#39 slack -4.477 ns  levels 35  datapath 8.46 ns  endpoints 1
+   sequence_state/owner_reg[*]  ->  sequence_state/staging_reg
+   via: 
+#40 slack -4.465 ns  levels 30  datapath 8.47 ns  endpoints 527
+   scratch_ram/port[*].bank[*].block.memory_reg  ->  scratch_ram/staged.stage_wa_reg[*]
+   via: 
+families in worst 3000: 136  slack of path 3000: -2.779

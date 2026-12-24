@@ -1,0 +1,49 @@
+tuned {'one': -6, 'edges': [0.8733, 0.9867], 'by gap': [-12, -6, -4]}
+states {'train': 355334, 'validation': 101604}
+linear 0 validation loss 0.3681 steps 4000
+mlp 0 validation loss 0.3392 steps 4000
+gru 0 validation loss 0.3140 steps 3539
+ssm 0 validation loss 0.3609 steps 4000
+linear 1 validation loss 0.3798 steps 4000
+mlp 1 validation loss 0.3609 steps 4000
+gru 1 validation loss 0.4120 steps 3562
+ssm 1 validation loss 0.3138 steps 4000
+linear 2 validation loss 0.3694 steps 4000
+mlp 2 validation loss 0.3389 steps 4000
+gru 2 validation loss 0.3142 steps 3400
+ssm 2 validation loss 0.3146 steps 4000
+linear 3 validation loss 0.3716 steps 4000
+mlp 3 validation loss 0.3389 steps 4000
+gru 3 validation loss 0.3140 steps 3690
+ssm 3 validation loss 0.3377 steps 4000
+linear 4 validation loss 0.3785 steps 4000
+mlp 4 validation loss 0.3610 steps 4000
+gru 4 validation loss 0.3141 steps 3694
+ssm 4 validation loss 0.3609 steps 4000
+bursty against setting -6
+  decode shared (1)  -12.96% ± 5.29
+  decode single (0)  -11.36% ± 4.09
+  rule by gap limit    0.23% ± 1.04
+  linear              -0.00% ± 0.06
+  mlp                 -0.01% ± 0.02
+  gru                 -0.00% ± 0.01
+  ssm                 -0.00% ± 0.03
+  reference            2.22% ± 0.33
+long against setting -6
+  decode shared (1)  -44.84% ± 7.88
+  decode single (0)    0.45% ± 2.00
+  rule by gap limit   -1.87% ± 1.49
+  linear              -0.02% ± 0.02
+  mlp                  0.00% ± 0.01
+  gru                  0.00% ± 0.01
+  ssm                  0.00% ± 0.02
+  reference            1.82% ± 0.34
+steady against setting -6
+  decode shared (1)  -55.01% ± 6.85
+  decode single (0)   -0.68% ± 1.30
+  rule by gap limit   -0.11% ± 0.68
+  linear              -0.09% ± 0.06
+  mlp                 -0.01% ± 0.02
+  gru                 -0.00% ± 0.01
+  ssm                 -0.01% ± 0.03
+  reference            1.68% ± 0.34

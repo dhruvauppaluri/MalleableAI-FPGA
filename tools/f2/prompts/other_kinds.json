@@ -1,0 +1,12 @@
+{
+ "maths": [["user", "A train leaves at 9:40 and travels 156 km at 72 km/h. It then waits 12 minutes and travels another 90 km at 60 km/h. When does it arrive? Show every step of the calculation."]],
+ "translate": [["user", "Translate this into Spanish, then into French:\nThe museum opens at ten in the morning. Please leave large bags at the entrance, and do not touch the paintings. Guided tours start every hour and last about forty minutes. Children under twelve do not pay, but an adult must stay with them at all times."]],
+ "letter": [["user", "Write a polite letter to my landlord. The heating has been broken for nine days, I have called twice, and I want a repair date in writing."]],
+ "sql": [["user", "I have the tables customers(id, name, city), orders(id, customer_id, placed_on, total) and refunds(order_id, amount). Write an SQL query for the net revenue of each city in 2025, largest first, and explain each clause."]],
+ "chat": [["user", "Hi! I want to start running but my knees hurt sometimes."], ["assistant", "That is common for new runners. Do your knees hurt during the run, or afterwards?"], ["user", "Mostly afterwards, and only when I run on the road. What should I change first?"]],
+ "puzzle": [["user", "Anna, Ben and Carla each own one pet: a cat, a dog or a parrot. Anna is allergic to fur. Ben does not own the dog. Who owns which pet? Reason step by step and check your answer."]],
+ "rust": [["user", "Write a Rust function that reads a CSV line with quoted fields and returns a Vec<String>. Handle escaped quotes and return an error for an unclosed quote."]],
+ "german": [["user", "Erkläre einem zwölfjährigen Kind, warum der Mond manchmal rund und manchmal nur eine schmale Sichel ist. Benutze ein Beispiel mit einer Lampe und einem Ball."]],
+ "debate": [["user", "Give the three strongest arguments for and the three strongest arguments against a four-day working week, and then say which side you find more convincing and why."]],
+ "timetable": [["user", "Plan a week of study for four exams: biology on Thursday, history on Friday, maths and chemistry the Monday after. I can study three hours on weekdays and five on weekend days. Give the plan as a table."]]
+}

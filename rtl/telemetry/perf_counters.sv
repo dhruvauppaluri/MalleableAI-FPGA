@@ -1,3 +1,4 @@
+// Regression only. The V2 product top does not instantiate this module.
 `timescale 1ns/1ps
 
 // Lightweight counters. Enable must be the only extra activity on the

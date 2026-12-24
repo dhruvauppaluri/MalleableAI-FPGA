@@ -1,0 +1,9 @@
+PASS: G=1 single/grouped reads=2520/2520 cycles=99423/99423
+PASS: G=2 single/grouped reads=5040/2520 cycles=116896/108010
+PASS: G=3 single/grouped reads=7560/2520 cycles=136050/123686
+PASS: G=4 single/grouped reads=10080/2520 cycles=154334/132516
+PASS: G=5 single/grouped reads=12600/2520 cycles=172832/148454
+PASS: G=6 single/grouped reads=15120/2520 cycles=190817/158068
+PASS: G=7 single/grouped reads=17640/2520 cycles=210154/174428
+PASS: G=8 single/grouped reads=20160/2520 cycles=228405/183569
+PASS: G=9 single/grouped reads=22680/5040 cycles=246820/202263

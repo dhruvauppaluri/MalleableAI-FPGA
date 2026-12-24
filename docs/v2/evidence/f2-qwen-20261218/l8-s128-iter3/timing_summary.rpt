@@ -1,0 +1,848 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Sat Dec 19 02:24:36 2026
+| Host              : <host> running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing_summary -report_unconstrained -file timing_summary.rpt
+| Design            : v2_axi_top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Synthesized
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Timer Settings
+| --------------
+------------------------------------------------------------------------------------------------
+
+  Enable Multi Corner Analysis               :  Yes
+  Enable Pessimism Removal                   :  Yes
+  Pessimism Removal Resolution               :  Nearest Common Node
+  Enable Input Delay Default Clock           :  No
+  Enable Preset / Clear Arcs                 :  No
+  Disable Flight Delays                      :  No
+  Ignore I/O Paths                           :  No
+  Timing Early Launch at Borrowing Latches   :  No
+  Borrow Time for Max Delay Exceptions       :  Yes
+  Merge Timing Exceptions                    :  Yes
+  Inter-SLR Compensation                     :  Conservative
+
+  Corner  Analyze    Analyze    
+  Name    Max Paths  Min Paths  
+  ------  ---------  ---------  
+  Slow    Yes        Yes        
+  Fast    Yes        Yes        
+
+
+------------------------------------------------------------------------------------------------
+| Report Methodology
+| ------------------
+------------------------------------------------------------------------------------------------
+
+No report available as report_methodology has not been run prior. Run report_methodology on the current design for the summary of methodology violations.
+
+
+
+check_timing report
+
+Table of Contents
+-----------------
+1. checking no_clock (0)
+2. checking constant_clock (0)
+3. checking pulse_width_clock (0)
+4. checking unconstrained_internal_endpoints (0)
+5. checking no_input_delay (8445)
+6. checking no_output_delay (9937)
+7. checking multiple_clock (0)
+8. checking generated_clocks (0)
+9. checking loops (0)
+10. checking partial_input_delay (0)
+11. checking partial_output_delay (0)
+12. checking latch_loops (0)
+
+1. checking no_clock (0)
+------------------------
+ There are 0 register/latch pins with no clock.
+
+
+2. checking constant_clock (0)
+------------------------------
+ There are 0 register/latch pins with constant_clock.
+
+
+3. checking pulse_width_clock (0)
+---------------------------------
+ There are 0 register/latch pins which need pulse_width check
+
+
+4. checking unconstrained_internal_endpoints (0)
+------------------------------------------------
+ There are 0 pins that are not constrained for maximum delay.
+
+ There are 0 pins that are not constrained for maximum delay due to constant clock.
+
+
+5. checking no_input_delay (8445)
+---------------------------------
+ There are 8445 input ports with no input delay specified. (HIGH)
+
+ There are 0 input ports with no input delay but user has a false path constraint.
+
+
+6. checking no_output_delay (9937)
+----------------------------------
+ There are 9937 ports with no output delay specified. (HIGH)
+
+ There are 0 ports with no output delay but user has a false path constraint
+
+ There are 0 ports with no output delay but with a timing clock defined on it or propagating through it
+
+
+7. checking multiple_clock (0)
+------------------------------
+ There are 0 register/latch pins with multiple clocks.
+
+
+8. checking generated_clocks (0)
+--------------------------------
+ There are 0 generated clocks that are not connected to a clock source.
+
+
+9. checking loops (0)
+---------------------
+ There are 0 combinational loops in the design.
+
+
+10. checking partial_input_delay (0)
+------------------------------------
+ There are 0 input ports with partial input delay specified.
+
+
+11. checking partial_output_delay (0)
+-------------------------------------
+ There are 0 ports with partial output delay specified.
+
+
+12. checking latch_loops (0)
+----------------------------
+ There are 0 combinational latch loops in the design through latch input
+
+
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
+     -6.856  -425978.875                 199917               893189        0.003        0.000                      0               893189        1.458        0.000                       0                197309  
+
+
+Timing constraints are not met.
+
+
+------------------------------------------------------------------------------------------------
+| Clock Summary
+| -------------
+------------------------------------------------------------------------------------------------
+
+Clock  Waveform(ns)         Period(ns)      Frequency(MHz)
+-----  ------------         ----------      --------------
+clk    {0.000 2.000}        4.000           250.000         
+
+
+------------------------------------------------------------------------------------------------
+| Intra Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+Clock             WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
+-----             -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
+clk                -6.856  -425978.875                 199917               893189        0.003        0.000                      0               893189        1.458        0.000                       0                197309  
+
+
+------------------------------------------------------------------------------------------------
+| Inter Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+From Clock    To Clock          WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
+----------    --------          -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
+
+
+------------------------------------------------------------------------------------------------
+| Other Path Groups Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group    From Clock    To Clock          WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
+----------    ----------    --------          -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
+
+
+------------------------------------------------------------------------------------------------
+| User Ignored Path Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group    From Clock    To Clock    
+----------    ----------    --------    
+
+
+------------------------------------------------------------------------------------------------
+| Unconstrained Path Table
+| ------------------------
+------------------------------------------------------------------------------------------------
+
+Path Group    From Clock    To Clock    
+----------    ----------    --------    
+(none)                                    
+(none)        clk                         
+(none)                      clk           
+
+
+------------------------------------------------------------------------------------------------
+| Timing Details
+| --------------
+------------------------------------------------------------------------------------------------
+
+
+---------------------------------------------------------------------------------------------------
+From Clock:  clk
+  To Clock:  clk
+
+Setup :       199917  Failing Endpoints,  Worst Slack       -6.856ns,  Total Violation  -425978.884ns
+Hold  :            0  Failing Endpoints,  Worst Slack        0.003ns,  Total Violation        0.000ns
+PW    :            0  Failing Endpoints,  Worst Slack        1.458ns,  Total Violation        0.000ns
+---------------------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack (VIOLATED) :        -6.856ns  (required time - arrival time)
+  Source:                 sequence_state/entry_address_reg[3]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            sequence_state/m_axi_wdata_reg[38]/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        10.838ns  (logic 2.312ns (21.332%)  route 8.526ns (78.668%))
+  Logic Levels:           48  (CARRY8=4 LUT1=1 LUT6=43)
+  Clock Path Skew:        -0.008ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.028ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.028     0.028    sequence_state/clk
+                         FDRE                                         r  sequence_state/entry_address_reg[3]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.077     0.105 f  sequence_state/entry_address_reg[3]/Q
+                         net (fo=9436, unplaced)      0.326     0.431    sequence_state/entry_address__2[3]
+                         LUT1 (Prop_LUT1_I0_O)        0.037     0.468 r  sequence_state/m_axi_wstrb[123]_i_294/O
+                         net (fo=1, unplaced)         0.023     0.491    sequence_state/m_axi_wstrb[123]_i_294_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     0.688 r  sequence_state/m_axi_wstrb_reg[123]_i_167/CO[7]
+                         net (fo=1, unplaced)         0.005     0.693    sequence_state/m_axi_wstrb_reg[123]_i_167_n_0
+                         CARRY8 (Prop_CARRY8_CI_O[2])
+                                                      0.067     0.760 r  sequence_state/m_axi_wstrb_reg[123]_i_445/O[2]
+                         net (fo=1, unplaced)         0.185     0.945    sequence_state/m_axi_wstrb_reg[123]_i_445_n_13
+                         LUT6 (Prop_LUT6_I0_O)        0.089     1.034 r  sequence_state/m_axi_wstrb[123]_i_353/O
+                         net (fo=1, unplaced)         0.023     1.057    sequence_state/m_axi_wstrb[123]_i_353_n_0
+                         CARRY8 (Prop_CARRY8_S[1]_CO[7])
+                                                      0.197     1.254 r  sequence_state/m_axi_wstrb_reg[123]_i_295/CO[7]
+                         net (fo=1, unplaced)         0.005     1.259    sequence_state/m_axi_wstrb_reg[123]_i_295_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     1.311 r  sequence_state/m_axi_wstrb_reg[123]_i_168/CO[0]
+                         net (fo=3, unplaced)         0.191     1.502    sequence_state/beat_data24_out
+                         LUT6 (Prop_LUT6_I0_O)        0.038     1.540 r  sequence_state/m_axi_wdata[767]_i_318/O
+                         net (fo=34, unplaced)        0.246     1.786    sequence_state/beat_data179_out
+                         LUT6 (Prop_LUT6_I4_O)        0.038     1.824 r  sequence_state/m_axi_wdata[63]_i_257/O
+                         net (fo=60, unplaced)        0.259     2.083    sequence_state/m_axi_wdata[63]_i_257_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.121 f  sequence_state/m_axi_wdata[38]_i_148/O
+                         net (fo=1, unplaced)         0.185     2.306    sequence_state/m_axi_wdata[38]_i_148_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     2.344 r  sequence_state/m_axi_wdata[38]_i_144/O
+                         net (fo=1, unplaced)         0.185     2.529    sequence_state/m_axi_wdata[38]_i_144_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     2.567 r  sequence_state/m_axi_wdata[38]_i_142/O
+                         net (fo=1, unplaced)         0.185     2.752    sequence_state/m_axi_wdata[38]_i_142_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     2.790 f  sequence_state/m_axi_wdata[38]_i_135/O
+                         net (fo=1, unplaced)         0.185     2.975    sequence_state/m_axi_wdata[38]_i_135_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.013 f  sequence_state/m_axi_wdata[38]_i_130/O
+                         net (fo=1, unplaced)         0.185     3.198    sequence_state/m_axi_wdata[38]_i_130_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     3.236 f  sequence_state/m_axi_wdata[38]_i_126/O
+                         net (fo=1, unplaced)         0.185     3.421    sequence_state/m_axi_wdata[38]_i_126_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     3.459 f  sequence_state/m_axi_wdata[38]_i_122/O
+                         net (fo=1, unplaced)         0.185     3.644    sequence_state/m_axi_wdata[38]_i_122_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.682 r  sequence_state/m_axi_wdata[38]_i_117/O
+                         net (fo=1, unplaced)         0.185     3.867    sequence_state/m_axi_wdata[38]_i_117_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     3.905 r  sequence_state/m_axi_wdata[38]_i_115/O
+                         net (fo=1, unplaced)         0.185     4.090    sequence_state/beat_data285_in[38]
+                         LUT6 (Prop_LUT6_I1_O)        0.038     4.128 f  sequence_state/m_axi_wdata[38]_i_112/O
+                         net (fo=1, unplaced)         0.185     4.313    sequence_state/m_axi_wdata[38]_i_112_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     4.351 r  sequence_state/m_axi_wdata[38]_i_109/O
+                         net (fo=1, unplaced)         0.185     4.536    sequence_state/m_axi_wdata[38]_i_109_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     4.574 f  sequence_state/m_axi_wdata[38]_i_107/O
+                         net (fo=1, unplaced)         0.185     4.759    sequence_state/m_axi_wdata[38]_i_107_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     4.797 f  sequence_state/m_axi_wdata[38]_i_103/O
+                         net (fo=1, unplaced)         0.185     4.982    sequence_state/m_axi_wdata[38]_i_103_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.020 f  sequence_state/m_axi_wdata[38]_i_101/O
+                         net (fo=1, unplaced)         0.185     5.205    sequence_state/m_axi_wdata[38]_i_101_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     5.243 r  sequence_state/m_axi_wdata[38]_i_98/O
+                         net (fo=1, unplaced)         0.185     5.428    sequence_state/m_axi_wdata[38]_i_98_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     5.466 f  sequence_state/m_axi_wdata[38]_i_93/O
+                         net (fo=1, unplaced)         0.185     5.651    sequence_state/m_axi_wdata[38]_i_93_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.689 f  sequence_state/m_axi_wdata[38]_i_88/O
+                         net (fo=1, unplaced)         0.185     5.874    sequence_state/m_axi_wdata[38]_i_88_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.912 r  sequence_state/m_axi_wdata[38]_i_83/O
+                         net (fo=1, unplaced)         0.185     6.097    sequence_state/m_axi_wdata[38]_i_83_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.135 f  sequence_state/m_axi_wdata[38]_i_77/O
+                         net (fo=1, unplaced)         0.185     6.320    sequence_state/m_axi_wdata[38]_i_77_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     6.358 r  sequence_state/m_axi_wdata[38]_i_75/O
+                         net (fo=1, unplaced)         0.185     6.543    sequence_state/beat_data185_in[38]
+                         LUT6 (Prop_LUT6_I2_O)        0.038     6.581 r  sequence_state/m_axi_wdata[38]_i_72/O
+                         net (fo=1, unplaced)         0.185     6.766    sequence_state/m_axi_wdata[38]_i_72_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     6.804 r  sequence_state/m_axi_wdata[38]_i_66/O
+                         net (fo=1, unplaced)         0.185     6.989    sequence_state/m_axi_wdata[38]_i_66_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     7.027 r  sequence_state/m_axi_wdata[38]_i_62/O
+                         net (fo=1, unplaced)         0.185     7.212    sequence_state/m_axi_wdata[38]_i_62_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.250 r  sequence_state/m_axi_wdata[38]_i_60/O
+                         net (fo=1, unplaced)         0.185     7.435    sequence_state/beat_data143_in[38]
+                         LUT6 (Prop_LUT6_I0_O)        0.038     7.473 r  sequence_state/m_axi_wdata[38]_i_58/O
+                         net (fo=1, unplaced)         0.185     7.658    sequence_state/beat_data137_in[38]
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.696 r  sequence_state/m_axi_wdata[38]_i_55/O
+                         net (fo=1, unplaced)         0.185     7.881    sequence_state/m_axi_wdata[38]_i_55_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     7.919 r  sequence_state/m_axi_wdata[38]_i_53/O
+                         net (fo=1, unplaced)         0.185     8.104    sequence_state/m_axi_wdata[38]_i_53_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.142 r  sequence_state/m_axi_wdata[38]_i_50/O
+                         net (fo=1, unplaced)         0.185     8.327    sequence_state/beat_data110_in[38]
+                         LUT6 (Prop_LUT6_I4_O)        0.038     8.365 r  sequence_state/m_axi_wdata[38]_i_46/O
+                         net (fo=1, unplaced)         0.185     8.550    sequence_state/m_axi_wdata[38]_i_46_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     8.588 r  sequence_state/m_axi_wdata[38]_i_41/O
+                         net (fo=1, unplaced)         0.185     8.773    sequence_state/m_axi_wdata[38]_i_41_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     8.811 r  sequence_state/m_axi_wdata[38]_i_38/O
+                         net (fo=1, unplaced)         0.185     8.996    sequence_state/m_axi_wdata[38]_i_38_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.034 r  sequence_state/m_axi_wdata[38]_i_34/O
+                         net (fo=1, unplaced)         0.185     9.219    sequence_state/beat_data71_in[38]
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.257 f  sequence_state/m_axi_wdata[38]_i_30/O
+                         net (fo=1, unplaced)         0.185     9.442    sequence_state/m_axi_wdata[38]_i_30_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.480 f  sequence_state/m_axi_wdata[38]_i_24/O
+                         net (fo=1, unplaced)         0.185     9.665    sequence_state/m_axi_wdata[38]_i_24_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     9.703 f  sequence_state/m_axi_wdata[38]_i_19/O
+                         net (fo=1, unplaced)         0.185     9.888    sequence_state/m_axi_wdata[38]_i_19_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     9.926 f  sequence_state/m_axi_wdata[38]_i_13/O
+                         net (fo=1, unplaced)         0.185    10.111    sequence_state/m_axi_wdata[38]_i_13_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038    10.149 r  sequence_state/m_axi_wdata[38]_i_9/O
+                         net (fo=1, unplaced)         0.185    10.334    sequence_state/beat_data20_in[38]
+                         LUT6 (Prop_LUT6_I1_O)        0.038    10.372 r  sequence_state/m_axi_wdata[38]_i_6/O
+                         net (fo=1, unplaced)         0.185    10.557    sequence_state/m_axi_wdata[38]_i_6_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038    10.595 r  sequence_state/m_axi_wdata[38]_i_4/O
+                         net (fo=1, unplaced)         0.185    10.780    sequence_state/m_axi_wdata[38]_i_4_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038    10.818 r  sequence_state/m_axi_wdata[38]_i_1/O
+                         net (fo=1, unplaced)         0.048    10.866    sequence_state/m_axi_wdata[38]_i_1_n_0
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[38]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=201787, unset)       0.020     4.020    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_wdata_reg[38]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+                         FDRE (Setup_FDRE_C_D)        0.025     4.010    sequence_state/m_axi_wdata_reg[38]
+  -------------------------------------------------------------------
+                         required time                          4.010    
+                         arrival time                         -10.866    
+  -------------------------------------------------------------------
+                         slack                                 -6.856    
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack (MET) :             0.003ns  (arrival time - required time)
+  Source:                 lanes/read_lanes[0].tail_reg[3]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            lanes/read_lanes[0].owner_q_reg_0_15_0_0/DP/WADR3
+                            (rising edge-triggered cell RAMD32 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Hold (Min at Slow Process Corner)
+  Requirement:            0.000ns  (clk rise@0.000ns - clk rise@0.000ns)
+  Data Path Delay:        0.131ns  (logic 0.058ns (44.275%)  route 0.073ns (55.725%))
+  Logic Levels:           0  
+  Clock Path Skew:        0.037ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    0.057ns
+    Source Clock Delay      (SCD):    0.020ns
+    Clock Pessimism Removal (CPR):    -0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.020     0.020    lanes/clk
+                         FDRE                                         r  lanes/read_lanes[0].tail_reg[3]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.058     0.078 r  lanes/read_lanes[0].tail_reg[3]/Q
+                         net (fo=4, unplaced)         0.073     0.151    lanes/read_lanes[0].owner_q_reg_0_15_0_0/A3
+                         RAMD32                                       r  lanes/read_lanes[0].owner_q_reg_0_15_0_0/DP/WADR3
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.057     0.057    lanes/read_lanes[0].owner_q_reg_0_15_0_0/WCLK
+                         RAMD32                                       r  lanes/read_lanes[0].owner_q_reg_0_15_0_0/DP/CLK
+                         clock pessimism              0.000     0.057    
+                         RAMD32 (Hold_RAMD32_CLK_WADR3)
+                                                      0.091     0.148    lanes/read_lanes[0].owner_q_reg_0_15_0_0/DP
+  -------------------------------------------------------------------
+                         required time                         -0.148    
+                         arrival time                           0.151    
+  -------------------------------------------------------------------
+                         slack                                  0.003    
+
+
+
+
+
+Pulse Width Checks
+--------------------------------------------------------------------------------------
+Clock Name:         clk
+Waveform(ns):       { 0.000 2.000 }
+Period(ns):         4.000
+Sources:            { clk }
+
+Check Type        Corner  Lib Pin             Reference Pin  Required(ns)  Actual(ns)  Slack(ns)  Location  Pin
+Min Period        n/a     RAMB36E2/CLKARDCLK  n/a            1.569         4.000       2.431                scaled_transform/score_even_reg_0/CLKARDCLK
+Low Pulse Width   Slow    RAMB18E2/CLKARDCLK  n/a            0.542         2.000       1.458                scaled_transform/normalized_reg[0]_rep_bsel/CLKARDCLK
+High Pulse Width  Slow    RAMB18E2/CLKARDCLK  n/a            0.542         2.000       1.458                scaled_transform/normalized_reg[0]_rep_bsel/CLKARDCLK
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:  
+  To Clock:  
+
+Max Delay             1 Endpoint
+Min Delay             1 Endpoint
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 command[7]
+                            (input port)
+  Destination:            command_ready
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Max at Slow Process Corner
+  Data Path Delay:        3.898ns  (logic 2.319ns (59.492%)  route 1.579ns (40.508%))
+  Logic Levels:           15  (CARRY8=2 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT3=2 LUT4=1 LUT5=2 LUT6=2)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                                                      0.000     0.000 f  command[7] (IN)
+                         net (fo=16, unset)           0.000     0.000    sequence_state/blocks/command[7]
+                         LUT3 (Prop_LUT3_I0_O)        0.090     0.090 f  sequence_state/blocks/command_ready_INST_0_i_6/O
+                         net (fo=30, unplaced)        0.198     0.288    weight_stream/scale_mode_reg_1
+                         LUT6 (Prop_LUT6_I3_O)        0.090     0.378 r  weight_stream/scale_mode_i_1/O
+                         net (fo=59, unplaced)        0.258     0.636    weight_stream/stream_scaled
+                         LUT3 (Prop_LUT3_I1_O)        0.038     0.674 f  weight_stream/token_count[0]_i_1/O
+                         net (fo=4, unplaced)         0.227     0.901    stream_out_end/B[0]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_B[0]_B2_DATA[0])
+                                                      0.151     1.052 r  stream_out_end/DSP_A_B_DATA_INST/B2_DATA[0]
+                         net (fo=1, unplaced)         0.000     1.052    stream_out_end/DSP_A_B_DATA.B2_DATA<0>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_B2_DATA[0]_B2B1[0])
+                                                      0.073     1.125 r  stream_out_end/DSP_PREADD_DATA_INST/B2B1[0]
+                         net (fo=1, unplaced)         0.000     1.125    stream_out_end/DSP_PREADD_DATA.B2B1<0>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_B2B1[0]_V[5])
+                                                      0.609     1.734 f  stream_out_end/DSP_MULTIPLIER_INST/V[5]
+                         net (fo=1, unplaced)         0.000     1.734    stream_out_end/DSP_MULTIPLIER.V<5>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[5]_V_DATA[5])
+                                                      0.046     1.780 r  stream_out_end/DSP_M_DATA_INST/V_DATA[5]
+                         net (fo=1, unplaced)         0.000     1.780    stream_out_end/DSP_M_DATA.V_DATA<5>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[5]_ALU_OUT[5])
+                                                      0.571     2.351 r  stream_out_end/DSP_ALU_INST/ALU_OUT[5]
+                         net (fo=1, unplaced)         0.000     2.351    stream_out_end/DSP_ALU.ALU_OUT<5>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[5]_P[5])
+                                                      0.109     2.460 f  stream_out_end/DSP_OUTPUT_INST/P[5]
+                         net (fo=7, unplaced)         0.235     2.695    sequence_state/blocks/command_ready_INST_0_i_18_0[5]
+                         LUT4 (Prop_LUT4_I0_O)        0.137     2.832 f  sequence_state/blocks/command_ready_INST_0_i_95/O
+                         net (fo=1, unplaced)         0.242     3.074    sequence_state/blocks/command_ready_INST_0_i_95_n_0
+                         CARRY8 (Prop_CARRY8_DI[2]_CO[7])
+                                                      0.117     3.191 f  sequence_state/blocks/command_ready_INST_0_i_56/CO[7]
+                         net (fo=1, unplaced)         0.005     3.196    sequence_state/blocks/command_ready_INST_0_i_56_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[3])
+                                                      0.060     3.256 f  sequence_state/blocks/command_ready_INST_0_i_18/CO[3]
+                         net (fo=1, unplaced)         0.089     3.345    sequence_state/blocks/stream_conflicts2106_in
+                         LUT5 (Prop_LUT5_I1_O)        0.100     3.445 f  sequence_state/blocks/command_ready_INST_0_i_11/O
+                         net (fo=1, unplaced)         0.140     3.585    sequence_state/blocks/command_ready_INST_0_i_11_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.090     3.675 f  sequence_state/blocks/command_ready_INST_0_i_5/O
+                         net (fo=1, unplaced)         0.185     3.860    dma/command_ready_2
+                         LUT5 (Prop_LUT5_I4_O)        0.038     3.898 r  dma/command_ready_INST_0/O
+                         net (fo=4, unset)            0.000     3.898    command_ready
+                                                                      r  command_ready (OUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 command[1]
+                            (input port)
+  Destination:            command_ready
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Min at Fast Process Corner
+  Data Path Delay:        0.117ns  (logic 0.065ns (55.556%)  route 0.052ns (44.444%))
+  Logic Levels:           2  (LUT5=1 LUT6=1)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                                                      0.000     0.000 r  command[1] (IN)
+                         net (fo=118, unset)          0.000     0.000    sequence_state/blocks/command[1]
+                         LUT6 (Prop_LUT6_I5_O)        0.014     0.014 r  sequence_state/blocks/command_ready_INST_0_i_1/O
+                         net (fo=2, unplaced)         0.052     0.066    dma/gather_table_reg[0]
+                         LUT5 (Prop_LUT5_I0_O)        0.051     0.117 r  dma/command_ready_INST_0/O
+                         net (fo=4, unset)            0.000     0.117    command_ready
+                                                                      r  command_ready (OUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:  clk
+  To Clock:  
+
+Max Delay          9937 Endpoints
+Min Delay          9937 Endpoints
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 scratch_ram/port[0].bank[7].block.memory_reg_2/CLKBWRCLK
+                            (rising edge-triggered cell RAMB36E2 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            m_axi_rready
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Max at Slow Process Corner
+  Data Path Delay:        7.248ns  (logic 4.547ns (62.735%)  route 2.701ns (37.265%))
+  Logic Levels:           25  (CARRY8=6 DSP_A_B_DATA=1 DSP_ALU=2 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=2 DSP_PREADD_DATA=1 LUT2=1 LUT4=2 LUT6=7 MUXF7=1)
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.000     0.000    scratch_ram/clk
+                         RAMB36E2                                     r  scratch_ram/port[0].bank[7].block.memory_reg_2/CLKBWRCLK
+  -------------------------------------------------------------------    -------------------
+                         RAMB36E2 (Prop_RAMB36E2_CLKBWRCLK_DOUTBDOUT[0])
+                                                      0.992     0.992 f  scratch_ram/port[0].bank[7].block.memory_reg_2/DOUTBDOUT[0]
+                         net (fo=1, unplaced)         0.206     1.198    scratch_ram/port[0].bank_word[232]
+                         LUT6 (Prop_LUT6_I0_O)        0.150     1.348 f  scratch_ram/m_axi_wdata[8]_INST_0_i_2/O
+                         net (fo=2, unplaced)         0.185     1.533    scratch_ram/m_axi_wdata[8]_INST_0_i_2_n_0
+                         LUT6 (Prop_LUT6_I3_O)        0.038     1.571 f  scratch_ram/m_axi_wdata[8]_INST_0/O
+                         net (fo=55, unplaced)        0.213     1.784    scratch_ram/scratch_data[8]
+                         LUT6 (Prop_LUT6_I0_O)        0.100     1.884 f  scratch_ram/result1_i_8/O
+                         net (fo=1, unplaced)         0.214     2.098    scaled_transform/result1/B[0]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_B[0]_B2_DATA[0])
+                                                      0.151     2.249 r  scaled_transform/result1/DSP_A_B_DATA_INST/B2_DATA[0]
+                         net (fo=1, unplaced)         0.000     2.249    scaled_transform/result1/DSP_A_B_DATA.B2_DATA<0>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_B2_DATA[0]_B2B1[0])
+                                                      0.073     2.322 r  scaled_transform/result1/DSP_PREADD_DATA_INST/B2B1[0]
+                         net (fo=1, unplaced)         0.000     2.322    scaled_transform/result1/DSP_PREADD_DATA.B2B1<0>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_B2B1[0]_V[30])
+                                                      0.609     2.931 f  scaled_transform/result1/DSP_MULTIPLIER_INST/V[30]
+                         net (fo=1, unplaced)         0.000     2.931    scaled_transform/result1/DSP_MULTIPLIER.V<30>
+                         DSP_M_DATA (Prop_DSP_M_DATA_V[30]_V_DATA[30])
+                                                      0.046     2.977 r  scaled_transform/result1/DSP_M_DATA_INST/V_DATA[30]
+                         net (fo=1, unplaced)         0.000     2.977    scaled_transform/result1/DSP_M_DATA.V_DATA<30>
+                         DSP_ALU (Prop_DSP_ALU_V_DATA[30]_ALU_OUT[47])
+                                                      0.571     3.548 f  scaled_transform/result1/DSP_ALU_INST/ALU_OUT[47]
+                         net (fo=1, unplaced)         0.000     3.548    scaled_transform/result1/DSP_ALU.ALU_OUT<47>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[47]_PCOUT[47])
+                                                      0.122     3.670 r  scaled_transform/result1/DSP_OUTPUT_INST/PCOUT[47]
+                         net (fo=1, unplaced)         0.014     3.684    scaled_transform/result1__0/PCIN[47]
+                         DSP_ALU (Prop_DSP_ALU_PCIN[47]_ALU_OUT[7])
+                                                      0.546     4.230 f  scaled_transform/result1__0/DSP_ALU_INST/ALU_OUT[7]
+                         net (fo=1, unplaced)         0.000     4.230    scaled_transform/result1__0/DSP_ALU.ALU_OUT<7>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[7]_P[7])
+                                                      0.109     4.339 r  scaled_transform/result1__0/DSP_OUTPUT_INST/P[7]
+                         net (fo=3, unplaced)         0.253     4.592    scaled_transform/result1__0_n_98
+                         LUT2 (Prop_LUT2_I1_O)        0.038     4.630 r  scaled_transform/state[4]_i_130/O
+                         net (fo=1, unplaced)         0.020     4.650    scaled_transform/state[4]_i_130_n_0
+                         CARRY8 (Prop_CARRY8_S[0]_CO[7])
+                                                      0.199     4.849 r  scaled_transform/state_reg[4]_i_73/CO[7]
+                         net (fo=1, unplaced)         0.005     4.854    scaled_transform/attention_div/state[4]_i_168_0[0]
+                         CARRY8 (Prop_CARRY8_CI_O[7])
+                                                      0.116     4.970 f  scaled_transform/attention_div/state_reg[4]_i_42/O[7]
+                         net (fo=61, unplaced)        0.212     5.182    scaled_transform/attention_div/state_reg[4]_i_42_n_8
+                         LUT6 (Prop_LUT6_I0_O)        0.038     5.220 r  scaled_transform/attention_div/state[4]_i_44/O
+                         net (fo=27, unplaced)        0.289     5.509    scaled_transform/attention_div/state[4]_i_44_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     5.649 r  scaled_transform/attention_div/state_reg[4]_i_82/CO[7]
+                         net (fo=1, unplaced)         0.005     5.654    scaled_transform/attention_div/state_reg[4]_i_82_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     5.676 r  scaled_transform/attention_div/state_reg[4]_i_43/CO[7]
+                         net (fo=1, unplaced)         0.005     5.681    scaled_transform/attention_div/state_reg[4]_i_43_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                      0.022     5.703 r  scaled_transform/attention_div/state_reg[4]_i_23/CO[7]
+                         net (fo=1, unplaced)         0.005     5.708    scaled_transform/attention_div/state_reg[4]_i_23_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     5.760 r  scaled_transform/attention_div/state_reg[4]_i_11/CO[0]
+                         net (fo=1, unplaced)         0.141     5.901    scaled_transform/attention_div/invalid3
+                         LUT6 (Prop_LUT6_I2_O)        0.100     6.001 r  scaled_transform/attention_div/state[4]_i_6__0/O
+                         net (fo=37, unplaced)        0.248     6.249    scaled_transform/attention_div/invalid19_in
+                         LUT4 (Prop_LUT4_I2_O)        0.038     6.287 f  scaled_transform/attention_div/staged.stage_wa[114]_i_3/O
+                         net (fo=159, unplaced)       0.281     6.568    scaled_transform/attention_div/scaled_active_reg
+                         LUT6 (Prop_LUT6_I1_O)        0.038     6.606 f  scaled_transform/attention_div/staged.stage_we[3]_i_2/O
+                         net (fo=11, unplaced)        0.176     6.782    scaled_transform/attention_div/cwe35_in[3]
+                         LUT6 (Prop_LUT6_I0_O)        0.100     6.882 r  scaled_transform/attention_div/m_axi_rready_INST_0_i_2/O
+                         net (fo=1, unplaced)         0.024     6.906    scaled_transform/attention_div/m_axi_rready_INST_0_i_2_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     6.973 r  scaled_transform/attention_div/m_axi_rready_INST_0_i_1/O
+                         net (fo=6, unplaced)         0.205     7.178    dma/dma_write_ok
+                         LUT4 (Prop_LUT4_I2_O)        0.070     7.248 r  dma/m_axi_rready_INST_0/O
+                         net (fo=0)                   0.000     7.248    m_axi_rready
+                                                                      r  m_axi_rready (OUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 sequence_state/m_axi_awaddr_reg[32]/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            hbm_awaddr[100]
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Min at Fast Process Corner
+  Data Path Delay:        0.038ns  (logic 0.038ns (100.000%)  route 0.000ns (0.000%))
+  Logic Levels:           0  
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.012     0.012    sequence_state/clk
+                         FDRE                                         r  sequence_state/m_axi_awaddr_reg[32]/C
+  -------------------------------------------------------------------    -------------------
+                         FDRE (Prop_FDRE_C_Q)         0.038     0.050 r  sequence_state/m_axi_awaddr_reg[32]/Q
+                         net (fo=0)                   0.000     0.050    hbm_awaddr[270]
+                                                                      r  hbm_awaddr[100] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+
+
+--------------------------------------------------------------------------------------
+Path Group:  (none)
+From Clock:  
+  To Clock:  clk
+
+Max Delay        265005 Endpoints
+Min Delay        265005 Endpoints
+--------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 command[27]
+                            (input port)
+  Destination:            scratch_ram/port[0].registered_select.hit_q_reg/D
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             (none)
+  Path Type:              Setup (Max at Slow Process Corner)
+  Data Path Delay:        10.576ns  (logic 3.640ns (34.418%)  route 6.936ns (65.582%))
+  Logic Levels:           44  (CARRY8=2 DSP_A_B_DATA=1 DSP_ALU=1 DSP_M_DATA=1 DSP_MULTIPLIER=1 DSP_OUTPUT=1 DSP_PREADD_DATA=1 LUT1=1 LUT2=2 LUT3=3 LUT4=4 LUT5=8 LUT6=15 MUXF7=2 RAMD32=1)
+  Clock Path Skew:        0.020ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.025ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.050ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                                                      0.000     0.000 f  command[27] (IN)
+                         net (fo=66, unset)           0.000     0.000    sequence_state/blocks/command[19]
+                         LUT4 (Prop_LUT4_I0_O)        0.100     0.100 f  sequence_state/blocks/prefix_size[3]_i_28/O
+                         net (fo=1, unplaced)         0.098     0.198    sequence_state/blocks/prefix_size[3]_i_28_n_0
+                         LUT5 (Prop_LUT5_I0_O)        0.125     0.323 f  sequence_state/blocks/prefix_size[3]_i_12/O
+                         net (fo=2, unplaced)         0.185     0.508    sequence_state/blocks/prefix_size[3]_i_12_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     0.546 r  sequence_state/blocks/prefix_size[3]_i_6/O
+                         net (fo=3, unplaced)         0.191     0.737    sequence_state/blocks/command[3]_5
+                         LUT6 (Prop_LUT6_I0_O)        0.038     0.775 r  sequence_state/blocks/length_reg_0_3_0_1_i_9/O
+                         net (fo=8, unplaced)         0.213     0.988    sequence_state/blocks/length_reg_0_3_0_1_i_9_n_0
+                         LUT5 (Prop_LUT5_I0_O)        0.038     1.026 f  sequence_state/blocks/length_reg_0_3_0_1_i_7/O
+                         net (fo=138, unplaced)       0.278     1.304    sequence_state/blocks/command_24_sn_1
+                         LUT1 (Prop_LUT1_I0_O)        0.038     1.342 r  sequence_state/blocks/length_reg_0_3_0_1_i_3/O
+                         net (fo=135, unplaced)       0.201     1.543    sequence_state/blocks/span_reg_r3_0_3_0_7/ADDRB0
+                         RAMD32 (Prop_RAMD32_RADR0_O)
+                                                      0.149     1.692 f  sequence_state/blocks/span_reg_r3_0_3_0_7/RAMB_D1/O
+                         net (fo=1, unplaced)         0.206     1.898    sequence_state/physical_bytes0/A[8]
+                         DSP_A_B_DATA (Prop_DSP_A_B_DATA_A[8]_A2_DATA[8])
+                                                      0.192     2.090 r  sequence_state/physical_bytes0/DSP_A_B_DATA_INST/A2_DATA[8]
+                         net (fo=1, unplaced)         0.000     2.090    sequence_state/physical_bytes0/DSP_A_B_DATA.A2_DATA<8>
+                         DSP_PREADD_DATA (Prop_DSP_PREADD_DATA_A2_DATA[8]_A2A1[8])
+                                                      0.076     2.166 r  sequence_state/physical_bytes0/DSP_PREADD_DATA_INST/A2A1[8]
+                         net (fo=1, unplaced)         0.000     2.166    sequence_state/physical_bytes0/DSP_PREADD_DATA.A2A1<8>
+                         DSP_MULTIPLIER (Prop_DSP_MULTIPLIER_A2A1[8]_U[14])
+                                                      0.505     2.671 f  sequence_state/physical_bytes0/DSP_MULTIPLIER_INST/U[14]
+                         net (fo=1, unplaced)         0.000     2.671    sequence_state/physical_bytes0/DSP_MULTIPLIER.U<14>
+                         DSP_M_DATA (Prop_DSP_M_DATA_U[14]_U_DATA[14])
+                                                      0.047     2.718 r  sequence_state/physical_bytes0/DSP_M_DATA_INST/U_DATA[14]
+                         net (fo=1, unplaced)         0.000     2.718    sequence_state/physical_bytes0/DSP_M_DATA.U_DATA<14>
+                         DSP_ALU (Prop_DSP_ALU_U_DATA[14]_ALU_OUT[14])
+                                                      0.585     3.303 f  sequence_state/physical_bytes0/DSP_ALU_INST/ALU_OUT[14]
+                         net (fo=1, unplaced)         0.000     3.303    sequence_state/physical_bytes0/DSP_ALU.ALU_OUT<14>
+                         DSP_OUTPUT (Prop_DSP_OUTPUT_ALU_OUT[14]_P[14])
+                                                      0.109     3.412 r  sequence_state/physical_bytes0/DSP_OUTPUT_INST/P[14]
+                         net (fo=2, unplaced)         0.256     3.668    sequence_state/blocks/P[14]
+                         LUT4 (Prop_LUT4_I3_O)        0.070     3.738 f  sequence_state/blocks/prefix_size[3]_i_636/O
+                         net (fo=1, unplaced)         0.242     3.980    sequence_state/blocks/prefix_size[3]_i_636_n_0
+                         CARRY8 (Prop_CARRY8_DI[0]_CO[7])
+                                                      0.140     4.120 f  sequence_state/blocks/prefix_size_reg[3]_i_326/CO[7]
+                         net (fo=1, unplaced)         0.005     4.125    sequence_state/blocks/prefix_size_reg[3]_i_326_n_0
+                         CARRY8 (Prop_CARRY8_CI_CO[0])
+                                                      0.052     4.177 f  sequence_state/blocks/prefix_size_reg[3]_i_153/CO[0]
+                         net (fo=2, unplaced)         0.140     4.317    sequence_state/blocks/pool_ok1
+                         LUT3 (Prop_LUT3_I1_O)        0.090     4.407 f  sequence_state/blocks/prefix_size[3]_i_98/O
+                         net (fo=2, unplaced)         0.185     4.592    sequence_state/blocks/prefix_size[3]_i_98_n_0
+                         LUT5 (Prop_LUT5_I2_O)        0.038     4.630 f  sequence_state/blocks/prefix_size[3]_i_33/O
+                         net (fo=3, unplaced)         0.147     4.777    sequence_state/blocks/prefix_size[3]_i_33_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.100     4.877 f  sequence_state/blocks/seq_attending_i_51/O
+                         net (fo=1, unplaced)         0.185     5.062    sequence_state/blocks/seq_attending_i_51_n_0
+                         LUT5 (Prop_LUT5_I0_O)        0.038     5.100 f  sequence_state/blocks/seq_attending_i_34/O
+                         net (fo=1, unplaced)         0.185     5.285    sequence_state/blocks/seq_attending_i_34_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     5.323 r  sequence_state/blocks/seq_attending_i_19/O
+                         net (fo=1, unplaced)         0.185     5.508    sequence_state/blocks/seq_attending_i_19_n_0
+                         LUT5 (Prop_LUT5_I1_O)        0.038     5.546 r  sequence_state/blocks/seq_attending_i_9/O
+                         net (fo=1, unplaced)         0.185     5.731    sequence_state/blocks/seq_attending_i_9_n_0
+                         LUT6 (Prop_LUT6_I5_O)        0.038     5.769 r  sequence_state/blocks/seq_attending_i_2/O
+                         net (fo=5, unplaced)         0.203     5.972    sequence_state/blocks/seq_attending_i_2_n_0
+                         LUT3 (Prop_LUT3_I0_O)        0.038     6.010 f  sequence_state/blocks/last_q[2]_i_4/O
+                         net (fo=11, unplaced)        0.220     6.230    dma/seq_attend_start
+                         LUT3 (Prop_LUT3_I2_O)        0.038     6.268 f  dma/q_cursor[0]__0_i_4/O
+                         net (fo=38, unplaced)        0.249     6.517    dma/scaled_start
+                         LUT4 (Prop_LUT4_I0_O)        0.038     6.555 f  dma/state[2]_i_15/O
+                         net (fo=1, unplaced)         0.185     6.740    dma/state[2]_i_15_n_0
+                         LUT6 (Prop_LUT6_I4_O)        0.038     6.778 r  dma/state[2]_i_13/O
+                         net (fo=1, unplaced)         0.185     6.963    scaled_transform/state[2]_i_5__0
+                         LUT5 (Prop_LUT5_I4_O)        0.038     7.001 r  scaled_transform/state[2]_i_11/O
+                         net (fo=1, unplaced)         0.185     7.186    scaled_transform/quantise_div/state[2]_i_3__0_1
+                         LUT6 (Prop_LUT6_I5_O)        0.038     7.224 r  scaled_transform/quantise_div/state[2]_i_5__0/O
+                         net (fo=1, unplaced)         0.185     7.409    scaled_transform/quantise_div/state[2]_i_5__0_n_0
+                         LUT6 (Prop_LUT6_I1_O)        0.038     7.447 r  scaled_transform/quantise_div/state[2]_i_3__0/O
+                         net (fo=1, unplaced)         0.185     7.632    scaled_transform/quantise_div/state[2]_i_3__0_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.038     7.670 r  scaled_transform/quantise_div/state[2]_i_2__0/O
+                         net (fo=30, unplaced)        0.243     7.913    scaled_transform/quantise_div/state_reg[2]
+                         LUT2 (Prop_LUT2_I1_O)        0.038     7.951 r  scaled_transform/quantise_div/port[4].registered_select.select_q[2]_i_48/O
+                         net (fo=2, unplaced)         0.185     8.136    scaled_transform/rms_div/port[4].registered_select.select_q_reg[0]_1
+                         LUT2 (Prop_LUT2_I1_O)        0.038     8.174 r  scaled_transform/rms_div/port[2].registered_select.select_q[0]_i_7/O
+                         net (fo=32, unplaced)        0.245     8.419    scaled_transform/rms_div/port[2].registered_select.select_q[0]_i_7_n_0
+                         LUT6 (Prop_LUT6_I2_O)        0.037     8.456 r  scaled_transform/rms_div/port[1].bank[0].block.memory_reg_0_i_40/O
+                         net (fo=1, unplaced)         0.024     8.480    scaled_transform/rms_div/port[1].bank[0].block.memory_reg_0_i_40_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     8.547 r  scaled_transform/rms_div/port[1].bank[0].block.memory_reg_0_i_34/O
+                         net (fo=4, unplaced)         0.195     8.742    scaled_transform/rms_div/scaled_read_a[1]
+                         LUT4 (Prop_LUT4_I3_O)        0.038     8.780 r  scaled_transform/rms_div/port[0].registered_select.select_q[1]_i_8/O
+                         net (fo=1, unplaced)         0.185     8.965    scaled_transform/rms_div/port[0].registered_select.select_q[1]_i_8_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.038     9.003 r  scaled_transform/rms_div/port[0].registered_select.select_q[1]_i_6/O
+                         net (fo=1, unplaced)         0.185     9.188    weight_stream/port[0].registered_select.select_q_reg[1]_1
+                         LUT6 (Prop_LUT6_I5_O)        0.038     9.226 r  weight_stream/port[0].registered_select.select_q[1]_i_4/O
+                         net (fo=1, unplaced)         0.185     9.411    scaled_transform/rms_div/port[0].registered_select.select_q_reg[1]_1
+                         LUT5 (Prop_LUT5_I4_O)        0.038     9.449 r  scaled_transform/rms_div/port[0].registered_select.select_q[1]_i_1/O
+                         net (fo=97, unplaced)        0.270     9.719    scratch_ram/a0_address[1]
+                         LUT6 (Prop_LUT6_I2_O)        0.037     9.756 r  scratch_ram/port[0].registered_select.hit_q_i_36/O
+                         net (fo=1, unplaced)         0.024     9.780    scratch_ram/port[0].registered_select.hit_q_i_36_n_0
+                         MUXF7 (Prop_MUXF7_I0_O)      0.067     9.847 r  scratch_ram/port[0].registered_select.hit_q_reg_i_19/O
+                         net (fo=1, unplaced)         0.138     9.985    scratch_ram/port[0].registered_select.hit_q_reg_i_19_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.090    10.075 r  scratch_ram/port[0].registered_select.hit_q_i_10/O
+                         net (fo=1, unplaced)         0.140    10.215    scratch_ram/port[0].registered_select.hit_q_i_10_n_0
+                         LUT6 (Prop_LUT6_I0_O)        0.090    10.305 r  scratch_ram/port[0].registered_select.hit_q_i_4/O
+                         net (fo=1, unplaced)         0.185    10.490    scratch_ram/port[0].registered_select.hit_q_i_4_n_0
+                         LUT5 (Prop_LUT5_I3_O)        0.038    10.528 r  scratch_ram/port[0].registered_select.hit_q_i_1/O
+                         net (fo=1, unplaced)         0.048    10.576    scratch_ram/port[0].stage_hit
+                         FDRE                                         r  scratch_ram/port[0].registered_select.hit_q_reg/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.020     0.020    scratch_ram/clk
+                         FDRE                                         r  scratch_ram/port[0].registered_select.hit_q_reg/C
+
+
+
+
+
+Min Delay Paths
+--------------------------------------------------------------------------------------
+Slack:                    inf
+  Source:                 command[24]
+                            (input port)
+  Destination:            sequence_state/blocks/length_reg_0_3_0_1/RAMA/I
+                            (rising edge-triggered cell RAMD32 clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             (none)
+  Path Type:              Hold (Min at Slow Process Corner)
+  Data Path Delay:        0.000ns  (logic 0.000ns (0.000%)  route 0.000ns (0.000%))
+  Logic Levels:           0  
+  Clock Path Skew:        0.057ns (DCD - SCD - CPR)
+    Destination Clock Delay (DCD):    0.057ns
+    Source Clock Delay      (SCD):    0.000ns
+    Clock Pessimism Removal (CPR):    -0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                                                      0.000     0.000 r  command[24] (IN)
+                         net (fo=106, unset)          0.000     0.000    sequence_state/blocks/length_reg_0_3_0_1/DIA0
+                         RAMD32                                       r  sequence_state/blocks/length_reg_0_3_0_1/RAMA/I
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=201787, unset)       0.057     0.057    sequence_state/blocks/length_reg_0_3_0_1/WCLK
+                         RAMD32                                       r  sequence_state/blocks/length_reg_0_3_0_1/RAMA/CLK
+
+
+
+
+

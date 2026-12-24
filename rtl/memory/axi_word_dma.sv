@@ -2,7 +2,9 @@
 
 // In-order 32-bit AXI4 transport. Each descriptor transfers full words.
 // The local address is a word index. The external address is a byte address.
-module axi_word_dma (
+module axi_word_dma #(
+    parameter integer LOCAL_LATENCY = 1            // cycles from local_read_address to local_read_data
+) (
     input wire clk,
     input wire reset,
     input wire request_valid,
@@ -18,7 +20,7 @@ module axi_word_dma (
     output wire local_write,
     output wire [31:0] local_write_data,
     // Synchronous scratch read for DMA_STORE: local_read_address is the word
-    // whose data appears on local_read_data one cycle later (read-first).
+    // whose data appears on local_read_data LOCAL_LATENCY cycles later (read-first).
     output wire [15:0] local_read_address,
     input wire [31:0] local_read_data,
     // Low while the scratch write port is taken by a compute writer this
@@ -92,11 +94,48 @@ module axi_word_dma (
     // The beat on the write bus next cycle is the current one, or the one
     // after it when this cycle accepts a write beat (then it is already
     // presented, so its data is ready when WVALID rises for it).
-    assign local_read_address = local_address + {15'b0, write_beat};
-    assign m_axi_wdata = local_read_data;
+    // LOCAL_LATENCY > 1: words are read ahead into a queue instead.
+    wire word_ready;
+    generate if (LOCAL_LATENCY == 1) begin : direct
+        assign local_read_address = local_address + {15'b0, write_beat};
+        assign m_axi_wdata = local_read_data;
+        assign word_ready = 1'b1;
+    end else begin : ahead
+        reg [15:0] next, left, presented;
+        reg [LOCAL_LATENCY:0] coming;              // presented, then on its way
+        reg [31:0] queue [0:7];
+        reg [2:0] head, tail;
+        reg [3:0] promised, held;                  // with and without the words on their way
+        wire fetch = left != 0 && promised != 4'd8;
+        wire arrives = coming[LOCAL_LATENCY];
+        assign local_read_address = presented;
+        assign m_axi_wdata = queue[head];
+        assign word_ready = held != 0;
+        always @(posedge clk) begin
+            presented <= next;
+            if (arrives) queue[tail] <= local_read_data;
+            if (reset || (request_valid && request_ready)) begin
+                next <= request_local;
+                left <= !reset && request_write && descriptor_valid ? request_words : 16'd0;
+                coming <= 0;
+                head <= 0;
+                tail <= 0;
+                promised <= 0;
+                held <= 0;
+            end else begin
+                next <= next + 16'(fetch);
+                left <= left - 16'(fetch);
+                coming <= {coming[LOCAL_LATENCY-1:0], fetch};
+                head <= head + 3'(write_beat);
+                tail <= tail + 3'(arrives);
+                promised <= promised + 4'(fetch) - 4'(write_beat);
+                held <= held + 4'(arrives) - 4'(write_beat);
+            end
+        end
+    end endgenerate
     assign m_axi_wstrb = 4'hf;
     assign m_axi_wlast = beats_left == 1;
-    assign m_axi_wvalid = state == WRITE && beats_left != 0;
+    assign m_axi_wvalid = state == WRITE && beats_left != 0 && word_ready;
     assign m_axi_bready = state == WRITE_RESPONSE;
 
     always @(posedge clk) begin

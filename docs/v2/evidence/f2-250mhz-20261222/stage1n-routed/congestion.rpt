@@ -1,0 +1,28 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Wed Dec 23 05:25:22 2026
+| Host         : REDACTED running 64-bit Ubuntu 24.04.1 LTS
+| Command      : report_design_analysis -congestion -file congestion.rpt
+| Design       : v2_axi_top
+| Device       : xcvu47p
+| Design State : Fully Placed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Report Design Analysis
+
+Table of Contents
+-----------------
+1. Placer Final Level Congestion Reporting
+
+1. Placer Final Level Congestion Reporting
+------------------------------------------
+
++-----------+------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+------------------------------------------------------------------+
+| Direction | Type | Level |              Window             | Combined LUTs | Avg LUT Inputs | LUT | LUTRAM | Flop | MUXF | RAMB | URAM |  DSP | CARRY | SRL |                            Cell Names                            |
++-----------+------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+------------------------------------------------------------------+
+| South     | Long |     5 | (CLEL_R_X43Y143,CLEL_R_X58Y174) |            0% |          0.832 | 14% | 61%    |   9% |   4% | 91%  | NA   | 100% |    5% |  0% | weight_reader(28%),weight_stream(28%),sequence_state/reader(25%) |
+| West      | Long |     5 | (CLEL_R_X41Y131,CLEL_R_X56Y162) |            0% |          0.648 | 11% | 55%    |   9% |   4% | 100% | NA   | 100% |    3% |  0% | weight_reader(34%),sequence_state/reader(27%),weight_stream(19%) |
++-----------+------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+------------------------------------------------------------------+
+
+

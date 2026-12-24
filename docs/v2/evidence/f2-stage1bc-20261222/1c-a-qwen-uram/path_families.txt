@@ -1,0 +1,181 @@
+#1 slack -1.999 ns  levels 23  datapath 5.98 ns  endpoints 1
+   cmd_reg[*]  ->  seq_append_ok_q_reg
+   via: 
+#2 slack -1.725 ns  levels 22  datapath 5.71 ns  endpoints 1
+   cmd_reg[*]  ->  seq_attend_ok_q_reg
+   via: 
+#3 slack -1.722 ns  levels 22  datapath 5.70 ns  endpoints 1
+   cmd_reg[*]  ->  seq_hint_ok_q_reg
+   via: 
+#4 slack -1.606 ns  levels 15  datapath 5.17 ns  endpoints 64
+   scratch_ram/port[*].bank[*].ultra.memory_reg  ->  scaled_transform/sigmoid[*].divide/normalized_reg[*]_bsel
+   via: 
+#5 slack -1.594 ns  levels 15  datapath 5.24 ns  endpoints 60
+   scratch_ram/port[*].bank[*].ultra.memory_reg  ->  scaled_transform/sigmoid[*].divide/refine[*].dx_reg/DSP_A_B_DATA_INST
+   via: 
+#6 slack -1.562 ns  levels 15  datapath 5.23 ns  endpoints 68
+   scratch_ram/port[*].bank[*].ultra.memory_reg  ->  scaled_transform/sigmoid[*].divide/refine[*].dx0/DSP_A_B_DATA_INST
+   via: 
+#7 slack -1.518 ns  levels 18  datapath 5.45 ns  endpoints 160
+   scratch_ram/port[*].bank[*].ultra.memory_reg  ->  scaled_transform/sum_reg[*]
+   via: 
+#8 slack -1.393 ns  levels 15  datapath 5.26 ns  endpoints 128
+   scratch_ram/port[*].bank[*].ultra.memory_reg  ->  scaled_transform/sigmoid[*].divide/normalized_reg[*][*]_srl2
+   via: 
+#9 slack -1.254 ns  levels 26  datapath 5.26 ns  endpoints 3
+   scaled_transform/score_odd_reg  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#10 slack -1.228 ns  levels 22  datapath 5.21 ns  endpoints 9
+   scaled_transform/index_reg[*]  ->  scratch_ram/port[*].registered_select.hit_q_reg
+   via: 
+#11 slack -1.213 ns  levels 20  datapath 4.72 ns  endpoints 880
+   scaled_transform/index_reg[*]  ->  scratch_ram/port[*].bank[*].ultra.memory_reg
+   via: 
+#12 slack -1.085 ns  levels 17  datapath 5.07 ns  endpoints 68
+   sequence_state/layer_reg[*]  ->  sequence_state/seg_address_reg[*][*]
+   via: 
+#13 slack -1.051 ns  levels 17  datapath 5.03 ns  endpoints 34
+   sequence_state/layer_reg[*]  ->  sequence_state/copy_address_reg[*]
+   via: 
+#14 slack -1.050 ns  levels 19  datapath 5.03 ns  endpoints 1
+   cmd_reg[*]  ->  page_ok_q_reg
+   via: 
+#15 slack -1.045 ns  levels 16  datapath 5.04 ns  endpoints 48
+   sequence_state/layer_reg[*]  ->  sequence_state/last_beat_address1/DSP_OUTPUT_INST
+   via: 
+#16 slack -0.981 ns  levels 22  datapath 4.51 ns  endpoints 256
+   scaled_transform/score_odd_reg  ->  scratch_ram/port[*].bank[*].ultra.memory_reg
+   via: 
+#17 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__377/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#18 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__341/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#19 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__347/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#20 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__353/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#21 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__359/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#22 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__365/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#23 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__371/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#24 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__287/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#25 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__293/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#26 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__299/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#27 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__305/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#28 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__311/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#29 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__317/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#30 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__323/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#31 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__329/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#32 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__335/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#33 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__281/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#34 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__245/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#35 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__251/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#36 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__257/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#37 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__263/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#38 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__269/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#39 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__275/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#40 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__191/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#41 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__197/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#42 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__203/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#43 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__209/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#44 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__215/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#45 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__221/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#46 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__227/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#47 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__233/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#48 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__239/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#49 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__185/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#50 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__149/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#51 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__155/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#52 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__161/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#53 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__167/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#54 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__173/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#55 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__179/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#56 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__95/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#57 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__101/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#58 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__107/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#59 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__113/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+#60 slack -0.977 ns  levels 13  datapath 4.94 ns  endpoints 48
+   weight_stream/p_1_out__119/DSP_M_DATA_INST  ->  weight_stream/group_sum_reg[*][*]/DSP_OUTPUT_INST
+   via: 
+families in worst 3000: 310  slack of path 3000: 1.034

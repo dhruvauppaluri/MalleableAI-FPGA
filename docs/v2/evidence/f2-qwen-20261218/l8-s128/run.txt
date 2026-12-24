@@ -1,0 +1,5 @@
+qwen_ooc args 8 128 4096
+repo_commit e5c863423358179f9f5427c65e9d17747445656b
+dirty 
+synth_seconds 2912
+vivado 2025.2

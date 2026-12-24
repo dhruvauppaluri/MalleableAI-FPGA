@@ -86,6 +86,9 @@ endfunction
 
 always @(*)
 begin
+    qs = 0;
+    ks = 0;
+    vs = 0;
     score = 32'sd0;
     next_m = m;
     next_sumw = sumw;

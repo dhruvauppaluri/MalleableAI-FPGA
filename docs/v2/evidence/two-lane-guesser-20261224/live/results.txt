@@ -1,0 +1,16 @@
+PASS on F2 card: open-question, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 0 copied; step 791704 cycles, 450.5 tokens/s
+PASS on F2 card: open-question, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 0 copied; step 785281 cycles, 454.5 tokens/s
+PASS on F2 card: new-code, 160 tokens equal over 3 runs, 103 steps, 58 guesses right, 3 copied; step 794466 cycles, 490.1 tokens/s
+PASS on F2 card: new-code, 160 tokens equal over 3 runs, 102 steps, 59 guesses right, 0 copied; step 785763 cycles, 499.7 tokens/s
+PASS on F2 card: story, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 5 copied; step 796263 cycles, 466.5 tokens/s
+PASS on F2 card: story, 160 tokens equal over 3 runs, 106 steps, 55 guesses right, 0 copied; step 790018 cycles, 479.9 tokens/s
+PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 98 steps, 62 guesses right, 10 copied; step 831862 cycles, 490.8 tokens/s
+PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 97 steps, 63 guesses right, 0 copied; step 824891 cycles, 500.3 tokens/s
+PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 92 steps, 68 guesses right, 14 copied; step 846424 cycles, 512.2 tokens/s
+PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 99 steps, 62 guesses right, 0 copied; step 841324 cycles, 482.5 tokens/s
+PASS on F2 card: summarise, 160 tokens equal over 3 runs, 103 steps, 58 guesses right, 18 copied; step 855256 cycles, 456.4 tokens/s
+PASS on F2 card: summarise, 160 tokens equal over 3 runs, 101 steps, 60 guesses right, 0 copied; step 847491 cycles, 470.0 tokens/s
+PASS on F2 card: to-json, 160 tokens equal over 3 runs, 87 steps, 73 guesses right, 2 copied; step 857222 cycles, 535.0 tokens/s
+PASS on F2 card: to-json, 160 tokens equal over 3 runs, 87 steps, 73 guesses right, 0 copied; step 849893 cycles, 540.2 tokens/s
+PASS on F2 card: correct, 160 tokens equal over 3 runs, 91 steps, 70 guesses right, 37 copied; step 899187 cycles, 492.6 tokens/s
+PASS on F2 card: correct, 160 tokens equal over 3 runs, 107 steps, 54 guesses right, 0 copied; step 889005 cycles, 423.6 tokens/s

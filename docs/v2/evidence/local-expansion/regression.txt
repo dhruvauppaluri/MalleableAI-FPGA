@@ -1,0 +1,136 @@
+PASS: AXI/GEMV round trip cycles=85 read_beats=6 write_beats=2
+PASS: AXI read and write errors stop subsequent bursts
+PASS: GEMV command 1_lane=30 cycles 3_lanes=18 cycles
+PASS: nine-row GEMV with 1 matrix columns took 60 cycles
+PASS: nine-row GEMV with 2 matrix columns took 36 cycles
+PASS: nine-row GEMV with 4 matrix columns took 24 cycles
+PASS: nine-row GEMV with 8 matrix columns took 18 cycles
+PASS: matched load/GEMV sequence serial=269 cycles prefetch=205 cycles coincident_tile_and_read_beats=9 blocked_conflict_cycles=44
+PASS: compiler-lowered vocabulary, argmax and chained requantized GEMV
+PASS: GEMM reuses weights across two packed activation rows
+PASS: scale restoration ties, signed boundaries, overflow and invalid scale
+PASS: RTL decoder verified 1 tokens and 4 reference words
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: div_pipe (400/400/400 vectors) and div_seq match integer division
+PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+PASS: RTL decoder verified 36 tokens and 826 reference words
+PASS: RTL decoder verified 600 tokens and 13523 reference words
+PASS: RTL decoder verified 600 tokens and 13404 reference words
+PASS: RTL decoder verified 600 tokens and 13662 reference words
+PASS: RTL decoder verified 84 tokens and 1599 reference words
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: pipelined RMS and SwiGLU faults keep earlier elements, drop later ones, and halt
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: product build rejects legacy opcodes (staged GEMV, requantise)
+PASS: scratch_mem (sync_read=0 write_stage=0) banked writes and 5 replicated read ports match the reference (28929 reads)
+PASS: scratch_mem (sync_read=0 write_stage=1) banked writes and 5 replicated read ports match the reference (28929 reads)
+PASS: scratch_mem (sync_read=1 write_stage=0) banked writes and 5 replicated read ports match the reference (28924 reads)
+PASS: scratch_mem (sync_read=1 write_stage=1) banked writes and 5 replicated read ports match the reference (28924 reads)
+PASS: RTL decoder verified 4 tokens and 3760 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=4 stall_mode=0
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=4 stall_mode=1
+PASS: RTL decoder verified 8 tokens and 1448 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=4 stall_mode=0
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=4 stall_mode=1
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=8 stall_mode=0
+PASS: STREAM_GEMV_Q16 two scale groups, three steps, invalid step and overflow
+PASS: STREAM_GEMV_Q16 shape sweep (single-beat rows, tails, partial groups, 1-4 tokens)
+PASS: STREAM_GEMV_Q16 extreme scales and steps up to 2^31 - 1
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=8 stall_mode=1
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=1 stall_mode=0
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=8 lanes=1 stall_mode=1
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=1 stall_mode=0
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: seq_state_engine 244 commands (FULL, WINDOW wrap, STATE commit/rollback, unaligned, errors) head_dim=4 lanes=1 stall_mode=1
+PASS: RTL decoder verified 8 tokens and 2632 reference words
+PASS: RTL decoder verified 5 tokens and 9280 reference words
+PASS: RTL decoder verified 5 tokens and 10048 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 9280 reference words
+PASS: RTL decoder verified 5 tokens and 10048 reference words
+PASS: RTL decoder verified 140 tokens and 3431 reference words
+PASS: RTL decoder verified 70 tokens and 2010 reference words
+PASS: RTL decoder verified 5 tokens and 59904 reference words
+PASS: RTL decoder verified 5 tokens and 66048 reference words
+PASS: RTL decoder verified 5 tokens and 59904 reference words
+PASS: RTL decoder verified 5 tokens and 66048 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 140 tokens and 13750 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 70 tokens and 6103 reference words
+PASS: RTL decoder verified 5 tokens and 117760 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 130048 reference words
+PASS: RTL decoder verified 5 tokens and 117760 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 5 tokens and 130048 reference words
+PASS: RTL decoder verified 140 tokens and 25842 reference words
+PASS: RTL decoder verified 70 tokens and 10607 reference words
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: RTL decoder verified 2 tokens and 2672 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: scaled Q16 signed boundaries, wide RMS/attention and failure paths
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 2832 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 4 tokens and 3984 reference words
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+PASS: RTL decoder verified 420 tokens and 8489 reference words
+PASS: RTL decoder verified 420 tokens and 8709 reference words
+PASS: RTL decoder verified 18 tokens and 3632 reference words
+PASS: RTL decoder verified 18 tokens and 36544 reference words
+PASS: RTL decoder verified 5 tokens and 229 reference words
+PASS: RTL decoder verified 98 tokens and 1595 reference words
+PASS: RTL decoder verified 112 tokens and 2313 reference words
+PASS: hbm_striped_reader 4 lanes, 11713 beats in order (stripe 1024, burst <= 16, local=1, stall=1), lane error, misalignment
+PASS: hbm_striped_reader 2 lanes, 11713 beats in order (stripe 4096, burst <= 16, local=1, stall=1), lane error, misalignment
+PASS: hbm_striped_reader 8 lanes, 11713 beats in order (stripe 2048, burst <= 64, local=0, stall=1), lane error, misalignment
+PASS: axi_lane_adapter 512-bit AXI4 <-> 256-bit AXI3: 300 random reads (<=16-beat bursts), 100 strobed writes
+PASS: hbm_bench 4 lanes: write/verify, mixed random, corruption and bus-error detection, latency accounting
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: STREAM_GEMV one weight pass for 3 tokens, masking, faults; DMA_GATHER bounds; counter snapshot
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: RTL decoder verified 2 tokens and 3152 reference words
+PASS: SEQ_CFG/SEQ_APPEND/SEQ_ATTEND fail closed; appends land at the entry; sequence counters reconcile
+PASS: RTL decoder verified 18 tokens and 4656 reference words
+PASS: RTL decoder verified 112 tokens and 2313 reference words
+PASS: signed INT8 MAC verified with 10000 randomized cases
+PASS: 4-lane signed INT8 dot product verified
+PASS: tiled accumulation verified with 1000 randomized reductions
+PASS: bias, requantization, saturation, and ReLU verified
+PASS: autonomous accelerator verified with 1000 dense layers and 100 two-layer networks
+PASS: runtime fabric lane commits preserve state and numeric results
+PASS: ping-pong scratchpad preserves exclusive bank ownership
+PASS: telemetry counters sample and freeze
+PASS: deterministic scheduler LUT stays legal
+PASS: int8 residual saturation
+PASS: int8 RoPE rotate-half
+PASS: integer RMSNorm
+PASS: streaming attention online softmax
+PASS: dma overlap serial=73 pingpong=46 overlap=27
+PASS: per-block scaled accumulation
+PASS: int8 swiglu LUT
+PASS: kv cache persist across config strobe
+PASS: int4 unpack 256 packed bytes

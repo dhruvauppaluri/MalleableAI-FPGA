@@ -1,0 +1,98 @@
+{
+  "qwen_real/decoder": {
+    "commands": 711,
+    "external_words": 203185332,
+    "checked_words": 656304,
+    "scratch_words": 65517,
+    "sha256": {
+      "commands": "fea0cbd83c8989aefab68c58dbe67b1565260c4f52e94670faa6bb09c6327402",
+      "checks": "a84018be254c2376fbba6ae62b415fa442d1b5d6dc987e38b42bfe1a8a8d185d",
+      "sizes": "37053c93370ce919c0a0e1078b0602b5a6c39f34017c024bd1cc21a3a32cad62"
+    }
+  },
+  "qwen_full/decoder": {
+    "commands": 7835,
+    "external_words": 308317398,
+    "checked_words": 3172818,
+    "scratch_words": 65517,
+    "sha256": {
+      "commands": "018f002602c5065a5a3bcf1907a668a3975acddf75cf5f86ec5b37c79f536f15",
+      "checks": "be5686e02e3a9d7d5424225557bae71a0133da62897f0c619a038804d0a9f6f3",
+      "sizes": "667d26b53f7d5d6062316666a7702d5632d401361d3a785c7696dccbc4da496f"
+    }
+  },
+  "shapes/qwidth": {
+    "commands": 505,
+    "external_words": 4166515,
+    "checked_words": 173005,
+    "scratch_words": 61967,
+    "sha256": {
+      "commands": "8e6861ad83edf0087c97298d02988ad53d3cb9783b77ccf271eff378772ec243",
+      "checks": "d1b8c09f3df3d6f931358d4756bc0fa8dee6dabf4259d901a65f7e31581c2b11",
+      "sizes": "9af5cb542dc48a275d5a4e3dc265956b57d8ba26c805b72d450a69b2318b75b7"
+    }
+  },
+  "shapes/qvocab": {
+    "commands": 378,
+    "external_words": 1185612,
+    "checked_words": 328770,
+    "scratch_words": 65511,
+    "sha256": {
+      "commands": "8cfaad66462eb147f5769877b4b50c2b63d11b81f5e0d548bed046081cbfbc5c",
+      "checks": "cc44e809f8d779e1f26aaff3d37e1deac045fa06fe565e239193400c32f58c94",
+      "sizes": "0c96bd8df741526601789b60d113bbb6858bb612d71198a8fedcb7b508999969"
+    }
+  },
+  "shapes/qvocab262": {
+    "commands": 534,
+    "external_words": 4724497,
+    "checked_words": 1311795,
+    "scratch_words": 65511,
+    "sha256": {
+      "commands": "97edb10f0c2a574553f1666c85d213ae79ad0058064443436d20658507c3a423",
+      "checks": "2ed516a8d0932b0e435de9053c4fec35d6a33b4638a9ad6ff9e2957bdf896c20",
+      "sizes": "5692ab9a2238af232311907cf95f99a092f8d624affddbb798be2dea21e8b0d6"
+    }
+  },
+  "verilator": {
+    "recheck-qwen": [
+      "TOKEN step=0 cycles=31671302 read_bytes=287760 write_bytes=8002096 overlap=0 axi_stalls=2172190 conflict=0",
+      "TOKEN step=1 cycles=28418124 read_bytes=266752 write_bytes=4001048 overlap=0 axi_stalls=1150831 conflict=0",
+      "PASS: RTL decoder verified 2 tokens and 3172818 reference words",
+      "TOKEN step=0 cycles=9195571 read_bytes=48144 write_bytes=1717376 overlap=0 axi_stalls=457438 conflict=0",
+      "TOKEN step=1 cycles=8510924 read_bytes=27136 write_bytes=858688 overlap=0 axi_stalls=230724 conflict=0",
+      "PASS: RTL decoder verified 2 tokens and 656304 reference words"
+    ],
+    "shapes-checked": [
+      "TOKEN step=0 cycles=1073924 read_bytes=16712 write_bytes=1051808 overlap=0 axi_stalls=273387 conflict=0",
+      "TOKEN step=1 cycles=298360 read_bytes=160 write_bytes=262952 overlap=0 axi_stalls=66211 conflict=0",
+      "PASS: RTL decoder verified 2 tokens and 328770 reference words",
+      "TOKEN step=0 cycles=4231633 read_bytes=16712 write_bytes=4197488 overlap=0 axi_stalls=1064691 conflict=0",
+      "TOKEN step=1 cycles=1185836 read_bytes=160 write_bytes=1049372 overlap=0 axi_stalls=263651 conflict=0",
+      "PASS: RTL decoder verified 2 tokens and 1311795 reference words",
+      "TOKEN step=0 cycles=1133555 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=158733 conflict=0",
+      "TOKEN step=1 cycles=783313 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42083 conflict=0",
+      "PASS: RTL decoder verified 2 tokens and 173005 reference words"
+    ],
+    "hd256": [
+      "PASS: RTL decoder verified 5 tokens and 117760 reference words",
+      "PASS: RTL decoder verified 5 tokens and 130048 reference words",
+      "PASS: RTL decoder verified 5 tokens and 117760 reference words",
+      "PASS: RTL decoder verified 5 tokens and 130048 reference words",
+      "PASS: RTL decoder verified 140 tokens and 25842 reference words",
+      "PASS: RTL decoder verified 70 tokens and 10607 reference words"
+    ]
+  },
+  "source_sha256": {
+    "rtl/controller/v2_axi_top.sv": "c7a7c6f94f34a41d3b2bbe3d40babb6d3fc1a6c2e48ac0b7bc1d2fb05f6b6b00",
+    "rtl/controller/v2_scaled_ops.sv": "3c5b9c172be2d9a645525c8546bc5466640d4d6b1f15b68dceaeda9a14185b97",
+    "rtl/memory/seq_state_engine.sv": "1a3e9146b818182cc05091dca02e08a5e0f605673f05a6336777424675e9dfae",
+    "compiler/scaled_integer.py": "a933412e09dc46dea42439c72602f9103d234ee3015880b31de802e08a014178",
+    "compiler/scaled_decoder.py": "c067fb524639d5327aa44411fd55ba8f64bc17fae3e900e5c75fe62755cf7b5d",
+    "compiler/codegen.py": "95cdd21b0cd5651a73db91001ce38424a9598c090d1945f83fe40066226209da",
+    "sim/qwen_checkpoint.py": "67c77de135a5bca32a79e4bc5bc0366984df5e773de6e71d483a35c80eb962c2",
+    "sim/qwen_shape_fixture.py": "aa9237538c7741efee147a4e1fcd2cf321fddfe3538f75bea21d1b88a44de349",
+    "sim/qwen_prefix_probe.py": "bd3779f3f6c5f363069be4b13efa10bc7c47cea25410d86321c73c85a81831f2",
+    "sim/qwen_trace.py": "56ae7a1ec0e7271c6e8792125996eadc92dda7f4278c2c0e6a95dab914c04fe3"
+  }
+}

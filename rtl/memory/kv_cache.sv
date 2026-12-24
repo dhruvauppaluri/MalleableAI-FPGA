@@ -1,3 +1,5 @@
+// Regression only. The V2 product top does not instantiate this module.
+// Slot indexing aliases above 16 entries. Use seq_state_engine for V2.
 `timescale 1ns/1ps
 
 // On-chip KV banks. Append-only until reset. cfg_strobe must not clear tokens.

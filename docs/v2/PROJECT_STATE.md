@@ -1,5 +1,222 @@
 # V2 project state
 
+## 2026-12-24 · 492 tokens/s with the final guesser, 1.30 times on prompts it never saw
+
+[The final guesser](evidence/final-guesser-20261224/README.md), trained on more kinds of text and nine languages, on the same
+image: 491.9 tokens/s on the eight usual texts (1.51 times no guess), 446.3 on ten other kinds (1.33), and 435.9 (1.30) on
+twelve prompts that were fixed before its training and run once. Every token equals plain greedy decoding. The two-stage head has a basis
+fitted to those languages and differs from the full head in 2 of about 4,800 tokens. A stress test of 1,434 runs and 230,069 tokens found no
+wrong token; with only right guesses the design would reach 598.5 tokens/s, with only wrong ones 296.2.
+
+## 2026-12-24 · 485 tokens/s on the F2 card, with the chip guessing its own next token
+
+[Two lanes with the guesser](evidence/two-lane-guesser-20261224/README.md): the same eight real texts,
+485.3 tokens/s over all of them, from 248.2 on the one-lane image, every token equal to plain greedy
+decoding. On that image one position a step gives 325.8 tokens/s; the guesser and the second lane make
+it 479.1 (1.47 times), copied guesses 485.3. A step with a guess costs 9% more time and gives 1.58 tokens.
+On ten prompts of kinds the guesser was not trained for it gives 1.19 times (1.24 with copies), and in German it loses 4%:
+training on broader text is next, and needs no new image.
+
+## 2026-12-24 · 248 tokens/s on real texts on the F2 card
+
+[Byte cache and four inputs on the card](evidence/kv8-20261223/README.md): eight real prompts, 160
+generated tokens each, 248.2 tokens/s over all of them, from 135.0 with the same weights and a 32-bit
+cache and 107.1 with the first design. All 293,161,779 checked words equal the integer reference. A past
+token now costs 0.0018 ms a step, from 0.0197 ms, so the speed hardly falls with length (258.7 at 16
+prompt tokens, 233.9 at 243). The 32 + 32 run gives 264.9, from 213.8. With guesses computed beforehand it is 272.4, without the time to make
+them. The two-lane image above guesses on the card itself.
+
+## 2026-12-23 · 151 tokens/s on the F2 card
+
+[Wide engine on the card](evidence/f2-wide-20261223/card/README.md): Qwen3-0.6B, 28 layers, 32
+prompt and 32 generated tokens, 151.3 tokens/s, first token 151.3 ms, every checked word equal to
+the integer reference. The speed falls with the context: 122 tokens/s at 128 tokens, 93 at 256
+and 51 at 700, the last from a run of 672 prompt and 64 generated tokens.
+Matrix work is now 65% of a step, so attention is the next limit. The design
+[meets 250 MHz after routing](evidence/f2-wide-20261223/README.md) in AWS's shell.
+
+## 2026-12-23 · Learned scheduling, measured
+
+[Experimental log](../paper/ssm-scheduler/experimental_log.md). With costs from the card, no
+learned model beats a simple rule at scheduling requests, and at most 2.2% was available. Learned
+guesses of the next token would add 3.1 to 3.4%, 2.1% more than copied guesses, if they cost no
+time; at the host's measured 0.95 ms they lose 3 to 4%. The SSM ties the GRU and is 0.1% ahead
+of a head without memory. Eight unseen prompts on the card confirm the gain without host time:
++3.2% for the SSM and the GRU, +3.1% for the head. A queue rule saves 8.5% against the best fixed
+setting on bursty traffic, and nothing on long or steady traffic.
+
+## 2026-12-23 · Qwen3-0.6B runs on the F2 card
+
+[Card results](evidence/f2-card-20261223/README.md): all 28 layers, 18.1 tokens/s decode at
+32 prompt and 32 generated tokens, every captured word equal to the integer reference. The
+matrix engine is busy for 85% of a decode step and never waits for weights. The image comes
+from the [first shell build that met 250 MHz](evidence/f2-shell-20261223/README.md).
+
+## 2026-12-22 · F2 shell in simulation
+
+[Shell, host bridges and card driver](handoffs/39-f2-shell.md) around the core, checked bit
+for bit in simulation, including the real host driver. No image exists and nothing has run
+on a card.
+
+## 2026-12-22 · Core meets 250 MHz after routing
+
+[Stage 1n](handoffs/38-timing-250mhz.md) (2835e48) closes at 4 ns with +0.006 ns, out of
+context and without the shell. The later stage 1o (5a877a0) missed by 0.363 ns after routing.
+Decode costs 10.7% more simulated cycles than Stage 1c on the Stories260K shape.
+
+## 2026-12-22 · Stage 1c pipelines
+
+[Accumulator, divider and legality pipelines](handoffs/37-stage1c-pipelines.md).
+Qwen3-size WNS at 4 ns: -6.856 ns (Stage 1), -3.448 ns (1b), -1.466 ns (1c with
+UltraRAM scratch), post-synthesis. LUTs 17%, block RAM 29%, UltraRAM 10%.
+Bit-exact, at +2.90% decode cycles on the Stories260K shape and +0.07% at Qwen3 shape
+against Stage 1.
+
+## 2026-12-22 · Stage 1b structural cuts
+
+[Registered command decode, gather and scaled write port](handoffs/34-registered-decode.md),
+[append beats built from lines](handoffs/35-append-beats.md), and
+[attention sums in LUTRAM with an optional UltraRAM scratch](handoffs/36-qwen-memories.md).
+Bit-exact, at +1.46% decode cycles on the Stories260K shape and +0.03% at Qwen3 shape.
+
+## 2026-12-19 · F2 Stage 1 synthesis and timing
+
+Vivado 2025.2 OOC on the F2 instance (VU47P, 4 ns). Post-synthesis WNS at the
+decoder size went from -7.20 ns to -4.70 ns: [pipelined vector RoPE](handoffs/30-timing-rope.md),
+[region bounds at config time](handoffs/31-timing-region.md),
+[pipelined attention scores](handoffs/32-timing-score.md) and
+[a registered borrowed span](handoffs/33-timing-borrowed.md). All bit-exact
+(`make test-rtl` 213 PASS each). The [Qwen3-size build](evidence/f2-qwen-20261218/README.md)
+uses 40% of LUTs and 67% of block RAM before the shell. Remaining blockers:
+[pre-place-and-route bottlenecks](F2_PRE_PNR_BOTTLENECKS.md). No place and route,
+shell or board run yet.
+
+## 2026-12-17 · Local verification
+
+[Full handoff](handoffs/29-validation.md) and [plan audit](LOCAL_PLAN_AUDIT.md).
+The independent precision experiment passed at 95.97% agreement.
+Production retains Q16. The [28-layer comparison](handoffs/26-traffic.md)
+measured 18,748,377 simulated decode cycles with corrected projections.
+
+## 2026-12-17 · Simulator transport
+
+[Load, execute, poll and collect](handoffs/20-transport.md) work with the
+direct and ring front ends. Both return results without reference inputs.
+
+## 2026-12-17 · Command overlap
+
+[Two outstanding tags](handoffs/19-ring.md) preserve prefetch overlap
+when the command ring drives the decoder.
+
+## 2026-12-17 · Host migration layout
+
+[SequenceImage](handoffs/17-image.md) plans disjoint layer images for
+the 37-bit memory model and validates restore geometry.
+
+## 2026-12-17 · Grouped query reuse
+
+[Up to eight queries](handoffs/16-grouped.md) now consume one KV history.
+Both registered score banks share the original two query read ports.
+
+## 2026-12-17 · Sequence migration
+
+[Spill and restore](handoffs/15-migration.md) move committed KV histories
+between paged HBM and a simulated DDR window in a 37-bit build.
+
+## 2026-12-17 · Direct snapshots
+
+[STATE copies](handoffs/14-snapshot.md) can run without scratch space.
+A failed transfer leaves both committed banks unchanged.
+
+## 2026-12-17 · Shared histories
+
+[SEQ_COPY](handoffs/13-prefix.md) aliases committed KV prefixes and routes
+private suffixes to the child reservation.
+
+## 2026-12-17 · Paged prefetch
+
+[Mapped key hints](handoffs/12-paged-hints.md) are opt-in for FULL layers.
+The small synthetic schedule saved about 0.24% of simulated cycles.
+
+## 2026-12-17 · Speculative history
+
+[Eight draft positions](handoffs/11-tail.md) can be read, committed or
+discarded independently per layer. The compiler exposes explicit commands.
+Automatic draft generation and acceptance remain outside the decoder.
+
+## 2026-12-17 · Paged attention
+
+[The block table](handoffs/10-paged-attention.md) now serves interleaved
+FULL and WINDOW sequences through the decoder command port. The latest
+[28-layer counters](handoffs/09-qwen-vector.md) use contiguous storage.
+
+## 2026-12-17 · Vector arithmetic
+
+[Vector outputs](handoffs/08-vector.md) extend the [reciprocal pipeline](handoffs/07-reciprocal.md)
+to adjacent elements. The older restoring divider and single-element
+retirement descriptions below are historical.
+
+## 2026-12-17 · Qwen3 prefetch
+
+[Full comparison](handoffs/06-qwen-prefetch.md) shows 517 fewer wait cycles and unchanged decode cycles. Hints remain opt-in.
+
+## 2026-12-16 · Lane ordering
+
+[Bounded proofs and delayed write responses](handoffs/05-lane-ordering.md) cover the standalone width adapter and multi-burst reader.
+
+## 2026-12-16 · Page storage
+
+[Page AXI simulation](handoffs/04-page-axi.md) covers two independent memory ports and fault recovery. Decoder translation remains open.
+
+## 2026-12-16 · Sequence prefetch
+
+[Opt-in prefetch](handoffs/03-prefetch.md) reduces simulated attention waits at equal traffic in two configurations.
+
+## 2026-12-16 · STATE transport
+
+[Whole-slot transfers and snapshots](handoffs/02-state.md) now run through
+the command port. The top validates slot capacity and both external copies.
+The compiler can preserve a committed snapshot in an independent descriptor.
+
+## 2026-12-16 · Four-token corrected prefill
+
+[Local expansion evidence](evidence/local-expansion/README.md) covers
+the full 28-layer checkpoint with lossless compact tied lookup and
+128-byte streams. All 5,288,030 expected words matched. Separate
+attention fixtures reached 32K. The command ring drives the same decoder
+in simulation. Paging, reciprocal arithmetic, routing and STATE candidates
+have standalone tests and await product integration.
+
+## 2026-12-16 · Qwen3 scaled decoder
+
+The scaled path supports independent attention width, per-head half-split
+RoPE conversion, tied checkpoint import, and tiled vocabulary projection
+with 32-bit feedback. The [corrected projection](evidence/qwen3-correction/README.md) passed the
+fresh host gate with 1,203 of 1,245 predictions matching. It trades extra
+weight storage and projection passes for quality. See [baseline evidence](evidence/qwen3-q16/README.md)
+and [current limitations](KNOWN_ISSUES.md).
+
+## 2026-12-15, sequence state engine and HBM lanes
+
+- **The KV cache has left scratch.** `seq_state_engine` keeps it in external
+  memory with per-layer descriptors and streams one KV head's history into
+  the attention unit, which now stalls on an empty stream without changing
+  state. Bit-exact everywhere the staged path was, plus attention up to 4,096
+  positions. Decode at 48 positions: 7,058 → 4,266 cycles per token nominal,
+  13,896 → 4,743 congested; narrow-port reads 12,704 → 416 bytes per token,
+  no longer growing with context.
+- **Sliding windows** (`layer_types`, `sliding_window`) through WINDOW rings
+  sized for batched prefill; local/global decoders verified.
+- **STATE slots** (two copies, commit, rollback) in the engine; compute
+  engines wait for ADR-0015.
+- **HBM lanes:** weights and state striped over 1–32 AXI ports
+  (`HBM_LANES`, `LANE_STRIPE`, `LANE_MAX_BURST`, local addressing), the lane
+  fabric, the 512-bit AXI4 → 256-bit AXI3 adapter, and `hbm_bench`.
+  Bit-identical for 1–32 lanes.
+- **Wider heads:** HEAD_DIM 4–128 (score scale round(2^30/sqrt(d))), and
+  Qwen3-style QK-norm lowered to per-head scaled RMSNorm.
+- Evidence: `evidence/seq-engine-20261215/`. No Vivado run, no F2.
+
 ## Current — 2026-12-03, banked scratch and the product build (M3)
 
 - **Scratch is a banked memory** (`rtl/memory/scratch_mem.sv`): 8 banks, one write

@@ -1,0 +1,30 @@
+{
+  "checkpoint": {
+    "config.json": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+    "model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+  },
+  "freeze": "f08551a3f31972c5c1b117f7ca2107359b3a04f5",
+  "manifest_sha256": "022d8ec77d6c5397b7102f3e1a07bf283061ead0ab30ad29652339815aa1f116",
+  "native_sha256": "a30aabf2dbe6cae05b055c433f50e21632c99fb8ecc03bc5d49f1a642a4e747c",
+  "numpy": "2.5.5",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "sources": {
+    "compiler/scaled_integer.py": "2a6a27b5bbd5a2b83376d7971df2425f2e73c3680f54053421d0726b39a67511",
+    "docs/adr/0013-experimental-kv-precision-ablations.md": "3f03b1823a57f3d98b60e9630e45b8c56ff630b281ea7ef9dfa3d7f3476ca0ce",
+    "malleable/llm/quality.py": "c8ff4f20ba2140643f52a10290b97b47ad2d1bb6864d2c45445262987f8ebc28",
+    "sim/native_projection.py": "1ccd9a4ddb0428fddcc0699bcb798a52e300d5b824382a1b0972533a2638e1dc",
+    "sim/qwen_ablations.py": "25a36866cca623d8f799989c80f49907c901def2053615526870bce243f2332f",
+    "sim/qwen_checkpoint.py": "d58e7aa9a43f8e58c96f9ed88f2424fb9c1d7e66bb22fc1bfece2cffd8bd194b",
+    "sim/qwen_dot.cpp": "998b92c8560b741e51dcf3b91de809e562a5ef96066cd49bfee660bf7377d50a",
+    "sim/qwen_quality.py": "89303f04d861e02a4383a4a6c635c8714ae47c204299e6df1c3c6de852322922"
+  },
+  "targets": {
+    "factors": 1105,
+    "fallback-calibration": 1118,
+    "fallback-validation": 1141
+  },
+  "tokenizers": "0.23.3",
+  "torch": "2.15.0",
+  "transformers": "5.27.1"
+}

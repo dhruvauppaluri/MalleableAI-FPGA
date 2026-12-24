@@ -1,0 +1,75 @@
+[real4]
+TOKEN step=0 cycles=13396654 read_bytes=49192 write_bytes=3434752 overlap=0 axi_stalls=889654 conflict=0
+TOKEN step=1 cycles=11192326 read_bytes=25092 write_bytes=858688 overlap=0 axi_stalls=229325 conflict=0
+SEQ read_beats=7680 write_beats=2560 starved_cycles=2633
+PASS: RTL decoder verified 2 tokens and 1093840 reference words
+[wide-real]
+config.json 660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd
+model.safetensors f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+TOKEN step=0 cycles=31722553 read_bytes=288808 write_bytes=16004192 overlap=0 axi_stalls=4177117 conflict=0
+TOKEN step=1 cycles=19593461 read_bytes=264708 write_bytes=4001048 overlap=0 axi_stalls=1149632 conflict=0
+SEQ read_beats=26880 write_beats=8960 starved_cycles=22345
+PASS: RTL decoder verified 2 tokens and 5288030 reference words
+[four]
+TOKEN step=0 cycles=2563423 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=158425 conflict=0
+TOKEN step=1 cycles=2125545 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42889 conflict=0
+SEQ read_beats=7680 write_beats=1280 starved_cycles=2901
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+TOKEN step=0 cycles=2555934 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=157622 conflict=0
+TOKEN step=1 cycles=2121981 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42433 conflict=0
+SEQ read_beats=3840 write_beats=1280 starved_cycles=1301
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+[consumer]
+STREAM_BYTES=32
+TOKEN step=0 cycles=2555934 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=157622 conflict=0
+TOKEN step=1 cycles=2121981 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42433 conflict=0
+SEQ read_beats=3840 write_beats=1280 starved_cycles=1301
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+STREAM_BYTES=64
+TOKEN step=0 cycles=1564748 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=157440 conflict=0
+TOKEN step=1 cycles=1132873 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42035 conflict=0
+SEQ read_beats=1920 write_beats=640 starved_cycles=1103
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+STREAM_BYTES=128
+TOKEN step=0 cycles=1069281 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=157403 conflict=0
+TOKEN step=1 cycles=639891 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42355 conflict=0
+SEQ read_beats=960 write_beats=320 starved_cycles=799
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+[context2]
+SCORE_WORDS=8192
+TOKEN step=0 cycles=79092 read_bytes=16420 write_bytes=32 overlap=0 axi_stalls=9311 conflict=0
+TOKEN step=1 cycles=65680 read_bytes=32 write_bytes=32 overlap=0 axi_stalls=18 conflict=0
+SEQ read_beats=32770 write_beats=0 starved_cycles=78
+PASS: RTL decoder verified 2 tokens and 16 reference words
+SCORE_WORDS=16384
+TOKEN step=0 cycles=144633 read_bytes=16420 write_bytes=32 overlap=0 axi_stalls=9311 conflict=0
+TOKEN step=1 cycles=131206 read_bytes=32 write_bytes=32 overlap=0 axi_stalls=17 conflict=0
+SEQ read_beats=65538 write_beats=0 starved_cycles=74
+PASS: RTL decoder verified 2 tokens and 16 reference words
+SCORE_WORDS=32768
+TOKEN step=0 cycles=275703 read_bytes=16420 write_bytes=32 overlap=0 axi_stalls=9310 conflict=0
+TOKEN step=1 cycles=262290 read_bytes=32 write_bytes=32 overlap=0 axi_stalls=29 conflict=0
+SEQ read_beats=131074 write_beats=0 starved_cycles=73
+PASS: RTL decoder verified 2 tokens and 16 reference words
+[ring]
+TOKEN step=0 cycles=2555934 read_bytes=48152 write_bytes=520848 overlap=0 axi_stalls=157616 conflict=0
+TOKEN step=1 cycles=2121981 read_bytes=17920 write_bytes=130212 overlap=0 axi_stalls=42433 conflict=0
+RING commands=561 syncs=2 host_wait_cycles=567
+SEQ read_beats=3840 write_beats=1280 starved_cycles=1301
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+[tied2]
+TOKEN step=0 cycles=2553860 read_bytes=39976 write_bytes=520848 overlap=0 axi_stalls=153646 conflict=0
+TOKEN step=1 cycles=2121613 read_bytes=15876 write_bytes=130212 overlap=0 axi_stalls=41604 conflict=0
+SEQ read_beats=3840 write_beats=1280 starved_cycles=1302
+PASS: RTL decoder verified 2 tokens and 173005 reference words
+[components]
+Warmed page reads=2441
+PASS: 28659 page transactions, FULL/WINDOW, rollback, copy, DDR spill/restore, stalls and failed write retry
+PASS: ring address, producer overrun, malformed beat, AXI errors, tag, completion and stalls
+PASS: 512 router cases, 2048 IDs, table indices and indirect addresses
+PASS: 8192 reciprocal quotients NW=32 DW=32 QB=7
+PASS: 8192 reciprocal quotients NW=64 DW=32 QB=32
+PASS: 8192 reciprocal quotients NW=48 DW=32 QB=17
+PASS: 8192 reciprocal quotients NW=76 DW=43 QB=33
+PASS: 8192 reciprocal quotients NW=79 DW=46 QB=33
+PASS: 512 steps of Q16 convolution, Q16/Q30 DeltaNet column and discarded updates
