@@ -80,6 +80,14 @@ image needed 5.67 ms and 0.0197 ms. Generated texts can differ between the colum
 arithmetic does; the quality of this variant is the row "Both" above (94.01% same next token, against
 96.75% for the first design).
 
+32 prompt and 32 generated tokens, five runs each, all tokens equal (`qwen-32-32-*.json`; the 32-bit
+cache column is the earlier chip image):
+
+| Program | 32-bit cache | Byte cache | First token | Between tokens, median |
+|---|---:|---:|---:|---:|
+| Two weight images | 151.3 | 175.0 | 112.1 ms | 5.714 ms |
+| One weight image | 213.8 | **264.9** | 80.5 ms | 3.775 ms |
+
 The two-lane image and the guesser that runs on the card have simulation results only.
 
 ## Simulation, two position lanes and batched commands

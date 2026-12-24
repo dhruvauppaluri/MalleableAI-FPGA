@@ -6,7 +6,7 @@
 generated tokens each, 248.2 tokens/s over all of them, from 135.0 with the same weights and a 32-bit
 cache and 107.1 with the first design. All 293,161,779 checked words equal the integer reference. A past
 token now costs 0.0018 ms a step, from 0.0197 ms, so the speed hardly falls with length (258.7 at 16
-prompt tokens, 233.9 at 243). With guesses computed beforehand it is 272.4, without the time to make
+prompt tokens, 233.9 at 243). The 32 + 32 run gives 264.9, from 213.8. With guesses computed beforehand it is 272.4, without the time to make
 them. The two-lane image, which guesses on the card itself, is still being built.
 
 ## 2026-12-23 · 151 tokens/s on the F2 card
