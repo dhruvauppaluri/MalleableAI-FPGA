@@ -40,6 +40,7 @@ module wide_gemv_tb;
         read_late <= read_now;
         read_data_b <= READ_LATENCY == 1 ? read_now_b : read_late_b;
         read_late_b <= read_now_b;
+        if (write_enable && !busy) $fatal(1, "a result after the command ended");
         if (write_enable && !twin && write_second) $fatal(1, "a result for the second side without twin");
         if (write_enable) begin
             for (w = 0; w < 4; w = w + 1)

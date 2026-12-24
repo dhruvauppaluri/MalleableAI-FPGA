@@ -177,7 +177,7 @@ module f2_core #(
         axi_slice #(38) aw (.clk(clk), .reset(port_reset), .s_valid(p_awvalid[g] && !stop), .s_ready(aw_ready),
             .s_data({p_awlen[g], f2_physical(p_awaddr[g])}), .m_valid(q_awvalid[g]), .m_ready(q_awready[g]),
             .m_data({q_awlen[4*g +: 4], q_awaddr[34*g +: 34]}));
-        axi_slice #(289) w (.clk(clk), .reset(port_reset), .s_valid(p_wvalid[g] && data_ok), .s_ready(w_ready),
+        axi_slices #(289, g == HOST ? 3 : 1) w (.clk(clk), .reset(port_reset), .s_valid(p_wvalid[g] && data_ok), .s_ready(w_ready),
             .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(q_wvalid[g]), .m_ready(q_wready[g]),
             .m_data({q_wlast[g], q_wstrb[32*g +: 32], q_wdata[256*g +: 256]}));
         axi_slice #(259) r (.clk(clk), .reset(port_reset), .s_valid(q_rvalid[g]), .s_ready(q_rready[g]),
@@ -293,7 +293,7 @@ module f2_core #(
     wire h_arvalid, h_arready, h_rvalid, h_rready;
     axi_slices #(AX) pcis_aw (.clk(clk), .reset(memory_reset), .s_valid(pcis_awvalid), .s_ready(pcis_awready),
         .s_data({pcis_awid, pcis_awlen, pcis_awaddr}), .m_valid(h_awvalid), .m_ready(h_awready), .m_data(h_aw));
-    axi_slices #(577) pcis_w (.clk(clk), .reset(memory_reset), .s_valid(pcis_wvalid), .s_ready(pcis_wready),
+    axi_slices #(577, 5) pcis_w (.clk(clk), .reset(memory_reset), .s_valid(pcis_wvalid), .s_ready(pcis_wready),
         .s_data({pcis_wlast, pcis_wstrb, pcis_wdata}), .m_valid(h_wvalid), .m_ready(h_wready), .m_data(h_w));
     axi_slices #(ID_BITS+2) pcis_b (.clk(clk), .reset(memory_reset), .s_valid(h_bvalid), .s_ready(h_bready),
         .s_data(h_b), .m_valid(pcis_bvalid), .m_ready(pcis_bready), .m_data({pcis_bid, pcis_bresp}));

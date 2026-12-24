@@ -36,7 +36,7 @@ module wide_gemv #(
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
     parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 or 2
     parameter integer FIFO_BEATS = 128,            // per port
-    parameter integer SPREAD = 3,                  // register stages between here and the slices
+    parameter integer SPREAD = 4,                  // register stages between here and the slices
     parameter integer PICK = 0,                    // 1 adds pick; needs 32 ports
     parameter integer LIST_LG = 13                 // candidates an input can have
 ) (
@@ -563,7 +563,7 @@ module wide_gemv #(
     end endgenerate
 
     // ----- Control -----
-    reg [4:0] settle;
+    reg [5:0] settle;
     reg port_error, all_quiet;
     reg [15:0] quick_base;
     always @(posedge clk) begin
@@ -649,7 +649,7 @@ module wide_gemv #(
             end
             STREAM: begin
                 // The last activation words are SEEN + 1 cycles behind the last address.
-                if (settle != 5'(SEEN + 2)) settle <= settle + 1'b1;
+                if (settle != 6'(SEEN + 2)) settle <= settle + 1'b1;
                 else if (beats_left != 0 && !(go && beats_left == 1)) streaming <= 1;
                 if (go) begin
                     beats_left <= beats_left - 1'b1;
@@ -694,9 +694,10 @@ module wide_gemv #(
                     done <= 1;
                 end
             end
-            // Issue nothing more, drop what is on its way, then start clean.
+            // Issue nothing more, drop what is on its way, then start clean. The wait is longer
+            // than the way from a beat to its last write, so none follows `done`.
             FLUSH: begin
-                if (settle != 5'd31) settle <= settle + 1'b1;
+                if (settle != 6'd63) settle <= settle + 1'b1;
                 else if (all_quiet && !clear) begin
                     clear <= 1;
                     picking <= 0;

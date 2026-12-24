@@ -714,7 +714,8 @@ module seq_state_engine #(
         $fatal(1, "the gearbox needs power-of-two beats and ATT_LANES");
     reg [GP-1:0] gear_read, gear_write;
     reg [31:0] gear [0:GW-1];
-    reg [$clog2(GW+1)-1:0] gear_count;
+    reg [$clog2(GW+1)-1:0] gear_count, gear_next;
+    reg gear_low;                                 // gear_count <= BW
     reg [WORD_SEL:0] gear_skip;
     reg [31:0] gear_take;
     reg [8*DATA_BYTES-1:0] align_data;
@@ -788,8 +789,8 @@ module seq_state_engine #(
         hint_capacity;
     wire warming = state == P_READ;
     reg take_some;                                // gear_take != 0
-    wire align_open = align_count == 0 || gear_count <= BW;
-    wire align_take = align_count != 0 && gear_count <= BW;
+    wire align_open = align_count == 0 || gear_low;
+    wire align_take = align_count != 0 && gear_low;
     wire gear_accept = (replaying || reader_valid) && align_open && take_some;
     wire [8*DATA_BYTES-1:0] incoming = replaying ? prefix[replay_index] : reader_data;
     wire [ADDR_BITS-1:0] request_address = seg_address[segment] & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
@@ -810,6 +811,10 @@ module seq_state_engine #(
         request_beats_q <= hit ? request_beats - {28'd0,prefix_size} : request_beats;
     end
 `ifndef SYNTHESIS
+    reg gear_checked = 0;                         // a reset has been seen
+    always @(posedge clk)
+        if (reset) gear_checked <= 1;
+        else if (gear_checked && gear_low !== (gear_count <= BW)) $fatal(1, "gear_low is out of date");
     always @(posedge clk)
         if (!reset && issue_request && (hit_q !== hit || !filled || seg_words[segment] == 0))
             $fatal(1, "segment request changed while it waited");
@@ -1079,6 +1084,7 @@ module seq_state_engine #(
             m_axi_wdata <= 0;
             m_axi_wstrb <= 0;
             gear_count <= 0;
+            gear_low <= 1;
             gear_read <= 0;
             gear_write <= 0;
             align_count <= 0;
@@ -1136,8 +1142,10 @@ module seq_state_engine #(
             // Gearbox runs whenever a stream is active.
             if (gear_pop) gear_read <= gear_read + GP'(ATT_LANES);
             gear_write <= gear_write + (align_take ? GP'(align_count) : GP'(0)) + GP'(tail_push);
-            gear_count <= gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
-                          (align_take ? ($clog2(GW+1))'(align_count) : 0) + tail_push;
+            gear_next = gear_count - (gear_pop ? ATT_LANES[$clog2(GW+1)-1:0] : 0) +
+                        (align_take ? ($clog2(GW+1))'(align_count) : 0) + tail_push;
+            gear_count <= gear_next;
+            gear_low <= gear_next <= BW;
             if (gear_accept) align_count <= beat_kept;
             else if (align_take) align_count <= 0;
             // Taken or not, a beat may land in an open slot: align_count says if it counts.
@@ -1259,6 +1267,7 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        gear_low <= 1;
                         gear_read <= 0;
                         gear_write <= 0;
                         align_count <= 0;
@@ -1298,6 +1307,7 @@ module seq_state_engine #(
                         busy <= 1;
                         error <= 0;
                         gear_count <= 0;
+                        gear_low <= 1;
                         gear_read <= 0;
                         gear_write <= 0;
                         align_count <= 0;
@@ -1502,6 +1512,7 @@ module seq_state_engine #(
                             done <= 1;
                             busy <= 0;
                             gear_count <= 0;
+                            gear_low <= 1;
                             gear_read <= 0;
                             gear_write <= 0;
                             align_count <= 0;

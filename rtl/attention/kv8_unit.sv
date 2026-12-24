@@ -97,7 +97,7 @@ module kv8_unit #(
     // Cycles from the last issue or beat of a phase until its results are settled.
     localparam integer PACK_WAIT = READ_LATENCY + 5;
     localparam integer SCAN_WAIT = READ_LATENCY + 6;
-    localparam integer ALIGN_WAIT = READ_LATENCY + 3;
+    localparam integer ALIGN_WAIT = READ_LATENCY + 4;
     localparam integer KEY_WAIT = 10;
     localparam integer VALUE_WAIT = 18;
     localparam integer WRITE_WAIT = 9;
@@ -344,17 +344,18 @@ module kv8_unit #(
         end
         // Align: floor(2x / 2^drop), then half of that rounded up.
         reg signed [18:0] twice [0:LANES-1];
+        reg signed [17:0] rounded [0:LANES-1];     // on its own, so that only wires lead to the multipliers' inputs
         reg signed [17:0] aligned [0:HEAD_DIM-1];
         reg signed [19:0] twice_up;
         integer r, c;
         always @(posedge clk) begin
             for (r = 0; r < LANES; r = r + 1) begin
                 twice[r] <= 19'($signed({wide[r], 1'b0}) >>> drop);
+                twice_up = 20'(twice[r]) + 20'sd1;
+                rounded[r] <= 18'(twice_up >>> 1);
             end
-            for (c = 0; c < HEAD_DIM; c = c + 1) begin
-                twice_up = 20'(twice[c % LANES]) + 20'sd1;
-                if (a_align[1] && 32'(a_index[1]) == c / LANES) aligned[c] <= 18'(twice_up >>> 1);
-            end
+            for (c = 0; c < HEAD_DIM; c = c + 1)
+                if (a_align[2] && 32'(a_index[2]) == c / LANES) aligned[c] <= rounded[c % LANES];
         end
 
         // Scores.

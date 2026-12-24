@@ -1204,12 +1204,12 @@ module v2_axi_top #(
             .s_data({lane_araddr[pl*ADDR_BITS +: ADDR_BITS], lane_arlen[8*pl +: 8], lane_arsize[3*pl +: 3], lane_arburst[2*pl +: 2]}),
             .m_valid(hbm_arvalid[pl]), .m_ready(hbm_arready[pl]),
             .m_data({hbm_araddr[pl*ADDR_BITS +: ADDR_BITS], hbm_arlen[8*pl +: 8], hbm_arsize[3*pl +: 3], hbm_arburst[2*pl +: 2]}));
-        axi_slice #(.W(ADDR_BITS+13)) aw (.clk(clk), .reset(reset),
+        axi_slices #(.W(ADDR_BITS+13), .STAGES(2)) aw (.clk(clk), .reset(reset),
             .s_valid(lane_awvalid[pl]), .s_ready(lane_awready[pl]),
             .s_data({lane_awaddr[pl*ADDR_BITS +: ADDR_BITS], lane_awlen[8*pl +: 8], lane_awsize[3*pl +: 3], lane_awburst[2*pl +: 2]}),
             .m_valid(hbm_awvalid[pl]), .m_ready(hbm_awready[pl]),
             .m_data({hbm_awaddr[pl*ADDR_BITS +: ADDR_BITS], hbm_awlen[8*pl +: 8], hbm_awsize[3*pl +: 3], hbm_awburst[2*pl +: 2]}));
-        axi_slice #(.W(9*STREAM_BYTES+1)) w (.clk(clk), .reset(reset),
+        axi_slices #(.W(9*STREAM_BYTES+1), .STAGES(2)) w (.clk(clk), .reset(reset),
             .s_valid(lane_wvalid[pl]), .s_ready(lane_wready[pl]),
             .s_data({lane_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], lane_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], lane_wlast[pl]}),
             .m_valid(hbm_wvalid[pl]), .m_ready(hbm_wready[pl]),
@@ -1335,14 +1335,16 @@ module v2_axi_top #(
                                                   ~fab_arready[0 +: HBM_LANES]);
     wire state_wait = scaled_stalled && |(fab_arvalid[HBM_LANES +: HBM_LANES] &
                                           ~fab_arready[HBM_LANES +: HBM_LANES]);
+    reg [HBM_LANES-1:0] lane_transfer_q;
     integer monitor_lane;
     reg lane_wait_q;
     always @(posedge clk) begin
         lane_wait_q <= !reset && (weight_wait || state_wait);
+        lane_transfer_q <= reset ? '0 : lane_transfer;
         for (monitor_lane = 0; monitor_lane < HBM_LANES; monitor_lane = monitor_lane + 1)
             if (reset)
                 lane_busy_cycles[monitor_lane] <= 0;
-            else if (lane_transfer[monitor_lane])
+            else if (lane_transfer_q[monitor_lane])
                 lane_busy_cycles[monitor_lane] <= lane_busy_cycles[monitor_lane] + 1'b1;
         if (reset)
             lane_critical_wait_cycles <= 0;
