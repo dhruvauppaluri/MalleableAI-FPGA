@@ -98,8 +98,8 @@ module kv8_unit #(
     localparam integer PACK_WAIT = READ_LATENCY + 5;
     localparam integer SCAN_WAIT = READ_LATENCY + 6;
     localparam integer ALIGN_WAIT = READ_LATENCY + 4;
-    localparam integer KEY_WAIT = 10;
-    localparam integer VALUE_WAIT = 18;
+    localparam integer KEY_WAIT = 11;
+    localparam integer VALUE_WAIT = 19;
     localparam integer WRITE_WAIT = 9;
     always @(posedge clk) begin
         done_q <= 0;
@@ -262,6 +262,16 @@ module kv8_unit #(
     end
 
     // ----- Beat pipeline shared by both queries -----
+    // A register on its own first: the beat comes from the other half of the chip.
+    (* keep = "true", shreg_extract = "no" *) reg [8*HEAD_DIM-1:0] beat_q;
+    reg take_key, take_value;
+    reg [15:0] index_q;
+    always @(posedge clk) begin
+        beat_q <= beat;
+        index_q <= index;
+        take_key <= !reset && !cancel && use_beat && state == KEYS;
+        take_value <= !reset && !cancel && use_beat && state == VALUES;
+    end
     // Keys: registered beat, multiplier inputs, product, four adder stages, score.
     reg key_beat, key_first;
     reg [8*HEAD_DIM-1:0] key_q;
@@ -276,17 +286,17 @@ module kv8_unit #(
     reg [PB-1:0] value_index;
     integer kp;
     always @(posedge clk) begin
-        key_beat <= !reset && !cancel && use_beat && state == KEYS;
-        key_first <= index == 0;
-        key_q <= beat;
-        key_index <= index[PB-1:0];
-        value_index <= index[PB-1:0];
+        key_beat <= !reset && !cancel && take_key;
+        key_first <= index_q == 0;
+        key_q <= beat_q;
+        key_index <= index_q[PB-1:0];
+        value_index <= index_q[PB-1:0];
         k_valid <= reset || cancel ? '0 : KEY_STAGES'({k_valid, key_beat});
         k_first <= KEY_STAGES'({k_first, key_first});
         for (kp = 1; kp <= KEY_STAGES; kp = kp + 1) k_index[kp] <= kp == 1 ? key_index : k_index[kp-1];
-        v_valid <= reset || cancel ? '0 : WEIGHT_STAGES'({v_valid, use_beat && state == VALUES});
-        v_first <= WEIGHT_STAGES'({v_first, index == 0});
-        for (kp = 1; kp <= WEIGHT_STAGES; kp = kp + 1) v_beat[kp] <= kp == 1 ? beat : v_beat[kp-1];
+        v_valid <= reset || cancel ? '0 : WEIGHT_STAGES'({v_valid, take_value});
+        v_first <= WEIGHT_STAGES'({v_first, index_q == 0});
+        for (kp = 1; kp <= WEIGHT_STAGES; kp = kp + 1) v_beat[kp] <= kp == 1 ? beat_q : v_beat[kp-1];
     end
     reg [2:1] v_accumulate, v_start;               // multiplier inputs, product
     always @(posedge clk) begin

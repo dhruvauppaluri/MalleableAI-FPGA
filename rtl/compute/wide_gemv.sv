@@ -208,7 +208,9 @@ module wide_gemv #(
     localparam integer CW = 3 + BB + GB;           // valid, header, last, beat, row in group
     localparam integer AW = 1 + 1 + IB + BB + PB + 1 + 32*READ_WORDS;    // spread first
     reg [CW-1:0] control [0:SPREAD-1];
-    reg [AW-1:0] loading [0:SPREAD-1];
+    reg [AW-1:0] loading [0:SPREAD-2];
+    // The last stage has a copy for every four slices: the slices span the whole chip.
+    (* keep = "true" *) reg [AW-1:0] loading_near [0:(PORTS+3)/4-1];
     always @(posedge clk) begin
         control[0] <= {go && !reset, header_next, row_end, quick ? BB'(1) : row_beat, group_row};
         loading[0] <= {tag_quick[SEEN], issue_valid[SEEN], tag_input[SEEN][IB-1:0],
@@ -216,8 +218,9 @@ module wide_gemv #(
                        tag_word[SEEN][2], words};
         for (n = 1; n < SPREAD; n = n + 1) begin
             control[n] <= control[n-1];
-            loading[n] <= loading[n-1];
+            if (n < SPREAD - 1) loading[n] <= loading[n-1];
         end
+        for (n = 0; n < (PORTS+3)/4; n = n + 1) loading_near[n] <= loading[SPREAD-2];
     end
 
     // ----- Slices -----
@@ -246,7 +249,7 @@ module wide_gemv #(
             .clk(clk), .reset(reset), .clear(clear), .fetch(fetch), .stop(state == FLUSH),
             .base(base), .beats(beats), .exact_base(exact_base), .asking(asking[SPREAD-1]),
             .arrived(arrived[g]), .error(slice_error[g]), .quiet(slice_quiet[g]),
-            .control(control[SPREAD-1]), .loading(loading[SPREAD-1]),
+            .control(control[SPREAD-1]), .loading(loading_near[g/4]),
             .sum(far_sum[21*INPUTS*g +: 21*INPUTS]), .scale(far_scale[32*g +: 32]),
             .araddr(araddr[29*g +: 29]), .arlen(arlen[4*g +: 4]), .arvalid(arvalid[g]), .arready(arready[g]),
             .rdata(rdata[256*g +: 256]), .rerror(rerror[g]), .rlast(rlast[g]), .rvalid(rvalid[g]));
@@ -648,8 +651,9 @@ module wide_gemv #(
                 end
             end
             STREAM: begin
-                // The last activation words are SEEN + 1 cycles behind the last address.
-                if (settle != 6'(SEEN + 2)) settle <= settle + 1'b1;
+                // The last activation words are SEEN + 1 cycles behind the last address, and the
+                // slices store them a cycle later than they take control words.
+                if (settle != 6'(SEEN + 3)) settle <= settle + 1'b1;
                 else if (beats_left != 0 && !(go && beats_left == 1)) streaming <= 1;
                 if (go) begin
                     beats_left <= beats_left - 1'b1;
@@ -901,16 +905,27 @@ module wide_slice #(
     assign {load_spread, load_valid, load_input, load_beat, load_slice, load_half, load_words} = loading_q;
     // The quick inputs of a pick are a quarter of a beat, the same in every quarter.
     wire load_here = load_valid && (load_spread ? load_slice[PB-3:0] == (PB-2)'(INDEX) : load_slice == PB'(INDEX));
+    // Decoded and registered once more before the memories.
+    reg [INPUTS-1:0] store;
+    reg store_half;
+    reg [BEAT_BITS-1:0] store_beat;
+    reg [32*READ_WORDS-1:0] store_words;
+    always @(posedge clk) begin
+        for (n = 0; n < INPUTS; n = n + 1) store[n] <= load_here && load_input == IB'(n);
+        store_half <= load_half;
+        store_beat <= load_beat;
+        store_words <= load_words;
+    end
     wire [255:0] active [0:INPUTS-1];
     genvar g, h, k;
     generate for (g = 0; g < INPUTS; g = g + 1) begin : vector
         reg [255:0] picked, held;
         for (h = 0; h < 2; h = h + 1) begin : half
             (* ram_style = "distributed" *) reg [127:0] memory [0:(1<<BEAT_BITS)-1];
-            wire [127:0] data = READ_WORDS == 8 ? load_words[(READ_WORDS == 8 ? 128*h : 0) +: 128] : load_words[127:0];
+            wire [127:0] data = READ_WORDS == 8 ? store_words[(READ_WORDS == 8 ? 128*h : 0) +: 128] : store_words[127:0];
             always @(posedge clk) begin
-                if (load_here && load_input == IB'(g) && (READ_WORDS == 8 || load_half == h))
-                    memory[load_beat] <= data;
+                if (store[g] && (READ_WORDS == 8 || store_half == h))
+                    memory[store_beat] <= data;
                 picked[128*h +: 128] <= memory[s0_beat];
             end
         end

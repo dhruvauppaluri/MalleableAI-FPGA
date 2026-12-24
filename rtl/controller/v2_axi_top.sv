@@ -1204,12 +1204,12 @@ module v2_axi_top #(
             .s_data({lane_araddr[pl*ADDR_BITS +: ADDR_BITS], lane_arlen[8*pl +: 8], lane_arsize[3*pl +: 3], lane_arburst[2*pl +: 2]}),
             .m_valid(hbm_arvalid[pl]), .m_ready(hbm_arready[pl]),
             .m_data({hbm_araddr[pl*ADDR_BITS +: ADDR_BITS], hbm_arlen[8*pl +: 8], hbm_arsize[3*pl +: 3], hbm_arburst[2*pl +: 2]}));
-        axi_slices #(.W(ADDR_BITS+13), .STAGES(2)) aw (.clk(clk), .reset(reset),
+        axi_slices #(.W(ADDR_BITS+13), .STAGES(3)) aw (.clk(clk), .reset(reset),
             .s_valid(lane_awvalid[pl]), .s_ready(lane_awready[pl]),
             .s_data({lane_awaddr[pl*ADDR_BITS +: ADDR_BITS], lane_awlen[8*pl +: 8], lane_awsize[3*pl +: 3], lane_awburst[2*pl +: 2]}),
             .m_valid(hbm_awvalid[pl]), .m_ready(hbm_awready[pl]),
             .m_data({hbm_awaddr[pl*ADDR_BITS +: ADDR_BITS], hbm_awlen[8*pl +: 8], hbm_awsize[3*pl +: 3], hbm_awburst[2*pl +: 2]}));
-        axi_slices #(.W(9*STREAM_BYTES+1), .STAGES(2)) w (.clk(clk), .reset(reset),
+        axi_slices #(.W(9*STREAM_BYTES+1), .STAGES(3)) w (.clk(clk), .reset(reset),
             .s_valid(lane_wvalid[pl]), .s_ready(lane_wready[pl]),
             .s_data({lane_wdata[pl*8*STREAM_BYTES +: 8*STREAM_BYTES], lane_wstrb[pl*STREAM_BYTES +: STREAM_BYTES], lane_wlast[pl]}),
             .m_valid(hbm_wvalid[pl]), .m_ready(hbm_wready[pl]),
