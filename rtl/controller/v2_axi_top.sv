@@ -461,7 +461,10 @@ module v2_axi_top #(
         ({16'b0, stream_rows} + WEIGHT_BYTES / 4 - 1) / (WEIGHT_BYTES / 4) : 32'd0;
     wire [31:0] stream_beats = {16'b0, stream_rows} * stream_row_beats + stream_scale_beats;
     wire [31:0] stream_act_end = {16'b0, stream_act} + {24'b0, stream_inputs} * stream_stride;
-    wire [31:0] stream_out_end = {16'b0, stream_out} + (stream_pick ? {24'b0, stream_tokens} : {24'b0, stream_merge ? 8'd1 : stream_inputs} * {16'b0, stream_rows});
+    // Results of a stream: counted in one cycle and added to its output in the next, so a
+    // stream's checks take one cycle more than the others' (seq_settled, can_start).
+    reg [31:0] stream_results;
+    wire [31:0] stream_out_end = {16'b0, stream_out} + stream_results;
     reg [31:0] stream_beats_r, stream_act_end_r, stream_out_end_r;
     reg [31:0] pick_end_r;                         // after the quick inputs of a pick
     wire pick_legal = !stream_pick || (stream_rows <= 16'd4095 && stream_tokens <= 8'd2 && !stream_merge &&
@@ -471,6 +474,7 @@ module v2_axi_top #(
         pick_end_r <= {16'b0, stream_columns} + {18'b0, stream_inputs, 6'b0};
         stream_beats_r <= stream_beats;
         stream_act_end_r <= stream_act_end;
+        stream_results <= stream_pick ? {24'b0, stream_tokens} : {24'b0, stream_merge ? 8'd1 : stream_inputs} * {16'b0, stream_rows};
         stream_out_end_r <= stream_out_end;
     end
     wire [31:0] stream_step_end = {16'b0, stream_step} + {24'b0, stream_inputs};
@@ -520,7 +524,7 @@ module v2_axi_top #(
     reg bypass_q;
     always @(posedge clk)
         bypass_q <= (LEGACY_OPS != 0 && opcode == GEMV && !prefetch_conflicts) || (is_stream && !stream_conflicts);
-    assign can_start = (!prefetch_pending || (bypass_q && seq_age >= 3'd2)) && (!is_dma || dma_ready) &&
+    assign can_start = (!prefetch_pending || (bypass_q && seq_age >= (is_stream ? 3'd3 : 3'd2))) && (!is_dma || dma_ready) &&
                        (!is_stream || stream_reader_ready);
     wire seq_cfg_settling;
     assign decode_open = state == IDLE && !finished && !(completion_valid && !completion_ready) && !halted &&
@@ -1009,7 +1013,7 @@ module v2_axi_top #(
     assign seq_settled = opcode == SEQ_PREFETCH ? seq_age >= 3'd4 :
         is_seq_append || is_seq_attend ? seq_age >= (seq_query_id != 0 ? 3'd4 : 3'd3) :
         seq_paged_query || page_op ? seq_age >= (opcode == SEQ_COPY ? 3'd4 : 3'd3) :
-        seq_age >= (is_seq_op ? 3'd2 : 3'd1);
+        seq_age >= (is_seq_op || is_stream ? 3'd2 : 3'd1);
 
     // The engine sees its own registered copy of the command, so neither the
     // opcode decode nor the distance from cmd is part of its paths. cmd is still
