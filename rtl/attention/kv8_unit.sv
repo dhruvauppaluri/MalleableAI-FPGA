@@ -53,7 +53,7 @@ module kv8_unit #(
     localparam [19:0] FACTOR = HEAD_DIM == 16 ? 20'd262144 : HEAD_DIM == 32 ? 20'd185364 :
                                HEAD_DIM == 64 ? 20'd131072 : HEAD_DIM == 128 ? 20'd92682 : 20'd65536;
     initial if (HEAD_DIM < 16 || HEAD_DIM > 256 || (HEAD_DIM & (HEAD_DIM-1)) != 0 || HEAD_DIM % LANES != 0 ||
-                LANES % 4 != 0 || SCRATCH_LATENCY > 2)
+                LANES % 4 != 0 || SCRATCH_LATENCY > 3)
         $fatal(1, "kv8_unit: unsupported shape");
     // exp(-i / 256) = COARSE[i >> 6] * FINE[i & 63], 16 fractional bits; entry 0 comes first.
     localparam [64*17-1:0] COARSE = {
@@ -100,7 +100,9 @@ module kv8_unit #(
     localparam integer ALIGN_WAIT = READ_LATENCY + 4;
     localparam integer KEY_WAIT = 11;
     localparam integer VALUE_WAIT = 19;
-    localparam integer WRITE_WAIT = 9;
+    // The shifts of a written row are read with it; behind a slower scratch the row waits for them.
+    localparam integer ROW_DELAY = READ_LATENCY > 4 ? READ_LATENCY - 4 : 0;
+    localparam integer WRITE_WAIT = 9 + ROW_DELAY;
     always @(posedge clk) begin
         done_q <= 0;
         error_q <= 0;
@@ -309,20 +311,37 @@ module kv8_unit #(
     // shifted (w5), rounded (the write port).
     reg [5:1] w_valid, w_second;
     reg [15:0] w_index [1:5];
-    reg [4:0] w_shift [READ_LATENCY+1:5][0:LANES-1];   // value shifts of the row in stage i
+    localparam integer SHIFT_STAGE = READ_LATENCY - ROW_DELAY;   // where data_c holds the row's shifts
+    reg [4:0] w_shift [SHIFT_STAGE+1:5][0:LANES-1];    // value shifts of the row in stage i
+    wire row_go;
+    wire [15:0] w_from;
+    generate if (ROW_DELAY > 0) begin : row_wait
+        reg [ROW_DELAY:1] go;
+        reg [15:0] at [1:ROW_DELAY];
+        integer rd;
+        always @(posedge clk) begin
+            go <= reset || cancel ? '0 : ROW_DELAY'({go, state == WRITE});
+            for (rd = 1; rd <= ROW_DELAY; rd = rd + 1) at[rd] <= rd == 1 ? index : at[rd-1];
+        end
+        assign row_go = go[ROW_DELAY];
+        assign w_from = at[ROW_DELAY];
+    end else begin : row_now
+        assign row_go = state == WRITE;
+        assign w_from = index;
+    end endgenerate
     integer wp, wq;
     always @(posedge clk) begin
-        w_valid <= reset || cancel ? 5'd0 : {w_valid[4:1], state == WRITE};
-        w_second <= {w_second[4:1], index >= 16'(ROWS)};
-        for (wp = 1; wp <= 5; wp = wp + 1) w_index[wp] <= wp == 1 ? index : w_index[wp-1];
+        w_valid <= reset || cancel ? 5'd0 : {w_valid[4:1], row_go};
+        w_second <= {w_second[4:1], w_from >= 16'(ROWS)};
+        for (wp = 1; wp <= 5; wp = wp + 1) w_index[wp] <= wp == 1 ? w_from : w_index[wp-1];
         for (wq = 0; wq < LANES; wq = wq + 1)
-            for (wp = READ_LATENCY + 1; wp <= 5; wp = wp + 1)
-                w_shift[wp][wq] <= wp == READ_LATENCY + 1 ? data_c[8*wq +: 5] : w_shift[wp-1][wq];
+            for (wp = SHIFT_STAGE + 1; wp <= 5; wp = wp + 1)
+                w_shift[wp][wq] <= wp == SHIFT_STAGE + 1 ? data_c[8*wq +: 5] : w_shift[wp-1][wq];
     end
     // The product of stage 4 is shifted by the row's shifts, which data_c or w_shift hold then.
     wire [4:0] w4_shift [0:LANES-1];
     generate for (g = 0; g < LANES; g = g + 1) begin : row_shift
-        if (READ_LATENCY == 4) begin : direct
+        if (SHIFT_STAGE == 4) begin : direct
             assign w4_shift[g] = data_c[8*g +: 5];
         end else begin : delayed
             assign w4_shift[g] = w_shift[4][g];
@@ -484,7 +503,7 @@ module kv8_unit #(
         reg signed [24:0] row_shifted [0:LANES-1];
         integer wr;
         always @(posedge clk) for (wr = 0; wr < LANES; wr = wr + 1) begin
-            row[wr] <= acc[(32'(index) & 32'(ROW_MASK)) * LANES + wr];
+            row[wr] <= acc[(32'(w_from) & 32'(ROW_MASK)) * LANES + wr];
             row_shifted[wr] <= 25'(row[wr] >>> (top - 5'd16));
         end
         for (h = 0; h < LANES; h = h + 1) begin : row_out

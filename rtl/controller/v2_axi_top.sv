@@ -239,9 +239,9 @@ module v2_axi_top #(
     // With one lane a bank, a group of lanes that reads consecutive words needs one
     // copy of the scratch. Only the sigmoid table lookups (port C) need more.
     localparam integer SCRATCH_SHARE = WIDE_PORTS != 0 && VECTOR_LANES == SCRATCH_BANKS ? VECTOR_LANES : 1;
-    // Such a scratch registers each bank's word before the lanes pick theirs, so
-    // read data comes a cycle later (SCRATCH_LATENCY from address to rq_*).
-    localparam integer SCRATCH_PIPE = SCRATCH_SHARE > 1;
+    // Such a scratch registers the row beside every bank, and each bank's word before the
+    // lanes pick theirs, so read data comes two cycles later (SCRATCH_LATENCY from address to rq_*).
+    localparam integer SCRATCH_PIPE = SCRATCH_SHARE > 1 ? 2 : 0;
     localparam integer SCRATCH_LATENCY = 1 + SCRATCH_PIPE;
     // The matrix engine, the KV append and the argmax read at most eight words a cycle.
     localparam integer READ_LANES = VECTOR_LANES > 8 ? 8 : VECTOR_LANES;
@@ -293,8 +293,11 @@ module v2_axi_top #(
     // Argmax: VECTOR_LANES words a cycle. Read issue (row), registered words, three
     // rounds of pairwise maxima that keep the lower index on a tie, then one
     // compare per cycle with the running maximum, which feeds only itself.
-    reg arg_issued, arg_read, arg_ask;             // arg_ask: one more cycle for the slower scratch
-    reg [15:0] arg_read_row, arg_ask_row;
+    reg arg_issued;
+    reg [SCRATCH_PIPE:0] arg_asked;                // a row on its way through the scratch, by age
+    reg [15:0] arg_asked_row [0:SCRATCH_PIPE];
+    wire arg_read = arg_asked[SCRATCH_PIPE];
+    wire [15:0] arg_read_row = arg_asked_row[SCRATCH_PIPE];
     reg [4:0] arg_flow;                            // valid, by stage
     reg [3:0] arg_final;
     reg [15:0] arg_rows [0:3];
@@ -307,14 +310,12 @@ module v2_axi_top #(
     wire arg_valid = arg_flow[3];
     wire arg_last = arg_final[3];
     reg arg_start;
-    integer ag;
+    integer ag, aa;
     reg arg_upper;
     always @(posedge clk) begin
-        arg_ask <= !reset && state == VECTOR_ARGMAX && !arg_issued;
-        arg_ask_row <= row;
-        arg_read <= SCRATCH_PIPE != 0 ? arg_ask && !reset : !reset && state == VECTOR_ARGMAX && !arg_issued;
+        arg_asked <= reset ? '0 : (SCRATCH_PIPE+1)'({arg_asked, state == VECTOR_ARGMAX && !arg_issued});
+        for (aa = 0; aa <= SCRATCH_PIPE; aa = aa + 1) arg_asked_row[aa] <= aa == 0 ? row : arg_asked_row[aa-1];
         arg_flow <= reset ? 5'd0 : {arg_flow[3:0], arg_read};
-        arg_read_row <= SCRATCH_PIPE != 0 ? arg_ask_row : row;
         arg_rows[0] <= arg_read_row;
         arg_rows[1] <= arg_rows[0];
         arg_rows[2] <= arg_rows[1];
@@ -340,19 +341,20 @@ module v2_axi_top #(
         arg_index <= tile_offset + 32'(arg_rows[2]) + 32'(arg_upper ? arg_two_lane[1] : arg_two_lane[0]);
         arg_start <= tile_offset == 0 && arg_rows[2] == 0;
     end
-    // The slot's maximum so far is copied here until the first value arrives, and
-    // the result is written back to the slot with the last.
+    // The slot's maximum so far is copied here until the first value arrives, and the
+    // result is written back to the slot a cycle after the last, from these registers.
+    reg arg_done;
+    always @(posedge clk) arg_done <= !reset && arg_valid && arg_last;
     reg signed [31:0] run_value;
     reg [31:0] run_index;
     wire argmax_update = arg_start || argmax_value > run_value;
-    wire [31:0] winning_index = argmax_update ? arg_index : run_index;
     always @(posedge clk)
         if (!arg_valid) begin
             run_value <= best_value[tile_slot];
             run_index <= best_index[tile_slot];
         end else if (argmax_update) begin
             run_value <= argmax_value;
-            run_index <= winning_index;
+            run_index <= arg_index;
         end
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
@@ -413,12 +415,13 @@ module v2_axi_top #(
     reg gather_shape_ok, gather_head;
     reg [31:0] gather_index;
     reg [63:0] gather_address, gather_start, gather_offset;
-    reg gather_row_ok, gather_second, gather_waited;
+    reg gather_row_ok, gather_second;
+    reg [1:0] gather_wait;                         // cycles in GATHER_INDEX
     wire [63:0] header_bytes = ({32'b0, gather_index} / (STREAM_BYTES/4) + 1) * STREAM_BYTES;
     always @(posedge clk) begin
         gather_index <= rq_a0;
         gather_second <= !reset && state == GATHER_ADDRESS && !gather_second;
-        gather_waited <= state == GATHER_INDEX;    // the index stays addressed, so it is ready by then
+        gather_wait <= state == GATHER_INDEX ? gather_wait + 1'b1 : 2'd0;   // the index stays addressed
         gather_start <= {32'b0, gather_table} + (gather_head ? header_bytes : 64'd0);
         gather_offset <= {32'b0, gather_index} * {46'b0, gather_words, 2'b00};
         gather_address <= gather_start + gather_offset;
@@ -950,12 +953,12 @@ module v2_axi_top #(
     wire [15:0] slot_next = slot_cursor + 16'(ATT_LANES);
     // SEQ_WRITE moves one group every SLOT_AGE + 1 cycles: the scratch read, the
     // registered words, then the transfer that advances slot_cursor.
-    localparam [1:0] SLOT_AGE = 2'(1 + SCRATCH_LATENCY);
-    reg [1:0] slot_age;
+    localparam [2:0] SLOT_AGE = 3'(1 + SCRATCH_LATENCY);
+    reg [2:0] slot_age;
     reg [32*VECTOR_LANES-1:0] slot_words_q;
     always @(posedge clk) begin
         slot_words_q <= scaled_data_a_lanes;
-        slot_age <= reset || state != SLOT_WRITE || (slot_age == SLOT_AGE && slot_ready) ? 2'd0 :
+        slot_age <= reset || state != SLOT_WRITE || (slot_age == SLOT_AGE && slot_ready) ? 3'd0 :
                     slot_age == SLOT_AGE ? SLOT_AGE : slot_age + 1'b1;
     end
     assign seq_att_ready = state == SLOT_READ || attention_ready;
@@ -1206,7 +1209,12 @@ module v2_axi_top #(
     localparam integer WRITE_BYTES = 32, PIECES = STREAM_BYTES / WRITE_BYTES;
     localparam integer PIECE_LG = PIECES > 1 ? $clog2(PIECES) : 1, LANE_LG = HBM_LANES > 1 ? $clog2(HBM_LANES) : 1;
     localparam integer NW = 9*WRITE_BYTES + 1;
-    wire cut_valid, fabric_wready;
+    wire cut_valid, fabric_wready, fabric_awready;
+    localparam integer AWW = ADDR_BITS + 13;
+    wire cut_aw_valid;
+    wire [LANE_LG-1:0] cut_aw_lane;
+    wire [AWW-1:0] cut_aw;
+    wire [HBM_LANES-1:0] cut_aw_ready;
     wire [LANE_LG-1:0] cut_lane;
     wire [NW-1:0] cut_data;
     wire [HBM_LANES-1:0] cut_ready;
@@ -1225,8 +1233,20 @@ module v2_axi_top #(
             .s_data({lane, seq_wlast && last_piece, seq_wstrb[piece*WRITE_BYTES +: WRITE_BYTES],
                      seq_wdata[piece*8*WRITE_BYTES +: 8*WRITE_BYTES]}),
             .m_valid(cut_valid), .m_ready(cut_ready[cut_lane]), .m_data({cut_lane, cut_data}));
+        // The address goes the same way, so the engine sees one slice's ready beside it.
+        localparam integer STRIPE_LG = $clog2(LANE_STRIPE);
+        wire [ADDR_BITS-1:0] port_address = LANE_LOCAL_ADDRESSING != 0 && HBM_LANES > 1 ?
+            ((seq_awaddr >> (STRIPE_LG + LANE_LG)) << STRIPE_LG) | (seq_awaddr & ADDR_BITS'(LANE_STRIPE - 1)) : seq_awaddr;
+        axi_slices #(.W(LANE_LG+AWW), .STAGES(2)) address_bus (.clk(clk), .reset(reset),
+            .s_valid(seq_awvalid), .s_ready(seq_awready), .s_data({lane, port_address, seq_awlen, seq_awsize, seq_awburst}),
+            .m_valid(cut_aw_valid), .m_ready(cut_aw_ready[cut_aw_lane]), .m_data({cut_aw_lane, cut_aw}));
     end else begin : no_cut
         assign seq_wready = fabric_wready;
+        assign seq_awready = fabric_awready;
+        assign cut_aw_valid = 1'b0;
+        assign cut_aw_lane = '0;
+        assign cut_aw = '0;
+        assign cut_aw_ready = '0;
         assign cut_valid = 1'b0;
         assign cut_lane = '0;
         assign cut_data = '0;
@@ -1239,9 +1259,17 @@ module v2_axi_top #(
             .s_data({lane_araddr[pl*ADDR_BITS +: ADDR_BITS], lane_arlen[8*pl +: 8], lane_arsize[3*pl +: 3], lane_arburst[2*pl +: 2]}),
             .m_valid(hbm_arvalid[pl]), .m_ready(hbm_arready[pl]),
             .m_data({hbm_araddr[pl*ADDR_BITS +: ADDR_BITS], hbm_arlen[8*pl +: 8], hbm_arsize[3*pl +: 3], hbm_arburst[2*pl +: 2]}));
-        axi_slices #(.W(ADDR_BITS+13), .STAGES(3)) aw (.clk(clk), .reset(reset),
-            .s_valid(lane_awvalid[pl]), .s_ready(lane_awready[pl]),
-            .s_data({lane_awaddr[pl*ADDR_BITS +: ADDR_BITS], lane_awlen[8*pl +: 8], lane_awsize[3*pl +: 3], lane_awburst[2*pl +: 2]}),
+        wire aw_ready;
+        if (NARROW_WRITES != 0) begin : aw_from
+            assign cut_aw_ready[pl] = aw_ready;
+            assign lane_awready[pl] = 1'b0;
+        end else begin : aw_wide
+            assign lane_awready[pl] = aw_ready;
+        end
+        axi_slices #(.W(AWW), .STAGES(NARROW_WRITES != 0 ? 1 : 3)) aw (.clk(clk), .reset(reset),
+            .s_valid(NARROW_WRITES != 0 ? cut_aw_valid && cut_aw_lane == LANE_LG'(pl) : lane_awvalid[pl]), .s_ready(aw_ready),
+            .s_data(NARROW_WRITES != 0 ? cut_aw :
+                {lane_awaddr[pl*ADDR_BITS +: ADDR_BITS], lane_awlen[8*pl +: 8], lane_awsize[3*pl +: 3], lane_awburst[2*pl +: 2]}),
             .m_valid(hbm_awvalid[pl]), .m_ready(hbm_awready[pl]),
             .m_data({hbm_awaddr[pl*ADDR_BITS +: ADDR_BITS], hbm_awlen[8*pl +: 8], hbm_awsize[3*pl +: 3], hbm_awburst[2*pl +: 2]}));
         if (NARROW_WRITES == 0) begin : wide_w
@@ -1278,7 +1306,7 @@ module v2_axi_top #(
         .s_arvalid(fab_arvalid), .s_arready(fab_arready), .s_rdata(fab_rdata), .s_rresp(fab_rresp),
         .s_rlast(fab_rlast), .s_rvalid(fab_rvalid),
         .w_awaddr(seq_awaddr), .w_awlen(seq_awlen), .w_awsize(seq_awsize), .w_awburst(seq_awburst),
-        .w_awvalid(seq_awvalid), .w_awready(seq_awready), .w_wdata(seq_wdata), .w_wstrb(seq_wstrb),
+        .w_awvalid(seq_awvalid), .w_awready(fabric_awready), .w_wdata(seq_wdata), .w_wstrb(seq_wstrb),
         .w_wlast(seq_wlast), .w_wvalid(seq_wvalid), .w_wready(fabric_wready), .w_bresp(seq_bresp),
         .w_bvalid(seq_bvalid), .w_bready(seq_bready),
         .m_axi_araddr(lane_araddr), .m_axi_arlen(lane_arlen), .m_axi_arsize(lane_arsize),
@@ -1946,7 +1974,7 @@ module v2_axi_top #(
                         default: finish_command(1'b1);
                     endcase
                 end
-                GATHER_INDEX: if (SCRATCH_PIPE == 0 || gather_waited) state <= GATHER_ADDRESS;
+                GATHER_INDEX: if (gather_wait == 2'(SCRATCH_PIPE)) state <= GATHER_ADDRESS;
                 GATHER_ADDRESS: if (gather_second) state <= GATHER_ISSUE;
                 GATHER_ISSUE: begin
                     if (gather_legal)
@@ -1997,12 +2025,12 @@ module v2_axi_top #(
                 VECTOR_ARGMAX: begin
                     if ({1'b0, row} + 17'(READ_LANES) >= {1'b0, rows}) arg_issued <= 1;
                     else row <= row + 16'(READ_LANES);
-                    if (arg_valid && arg_last) begin
-                        best_value[tile_slot] <= argmax_update ? argmax_value : run_value;
-                        best_index[tile_slot] <= winning_index;
+                    if (arg_done) begin
+                        best_value[tile_slot] <= run_value;
+                        best_index[tile_slot] <= run_index;
                         fw_valid[0] <= 1'b1;
                         fw_addr[0] <= output_base;
-                        fw_data[0] <= winning_index;
+                        fw_data[0] <= run_index;
                         next_offset[tile_slot] <= tile_offset + {16'b0, rows};
                         finish_command(1'b0);
                     end

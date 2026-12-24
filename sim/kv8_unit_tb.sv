@@ -35,6 +35,7 @@ module kv8_unit_tb #(parameter integer HEAD_DIM = 128, LANES = 16, SCRATCH_LATEN
             end
         end
         da[1] <= da[0]; db[1] <= db[0]; dc[1] <= dc[0];
+        da[2] <= da[1]; db[2] <= db[1]; dc[2] <= dc[1];
         if (done && error && !cancelling) $fatal(1, "unit reported an error");
     end
     reg [8*HEAD_DIM-1:0] beats [0:65535];

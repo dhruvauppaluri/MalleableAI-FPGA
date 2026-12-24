@@ -26,6 +26,8 @@
 //   copy, the word at address ^ COPIES. A lane outside this pattern reads
 //   another word; lane 0 of a group is always served.
 // PIPE = 1 (with SHARE > 1) registers each bank's word: data comes in cycle t+2.
+// PIPE = 2 also registers row and write port beside every bank: data comes in cycle t+3. The
+//   memories of a group fill much of a die region, too far for one cycle from a reader.
 // In every configuration a write presented in cycle t is visible to any read
 // presented in cycle t+1 or later and to no read presented in cycle t
 // ("read-first").
@@ -95,6 +97,14 @@ module scratch_mem #(
     // ----- Replicated banks and read ports -----
     genvar r, b, c;
     generate if (SHARE > 1) begin : shared
+        wire [32*BANKS-1:0] bank_wd;
+        if (PIPE > 1) begin : late_data
+            reg [32*BANKS-1:0] wd_q;
+            always @(posedge clk) wd_q <= mem_wd;
+            assign bank_wd = wd_q;
+        end else begin : data
+            assign bank_wd = mem_wd;
+        end
         for (r = 0; r < RPORTS / SHARE; r = r + 1) begin : group
             localparam integer C = r == RPORTS / SHARE - 1 ? COPIES : 1;
             for (c = 0; c < C; c = c + 1) begin : copy
@@ -111,21 +121,38 @@ module scratch_mem #(
                     assign word = word_now;
                 end
                 for (b = 0; b < BANKS; b = b + 1) begin : bank
-                    wire [15:0] row = b / C >= 32'(first[BB-1:0]) / C ? first >> BB : final_address >> BB;
-                    wire [15:0] wa = mem_wa[16*b +: 16] >> BB;
+                    wire [15:0] row_now = b / C >= 32'(first[BB-1:0]) / C ? first >> BB : final_address >> BB;
+                    wire [15:0] row, wa;
+                    wire we;
+                    if (PIPE > 1) begin : beside
+                        (* keep = "true" *) reg [15-BB:0] row_q, wa_q;
+                        (* keep = "true" *) reg we_q = 0;
+                        always @(posedge clk) begin
+                            row_q <= row_now[15-BB:0];
+                            wa_q <= mem_wa[16*b + BB +: 16-BB];
+                            we_q <= mem_we[b];
+                        end
+                        assign row = 16'(row_q);
+                        assign wa = 16'(wa_q);
+                        assign we = we_q;
+                    end else begin : at_once
+                        assign row = row_now;
+                        assign wa = mem_wa[16*b +: 16] >> BB;
+                        assign we = mem_we[b];
+                    end
                     reg hit;
                     reg [31:0] staged_word;
                     always @(posedge clk) begin
-                        hit <= mem_we[b] && wa == row;
-                        staged_word <= mem_wd[32*b +: 32];
+                        hit <= we && wa == row;
+                        staged_word <= bank_wd[32*b +: 32];
                     end
                     if (ULTRA != 0) begin : ultra
                         (* ram_style = "ultra" *) reg [63:0] memory [0:DEPTH/2-1];
                         reg [63:0] q;
                         reg half;
                         always @(posedge clk) begin
-                            if (mem_we[b] && !wa[0]) memory[wa >> 1][31:0] <= mem_wd[32*b +: 32];
-                            if (mem_we[b] && wa[0]) memory[wa >> 1][63:32] <= mem_wd[32*b +: 32];
+                            if (we && !wa[0]) memory[wa >> 1][31:0] <= bank_wd[32*b +: 32];
+                            if (we && wa[0]) memory[wa >> 1][63:32] <= bank_wd[32*b +: 32];
                         end
                         always @(posedge clk) begin
                             q <= memory[row >> 1];
@@ -135,7 +162,7 @@ module scratch_mem #(
                     end else begin : block
                         (* ram_style = "block" *) reg [31:0] memory [0:DEPTH-1];
                         reg [31:0] q;
-                        always @(posedge clk) if (mem_we[b]) memory[wa] <= mem_wd[32*b +: 32];
+                        always @(posedge clk) if (we) memory[wa] <= bank_wd[32*b +: 32];
                         always @(posedge clk) q <= memory[row];
                         assign word_now[32*b +: 32] = hit ? staged_word : q;
                     end
@@ -244,9 +271,9 @@ module scratch_mem #(
 
 `ifndef SYNTHESIS
     reg [31:0] shadow [0:WORDS-1];
-    reg [31:0] expected_q [0:RPORTS-1], expected_now [0:RPORTS-1];
-    reg checked_q [0:RPORTS-1], checked_now [0:RPORTS-1];
-    reg [16*RPORTS-1:0] address_q, address_now;
+    reg [31:0] expected [0:PIPE][0:RPORTS-1];     // by age of the read
+    reg checked [0:PIPE][0:RPORTS-1];
+    reg [16*RPORTS-1:0] asked [0:PIPE];
     integer i, rr;
     // Shared copies: whether this lane's bank reads this lane's row.
     function automatic served(input integer lane);
@@ -271,8 +298,7 @@ module scratch_mem #(
     initial begin
         for (i = 0; i < WORDS; i = i + 1) shadow[i] = 32'bx;
         for (i = 0; i < RPORTS; i = i + 1) begin
-            checked_q[i] = 0;
-            checked_now[i] = 0;
+            for (rr = 0; rr <= PIPE; rr = rr + 1) checked[rr][i] = 0;
         end
     end
 
@@ -286,23 +312,29 @@ module scratch_mem #(
                 shadow[write_address[16*i +: 16]] <= write_data[32*i +: 32];
             end
 
-    always @(posedge clk) {address_q, address_now} <= {address_now, read_address};
+    integer age, ra;
+    always @(posedge clk)
+        for (age = 0; age <= PIPE; age = age + 1) begin
+            asked[age] <= age == 0 ? read_address : asked[age-1];
+            if (age > 0)
+                for (ra = 0; ra < RPORTS; ra = ra + 1) begin
+                    checked[age][ra] <= checked[age-1][ra];
+                    expected[age][ra] <= expected[age-1][ra];
+                end
+        end
 
     // Every read must equal the flat reference (read-first).
     always @(posedge clk)
         for (rr = 0; rr < RPORTS; rr = rr + 1) begin
-            checked_now[rr] <= read_address[16*rr +: 16] < WORDS && ^read_address[16*rr +: 16] !== 1'bx && served(rr) === 1'b1;
-            expected_now[rr] <= read_address[16*rr +: 16] < WORDS ? shadow[read_address[16*rr +: 16]] : 32'd0;
-            checked_q[rr] <= checked_now[rr];
-            expected_q[rr] <= expected_now[rr];
+            checked[0][rr] <= read_address[16*rr +: 16] < WORDS && ^read_address[16*rr +: 16] !== 1'bx && served(rr) === 1'b1;
+            expected[0][rr] <= read_address[16*rr +: 16] < WORDS ? shadow[read_address[16*rr +: 16]] : 32'd0;
         end
     always @(negedge clk)
         for (rr = 0; rr < RPORTS; rr = rr + 1)
             if (SYNC_READ != 0) begin
-                if ((PIPE != 0 ? checked_q[rr] : checked_now[rr]) &&
-                    read_data[32*rr +: 32] !== (PIPE != 0 ? expected_q[rr] : expected_now[rr]))
+                if (checked[PIPE][rr] && read_data[32*rr +: 32] !== expected[PIPE][rr])
                     $fatal(1, "scratch_mem port %0d registered read got %h expected %h (addresses %h)", rr,
-                           read_data[32*rr +: 32], PIPE != 0 ? expected_q[rr] : expected_now[rr], PIPE != 0 ? address_q[16*(rr/SHARE*SHARE) +: 64] : address_now[16*(rr/SHARE*SHARE) +: 64]);
+                           read_data[32*rr +: 32], expected[PIPE][rr], asked[PIPE][16*(rr/SHARE*SHARE) +: 64]);
             end else if (read_address[16*rr +: 16] < WORDS && ^read_address[16*rr +: 16] !== 1'bx &&
                          read_data[32*rr +: 32] !== shadow[read_address[16*rr +: 16]])
                 $fatal(1, "scratch_mem port %0d read of word %0d got %h expected %h", rr,

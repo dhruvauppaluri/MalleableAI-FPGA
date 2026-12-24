@@ -34,7 +34,7 @@ module wide_gemv #(
     parameter integer INPUTS = 2,                  // activation vectors per pass, 2 or 4
     parameter integer MAX_COLUMNS = 4096,
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
-    parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 or 2
+    parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 to 3
     parameter integer FIFO_BEATS = 128,            // per port
     parameter integer SPREAD = 4,                  // register stages between here and the slices
     parameter integer PICK = 0,                    // 1 adds pick; needs 32 ports

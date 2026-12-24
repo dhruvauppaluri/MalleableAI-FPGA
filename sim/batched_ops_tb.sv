@@ -11,7 +11,7 @@ module batched_ops_tb #(parameter integer HEAD_DIM = 128, VLANES = 16, SCRATCH_L
     reg [15:0] source = 0, destination = 0, auxiliary = 0, extra = 0, count = 0, table_base = 0;
     wire done, error, write_enable;
     wire [16*VLANES-1:0] ra, rb, rc;
-    reg [32*VLANES-1:0] da [0:1], db [0:1], dc [0:1];
+    reg [32*VLANES-1:0] da [0:2], db [0:2], dc [0:2];
     wire [15:0] wa;
     wire [32*VLANES-1:0] wd;
     wire [VLANES-1:0] wm;
@@ -34,6 +34,7 @@ module batched_ops_tb #(parameter integer HEAD_DIM = 128, VLANES = 16, SCRATCH_L
             if (write_enable && wm[l]) mem[wa + 16'(l)] <= wd[32*l +: 32];
         end
         da[1] <= da[0]; db[1] <= db[0]; dc[1] <= dc[0];
+        da[2] <= da[1]; db[2] <= db[1]; dc[2] <= dc[1];
     end
 
     integer cycles, slow, fast, run, i, h, heads, failures = 0, words = 0, kind, size;

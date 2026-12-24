@@ -18,7 +18,7 @@ module wide_gemv_tb;
     wire [16*READ_WORDS-1:0] read_address;
     reg twin = 0, second = 0, merge = 0, pick = 0;
     wire write_second, write_both;
-    reg [32*READ_WORDS-1:0] read_data, read_now, read_late, read_data_b, read_now_b, read_late_b;
+    reg [32*READ_WORDS-1:0] read_data, read_now, read_data_b, read_now_b, read_late [1:2], read_late_b [1:2];
     always @* for (int rn = 0; rn < READ_WORDS; rn++) begin
         read_now[32*rn +: 32] = scratch[0][read_address[16*rn +: 16]];
         read_now_b[32*rn +: 32] = scratch[1][read_address[16*rn +: 16]];
@@ -36,10 +36,12 @@ module wide_gemv_tb;
     reg [31:0] scratch [0:1][0:SCRATCH-1];
     integer w, writes = 0;
     always @(posedge clk) begin
-        read_data <= READ_LATENCY == 1 ? read_now : read_late;
-        read_late <= read_now;
-        read_data_b <= READ_LATENCY == 1 ? read_now_b : read_late_b;
-        read_late_b <= read_now_b;
+        read_data <= READ_LATENCY == 1 ? read_now : read_late[READ_LATENCY-1];
+        read_data_b <= READ_LATENCY == 1 ? read_now_b : read_late_b[READ_LATENCY-1];
+        read_late[1] <= read_now;
+        read_late_b[1] <= read_now_b;
+        read_late[2] <= read_late[1];
+        read_late_b[2] <= read_late_b[1];
         if (write_enable && !busy) $fatal(1, "a result after the command ended");
         if (write_enable && !twin && write_second) $fatal(1, "a result for the second side without twin");
         if (write_enable) begin

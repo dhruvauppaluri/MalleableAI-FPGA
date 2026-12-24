@@ -239,7 +239,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     // Four stages after the consume cycle: operands and magnitudes (m1), lane
     // products and the maximum of each quarter of the lanes (m2),
     // the lane sums and the overall maximum (m3), then the accumulators. SPLIT adds
-    // a stage (mh) with the sum and the maximum of each half. ATT_SCORE
+    // a stage (mh) with the sum of each quarter and the maximum of each half. ATT_SCORE
     // events travel through the same stages, so every accumulator sees its
     // additions, its read for the score and its clear in the order the state
     // machine issued them and a key costs no extra cycle. The *_DRAIN states
@@ -256,7 +256,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [31:0] m1_quarter [0:3], m2_quarter [0:3], m2_half [0:1], mh_half [0:1], m3_abs_max;
     wire [31:0] e_half [0:1];
     reg m3_max;
-    reg signed [95:0] m2_sum [0:1], m2_sum2 [0:1], mh_sum [0:1], mh_sum2 [0:1];
+    // The sum of each quarter of the lanes. Four products need 66 bits; more lanes a few more.
+    localparam integer SUM = 64 + $clog2(VLANES) + 1;
+    reg signed [SUM-1:0] m2_sum [0:3], m2_sum2 [0:3], mh_sum [0:3], mh_sum2 [0:3];
     reg mh_dot, mh_rms, mh_max, mh_score, mh_odd, mh_first;
     reg [1:0] mh_pair;
     reg [SCORE_BITS+1:0] mh_address;
@@ -264,24 +266,26 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     wire e_dot, e_rms, e_max, e_score, e_odd, e_first;
     wire [1:0] e_pair;
     wire [SCORE_BITS+1:0] e_address;
-    wire signed [95:0] e_sum [0:1], e_sum2 [0:1];
+    wire signed [95:0] e_sum [0:3], e_sum2 [0:3];
     genvar he;
     generate if (SPLIT != 0) begin : split_stage
         assign {e_dot, e_rms, e_max, e_score, e_odd, e_first, e_pair, e_address} =
                {mh_dot, mh_rms, mh_max, mh_score, mh_odd, mh_first, mh_pair, mh_address};
-        for (he = 0; he < 2; he = he + 1) begin : half
-            assign e_sum[he] = mh_sum[he];
-            assign e_sum2[he] = mh_sum2[he];
-            assign e_half[he] = mh_half[he];
+        for (he = 0; he < 4; he = he + 1) begin : quarter
+            assign e_sum[he] = 96'(mh_sum[he]);
+            assign e_sum2[he] = 96'(mh_sum2[he]);
         end
+        assign e_half[0] = mh_half[0];
+        assign e_half[1] = mh_half[1];
     end else begin : no_split_stage
         assign {e_dot, e_rms, e_max, e_score, e_odd, e_first, e_pair, e_address} =
                {m2_dot, m2_rms, m2_max, m2_score, m2_odd, m2_first, m2_pair, m2_address};
-        for (he = 0; he < 2; he = he + 1) begin : half
-            assign e_sum[he] = m2_sum[he];
-            assign e_sum2[he] = m2_sum2[he];
-            assign e_half[he] = m2_half[he];
+        for (he = 0; he < 4; he = he + 1) begin : quarter
+            assign e_sum[he] = 96'(m2_sum[he]);
+            assign e_sum2[he] = 96'(m2_sum2[he]);
         end
+        assign e_half[0] = m2_half[0];
+        assign e_half[1] = m2_half[1];
     end endgenerate
     // HEAD_RMS: the last beat of a vector, alongside its products.
     reg heads_mode, m1_end, m2_end, mh_end, m3_end;
@@ -312,14 +316,16 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
                 m1_tree[mc] = m1_tree[2*mc] > m1_tree[2*mc+1] ? m1_tree[2*mc] : m1_tree[2*mc+1];
         for (mc = 0; mc < 4; mc = mc + 1) m1_quarter[mc] = 0;
         for (mc = 0; mc < 4 && mc < VLANES; mc = mc + 1) m1_quarter[VLANES < 4 ? 4*mc/VLANES : mc] = m1_tree[mc];
-        for (mc = 0; mc < 2; mc = mc + 1) begin
+        for (mc = 0; mc < 4; mc = mc + 1) begin
             m2_sum[mc] = 0;
             m2_sum2[mc] = 0;
+        end
+        for (mc = 0; mc < 2; mc = mc + 1) begin
             m2_half[mc] = m2_quarter[2*mc] > m2_quarter[2*mc+1] ? m2_quarter[2*mc] : m2_quarter[2*mc+1];
         end
         for (mc = 0; mc < VLANES; mc = mc + 1) begin
-            m2_sum[2*mc/VLANES] = m2_sum[2*mc/VLANES] + {{32{m2_p[mc][63]}}, m2_p[mc]};
-            m2_sum2[2*mc/VLANES] = m2_sum2[2*mc/VLANES] + {{32{m2_p2[mc][63]}}, m2_p2[mc]};
+            m2_sum[4*mc/VLANES] = m2_sum[4*mc/VLANES] + SUM'(m2_p[mc]);
+            m2_sum2[4*mc/VLANES] = m2_sum2[4*mc/VLANES] + SUM'(m2_p2[mc]);
         end
     end
     wire pipe_kill = reset || fault || (abort && state != IDLE);
@@ -356,16 +362,17 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         mh_max <= !pipe_kill && m2_max;
         mh_score <= !pipe_kill && m2_score;
         {mh_pair, mh_odd, mh_first, mh_address} <= {m2_pair, m2_odd, m2_first, m2_address};
-        for (ml = 0; ml < 2; ml = ml + 1) begin
+        for (ml = 0; ml < 4; ml = ml + 1) begin
             mh_sum[ml] <= m2_sum[ml];
             mh_sum2[ml] <= m2_sum2[ml];
-            mh_half[ml] <= m2_half[ml];
         end
+        mh_half[0] <= m2_half[0];
+        mh_half[1] <= m2_half[1];
         m3_dot <= !pipe_kill && e_dot;
         m3_rms <= !pipe_kill && e_rms;
         m3_score <= !pipe_kill && e_score;
-        m3_sum <= e_sum[0] + e_sum[1];
-        m3_sum2 <= e_sum2[0] + e_sum2[1];
+        m3_sum <= (e_sum[0] + e_sum[1]) + (e_sum[2] + e_sum[3]);
+        m3_sum2 <= (e_sum2[0] + e_sum2[1]) + (e_sum2[2] + e_sum2[3]);
         {m3_pair, m3_odd, m3_first, m3_address} <= {e_pair, e_odd, e_first, e_address};
         m1_pair <= c_pair;
         m1_odd <= c_odd;
@@ -1014,7 +1021,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         (* ram_style = "block" *) reg [32*VLANES-1:0] buffer [0:ROWS-1];
         reg put;
         reg [LB-1:0] put_row, get_row;
-        reg [32*VLANES-1:0] put_words, got, got_late;
+        reg [32*VLANES-1:0] put_words, got [1:SCRATCH_LATENCY];   // as late as the scratch
+        integer lg;
         reg [2:0] settling;
         reg [31:0] magnitude [0:VLANES-1], quarter [0:3], best, highest;
         reg [31:0] largest;
@@ -1028,8 +1036,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             if (put) buffer[put_row] <= put_words;
             get_row <= LB'(index >> VB);
-            got <= buffer[get_row];
-            got_late <= got;
+            got[1] <= buffer[get_row];
+            for (lg = 2; lg <= SCRATCH_LATENCY; lg = lg + 1) got[lg] <= got[lg-1];
             settling <= pipe_kill ? 3'd0 : {settling[1:0], put};
             for (lq = 0; lq < 4; lq = lq + 1) begin
                 largest = 0;
@@ -1048,7 +1056,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         always @(posedge clk) settled_q <= state == QLOW && !put && settling == 0;
         assign low_settled = settled_q;
         assign low_maximum = highest;
-        assign low_words = SCRATCH_LATENCY == 1 ? got : got_late;
+        assign low_words = got[SCRATCH_LATENCY];
     end else begin : no_low_part
         assign low_settled = 1'b1;
         assign low_maximum = 32'd0;
