@@ -102,3 +102,18 @@ shell the worst setup slack is +0.009 ns and hold +0.010 ns, no failing path. Th
 `live/TEXT.json` with copied guesses, `live/TEXT-nocopy.json` without, `ablation/TEXT-one-lane.json`, `-b1` (batched commands),
 `-p1` (two-stage head too) and `-p4` (guesser with the full head). Each holds the cycles of every step.
 `other-kinds/` has the ten other texts with the same endings.
+
+## Where the time of a step goes
+
+`stages/`, from `tools/f2/step_trace.py`, with copies on: one run as it is and one with two extra SYNCs a step. Both runs
+give the reference text and the same guesses. Medians in ms at 250 MHz:
+
+| Text | Whole step | Layers and host | Pick the token | Guesser |
+|---|---:|---:|---:|---:|
+| Story | 3.187 | 2.924 | 0.206 | 0.069 |
+| New code | 3.175 | 2.936 | 0.193 | 0.069 |
+| Maths | 3.247 | 2.993 | 0.181 | 0.069 |
+| German | 3.243 | 2.964 | 0.200 | 0.069 |
+
+The guesser's own commands take about 2% of a step. The rest of the 9% that a step with a guess costs (see above) is the
+second position in the layers and the head, and the host's choice of the next step.
