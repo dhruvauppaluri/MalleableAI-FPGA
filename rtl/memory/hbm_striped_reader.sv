@@ -79,6 +79,10 @@ module hbm_striped_reader #(
     localparam integer USEFUL = WANTED < 64 ? 64 : 1 << $clog2(WANTED);
     localparam integer DEPTH = USEFUL < LANE_FIFO ? USEFUL : LANE_FIFO;
     localparam integer FIFO_PTR = $clog2(DEPTH);
+    // The FIFOs of a wide build are block memories: as LUTs, with the choice between them,
+    // they were the most crowded part of the F2 design. The memory reads the next head a
+    // cycle ahead, so a beat can leave one cycle later than from LUTs.
+    localparam integer BLOCK = LANES * DATA_BYTES >= 1024;
 
     initial begin
         if ((LANES & (LANES - 1)) != 0 || LANES < 1)
@@ -202,22 +206,36 @@ module hbm_striped_reader #(
 
     genvar g;
     generate for (g = 0; g < LANES; g = g + 1) begin : lane
-        reg [8*DATA_BYTES-1:0] fifo [0:DEPTH-1];
         assign m_axi_araddr[g*ADDR_BITS +: ADDR_BITS] = ar_address[g];
         assign m_axi_arlen[8*g +: 8] = ar_length[g];
         assign m_axi_arsize[3*g +: 3] = SIZE[2:0];
         assign m_axi_arburst[2*g +: 2] = 2'b01;
         assign m_axi_arvalid[g] = ar_pending[g];
         assign m_axi_rready[g] = 1'b1;
-        always @* lane_head_data[g] = fifo[fifo_head[g]];
         // Beats that arrive with an error are stored too; `failed` then keeps the
         // merger from taking them and the FIFOs are emptied when the request ends.
         wire push = beat_now[g] && !failed;
         wire take = pop && merge_lane == g;
-        always @(posedge clk) begin
-            // A refused beat may land in the free slot: only fifo_tail makes it count.
-            if (beat_now[g])
-                fifo[fifo_tail[g]] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+        // A refused beat may land in the free slot: only fifo_tail makes it count.
+        wire arrived;                              // a stored beat that the merger may take next
+        if (BLOCK) begin : block
+            (* ram_style = "block" *) reg [8*DATA_BYTES-1:0] fifo [0:DEPTH-1];
+            reg [8*DATA_BYTES-1:0] q;
+            reg stored;
+            wire [FIFO_PTR-1:0] next_head = fifo_head[g] + FIFO_PTR'(take);
+            always @(posedge clk) begin
+                if (beat_now[g]) fifo[fifo_tail[g]] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+                q <= fifo[next_head];
+                stored <= !reset && push;
+            end
+            always @* lane_head_data[g] = q;
+            assign arrived = stored;
+        end else begin : luts
+            reg [8*DATA_BYTES-1:0] fifo [0:DEPTH-1];
+            always @(posedge clk)
+                if (beat_now[g]) fifo[fifo_tail[g]] <= m_axi_rdata[g*8*DATA_BYTES +: 8*DATA_BYTES];
+            always @* lane_head_data[g] = fifo[fifo_head[g]];
+            assign arrived = push;
         end
         always @(posedge clk) begin
             if (reset) begin
@@ -245,8 +263,8 @@ module hbm_striped_reader #(
                     fifo_tail[g] <= fifo_tail[g] + 1'b1;
                 if (take)
                     fifo_head[g] <= fifo_head[g] + 1'b1;
-                fifo_count[g] <= fifo_count[g] + (push ? 1'b1 : 1'b0) - (take ? 1'b1 : 1'b0);
-                fifo_some[g] <= push || fifo_count[g] > (take ? 1'b1 : 1'b0);
+                fifo_count[g] <= fifo_count[g] + (arrived ? 1'b1 : 1'b0) - (take ? 1'b1 : 1'b0);
+                fifo_some[g] <= arrived || fifo_count[g] > (take ? 1'b1 : 1'b0);
                 if (finishing && failed) begin
                     reserved[g] <= 0;
                     fifo_count[g] <= 0;
