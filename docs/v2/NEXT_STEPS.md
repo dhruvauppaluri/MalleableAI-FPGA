@@ -41,6 +41,10 @@ owner put the wider engine ahead of step 4 ([ADR-0018](../adr/0018-wide-weight-e
 It meets 250 MHz after routing and [decodes at 151.3 tokens/s on the
 card](evidence/f2-wide-20261223/card/README.md), bit for bit.
 
+Status, 2026-12-24: [485.3 tokens/s on eight real texts](evidence/two-lane-guesser-20261224/README.md), with a
+guesser on the chip and two position lanes. The owner's order from here: test an SSM as the guesser again, at
+equal size and with the training that works now, then write the paper around the guesser.
+
 ## Next levers for tokens/s (2026-12-23)
 
 1. **Attention.** A step costs 5.67 ms plus 0.0197 ms for each token of context. From about 290

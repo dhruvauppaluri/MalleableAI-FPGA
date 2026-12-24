@@ -1,5 +1,12 @@
 # V2 project state
 
+## 2026-12-24 · 485 tokens/s on the F2 card, with the chip guessing its own next token
+
+[Two lanes with the guesser](evidence/two-lane-guesser-20261224/README.md): the same eight real texts,
+485.3 tokens/s over all of them, from 248.2 on the one-lane image, every token equal to plain greedy
+decoding. On that image one position a step gives 325.8 tokens/s; the guesser and the second lane make
+it 479.1 (1.47 times), copied guesses 485.3. A step with a guess costs 9% more time and gives 1.58 tokens.
+
 ## 2026-12-24 · 248 tokens/s on real texts on the F2 card
 
 [Byte cache and four inputs on the card](evidence/kv8-20261223/README.md): eight real prompts, 160
@@ -7,7 +14,7 @@ generated tokens each, 248.2 tokens/s over all of them, from 135.0 with the same
 cache and 107.1 with the first design. All 293,161,779 checked words equal the integer reference. A past
 token now costs 0.0018 ms a step, from 0.0197 ms, so the speed hardly falls with length (258.7 at 16
 prompt tokens, 233.9 at 243). The 32 + 32 run gives 264.9, from 213.8. With guesses computed beforehand it is 272.4, without the time to make
-them. The two-lane image, which guesses on the card itself, is still being built.
+them. The two-lane image above guesses on the card itself.
 
 ## 2026-12-23 · 151 tokens/s on the F2 card
 

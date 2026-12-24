@@ -1,6 +1,6 @@
 # ADR-0023: The accelerator guesses its own next token
 
-Status: proposed; needs a build with `SIDES=2` and `BATCHED=1`. No hardware change.
+Status: accepted; needs a build with `SIDES=2` and `BATCHED=1`. No hardware change of its own. [Measured on the card](../v2/evidence/two-lane-guesser-20261224/README.md), 24 December 2026: 479.1 tokens/s over eight texts, 485.3 with copied guesses, from 325.8 without guesses on the same image.
 
 ## Why
 
@@ -86,6 +86,6 @@ On the eight card texts the last one takes 811 steps for 1,280 tokens without co
 ## Consequences
 
 - Output tokens and cache entries are those of plain greedy decoding, whatever the guesses are.
-- A wrong guess costs the difference between a pair step and a single one.
+- A wrong guess costs the difference between a pair step and a single one: 9% on the card.
 - Each step waits for one host round trip.
 - The guess is an entry of the word list. Its embedding comes from a second table with one record a word.

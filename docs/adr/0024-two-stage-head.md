@@ -1,6 +1,6 @@
 # ADR-0024: Pick the token without reading the whole vocabulary
 
-Status: accepted, `PICK=1`. Exact in simulation of the whole design, and the full regression passes (279 checks, with the timing changes of 23 December). Synthesis meets 250 MHz with 0.082 ns to spare; no image has run on a card yet.
+Status: accepted, `PICK=1`. Exact in simulation of the whole design. [Measured on the card](../v2/evidence/two-lane-guesser-20261224/README.md), 24 December 2026: 1.17 times the speed.
 
 ## Why
 

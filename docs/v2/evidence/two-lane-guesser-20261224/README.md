@@ -1,0 +1,77 @@
+# Two lanes with the guesser on the card, 2026-12-24
+
+Qwen3-0.6B on the F2 card, one chip image, 250 MHz. The accelerator guesses its own next token
+([ADR-0023](../../../adr/0023-guesser-on-the-chip.md)) and a second position lane
+([ADR-0021](../../../adr/0021-second-position-lane.md)) checks the guess in the same step. Everything is
+measured on the card's clock, from the last prompt token's result to the last generated token's, so the
+host's work between steps is included. Three runs each, 160 generated tokens a text, the
+median run in the tables; runs of one text differ by at most 0.25%.
+
+**Eight real texts: 485.3 tokens/s, from 248.2 on the one-lane image
+([kv8-20261223](../kv8-20261223/README.md)), 1.96 times.** Every generated token equals the integer
+reference, which decodes greedily without guesses. The guesses are live: the chip computes them during the run.
+
+| Text | Prompt tokens | One-lane image | Guesser and copies | | Guesser alone |
+|---|---:|---:|---:|---:|---:|
+| open question | 16 | 258.7 | 450.5 | 1.74x | 454.5 |
+| new code | 23 | 257.9 | 490.1 | 1.90x | 499.7 |
+| story | 23 | 257.9 | 466.5 | 1.81x | 479.9 |
+| code edit | 100 | 249.4 | 490.8 | 1.97x | 500.3 |
+| code explanation | 133 | 245.3 | 512.2 | 2.09x | 482.5 |
+| summary | 151 | 243.4 | 456.4 | 1.88x | 470.0 |
+| to JSON | 170 | 241.3 | 535.0 | 2.22x | 540.2 |
+| correction | 243 | 233.9 | 492.6 | 2.11x | 423.6 |
+| All, tokens over time | | 248.2 | **485.3** | 1.96x | 479.1 |
+
+"Copies" also takes a guess from the prompt when the last words occur there (`compiler/copied_guess.py`). It
+helps two texts and costs a little on the other six. With it 794 steps give 1,284 tokens (1.62 a step) and 490 guesses are
+right; without it 811 steps and 474.
+
+## Where the gain comes from
+
+The same image and the same eight texts, one feature after the other (`ablation/`):
+
+| Program | Tokens/s | Against the row above |
+|---|---:|---:|
+| One position a step, commands of the one-lane image | 246.2 | |
+| and batched commands ([ADR-0022](../../../adr/0022-batched-vector-commands.md)) | 279.0 | 1.13x |
+| and the two-stage head ([ADR-0024](../../../adr/0024-two-stage-head.md)) | 325.8 | 1.17x |
+| and the second lane with the guesser | **479.1** | **1.47x** |
+| and copied guesses | 485.3 | 1.01x |
+
+Guesser and second lane with the full head: 409.4, 1.47 times the second row. Rows without a guesser have no host work
+between steps, so the comparison leans against the guesser. The first three rows also compare every
+cache word: 293,159,226 words, all equal. Rows with a guesser compare the tokens.
+
+A step for two positions, with the check and the next guess, takes 2.97 ms and 0.0018 ms for every
+past token; a step for one position without a guess takes 2.73 ms and the same 0.0018 ms (least squares
+over the eight texts). So a guess costs 9% more time a step and gives 1.58 tokens instead of one.
+
+The first row is 0.8% below the one-lane image with the same programs (246.2 against 248.2): the price of the register stages
+that the second lane needed to meet timing.
+
+## Quality
+
+The guesser does not change the output. The number format does: the byte cache and single weight image pick the
+same next token as the floating-point model for 94.01% of the test positions, against 96.75% for the first
+design ([measured earlier](../kv8-20261223/README.md)). The two-stage head may pick another token than the full
+one; on these eight texts it never does, and `tools/f2/live_run.py prepare` refuses a text where it would.
+
+## Build
+
+Source da90534, `SIDES=2 BATCHED=1 PICK=1 KV8=1 INPUTS=4`, interface version 5. After routing in AWS's
+shell the worst setup slack is +0.009 ns and hold +0.010 ns, no failing path. The regression of that source passes, 279 checks.
+[Handoff 41](../../handoffs/41-early-timing.md) tells how it got there.
+
+## Not measured
+
+- Energy or board power.
+- Prompt tokens: they run in pairs without guesses, about 1.4 ms a token.
+- Texts of other kinds. None of the eight prompts is in the guesser's training texts, but those come from the same
+  eight kinds of task with the same wording of the request, so the share of right guesses may be lower elsewhere.
+- The guesser saw one training seed.
+
+## Files
+
+`live/TEXT.json` with copied guesses, `live/TEXT-nocopy.json` without, `ablation/TEXT-one-lane.json`, `-b1` (batched commands),
+`-p1` (two-stage head too) and `-p4` (guesser with the full head). Each holds the cycles of every step.

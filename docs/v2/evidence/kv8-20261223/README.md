@@ -88,11 +88,11 @@ cache column is the earlier chip image):
 | Two weight images | 151.3 | 175.0 | 112.1 ms | 5.714 ms |
 | One weight image | 213.8 | **264.9** | 80.5 ms | 3.775 ms |
 
-The two-lane image and the guesser that runs on the card have simulation results only.
+The two-lane image and the guesser on the card came later: [485.3 tokens/s](../two-lane-guesser-20261224/README.md).
 
 ## Simulation, two position lanes and batched commands
 
-Not on the card yet. One layer of the Qwen3-0.6B shape with a vocabulary of 32, after 16 prompt tokens
+One layer of the Qwen3-0.6B shape with a vocabulary of 32, after 16 prompt tokens
 (`make test-f2-lanes`, `test-f2-lanes-qwen`, `test-batched-ops` check the words):
 
 | Design | One position | Two positions |

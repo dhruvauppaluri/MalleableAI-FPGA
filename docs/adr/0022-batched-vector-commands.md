@@ -1,6 +1,6 @@
 # ADR-0022: Commands that do the work of several
 
-Status: accepted for the F2 build (`BATCHED=1`), pending timing and the card.
+Status: accepted, `BATCHED=1`. [Measured on the card](../v2/evidence/two-lane-guesser-20261224/README.md), 24 December 2026: 1.13 times the speed.
 
 ## Why
 

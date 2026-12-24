@@ -87,11 +87,14 @@ def program(args):
     count, steps = len(picked), len(picked) - len(prompt)
     text = prompt + picked[len(prompt) - 1:]
     spec, weights = workload(args, count)
+    if args.head_basis:                    # the card's check of every token shows a text the short list would change
+        spec['head_basis'] = np.load(args.head_basis)
     turns, kinds = turns_of(text, len(prompt), count, json.loads(args.guesses.read_text())[args.policy] if args.guesses else None)
     built = compile_scaled_decoder(spec, weights, [prompt], [steps], FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
                                    telemetry=True, stream_bytes=1024, seq_engine=True, capture_logits=False, turns=turns,
                                    pass_inputs=args.pass_inputs, sides=args.sides, batched=args.batched)
-    expected = {f't{i}.token': (token,) for i, token in enumerate(picked)}
+    first = len(prompt) - 1 if args.head_basis else 0          # a two-stage head picks nothing for earlier prompt positions
+    expected = {f't{i}.token': (token,) for i, token in enumerate(picked) if i >= first}
     for layer, entries in enumerate(data['cache']):
         for name, rows in zip(('keys', 'values'), entries):
             expected[f'cache{layer}.{name}'] = rows.transpose(1, 0, 2).reshape(-1)
@@ -104,7 +107,7 @@ def program(args):
     if built.observations.keys() != expected.keys():
         raise SystemExit('the program does not report every token and cache')
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds, version=interface(args),
+        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds, version=5 if args.head_basis else interface(args),
                          source=f'Qwen3 checkpoint, {args.reference.stem}, {args.policy or "no guesses"}'), file, protocol=5)
     print(args.output, 'tokens', steps, 'decode steps', len(kinds), 'right', kinds.count(2), 'wrong', kinds.count(1))
 
@@ -127,6 +130,7 @@ def main():
     second.add_argument('--pass-inputs', type=int, choices=(2, 4))
     second.add_argument('--sides', type=int, choices=(1, 2), default=1)
     second.add_argument('--batched', action='store_true')
+    second.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024); needs --batched')
     for each in (first, second):
         each.add_argument('output', type=Path)
         each.add_argument('--checkpoint', type=Path, required=True)

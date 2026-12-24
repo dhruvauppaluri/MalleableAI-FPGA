@@ -15,8 +15,31 @@ The check: `tools/f2/early_timing.tcl` on `NAME.post_opt.dcp`, then `tools/f2/ea
 | Design | Worst path before placement | After routing |
 |---|---:|---:|
 | One lane, 0c3df48 | -0.015 ns | +0.013 ns, on the card |
-| Two lanes, with both changes | +0.283 ns | running |
+| Two lanes, with both changes | +0.283 ns | failed, see below |
+| Two lanes, da90534 | | +0.009 ns, on the card |
 
 Vivado's own assessment score is 3 ("small chance of success") for both, so it does not tell them apart.
 The check sees deep logic, not congestion; for that, count registers by name in the crowded region after the
 first placement, and look for wide buses that carry little.
+
+## What the two-lane build needed after that (2026-12-24)
+
+Logic depth was right and the build still failed: placement put long wires on paths with a full cycle of logic. The loop that
+worked, five times in a day: place, group the failing paths by register name, add a register or a local copy where the wire is
+long, run the quick suites, build again. A build stopped after placement costs about two hours less than a failed routing.
+
+| Source | Worst after placement | After physical optimisation | After routing |
+|---|---:|---:|---:|
+| c86b870 | -0.631 ns | stopped | |
+| 5e0a3d2 | -0.275 ns | -0.011 ns | -0.155 ns, stopped |
+| fe36a46 | -0.107 ns | -0.088 ns | -0.292 ns, stopped |
+| da90534 | +0.079 ns | | **+0.009 ns** |
+
+- Read the worst path from a report on the placed checkpoint. The log's "Post Placement Timing Summary" is an earlier, worse number.
+- Routing first loses slack and then wins it back: -0.484, -0.246, -0.153, -0.107, -0.080, -0.078, -0.103, -0.027, -0.007, +0.009 ns for
+  the build that made it. The one-lane build did the same from -0.338. Judge a run by its total negative slack: this one had
+  -9.5 ns at -0.080, the two that failed had -23 and -187 ns.
+- What helped most: registers beside each scratch memory bank, a second copy of the command for the vector units, registers at
+  both ends of each HBM port, the row choice one cycle earlier. Cost on the card: 0.8% of the speed.
+- The most crowded area is the cache reader. 1015915 moves its FIFOs to block memories. It passes the regression (280
+  checks) and no build of it has finished; use it for the next image.

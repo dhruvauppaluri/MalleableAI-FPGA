@@ -1,6 +1,6 @@
 # ADR-0021: A second position lane
 
-Status: accepted for the F2 build (`SIDES=2`), pending simulation, timing and the card.
+Status: accepted, `SIDES=2`. [Measured on the card](../v2/evidence/two-lane-guesser-20261224/README.md), 24 December 2026: with the guesser 1.47 times the speed of one position a step.
 
 ## Why
 
