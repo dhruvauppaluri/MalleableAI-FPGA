@@ -92,7 +92,7 @@ def main():
     args = parser.parse_args()
     from transformers import AutoModelForCausalLM, AutoTokenizer
     torch.set_num_threads(args.threads)
-    device = 'mps' if torch.backends.mps.is_available() else 'cpu'
+    device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
     tokenizer = AutoTokenizer.from_pretrained(args.checkpoint, padding_side='left')
     model = AutoModelForCausalLM.from_pretrained(args.checkpoint, dtype=torch.float16 if device == 'mps' else torch.float32).to(device).eval()
     end, g, rows, seen, start = tokenizer.convert_tokens_to_ids('<|im_end|>'), random.Random(args.seed), [], set(), time.time()

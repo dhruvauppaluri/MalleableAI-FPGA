@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--batch', type=int, default=2)
     args = parser.parse_args()
     from transformers import AutoModelForCausalLM
-    device = 'mps' if torch.backends.mps.is_available() else 'cpu'
+    device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
     model = AutoModelForCausalLM.from_pretrained(args.checkpoint, dtype=torch.float16).to(device).eval()
     kept = {}
     model.model.layers[args.middle - 1].register_forward_hook(
