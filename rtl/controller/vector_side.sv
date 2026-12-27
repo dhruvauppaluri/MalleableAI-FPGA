@@ -17,12 +17,13 @@ module vector_side #(
     input wire clk, reset,
     input wire transform_start, transform_pack,    // a vector command, and whether it packs
     input wire attend_start, attend_command,       // an attend, and whether the command is one
-    input wire skip_last,                          // attend: leave out the last position
+    input wire [1:0] skip_tail,                    // attend: leave out the last position (0), the one before it (1)
     input wire cancel,
     input wire [7:0] operation,
     input wire [15:0] source, destination, auxiliary, extra, count, table_base,
     input wire [15:0] query, context_base, attend_table, positions, value_offset,
     input wire [2:0] last_query,
+    input wire [3:0] more_heads,                   // attend: heads after the first (ADR-0025)
     input wire beat_valid,
     input wire [32*STREAM_LANES-1:0] beat,
     output wire beat_ready, stalled, done, error,
@@ -36,9 +37,11 @@ module vector_side #(
 );
     // A command waits here for one cycle, in registers of this side's own: the units may
     // lie far from the controller. Only the beats, which come much later, pass directly.
-    (* keep = "true" *) reg transform_start_q, transform_pack_q, attend_start_q, attend_command_q, skip_last_q;
+    (* keep = "true" *) reg transform_start_q, transform_pack_q, attend_start_q, attend_command_q;
+    (* keep = "true" *) reg [1:0] skip_tail_q;
     (* keep = "true" *) reg cancel_q;
     (* keep = "true" *) reg [2:0] last_query_q;
+    (* keep = "true" *) reg [3:0] more_heads_q;
     (* keep = "true" *) reg [7:0] operation_q;
     (* keep = "true" *) reg [15:0] source_q, destination_q, auxiliary_q, extra_q, count_q;
     (* keep = "true" *) reg [15:0] table_base_q, query_q, context_base_q, attend_table_q, positions_q;
@@ -48,7 +51,7 @@ module vector_side #(
         transform_pack_q <= transform_pack;
         attend_start_q <= !reset && attend_start;
         attend_command_q <= attend_command;
-        skip_last_q <= skip_last;
+        skip_tail_q <= skip_tail;
         cancel_q <= !reset && cancel;
         operation_q <= operation;
         source_q <= source;
@@ -63,6 +66,7 @@ module vector_side #(
         positions_q <= positions;
         value_offset_q <= value_offset;
         last_query_q <= last_query;
+        more_heads_q <= more_heads;
     end
     wire ops_done, ops_error, ops_stalled, ops_ready, ops_write_enable;
     wire [16*LANES-1:0] ops_a, ops_b, ops_c;
@@ -85,7 +89,7 @@ module vector_side #(
             .clk(clk), .reset(reset), .pack_start(transform_start_q && transform_pack_q), .attend_start(attend_start_q),
             .source(attend_command_q ? query_q : source_q), .destination(attend_command_q ? context_base_q : destination_q),
             .shifts(attend_command_q ? attend_table_q : auxiliary_q), .count(attend_command_q ? positions_q : count_q),
-            .value_offset(value_offset_q), .pair(last_query_q[0]), .skip_last(skip_last_q), .cancel(cancel_q),
+            .value_offset(value_offset_q), .pair(last_query_q[0]), .more_heads(more_heads_q), .skip_tail(skip_tail_q), .cancel(cancel_q),
             .done(unit_done), .error(unit_error), .stalled(stalled),
             .beat_valid(beat_valid), .beat_ready(beat_ready), .beat(beat),
             .read_a_lanes(unit_a), .read_b_lanes(unit_b), .read_c_lanes(unit_c),
@@ -213,6 +217,71 @@ module side_writes #(
             bank_enable[dma_wa[BB-1:0]] = 1'b1;
             bank_address[16*dma_wa[BB-1:0] +: 16] = dma_wa;
             bank_data[32*dma_wa[BB-1:0] +: 32] = dma_wd;
+        end
+    end
+endmodule
+
+// The largest and the second largest word of one side's scores, eight a cycle in order (ADR-0027).
+// Of equal words the one with the lower index comes first. lead is their difference, at most
+// 2^31 - 1. Needs at least two words. `done` follows the last row by a fixed time.
+module top_two (
+    input wire clk, reset,
+    input wire valid, last,                        // a row, and whether it is the last
+    input wire [15:0] row,                         // index of its first word
+    input wire [7:0] on,                           // words that count
+    input wire [255:0] words,
+    output reg done,
+    output reg [15:0] best, second,
+    output reg [31:0] lead
+);
+    localparam integer W = 1 + 32 + 16;            // valid, value, index
+    // a comes before b in the vector.
+    function automatic first_wins(input [W-1:0] a, b);
+        first_wins = a[W-1] && (!b[W-1] || $signed(a[16 +: 32]) >= $signed(b[16 +: 32]));
+    endfunction
+    reg [6:0] flow, final_row;
+    reg [W-1:0] word [0:7];
+    // Pairs: compare in one cycle, choose in the next. Rounds of four pairs, two, one.
+    reg [W-1:0] high4 [0:3], low4 [0:3], high4_q [0:3], low4_q [0:3];
+    reg [W-1:0] high2 [0:1], low2 [0:1], high2_q [0:1], low2_q [0:1], high1, low1;
+    reg [2:0] order2 [0:1], order1;
+    reg [W-1:0] top, next;                         // of all rows so far
+    integer i;
+    wire wins = first_wins(top, high1), keeps = first_wins(next, high1), follows = first_wins(top, low1);
+    wire [32:0] gap = 33'($signed(top[16 +: 32])) - 33'($signed(next[16 +: 32]));
+    always @(posedge clk) begin
+        flow <= reset ? '0 : {flow[5:0], valid};
+        final_row <= {final_row[5:0], last};
+        for (i = 0; i < 8; i = i + 1) word[i] <= {on[i], words[32*i +: 32], row + 16'(i)};
+        for (i = 0; i < 4; i = i + 1) begin                                      // flow[0]
+            high4[i] <= first_wins(word[2*i], word[2*i+1]) ? word[2*i] : word[2*i+1];
+            low4[i] <= first_wins(word[2*i], word[2*i+1]) ? word[2*i+1] : word[2*i];
+            high4_q[i] <= high4[i];                                              // flow[1]
+            low4_q[i] <= low4[i];
+        end
+        for (i = 0; i < 2; i = i + 1) begin
+            order2[i] <= {first_wins(high4[2*i], low4[2*i+1]), first_wins(low4[2*i], high4[2*i+1]), first_wins(high4[2*i], high4[2*i+1])};
+            high2[i] <= order2[i][0] ? high4_q[2*i] : high4_q[2*i+1];            // flow[2]
+            low2[i] <= order2[i][0] ? (order2[i][1] ? low4_q[2*i] : high4_q[2*i+1])
+                                    : (order2[i][2] ? high4_q[2*i] : low4_q[2*i+1]);
+            high2_q[i] <= high2[i];                                              // flow[3]
+            low2_q[i] <= low2[i];
+        end
+        order1 <= {first_wins(high2[0], low2[1]), first_wins(low2[0], high2[1]), first_wins(high2[0], high2[1])};
+        high1 <= order1[0] ? high2_q[0] : high2_q[1];                            // flow[4]
+        low1 <= order1[0] ? (order1[1] ? low2_q[0] : high2_q[1]) : (order1[2] ? high2_q[0] : low2_q[1]);
+        if (reset || done) begin
+            top <= '0;
+            next <= '0;
+        end else if (flow[5]) begin
+            top <= wins ? top : high1;
+            next <= wins ? (keeps ? next : high1) : (follows ? top : low1);
+        end
+        done <= !reset && flow[6] && final_row[6];
+        if (flow[6] && final_row[6]) begin         // held until the next vector is done
+            best <= top[15:0];
+            second <= next[15:0];
+            lead <= gap[32:31] != 0 ? 32'h7fffffff : gap[31:0];
         end
     end
 endmodule

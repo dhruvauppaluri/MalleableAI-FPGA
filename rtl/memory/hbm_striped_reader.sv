@@ -27,6 +27,9 @@
 // cycle of their own. A two-beat output slice keeps out_ready out of the FIFO
 // read and still sustains one beat per cycle. `done` follows the last beat taken.
 //
+// A request without `request_last` may be followed by another before its beats are out: the next
+// is taken once every burst is planned, and `done` answers for all of them after the last.
+//
 // Errors are sticky: no new bursts, outstanding beats are drained and dropped,
 // and completion reports the error once every lane is quiet.
 module hbm_striped_reader #(
@@ -47,6 +50,7 @@ module hbm_striped_reader #(
     output wire request_ready,
     input wire [ADDR_BITS-1:0] request_address,
     input wire [31:0] request_beats,
+    input wire request_last,
 
     output wire out_valid,
     input wire out_ready,
@@ -98,6 +102,8 @@ module hbm_striped_reader #(
     end
 
     reg active, failed;
+    reg last;                     // no request follows the one in hand
+    reg planned;                  // every burst of the one in hand is planned and another request may come
     reg checking;                 // first cycle of a request: validate it
     reg [ADDR_BITS-1:0] next_address;
     reg [31:0] issue_left;
@@ -200,9 +206,10 @@ module hbm_striped_reader #(
             if (ar_pending[l] || outstanding[l] != 0)
                 quiet = 0;
     end
-    assign request_ready = !active;
+    assign request_ready = !active || (planned && !failed);
+    always @(posedge clk) planned <= !reset && active && !last && !checking && issue_left == 0 && !failed && !(request_valid && request_ready);
     assign finishing = active && !checking && quiet &&
-                     (failed || (issue_left == 0 && !plan_valid && order_count == 0 && !head_valid && drained));
+                     (failed || (last && issue_left == 0 && !plan_valid && order_count == 0 && !head_valid && drained));
 
     genvar g;
     generate for (g = 0; g < LANES; g = g + 1) begin : lane
@@ -280,6 +287,7 @@ module hbm_striped_reader #(
         if (reset) begin
             active <= 0;
             failed <= 0;
+            last <= 1;
             checking <= 0;
             next_address <= 0;
             issue_left <= 0;
@@ -295,6 +303,7 @@ module hbm_striped_reader #(
             done <= 0;
             if (request_valid && request_ready) begin
                 active <= 1;
+                last <= request_last;
                 failed <= 0;
                 checking <= 1;
                 next_address <= request_address;
@@ -303,7 +312,7 @@ module hbm_striped_reader #(
             end
             if (checking) begin
                 checking <= 0;
-                failed <= next_address[SIZE-1:0] != 0 || issue_left == 0;
+                failed <= failed || next_address[SIZE-1:0] != 0 || issue_left == 0;
             end
             if (plan) begin
                 plan_lane <= burst_lane;
@@ -345,6 +354,8 @@ module hbm_striped_reader #(
         end
     end
 `ifdef FORMAL
+    // The scoreboard below follows one request at a time.
+    always @(posedge clk) assume (request_last);
     // The terms left out of `finishing` cannot occur with it.
     always @(posedge clk)
         if (!reset && finishing) assert (!reserve && !any_error);

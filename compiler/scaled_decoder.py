@@ -5,7 +5,7 @@ from array import array
 import numpy as np
 
 from .codegen import COUNTER_NAMES, LANE_MODES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
-from .decoder import DecoderProgram, LiveSteps
+from .decoder import DecoderProgram, LiveSteps, TripleSteps
 from .isa import Instr
 from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
 from .two_stage_head import GROUP, QUICK, head_image
@@ -57,7 +57,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            lanes=16, matrix_columns=8, capture_intermediates=False,
                            step_configs=None, stream_bytes=None, telemetry=False,
                            fuse_scales=True, prefill_batch=4, seq_engine=False, capture_logits=True,
-                           turns=None, pass_inputs=None, sides=1, batched=False, guesser=None):
+                           turns=None, pass_inputs=None, sides=1, batched=False, guesser=None, joined=False, spans=False):
     """Compile causal prefill and greedy feedback with external AXI KV storage.
 
     With ``stream_bytes=None`` per-row weights are DMA-staged through a reusable
@@ -113,9 +113,19 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     two scratch memories, and each command serves both. ``batched`` uses the commands of ADR-0022.
     Observations are unchanged by either.
 
+    ``joined`` runs matrices that read the same input as one pass (Q, K and V; gate and up), and rotates queries
+    and keys with one command. It needs ``batched``, one position a side and rows in whole scale groups, else
+    passes stay apart. Weights, results and the hardware are the same.
+
+    ``spans`` gives all heads of a layer to one SEQ_ATTEND (ADR-0025), which needs the byte cache, at most two
+    queries a key/value head, and a chip image that knows it. Results are the same.
+
     ``guesser`` (ADR-0023, a GuesserReference) compiles one step for every generated position but
     the last, which the caller chooses between while the program runs: ``DecoderProgram.live``.
     ``commands`` then end with the prompt, and only prompt tokens and caches are observed.
+
+    With ``sides=3`` (ADR-0027, six inputs a pass) a guesser with a second network compiles steps of three positions,
+    ``DecoderProgram.live`` being TripleSteps. Prompts run in threes, and their last positions alone.
 
     With ``head_basis`` in the spec (ADR-0024) one command picks each token from a short list of the
     head's rows, and prompt positions before the last pick none. The reference is ``model.token``.
@@ -126,21 +136,27 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         raise ValueError('wide streams need fused scales and the sequence engine')
     # The image's INPUTS; the first wide images serve two.
     pass_tokens = pass_inputs or stream_tokens(stream_bytes)
-    if pass_tokens not in (2, 4):
-        raise ValueError('a weight pass serves two or four inputs')
-    if sides not in (1, 2) or (sides == 2 and (not wide or spec.get('kv_shifts') is None)):
+    if pass_tokens not in (2, 4) and (pass_tokens, sides) != (6, 3):
+        raise ValueError('a weight pass serves two or four inputs, or six on three sides')
+    if sides == 3 and (pass_tokens != 6 or turns is not None or not batched or guesser is not None and not guesser.second):
+        raise ValueError('three sides need six inputs a pass, batched commands, one request and a second guesser')
+    if sides not in (1, 2, 3) or (sides > 1 and (not wide or spec.get('kv_shifts') is None)):
         raise ValueError('a second side needs wide streams and the byte cache')
-    if batched and not (wide and pass_tokens == 4):
-        raise ValueError('batched commands need wide streams and four inputs a pass')
-    if guesser is not None and (sides != 2 or not batched or turns is not None or capture_logits or capture_intermediates
+    if batched and not (wide and pass_tokens >= 4):
+        raise ValueError('batched commands need wide streams and at least four inputs a pass')
+    if joined and not batched:
+        raise ValueError('joined passes need batched commands')
+    if spans and not (seq_engine and spec.get('kv_shifts') is not None and spec['n_heads'] <= 2 * spec['n_kv_heads'] and spec.get('pair_queries', True)):
+        raise ValueError('one attend for all heads needs the byte cache and at most two queries a head')
+    if guesser is not None and (sides == 1 or not batched or turns is not None or capture_logits or capture_intermediates
                                 or decode_steps < 2 or not spec.get('compact_tied') or spec.get('weight_correction', True)
                                 or max(guesser.words) >= spec['vocab'] or len(guesser.constants['first']) != spec['d_model']):
         raise ValueError('a guesser needs two sides, batched commands, one weight image and one request')
     two_stage = spec.get('head_basis') is not None
     if two_stage and (not wide or not batched or not spec.get('compact_tied') or capture_logits or capture_intermediates
-                      or spec['d_model'] != 1024 and sides != 2):
+                      or spec['d_model'] != 1024 and sides == 1):
         raise ValueError('a two-stage head needs batched commands, tied weights, no logits, and rows of a beat or two sides')
-    prefill_batch = min(prefill_batch, stream_tokens(stream_bytes))
+    prefill_batch = min(prefill_batch, 3 if sides == 3 else stream_tokens(stream_bytes))
     sequence_bytes = min(stream_bytes or 32, 128)      # the lanes keep their beat
     if streaming and (type(stream_bytes) is not int or stream_bytes < 4
                       or stream_bytes & (stream_bytes - 1)):
@@ -244,6 +260,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     selected = 'both'
     twin, each = False, 0                          # the running batch: on two sides, positions a side
 
+    def lane(i):
+        lane_mode('abc'[i])
+
     def lane_mode(name):
         nonlocal selected
         if sides > 1 and selected != name:
@@ -253,12 +272,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def store(target, address, base, words):
         emit('DMA_STORE', target, address=address, local=base, words=words)
 
-    def observe(name, base, words, *, required=False, second=False):
+    def observe(name, base, words, *, required=False, side=0):
         if (required and (capture_logits or not name.endswith('lm_head.weight'))) or capture_intermediates:
             address = external([0] * words)
             before = selected
-            if second:
-                lane_mode('b')
+            if side:
+                lane(side)
             store(name, address, base, words)
             lane_mode(before)
             observations[name] = (address // 4, words)
@@ -266,7 +285,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     def observe_each(names, bases, words, **fields):
         """The same region of every position: bases of one side, positions of both."""
         for i, name in enumerate(names):
-            observe(name, bases[i % each], words, second=i >= each, **fields)
+            observe(name, bases[i % each], words, side=i // each, **fields)
 
     def strided(base, words):
         return [base + b * words for b in range(each)]
@@ -349,8 +368,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     if type(batch) is not int or not 1 <= batch <= 4:
         raise ValueError('prefill batch must be 1 to 4 tokens')
 
-    if sides == 2 and batch != 2:
-        raise ValueError('two sides hold a batch of two')
+    if sides > 1 and batch != sides:
+        raise ValueError('every side holds one position of a batch')
     held = batch // sides                          # positions with a scratch region of their own
 
     def per_token(words):
@@ -364,7 +383,9 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     next_tokens = [scratch(1) for _ in requests]
     guessed = (scratch(1) if guesser is not None or turns is not None and any(len(e) == 3 for turn in turns for e in turn)
                else None)                          # next to the next token: a live start loads both
-    outcome = scratch(4) if guesser is not None else None
+    outcome = scratch(21 if sides == 3 else 4) if guesser is not None else None
+    spare_names = scratch(2) if guesser is not None and sides == 3 else None        # what the host's own guesses are called
+    outcome_words = 21 if sides == 3 else 4
     token_out = scratch(batch)
     weights_base = None if streaming else scratch(weight_capacity)
     counters = scratch(2 * len(COUNTER_NAMES)) if telemetry else None
@@ -396,6 +417,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             raise ValueError('a guesser reads states between layers')
         unit_gains = scratch(d)
         middle = {layer: (scratch(d // 4), scratch(1)) for layer in guesser.middles}      # bytes, their step
+    if guesser is not None and sides == 3:
+        ahead_sum = scratch(d)
     hidden = [per_token(d), per_token(d)]
     norm = per_token(d)
     residual = per_token(d)
@@ -559,6 +582,32 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                auxiliary=scales, extra=step)
         observe(name, output, rows, required=name.endswith('lm_head.weight'))
 
+    def joined_rows(descriptors):
+        """The rows of matrices that can run as one: their images follow each other without a gap. Else 0."""
+        group, end, total = stream_bytes // 4, descriptors[0][0], 0
+        for address, _, rows, columns, _ in descriptors:
+            if address != end or total % group or columns != descriptors[0][3] or address in corrections:
+                return 0
+            end += (rows * -(-columns // stream_bytes) + -(-rows // group)) * stream_bytes
+            total += rows
+        return total if total < 65536 else 0
+
+    def project_all(kinds, owners, descriptors, outputs, count):
+        """Matrices with the same input: one pass if ``joined`` allows, else one each. ``kinds`` name them."""
+        rows = joined_rows(descriptors) if joined and each == 1 and corrected else 0
+        if not rows or any(b != a + part[2] for a, b, part in zip(outputs, outputs[1:], descriptors)):
+            return False
+        names = [n + kinds[0] + '.weight' for n in owners]
+        stride = (descriptors[0][3] + 3) // 4
+        for kind in kinds:
+            observe_each([f'{n}{kind}.weight.packed_input' for n in owners], strided(packed_input, stride), stride)
+            observe_each([f'{n}{kind}.weight.activation_step' for n in owners], strided(step, 1), 1)
+        emit('STREAM_GEMV_Q16', '+'.join([names[0], *kinds[1:]]), address=descriptors[0][0], activation=packed_input,
+             output=outputs[0], rows=rows, columns=descriptors[0][3], step=step, tokens=2 * count, merge=True)
+        for kind, part, output in zip(kinds, descriptors, outputs):
+            observe_each([f'{n}{kind}.weight' for n in owners], strided(output, part[2]), part[2])
+        return True
+
     if not 0 <= packed.epsilon < 2**32:
         raise ValueError('RMS epsilon exceeds command capacity')
     emit('CONFIG_UPDATE', 'decoder', config=config)
@@ -575,11 +624,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         embedding_address = external(records)
         if guesser is not None:
             # The host fills the last record to guess a token of its own choice.
-            guess_records = external(np.concatenate((records[list(guesser.words)], np.zeros_like(records[:1]))))
+            guess_records = external(np.concatenate((records[list(guesser.words)], np.zeros_like(records[:sides - 1]))))
             guess_gains = {name: external(gains_of) for name, gains_of in guesser.constants.items()}
             if guesser.middles:
                 load('guesser.unit', guess_gains['unit'], unit_gains, d)
-            outcome_address = external([0] * 4, align=64)
+            outcome_address = external([0] * outcome_words, align=64)
+            if sides == 3:
+                load('spare_names', external([len(guesser.words), len(guesser.words) + 1]), spare_names, 2)
+                load('no_outcome', outcome_address, outcome, outcome_words)
     else:
         embedding_address = constant('model.embed_tokens.weight')
     if not streaming:
@@ -615,9 +667,20 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         length = len(requests[0][0])
         groups = [[(0, position) for position in range(first, min(first + batch, length))]
                   for first in range(0, length, batch)]
+        if sides == 3:                             # threes, then the last positions one by one
+            threes = (length - 1) // 3 * 3
+            groups = groups[:threes // 3] + [[(0, position)] for position in range(threes, length)]
         prompt_groups = len(groups)
-        groups += [[(0, position)] if guesser is None else [(0, position), (0, position + 1)]
-                   for position in range(length, steps - (guesser is not None))]
+        variants = [None] * prompt_groups          # of a step of three: 'chain' or 'fork', fill the slot before
+        if guesser is not None and sides == 3:
+            for position in range(length, steps - 2):
+                for kind in ('chain', 'fork'):
+                    for behind in (False, True)[:1 + (position >= length + 2)]:
+                        groups.append([(0, position), (0, position + 1), (0, position + 1 + (kind == 'chain'))])
+                        variants.append((kind, behind))
+        else:
+            groups += [[(0, position)] if guesser is None else [(0, position), (0, position + 1)]
+                       for position in range(length, steps - (guesser is not None))]
         guesses = [None] * len(groups)
     else:
         groups, guesses, reached = [], [], [0] * len(requests)
@@ -714,14 +777,96 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         lane_mode('both')
         store(prefix + 'outcome', outcome_address, outcome, 2 * count)
 
+    def guess_two(prefix, count):
+        """The two guessers of ADR-0027 on every side, one after the other. The first gives the best two words."""
+        state = hidden[0][0]
+
+        def multiply(name, source, scale, output):
+            emit('STREAM_GEMV_Q16', f'{prefix}guesser.{name}', address=guess_matrices[name][0], activation=source,
+                 output=output, rows=guess_matrices[name][2], columns=d, step=scale, tokens=count)
+
+        def add(name, total):
+            vector(f'{prefix}guesser.{name}.sum', 'scaled_residual', total, total, d, auxiliary=workspace)
+
+        def embed(name, table, first, stride, limit):
+            for b in range(count):
+                if count > 1:
+                    lane(b)
+                emit('DMA_GATHER', f'{prefix}guesser.{name}.embedding', address=table,
+                     local=workspace, words=d // 4 + d // 4 + 1, index=first + stride * b, limit=limit)
+            lane_mode(steps_together)
+            vector(f'{prefix}guesser.{name}.embedding', 'restore_embedding', workspace, state, d,
+                   auxiliary=workspace + d // 4 + 1, extra=workspace + d // 4)
+            vector(f'{prefix}guesser.{name}.input', 'scaled_quantize', state, low_input, d, auxiliary=low_step)
+
+        def network(kind, total, output):
+            """From the sum of the inputs to the best words. The last normalized vector stays in packed_input."""
+            def step_of(name, source):
+                vector(f'{prefix}guesser.{kind}{name}', 'scaled_quantize', source, packed_input, d, auxiliary=step)
+
+            def normalized(name):
+                vector(f'{prefix}guesser.{kind}{name}', 'scaled_rmsnorm', total, norm[0], d, auxiliary=gains, extra=epsilon)
+            normalized('first')
+            step_of('gate_input', norm[0])
+            multiply(kind + 'gate', packed_input, step, workspace)
+            multiply(kind + 'up', packed_input, step, workspace + d)
+            vector(f'{prefix}guesser.{kind}gated', 'scaled_swiglu', workspace, workspace + 2 * d, d, auxiliary=workspace + d, extra=gate_table)
+            step_of('down_input', workspace + 2 * d)
+            background(f'{prefix}guesser.{kind}last', guess_gains[kind + 'last'], gains, d)
+            multiply(kind + 'down', packed_input, step, workspace)
+            vector(f'{prefix}guesser.{kind}output', 'scaled_residual', norm[0], total, d, auxiliary=workspace)
+            normalized('last')
+            step_of('words_input', norm[0])
+            multiply(kind + 'words', packed_input, step, workspace)
+            vector(f'{prefix}{kind}guess', 'argmax', workspace, output, len(guesser.words), two=True)
+
+        steps_together = 'chain' if count > 1 else 'both'
+        embed('token', embedding_address, outcome, 1, vocab)
+        background(prefix + 'guesser.first', guess_gains['first'], gains, d)
+        multiply('ahead.hidden', packed_input, step, ahead_sum)
+        multiply('token', low_input, low_step, workspace)
+        multiply('hidden', packed_input, step, state)
+        add('token', state)
+        for layer in guesser.middles:
+            multiply(f'middle{layer}', *middle[layer], workspace)
+            add(f'middle{layer}', state)
+            multiply(f'ahead.middle{layer}', *middle[layer], workspace)
+            add(f'ahead.middle{layer}', ahead_sum)
+        network('', state, outcome + 3)
+        multiply('ahead.note', packed_input, step, workspace)
+        add('ahead.note', ahead_sum)
+        embed('ahead.token', guess_records, outcome + 3, 3, len(guesser.words) + 2)
+        background(prefix + 'guesser.ahead.first', guess_gains['ahead.first'], gains, d)
+        multiply('ahead.token', low_input, low_step, workspace)
+        add('ahead.token', ahead_sum)
+        network('ahead.', ahead_sum, outcome + 12)
+        lane_mode('both')
+        store(prefix + 'outcome', outcome_address, outcome, outcome_words)
+
     marks = []                                     # where each part of a live program starts
+    start_names, rope_addresses = [], {}
     previous_config = config
     prefill_syncs = 0
     discarded = 'discarded.'
     for turn, (group, guess) in enumerate(zip(groups, guesses, strict=True)):
         count = len(group)
         live = guesser is not None and turn >= prompt_groups
-        if live:
+        if live and sides == 3:
+            if turn == prompt_groups:
+                for come_from in range(3):         # the lane whose token the text goes on from
+                    found = outcome + 3 + 3 * come_from
+                    places = dict(guess=found, other=found + 1, ahead=found + 9, copy=spare_names, copy2=spare_names + 1)
+                    for second, third in (('guess', 'ahead'), ('guess', 'other'), ('copy', 'copy2'), ('copy', 'guess'), ('guess', 'copy')):
+                        selected = None            # any part may have run before
+                        marks.append(len(schedule))
+                        start_names.append((come_from, second, third))
+                        for i, index in enumerate((outcome + come_from, places[second], places[third])):
+                            lane(i)
+                            emit('DMA_GATHER', 'start', address=guess_records if i else embedding_address, local=workspace,
+                                 words=d // 4 + d // 4 + 1, index=index, limit=len(guesser.words) + 2 if i else vocab)
+            selected = None
+            marks.append(len(schedule))
+        elif live:
             lane_mode('both')
             if turn == prompt_groups:
                 for start in range(2):             # after a wrong guess, after a right one
@@ -729,10 +874,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                     load('start', outcome_address + 8 * start, next_tokens[0], 2)
             marks.append(len(schedule))
         owners, positions = [r for r, _ in group], [position for _, position in group]
+        entries = positions                        # their places in the cache
+        if live and sides == 3:
+            kind, behind = variants[turn]
+            # A rejected guess before the last kept one left a free place, which the next token takes.
+            entries = [positions[0] - behind, positions[0] + 1, positions[0] + 2]
         shared = len(set(owners)) > 1
-        twin = sides == 2 and count == 2
-        each = count // 2 if twin else count       # positions one side holds
-        together = 'twin' if twin else 'both'
+        twin = sides > 1 and count == sides        # a position a side
+        each = count // sides if twin else count   # positions one side holds
+        together = 'both' if not twin else 'twin' if sides == 2 else kind if live else 'chain'
         lane_mode(together)
         prefixes = [('' if turns is None else f'r{r}.') + f't{position}.' for r, position in group]
         if guess is not None:
@@ -747,14 +897,17 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             token = next_tokens[owners[b]] if generated else first_token[owners[b]] + position
             if b and (guess is not None or live):
                 token = guessed
-            if twin:
-                lane_mode('b' if b else 'a')
+            started = live and sides == 3          # the start has fetched the records
+            if twin and not started:
+                lane(b)
             home = hidden[0][b % each]
             if compact:
                 # The projection workspace is dead until all tokens are embedded.
                 packed_row = workspace
                 correction = workspace + d // 4
-                if wide:
+                if started:
+                    pass
+                elif wide:
                     listed = live and b            # a guess names an entry of the word list
                     emit('DMA_GATHER', prefixes[b] + 'embedding_row', address=guess_records if listed else embedding_address,
                          local=packed_row, words=d // 4 + d // 4 + 1, index=token, limit=len(guesser.words) + 1 if listed else vocab)
@@ -763,7 +916,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          local=packed_row, words=d // 4, index=token, limit=vocab)
                     emit('DMA_GATHER', prefixes[b] + 'correction', address=embedding_address,
                          local=correction, words=d // 4 + 1, index=token, limit=vocab)
-                if not twin or b:
+                if not twin or b == count - 1:
                     lane_mode(together)
                     vector(prefixes[b] + 'embedding', 'restore_embedding', packed_row, home, d,
                            auxiliary=correction + 1, extra=correction)
@@ -782,9 +935,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             if layer == 0 or packed.rotary[layer] is not packed.rotary[layer - 1]:
                 cosine, sine = packed.rotary[layer]
                 for b, position in enumerate(positions):
-                    rope_address = external([*cosine[position], *sine[position]])
+                    if live and sides == 3:        # many steps share a position
+                        place = id(cosine), position
+                        if place not in rope_addresses:
+                            rope_addresses[place] = external([*cosine[position], *sine[position]])
+                        rope_address = rope_addresses[place]
+                    else:
+                        rope_address = external([*cosine[position], *sine[position]])
                     if twin:
-                        lane_mode('b' if b else 'a')
+                        lane(b)
                     load(prefixes[b] + 'rope_coefficients', rope_address, coefficients[b % each], hd)
                 lane_mode(together)
             names = [prefix + f'model.layers.{layer}.' for prefix in prefixes]
@@ -793,11 +952,16 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             normalize([n + 'input_layernorm.weight' for n in names], inputs, norms[layer][0], count,
                       loaded=wide and layer > 0)
             quantize([n + 'qkv_input' for n in names], norm, count, d)
+            qkv = [f'self_attn.{axis}_proj' for axis in 'qkv']
+            behind = joined and qk_norm and shifts is not None     # both tables, which lie behind each other, in one load
+            if behind and (shift_tables[layer], shift_table) != (norms[layer][2] + 8 * hd, head_gains + 2 * hd):
+                raise AssertionError('the tables of a joined pass are apart')
             if qk_norm:
-                background(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd)
-            for axis, output in [('q', q), ('k', k), ('v', v)]:
+                background(names[0] + 'qk_norm.gains', norms[layer][2], head_gains, 2 * hd + (2 * entry_words if behind else 0))
+            apart = not behind or not project_all(qkv, names, [descriptors[kind] for kind in qkv], [q, k, v], count)
+            for axis, output in [('q', q), ('k', k), ('v', v)] if apart else ():
                 kind = f'self_attn.{axis}_proj'
-                if axis == 'k' and shifts is not None:
+                if axis == 'k' and shifts is not None and not behind:
                     background(names[0] + 'cache_shifts', shift_tables[layer], shift_table, 2 * entry_words)
                 projection([n + kind + '.weight' for n in names], descriptors[kind], output, count)
             q_in, k_in = strided(q, attention_width), strided(k, kv_width)
@@ -820,7 +984,10 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                 observe_each([n + 'query_norm' for n in names], qn, attention_width)
                 observe_each([n + 'key_norm' for n in names], kn, kv_width)
                 q_in, k_in = qn, kn
-            for b in range(each):
+            turned = joined and each == 1 and k_in[0] == q_in[0] + attention_width and kr[0] == qr[0] + attention_width
+            if turned:
+                vector(names[0] + 'rotary', 'scaled_rope', q_in[0], qr[0], attention_width + kv_width, auxiliary=coefficients[0])
+            for b in range(0 if turned else each):
                 vector(names[b] + 'query_rotary', 'scaled_rope', q_in[b], qr[b], attention_width,
                        auxiliary=coefficients[b])
                 vector(names[b] + 'key_rotary', 'scaled_rope', k_in[b], kr[b], kv_width,
@@ -843,20 +1010,23 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                          words=entry_words, key=kr[b] if shifts is None else packed_keys[b],
                          value=v + b * kv_width if shifts is None else packed_keys[b] + entry_words)
 
-                for i, position in enumerate(positions if not shared else ()):
+                for i, position in enumerate(entries if not shared else ()):
                     if i >= each:
-                        lane_mode('b')
+                        lane(i // each)
                     append(i, position)
                 lane_mode(together)
-                for i, position in enumerate(positions):
-                    if twin and not shared and i == 0:
-                        continue                   # attends with the second, over one position fewer
+                for i, position in enumerate(entries):
+                    if twin and not shared and i < count - 1:
+                        continue                   # attends with the last, over fewer positions
                     if shared:                     # one request at a time
                         if twin:
-                            lane_mode('b' if i else 'a')
+                            lane(i)
                         append(i, position)
                     b = i % each
-                    for kv_head in range(kv_heads):
+                    if spans:
+                        emit('SEQ_ATTEND', names[i] + 'attention_context', layer=layer, sequence=sequence, head=0, heads=kv_heads,
+                             query=qr[b], queries=queries, output=context[b], positions=position + 1, table=shift_table, packed=entry_words)
+                    for kv_head in range(0 if spans else kv_heads):
                         stride = 1 if not spec.get('pair_queries', True) else 8 if shifts is None else 2
                         stop = (kv_head + 1) * queries
                         for head in range(kv_head * queries, stop, stride):
@@ -895,12 +1065,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             normalize([n + 'post_attention_layernorm.weight' for n in names], residual,
                       norms[layer][1], count, loaded=wide)
             quantize([n + 'gate_up_input' for n in names], norm, count, d)
-            projection([n + 'mlp.gate_proj.weight' for n in names], descriptors['mlp.gate_proj'],
-                       gate, count, warm_layer=layer + 1 if (
-                           spec.get('seq_prefetch') and seq_engine and layer + 1 < layers
-                           and windows[layer + 1] is None) else None)
-            projection([n + 'mlp.up_proj.weight' for n in names], descriptors['mlp.up_proj'],
-                       up, count)
+            pair, warm = ['mlp.gate_proj', 'mlp.up_proj'], spec.get('seq_prefetch') and seq_engine and layer + 1 < layers and windows[layer + 1] is None
+            if warm or not project_all(pair, names, [descriptors[kind] for kind in pair], [gate, up], count):
+                projection([n + 'mlp.gate_proj.weight' for n in names], descriptors['mlp.gate_proj'],
+                           gate, count, warm_layer=layer + 1 if warm else None)
+                projection([n + 'mlp.up_proj.weight' for n in names], descriptors['mlp.up_proj'],
+                           up, count)
             for b in range(each):
                 vector(names[b] + packed.activation, 'scaled_swiglu', gate + b * ff, gated[b], ff,
                        auxiliary=up + b * ff, extra=gate_table)
@@ -931,7 +1101,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                     wanted = [True] * count
             for b in range(count):
                 last = b == 0 if guess is not None and not guess[1] else b == count - 1 or owners[b + 1] != owners[b]
-                destination = outcome + 2 * b if guesser is not None else next_tokens[owners[b]] if last else token_out + b
+                destination = outcome + (4 - sides if sides > 1 else 2) * b if guesser is not None else next_tokens[owners[b]] if last else token_out + b
                 if wanted[b]:
                     lane_mode('both')
                     emit('DMA_GATHER', prefixes[b] + 'token', address=order_address, local=destination, words=1,
@@ -960,7 +1130,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             for b in range(count):
                 source = logits + b % each * rows
                 if twin:
-                    lane_mode('b' if b else 'twin')
+                    lane_mode('abc'[b] if b else together)
                 if tile_rows != vocab and capture_logits:
                     store(names[b], bases[b] + first * 4, source, rows)
                 last = b == count - 1 or owners[b + 1] != owners[b]
@@ -968,14 +1138,14 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                     last = b == 0                      # the guess was wrong, so its token is not used
                 destination = next_tokens[owners[b]] if last else token_out + b
                 if guesser is not None:
-                    destination = outcome + 2 * b
+                    destination = outcome + (4 - sides) * b
                 vector(prefixes[b] + 'token', 'argmax', source, destination, rows,
                        offset=first, slot=b if tile_rows != vocab else 0)
                 if first + rows == vocab and not live:
                     observe(prefixes[b] + 'token', destination, 1, required=True)
             lane_mode(together)
         if guesser is not None and turn >= prompt_groups - 1:
-            guess_next(prefixes[-1], count)
+            (guess_two if sides == 3 else guess_next)(prefixes[-1], count)
         if telemetry:
             emit('COUNTER_SNAPSHOT', prefixes[-1] + 'counters', local=counters)
             address = external([0] * (2 * len(COUNTER_NAMES)))
@@ -998,7 +1168,15 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                                 stream_bytes=stream_bytes or 32, stream_tokens=pass_tokens)
     image = tuple(memory) if len(memory) < 1 << 23 else memoryview(memory).toreadonly()
     live = None
-    if guesser is not None:
+    if guesser is not None and sides == 3:
+        parts = [commands[a:b] for a, b in zip(marks, [*marks[1:], None])]
+        live = TripleSteps(dict(zip(start_names, parts)),
+                           {(group[0][1], *variant): part for group, variant, part in
+                            zip(groups[prompt_groups:], variants[prompt_groups:], parts[len(start_names):], strict=True)},
+                           outcome_address // 4, tuple(guesser.words), guesser.lead, embedding_address // 4, records.shape[1],
+                           guess_records // 4 + len(guesser.words) * records.shape[1])
+        commands = commands[:marks[0]]
+    elif guesser is not None:
         parts = [commands[a:b] for a, b in zip(marks, [*marks[1:], None])]
         live = LiveSteps(tuple(parts[:2]), {group[0][1]: part for group, part in zip(groups[prompt_groups:], parts[2:], strict=True)},
                          outcome_address // 4, tuple(guesser.words), len(groups[prompt_groups - 1]) == 2,

@@ -79,14 +79,14 @@ def apply_rings(state, observations, spec, *, batch=4):
 
 def make_fixture(prefix, spec, weights, prompt, decode_steps, *, capture_intermediates=True,
                  config=None, step_configs=None, stream_bytes=None, telemetry=False,
-                 fuse_scales=True, seq_engine=False, pass_inputs=None, sides=1, turns=None, batched=False):
+                 fuse_scales=True, seq_engine=False, pass_inputs=None, sides=1, turns=None, batched=False, joined=False, spans=False):
     if config is None:
         config = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
     program = compile_scaled_decoder(spec, weights, prompt, decode_steps, config,
                                      capture_intermediates=capture_intermediates,
                                      step_configs=step_configs, stream_bytes=stream_bytes,
                                      telemetry=telemetry, fuse_scales=fuse_scales,
-                                     seq_engine=seq_engine, pass_inputs=pass_inputs, sides=sides, turns=turns, batched=batched)
+                                     seq_engine=seq_engine, pass_inputs=pass_inputs, sides=sides, turns=turns, batched=batched, joined=joined, spans=spans)
     batch = stream_tokens(stream_bytes) if stream_bytes and fuse_scales and step_configs is None else 1
     if turns is None:
         expected = apply_rings(reference_with_state(spec, weights, prompt, decode_steps),
@@ -170,8 +170,10 @@ def main():
     parser.add_argument('--unfused', action='store_true',
                         help='with --stream-bytes, keep scale DMA and the separate requantise pass')
     parser.add_argument('--pass-inputs', type=int, choices=(2, 4), help='vectors one weight pass serves')
-    parser.add_argument('--sides', type=int, choices=(1, 2), default=1, help='position lanes (ADR-0021)')
+    parser.add_argument('--sides', type=int, choices=(1, 2, 3), default=1, help='position lanes (ADR-0021)')
     parser.add_argument('--batched', action='store_true', help='batched vector commands (ADR-0022)')
+    parser.add_argument('--joined', action='store_true', help='one pass for matrices with the same input')
+    parser.add_argument('--spans', action='store_true', help='one attend for all heads (ADR-0025)')
     parser.add_argument('--turns', choices=('guesses', 'requests'),
                         help='guess next tokens, or run the prompt and its reverse as two requests')
     parser.add_argument('--corrected', action='store_true', help='residual projections')
@@ -218,7 +220,7 @@ def main():
                  capture_intermediates=not args.no_intermediates, step_configs=step_configs,
                  stream_bytes=args.stream_bytes, telemetry=args.telemetry,
                  fuse_scales=not args.unfused, seq_engine=args.seq_engine, pass_inputs=args.pass_inputs,
-                 sides=args.sides, turns=turns, batched=args.batched)
+                 sides=args.sides, turns=turns, batched=args.batched, joined=args.joined, spans=args.spans)
 
 
 if __name__ == '__main__':

@@ -532,6 +532,9 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg signed [40:0] unpack_product;
     reg signed [7:0] unpack_residual;
     reg unpack_negative;
+    // UNPACK's own sum and range check: the shared 96-bit check behind the result select was the slowest path of side B.
+    wire signed [41:0] unpack_sum = 42'(unpack_product) + 42'(unpack_residual);
+    wire unpack_overflow = unpack_sum[41:31] != {11{unpack_sum[41]}};
     reg [VLANES-1:0] add_mask;
     reg signed [32:0] add_sum [0:VLANES-1];
     integer al;
@@ -864,7 +867,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reg [DIV_DW-1:0] div_den;
     reg [VLANES-1:0] div_negative;
     wire div_out_valid;
-    wire [VLANES-1:0] div_ovf, div_side;
+    wire [VLANES-1:0] div_bad, div_side;
     wire [33*VLANES-1:0] div_q;
     integer dn;
     always @(posedge clk) begin
@@ -883,7 +886,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
     reciprocal_pipe #(.NW(DIV_NW), .DW(DIV_DW), .QB(33), .SIDE(VLANES), .LANES(VLANES)) shared_div (
         .clk(clk), .reset(reset), .flush(flush), .in_valid(div_valid), .num(div_num), .den(div_den),
         .in_side(div_negative), .out_valid(div_out_valid), .quotient(div_q),
-        .overflow(div_ovf), .out_side(div_side));
+        .overflow(), .past_word(div_bad), .out_side(div_side));
 
     // RMS_MEAN: floor(sum of squares / length), once per vector.
     wire ds_done, ds_overflow, ds_busy;
@@ -988,8 +991,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         wire signed [40:0] residual=$signed({{9{source_word[31]}},source_word})-qd_product[v];
         wire negative=div_side[v];
         wire [32:0] magnitude=div_q[33*v +: 33];
-        wire bad=div_ovf[v] ||
-                 magnitude > (negative ? 33'd2147483648 : 33'd2147483647);
+        wire bad=div_bad[v];                       // past a signed 32-bit word
         assign active_result[v]=rotate_group ? v<ROT : v<stride && {16'd0,out_index}+v < {16'd0,elem_count};
         assign result_bad[v]=rotate_group ? rope_bad[v] : state==GLU_WRITE ? glu_bad[v] : state==QPACK ? qd_ovf[v] : bad;
         assign bytes_out[8*v +: 8]=active_result[v] ? value : 8'd0;
@@ -1277,8 +1279,8 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
             end
             UNPACK, UNPACK_DRAIN: begin
                 write_address = late_address;
-                result = 96'(unpack_product) + 96'(unpack_residual);
-                invalid = late_valid && unpack_negative;
+                result = 96'(unpack_sum);
+                invalid = late_valid && (unpack_negative || unpack_overflow);
                 write_enable = late_valid;
             end
             ADD_WRITE, ADD_DRAIN: begin
@@ -1291,7 +1293,7 @@ module v2_scaled_ops #(parameter integer HEAD_DIM = 8, parameter integer VLANES 
         endcase
         if (c_kind[K_PROB]) invalid = data_c == 0 || data_c > Q30_U;
         write_data = result[31:0];
-        if (write_enable && state != ADD_WRITE && state != ADD_DRAIN &&
+        if (write_enable && state != ADD_WRITE && state != ADD_DRAIN && state != UNPACK && state != UNPACK_DRAIN &&
             (result > 96'sd2147483647 || result < -96'sd2147483648))
             invalid = 1;
         add_lane = 0;

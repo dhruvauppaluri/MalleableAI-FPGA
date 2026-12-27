@@ -16,7 +16,7 @@ module f2_core #(
     parameter integer HEAD_DIM = 128,
     parameter integer LOCAL_WORDS = 65536,
     parameter integer SCORE_WORDS = 4096,
-    parameter integer INPUTS = 2,                  // vectors a weight pass serves, 2 or 4
+    parameter integer INPUTS = 2,                  // vectors a weight pass serves, 2, 4 or 6
     parameter integer SIDES = 1,                   // position lanes (ADR-0021)
     parameter integer BATCHED = 0,                 // batched vector commands (ADR-0022)
     parameter integer PICK = 0,                    // two-stage output head (ADR-0024)
@@ -193,7 +193,8 @@ module f2_core #(
             .s_data({p_wlast[g], p_wstrb[g], p_wdata[g]}), .m_valid(w_valid), .m_ready(w_taken), .m_data(w_data));
         axi_end #(289) w_end (.clk(clk), .reset(port_reset), .s_valid(w_valid), .s_ready(w_taken), .s_data(w_data),
             .m_valid(q_wvalid[g]), .m_ready(q_wready[g]), .m_data({q_wlast[g], q_wstrb[32*g +: 32], q_wdata[256*g +: 256]}));
-        axi_slice #(259) r (.clk(clk), .reset(port_reset), .s_valid(q_rvalid[g]), .s_ready(q_rready[g]),
+        // Read data: one stage at the HBM port, two at a unit, so the two dies can differ.
+        axi_slices #(259, g == HOST ? 1 : 2) r (.clk(clk), .reset(port_reset), .s_valid(q_rvalid[g]), .s_ready(q_rready[g]),
             .s_data({q_rlast[g], q_rresp[2*g +: 2], q_rdata[256*g +: 256]}), .m_valid(r_valid),
             .m_ready(p_rready[g] || stop), .m_data({p_rlast[g], p_rresp[g], p_rdata[g]}));
         axi_slice #(2) b (.clk(clk), .reset(port_reset), .s_valid(q_bvalid[g]), .s_ready(q_bready[g]),
@@ -354,7 +355,7 @@ module f2_core #(
         .s_data(ocl_araddr), .m_valid(o_arvalid), .m_ready(o_arready), .m_data(o_araddr));
     axi_slices #(34) ocl_r (.clk(clk), .reset(reset), .s_valid(o_rvalid), .s_ready(o_rready),
         .s_data({o_rresp, o_rdata}), .m_valid(ocl_rvalid), .m_ready(ocl_rready), .m_data({ocl_rresp, ocl_rdata}));
-    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .VERSION(SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? 32'd5 : 32'd4) : KV8 != 0 ? 32'd3 : 32'd2), .SCRATCH(LOCAL_WORDS)) regs (
+    f2_regs #(.LG(RING_LG), .PORTS(UNITS+1), .SHAPE(SHAPE), .VERSION(SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? (HEAD_DIM % STREAM_BYTES == 0 ? (SIDES > 2 ? 32'd7 : 32'd6) : 32'd5) : 32'd4) : KV8 != 0 ? 32'd3 : 32'd2), .SCRATCH(LOCAL_WORDS)) regs (
         .clk(clk), .reset(reset),
         .s_awaddr(o_awaddr), .s_awvalid(o_awvalid), .s_awready(o_awready), .s_wdata(o_wdata),
         .s_wstrb(o_wstrb), .s_wvalid(o_wvalid), .s_wready(o_wready), .s_bresp(o_bresp),
@@ -402,6 +403,11 @@ module f2_core #(
     wire [1:0] d_rresp, d_bresp;
     wire d_arvalid, d_arready, d_rlast, d_rvalid, d_rready;
     wire d_awvalid, d_awready, d_wlast, d_wvalid, d_wready, d_bvalid, d_bready;
+    // The bridge's read and write data channels, one register slice away from the core.
+    wire [31:0] br_rdata, bw_wdata;
+    wire [3:0] bw_wstrb;
+    wire [1:0] br_rresp;
+    wire br_rlast, br_rvalid, br_rready, bw_wlast, bw_wvalid, bw_wready;
     wire [L*34-1:0] l_araddr, l_awaddr;
     wire [L*8-1:0] l_arlen, l_awlen;
     wire [L-1:0] l_arvalid, l_arready, l_rlast, l_rvalid, l_rready;
@@ -435,12 +441,21 @@ module f2_core #(
         .hbm_wstrb(l_wstrb), .hbm_wlast(l_wlast), .hbm_wvalid(l_wvalid), .hbm_wready(l_wready),
         .hbm_bresp(l_bresp), .hbm_bvalid(l_bvalid), .hbm_bready(l_bready));
 
+    // Register slices on the bridge's read and write data, so a ready or valid never
+    // crosses the die boundary into the 256-bit side. Both keep the order of the beats.
+    axi_slice #(35) bridge_r (.clk(clk), .reset(core_reset),
+        .s_valid(br_rvalid), .s_ready(br_rready), .s_data({br_rlast, br_rresp, br_rdata}),
+        .m_valid(d_rvalid), .m_ready(d_rready), .m_data({d_rlast, d_rresp, d_rdata}));
+    axi_slice #(37) bridge_w (.clk(clk), .reset(core_reset),
+        .s_valid(d_wvalid), .s_ready(d_wready), .s_data({d_wlast, d_wstrb, d_wdata}),
+        .m_valid(bw_wvalid), .m_ready(bw_wready), .m_data({bw_wlast, bw_wstrb, bw_wdata}));
+
     f2_word_bridge words (
         .clk(clk), .reset(core_reset),
-        .s_araddr(d_araddr), .s_arlen(d_arlen), .s_arvalid(d_arvalid), .s_arready(d_arready), .s_rdata(d_rdata),
-        .s_rresp(d_rresp), .s_rlast(d_rlast), .s_rvalid(d_rvalid), .s_rready(d_rready), .s_awaddr(d_awaddr),
-        .s_awlen(d_awlen), .s_awvalid(d_awvalid), .s_awready(d_awready), .s_wdata(d_wdata), .s_wstrb(d_wstrb),
-        .s_wlast(d_wlast), .s_wvalid(d_wvalid), .s_wready(d_wready), .s_bresp(d_bresp), .s_bvalid(d_bvalid),
+        .s_araddr(d_araddr), .s_arlen(d_arlen), .s_arvalid(d_arvalid), .s_arready(d_arready), .s_rdata(br_rdata),
+        .s_rresp(br_rresp), .s_rlast(br_rlast), .s_rvalid(br_rvalid), .s_rready(br_rready), .s_awaddr(d_awaddr),
+        .s_awlen(d_awlen), .s_awvalid(d_awvalid), .s_awready(d_awready), .s_wdata(bw_wdata), .s_wstrb(bw_wstrb),
+        .s_wlast(bw_wlast), .s_wvalid(bw_wvalid), .s_wready(bw_wready), .s_bresp(d_bresp), .s_bvalid(d_bvalid),
         .s_bready(d_bready),
         .m_araddr(p_araddr[WORD]), .m_arlen(p_arlen[WORD]), .m_arvalid(p_arvalid[WORD]), .m_arready(p_arready[WORD]),
         .m_rdata(p_rdata[WORD]), .m_rresp(p_rresp[WORD]), .m_rlast(p_rlast[WORD]), .m_rvalid(p_rvalid[WORD]),

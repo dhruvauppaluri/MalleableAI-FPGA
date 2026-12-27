@@ -31,7 +31,10 @@ def prepare(args):
     args.plain_weights = True
     prompt, picked = data['prompt'].tolist(), data['picked'].tolist()
     steps = len(picked) - len(prompt)
-    spec, weights = workload(args, len(picked) + 1)
+    room = 3 if args.three else 1                  # positions the last step may go past the text
+    if args.three and not (args.spans and args.head_basis):
+        raise SystemExit('three lanes go with --spans and --head-basis')
+    spec, weights = workload(args, len(picked) + room)
     guesser = load(args.guesser, round(spec.get('rms_norm_eps', 1e-6) * (1 << 32)))
     if args.head_basis:
         # The reference reads the whole head: go on only if the short list gives the same text.
@@ -43,12 +46,12 @@ def prepare(args):
         if changed:
             raise SystemExit(f'the two-stage head changes the tokens at {changed}: this text needs a reference of its own')
         print('two-stage head: the same text, rows listed', round(float(listed.mean())))
-    built = compile_scaled_decoder(spec, weights, prompt, steps + 1, FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
-                                   stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=4, sides=2, batched=True,
-                                   telemetry=True, guesser=guesser)
+    built = compile_scaled_decoder(spec, weights, prompt, steps + room, FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
+                                   stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=6 if args.three else 4, sides=3 if args.three else 2, batched=True,
+                                   telemetry=True, guesser=guesser, joined=args.spans, spans=args.spans)
     built = replace(built, memory=bytes(memoryview(array('I', built.memory)).cast('B')))
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, version=5 if args.head_basis else 4, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
+        pickle.dump(dict(program=built, version=7 if args.three else 6 if args.spans else 5 if args.head_basis else 4, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
     print(args.output, 'prompt', len(prompt), 'tokens', steps, 'commands a step', len(next(iter(built.live.steps.values()))))
 
 
@@ -82,14 +85,16 @@ def run(args):
     finally:
         windows.close()
     rate = statistics.median(r['tokens'] / r['cycles'] for r in runs)
-    right = sum(right for _, right, _ in runs[0]['kinds'])
+    kinds, three = runs[0]['kinds'], len(runs[0]['kinds'][0]) > 3
+    right = sum(kept - 1 for _, kept, *_ in kinds) if three else sum(right for _, right, _ in kinds)
+    copied = sum('copy' in kind[3:] for kind in kinds) if three else sum(c for *_, c in kinds)
     report = dict(where='F2 card' if args.card else 'RTL simulation', source=work['source'], prompt_tokens=len(work['prompt']), copies=not args.no_copies,
                   tokens_a_step=runs[0]['tokens'] / len(runs[0]['kinds']), runs=runs)
     if args.card:
         report.update(clock_hz=CLOCK_HZ, tokens_per_second=rate * CLOCK_HZ)
     args.output.write_text(json.dumps(report) + '\n')
     print(f"PASS on {report['where']}: {work['source']}, {tokens} tokens equal over {len(runs)} runs, {len(runs[0]['kinds'])} steps, {right} guesses right, "
-          f"{sum(c for *_, c in runs[0]['kinds'])} copied; step {statistics.median(runs[0]['step_cycles']):.0f} cycles"
+          f"{copied} copied; step {statistics.median(runs[0]['step_cycles']):.0f} cycles"
           + (f", {rate * CLOCK_HZ:.1f} tokens/s" if args.card else ' (simulated)'))
 
 
@@ -103,6 +108,8 @@ def main():
     first.add_argument('--checkpoint', type=Path, required=True)
     first.add_argument('--shifts', type=Path, required=True)
     first.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024), needs interface 5')
+    first.add_argument('--spans', action='store_true', help='joined passes and one attend for all heads (ADR-0025), needs interface 6')
+    first.add_argument('--three', action='store_true', help='three lanes and a second guesser (ADR-0027), needs interface 7')
     second.add_argument('program', type=Path)
     second.add_argument('output', type=Path)
     where = second.add_mutually_exclusive_group(required=True)

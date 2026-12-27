@@ -12,6 +12,7 @@ module reciprocal_pipe #(
     input wire [SIDE-1:0] in_side,
     output wire out_valid,
     output wire [LANES-1:0] overflow,
+    output wire [LANES-1:0] past_word,             // QB > 32: a signed 32-bit word of in_side's sign cannot hold it
     output wire [QB*LANES-1:0] quotient,
     output wire [SIDE-1:0] out_side
 );
@@ -111,6 +112,21 @@ module reciprocal_pipe #(
             answer<=delayed3+QB'(one_more);
         end
         assign overflow[g]=saturated[END_STAGE];
+        // Compared beside the last addition, once for each value of one_more, so that the
+        // flag leaves a register and not a comparator behind `answer`.
+        if (QB>32 && SIDE>=LANES) begin: word
+            localparam [QB-1:0] TOP=QB'(64'd1 << 31);
+            reg past_as_is, past_plus_one, past;
+            wire negative=tag[END_STAGE-2][g];
+            always @(posedge clk) begin
+                past_as_is<=delayed2>=TOP+QB'(negative);
+                past_plus_one<=delayed2>=(negative ? TOP : TOP-1'b1);
+                past<=saturated[END_STAGE-1] || (one_more ? past_plus_one : past_as_is);
+            end
+            assign past_word[g]=past;
+        end else begin: no_word
+            assign past_word[g]=1'b0;
+        end
         assign quotient[g*QB +: QB]=overflow[g] ? {QB{1'b1}} : answer;
     end endgenerate
     assign out_valid=valid[END_STAGE];

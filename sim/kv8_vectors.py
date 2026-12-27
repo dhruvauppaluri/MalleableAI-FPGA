@@ -59,6 +59,20 @@ def main():
         checks += list(packed[: size // 4])
         commands[-2] += (image,)
         commands[-1] += ([],)
+    # Several heads in one attend (ADR-0025), from one past token to more than the pipelines hold.
+    many_query, many_table, many_output = 16384, 20480, 24576
+    for heads, count, two in [(8, 1, 1), (8, 2, 0), (3, 5, 1), (8, 13, 1), (8, 14, 1), (2, 1, 0), (8, 26, 0), (8, 43, 1), (5, 60, 1), (8, limit, 1)]:
+        shifts = rng.integers(0, 15, size=(2, heads, hd))
+        query = (rng.normal(size=(heads, 1 + two, hd)) * 2.0 ** rng.integers(-6, 14, size=(heads, 1, 1)) * 65536).astype(np.int64)
+        query = np.clip(query, -2**31, 2**31 - 1)
+        keys, values = rng.integers(-127, 128, size=(2, heads, count, hd))
+        table = shifts.reshape(-1).astype(np.uint8).view('<u4')
+        expected = [kv8.attend(q, keys[h], values[h], shifts[0, h], shifts[1, h]) for h in range(heads) for q in query[h]]
+        commands.append((1, many_query, many_output, many_table, count, two | heads - 1 << 4, len(beats), heads * count * 2, len(checks),
+                         len(expected) * hd, [(many_query, words(query.reshape(-1))), (many_table, table)]))
+        for h in range(heads):
+            beats += [*keys[h], *values[h]]
+        checks += list(words(np.concatenate(expected)))
     loads = []
     with open(f'{args.prefix}.commands', 'w') as out:
         for *fields, image in commands:

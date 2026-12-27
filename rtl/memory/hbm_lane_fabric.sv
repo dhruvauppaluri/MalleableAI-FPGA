@@ -20,7 +20,8 @@ module hbm_lane_fabric #(
     parameter integer ADDR_BITS = 34,
     parameter integer STRIPE_BYTES = 4096,
     parameter integer LOCAL_ADDRESSING = 0,
-    parameter integer GRANTS = 16
+    parameter integer GRANTS = 16,
+    parameter integer OPEN_WRITES = 1        // more than one: responses come from any lane, in any order (ADR-0026)
 ) (
     input wire clk,
     input wire reset,
@@ -94,26 +95,46 @@ module hbm_lane_fabric #(
     end else begin : global_map
         assign write_address = w_awaddr;
     end endgenerate
-    // The engine holds AWADDR from AW until B, so the lane is known for W and B.
+    // The engine holds AWADDR from AW until the last beat, so the lane is known for W. With one
+    // open write that holds until B; with more, every lane keeps its response until it is passed on.
+    reg [LANES-1:0] answered, answered_bad;
+    reg answer_valid, answer_bad;
+    wire [LANES-1:0] answer_pick = answered & (~answered + 1'b1);     // the lowest lane
+    wire answer_take = !answer_valid || w_bready;
+    always @(posedge clk) begin
+        for (integer b = 0; b < LANES; b = b + 1)
+            if (m_axi_bvalid[b] && m_axi_bready[b]) begin
+                answered[b] <= 1;
+                answered_bad[b] <= m_axi_bresp[2*b +: 2] != 2'b00;
+            end else if (answer_take && answer_pick[b]) answered[b] <= 0;
+        if (answer_take) begin
+            answer_valid <= answered != 0;
+            answer_bad <= (answered_bad & answer_pick) != 0;
+        end
+        if (reset || OPEN_WRITES == 1) begin
+            answered <= 0;
+            answer_valid <= 0;
+        end
+    end
     integer k;
     always @* begin
         m_axi_awvalid = 0;
         m_axi_wvalid = 0;
-        m_axi_bready = 0;
+        m_axi_bready = OPEN_WRITES > 1 ? ~answered : '0;
         m_axi_awaddr = 0;
         for (k = 0; k < LANES; k = k + 1) begin
             m_axi_awaddr[k*ADDR_BITS +: ADDR_BITS] = write_address;
             if (k == write_lane) begin
                 m_axi_awvalid[k] = w_awvalid;
                 m_axi_wvalid[k] = w_wvalid;
-                m_axi_bready[k] = w_bready;
+                if (OPEN_WRITES == 1) m_axi_bready[k] = w_bready;
             end
         end
     end
     assign w_awready = m_axi_awready[write_lane];
     assign w_wready = m_axi_wready[write_lane];
-    assign w_bvalid = m_axi_bvalid[write_lane];
-    assign w_bresp = m_axi_bresp[2*write_lane +: 2];
+    assign w_bvalid = OPEN_WRITES > 1 ? answer_valid : m_axi_bvalid[write_lane];
+    assign w_bresp = OPEN_WRITES > 1 ? {answer_bad, 1'b0} : m_axi_bresp[2*write_lane +: 2];
     genvar g;
     generate for (g = 0; g < LANES; g = g + 1) begin : write_lanes
         assign m_axi_awlen[8*g +: 8] = w_awlen;

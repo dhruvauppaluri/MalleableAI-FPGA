@@ -182,11 +182,12 @@ def scaled_rows(value):
     scales = np.empty(len(value), dtype=np.int64)
     for first in range(0, len(value), 2048):
         span = slice(first, first + 2048)
-        scale = np.maximum(np.max(np.abs(value[span]), axis=1), 1e-12) / 127
+        part = np.asarray(value[span], dtype=np.float64)    # the same bytes for any input format
+        scale = np.maximum(np.max(np.abs(part), axis=1), 1e-12) / 127
         scales[span] = np.rint(scale * (1 << 30)).astype(np.int64)
         if np.any(scales[span] >= 1 << 31):
             raise OverflowError('Q30 matrix scale exceeds positive INT32')
-        rows[span] = np.rint(value[span] / scale[:, None]).astype(np.int8)
+        rows[span] = np.rint(part / scale[:, None]).astype(np.int8)
     return rows, scales
 
 

@@ -46,7 +46,7 @@ module v2_axi_top #(
     // every 512 bytes, so that a short history already reads from all of them.
     parameter integer KV8 = 0,
     // 2 adds side B, a second scratch memory, vector unit and attention unit, for a
-    // second position in the same step (ADR-0021, LANE_MODE).
+    // second position in the same step (ADR-0021, LANE_MODE). 3 adds side C (ADR-0027).
     parameter integer SIDES = 1,
     // 1 adds the commands that do the work of several (ADR-0022): HEAD_RMS, HIGHLOW and the
     // merging weight pass.
@@ -172,6 +172,7 @@ module v2_axi_top #(
     reg [127:0] cmd;
     reg cmd_held, decoded;
     (* keep = "true" *) reg decoded_port;       // copy of `decoded` for the port alone
+    (* keep = "true" *) reg decoded_seq;        // copy for the sequence engine
     wire prefetch_finishing;
     // Every command is held one cycle for *_r. A sequence command takes one more to
     // reach the engine (seq_cmd), a paged query or page command another, an append
@@ -188,6 +189,7 @@ module v2_axi_top #(
             cmd_held <= 1'b0;
             decoded <= 1'b0;
             decoded_port <= 1'b0;
+            decoded_seq <= 1'b0;
             seq_age <= 3'd0;
         end else begin
             if (command_valid) cmd <= command;
@@ -196,6 +198,8 @@ module v2_axi_top #(
                        !prefetch_finishing;
             decoded_port <= command_valid && cmd_held && decode_open && !dispatch && seq_settled && can_start &&
                             !prefetch_finishing;
+            decoded_seq <= command_valid && cmd_held && decode_open && !dispatch && seq_settled && can_start &&
+                           !prefetch_finishing;
             seq_age <= !(command_valid && cmd_held && decode_open && !dispatch) ? 3'd0 :
                         seq_age == 3'd7 ? 3'd7 : seq_age + 1'b1;
         end
@@ -206,11 +210,14 @@ module v2_axi_top #(
             $fatal(1, "command changed from %h to %h while waiting for command_ready", cmd, command);
 `endif
 
-    reg [4:0] state;
+    // One-hot: the decoded state drives address multiplexers in other dies.
+    (* fsm_encoding = "one_hot" *) reg [4:0] state;
     reg halted;
-    // Which sides the commands use: 0 A, writes to both; 1 A; 2 B; 3 both, in step.
-    reg [1:0] lane_mode;
-    initial if (SIDES != 1 && (SIDES != 2 || KV8 == 0 || WIDE_PORTS == 0 || LEGACY_OPS != 0))
+    // Which sides the commands use: 0 A, writes to all; 1 A; 2 B; 3 A and B, in step; 4 C; 5 all three, in
+    // step, each position after the one before; 6 the same, with B and C after A and apart from each other.
+    reg [2:0] lane_mode;
+    wire three = lane_mode == 3'd5 || lane_mode == 3'd6;
+    initial if (SIDES != 1 && (SIDES > 3 || (SIDES == 3) != (STREAM_TOKENS == 6) || KV8 == 0 || WIDE_PORTS == 0 || LEGACY_OPS != 0))
         $fatal(1, "a second side needs KV8, WIDE_PORTS and the product build");
     reg foreground_valid, foreground_error;
     reg [7:0] foreground_tag;
@@ -257,8 +264,11 @@ module v2_axi_top #(
     // `rd_*` view) and registers it here for everyone else.
     localparam integer SCRATCH_SYNC = LEGACY_OPS == 0;
     wire [32*RPORTS-1:0] scratch_rdata_q;
-    // The controller's own readers (argmax, gather, DMA, append) use side B in mode 2.
-    wire [32*READ_LANES-1:0] side_rdata = SIDES > 1 && lane_mode == 2'd2 ? second_rdata[0 +: 32*READ_LANES] :
+    wire [32*3*VECTOR_LANES-1:0] second_rdata;
+    // The controller's own readers (argmax, gather, DMA, append) use side B in mode 2, C in mode 4.
+    wire [32*3*VECTOR_LANES-1:0] third_rdata;
+    wire [32*READ_LANES-1:0] side_rdata = SIDES > 1 && lane_mode == 3'd2 ? second_rdata[0 +: 32*READ_LANES] :
+                                          SIDES > 2 && lane_mode == 3'd4 ? third_rdata[0 +: 32*READ_LANES] :
                                                                            scratch_rdata_q[0 +: 32*READ_LANES];
     wire [31:0] rq_a0 = side_rdata[0 +: 32];
     wire [31:0] rq_b0 = scratch_rdata_q[32*VECTOR_LANES +: 32];
@@ -359,6 +369,36 @@ module v2_axi_top #(
             run_value <= argmax_value;
             run_index <= arg_index;
         end
+    // With three sides an argmax can give the best two words of every side, and the first's lead over the
+    // second: three words a side, written to all sides after the last row.
+    reg arg_top, top_writing;
+    reg [3:0] top_word;
+    wire top_done;
+    wire [31:0] top_results [0:8];
+    generate if (SIDES > 2) begin : tops
+        wire [2:0] each_done;
+        reg [7:0] words_on;
+        integer won;
+        always @* for (won = 0; won < 8; won = won + 1)
+            words_on[won] = won < READ_LANES && {1'b0, arg_read_row} + 17'(won) < {1'b0, rows};
+        genvar ts;
+        for (ts = 0; ts < 3; ts = ts + 1) begin : side
+            wire [15:0] best, second;
+            wire [255:0] side_words = ts == 0 ? scratch_rdata_q[0 +: 256] : ts == 1 ? second_rdata[0 +: 256] : third_rdata[0 +: 256];
+            top_two unit (.clk(clk), .reset(reset), .valid(arg_read && arg_top),
+                          .last({1'b0, arg_read_row} + 17'd8 >= {1'b0, rows}), .row(arg_read_row), .on(words_on),
+                          .words(side_words), .done(each_done[ts]), .best(best), .second(second), .lead(top_results[3*ts+2]));
+            assign top_results[3*ts] = {16'd0, best};
+            assign top_results[3*ts+1] = {16'd0, second};
+        end
+        assign top_done = each_done[0];
+    end else begin : no_tops
+        genvar tn;
+        for (tn = 0; tn < 9; tn = tn + 1) begin : none
+            assign top_results[tn] = 32'd0;
+        end
+        assign top_done = 1'b0;
+    end endgenerate
     wire signed [7:0] quantized;
     wire [31:0] packed_next = packed_word | ({24'b0, quantized} << (8 * row[1:0]));
     generate if (LEGACY_OPS != 0) begin : legacy_requantize
@@ -416,7 +456,8 @@ module v2_axi_top #(
     reg [15:0] gather_local, gather_words;
     reg [31:0] gather_bound;
     reg gather_shape_ok, gather_head;
-    reg [31:0] gather_index;
+    // Stays a plain register beside the multiplier.
+    (* keep = "true" *) reg [31:0] gather_index;
     reg [63:0] gather_address, gather_start, gather_offset;
     reg gather_row_ok, gather_second;
     reg [1:0] gather_wait;                         // cycles in GATHER_INDEX
@@ -454,8 +495,9 @@ module v2_axi_top #(
     wire [7:0] stream_tokens = stream_scaled ? {5'd0, external_address[2:0]} + 8'd1 : cmd[119:112];
     wire [15:0] stream_step = cmd[127:112];
     // Inputs that lie behind each other on one side.
-    wire stream_twin = SIDES > 1 && lane_mode == 2'd3;
-    wire [7:0] stream_inputs = stream_twin ? stream_tokens >> 1 : stream_tokens;
+    wire stream_twin = SIDES > 1 && lane_mode == 3'd3;
+    wire stream_triple = SIDES > 2 && three;
+    wire [7:0] stream_inputs = stream_twin ? stream_tokens >> 1 : stream_triple ? (stream_tokens == 8'd6 ? 8'd2 : 8'd1) : stream_tokens;
     localparam integer WEIGHT_BYTES = WIDE_PORTS == 0 ? STREAM_BYTES : 32 * WIDE_PORTS;
     wire [31:0] stream_stride = stream_pick ? 32'(WEIGHT_BYTES / 4) : ({16'b0, stream_columns} + 32'd3) >> 2;
     wire [31:0] stream_row_beats = stream_pick ? 32'd144 : ({16'b0, stream_columns} + WEIGHT_BYTES - 1) / WEIGHT_BYTES;
@@ -466,17 +508,20 @@ module v2_axi_top #(
     // Results of a stream: counted in one cycle and added to its output in the next, so a
     // stream's checks take one cycle more than the others' (seq_settled, can_start).
     reg [31:0] stream_results;
+    // Legal stream_inputs never exceed STREAM_TOKENS, so the product takes only their bits.
+    localparam integer COUNT_LG = $clog2(STREAM_TOKENS + 1);
     wire [31:0] stream_out_end = {16'b0, stream_out} + stream_results;
     reg [31:0] stream_beats_r, stream_act_end_r, stream_out_end_r;
     reg [31:0] pick_end_r;                         // after the quick inputs of a pick
-    wire pick_legal = !stream_pick || (stream_rows <= 16'd4095 && stream_tokens <= 8'd2 && !stream_merge &&
+    wire pick_legal = !stream_pick || (stream_rows <= 16'd4095 && stream_tokens <= (SIDES > 2 ? 8'd3 : 8'd2) && !stream_merge &&
                                        stream_address % (2 * WEIGHT_BYTES) == 0 && pick_end_r <= LOCAL_WORDS &&
                                        (stream_out_end_r <= {16'b0, stream_columns} || {16'b0, stream_out} >= pick_end_r));
     always @(posedge clk) begin
         pick_end_r <= {16'b0, stream_columns} + {18'b0, stream_inputs, 6'b0};
         stream_beats_r <= stream_beats;
         stream_act_end_r <= stream_act_end;
-        stream_results <= stream_pick ? {24'b0, stream_tokens} : {24'b0, stream_merge ? 8'd1 : stream_inputs} * {16'b0, stream_rows};
+        stream_results <= stream_pick ? {24'b0, stream_tokens} :
+            {{(32-COUNT_LG){1'b0}}, stream_merge ? COUNT_LG'(1) : stream_inputs[COUNT_LG-1:0]} * {16'b0, stream_rows};
         stream_out_end_r <= stream_out_end;
     end
     wire [31:0] stream_step_end = {16'b0, stream_step} + {24'b0, stream_inputs};
@@ -486,6 +531,7 @@ module v2_axi_top #(
     wire stream_legal = (stream_scaled || (WIDE_PORTS == 0 && cmd[127:120] == 0)) && stream_rows != 0 &&
                         (stream_pick || stream_columns != 0 && stream_columns <= STREAM_MAX_COLUMNS) && pick_legal &&
                         stream_tokens != 0 && stream_tokens <= STREAM_TOKENS && !(stream_twin && stream_tokens[0]) &&
+                        !(stream_triple && stream_tokens != 8'd3 && stream_tokens != 8'd6) && !(stream_tokens > 8'd4 && !stream_merge) &&
                         !(stream_merge && stream_inputs != 8'd2) &&
                         stream_address % WEIGHT_BYTES == 0 &&
                         stream_act_end_r <= LOCAL_WORDS && stream_out_end_r <= LOCAL_WORDS &&
@@ -541,7 +587,13 @@ module v2_axi_top #(
                                     (!prefetch_pending || bypass_q)))
             $fatal(1, "command %h dispatched before the controller was ready", cmd);
 `endif
-    assign dispatch = command_valid && decoded;
+    // decoded implies command_valid: the port holds the command until command_ready (= decoded_port).
+    assign dispatch = decoded;
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && decoded && !command_valid)
+            $fatal(1, "a command left before it was taken");
+`endif
 
     // The narrow port is registered in both directions.
     wire [31:0] dma_araddr, dma_awaddr, dma_rdata, dma_wdata;
@@ -704,12 +756,14 @@ module v2_axi_top #(
                         cmd[102:72] != 0 && vector_count != 0 &&
                         vector_end <= LOCAL_WORDS && packed_end <= LOCAL_WORDS &&
                         (packed_end <= vector_input || vector_output >= vector_end);
-    wire argmax_legal = cmd[127:106] == 0 && cmd[23:16] == ARGMAX &&
+    wire argmax_two = SIDES > 2 && cmd[106];
+    wire [16:0] argmax_end = {1'b0, vector_output} + (argmax_two ? 17'd9 : 17'd1);
+    wire argmax_legal = cmd[127:107] == 0 && (cmd[106] == 0 || argmax_two && arg_offset == 0 && vector_count > 16'd1) && cmd[23:16] == ARGMAX &&
                         (arg_offset == 0 || arg_offset == next_offset[arg_slot]) &&
                         arg_offset <= 32'hffffffff - {16'b0, vector_count} &&
                         vector_count != 0 && vector_end <= LOCAL_WORDS &&
-                        vector_output < LOCAL_WORDS &&
-                        (vector_output < vector_input || vector_output >= vector_end);
+                        argmax_end <= LOCAL_WORDS &&
+                        (argmax_end <= {1'b0, vector_input} || vector_output >= vector_end);
 
     wire [7:0] transform_op = cmd[23:16];
     wire [15:0] auxiliary = cmd[87:72];
@@ -867,7 +921,8 @@ module v2_axi_top #(
     wire [15:0] scaled_read_c=scaled_c_addresses[15:0];
     wire [31:0] legacy_write_data;
     wire legacy_done, legacy_error, legacy_write_enable;
-    wire scaled_done, scaled_error, scaled_write_enable;
+    reg scaled_done, scaled_error;
+    wire scaled_write_enable;
     wire [15:0] transform_read_a = scaled_active ? scaled_read_a : legacy_read_a;
     wire [15:0] transform_read_b = scaled_active ? scaled_read_b : legacy_read_b;
     wire [15:0] transform_read_c = scaled_active ? scaled_read_c : legacy_read_c;
@@ -904,7 +959,7 @@ module v2_axi_top #(
     // SEQ_CFG:    [23:16] layer, [31:24] field, [95:32] value.
     // SEQ_ATTEND: [23:16] layer, [31:24] KV head, [47:32] query, [63:48] output,
     //             [79:64] exponential table, [103:80] positions so far,
-    //             [111:104] sequence ID.
+    //             [111:104] sequence ID, [114:112] queries less one, [119:116] heads less one.
     // SEQ_APPEND: [23:16] layer, [47:24] position, [63:48] key words,
     //             [79:64] value words (every KV head of the layer), [87:80] sequence ID.
     // With KV8 the engine's words are four packed bytes, and it delivers an entry a beat.
@@ -978,7 +1033,10 @@ module v2_axi_top #(
     end endgenerate
     assign seq_awaddr = seq_turned(seq_awaddr_plain);
     // Bits 114:112 encode the number of contiguous queries minus one.
-    wire [31:0] seq_width = (32'(cmd[114:112])+1)*HEAD_DIM;
+    // Bits 119:116 encode the number of heads minus one (ADR-0025); more than one needs KV8.
+    wire [3:0] seq_more = cmd[119:116];
+    reg [31:0] seq_width;                         // cmd is still for several cycles before a dispatch
+    always @(posedge clk) seq_width <= (32'(cmd[114:112])+1)*(32'(seq_more)+1)*HEAD_DIM;
     wire [31:0] seq_output_end = {16'b0, seq_output} + seq_width;
     // Append and attend legality takes one evaluation cycle more than the engine's
     // own (seq_settled): its answers are registered here, then combined.
@@ -993,17 +1051,19 @@ module v2_axi_top #(
         seq_kv_words_r <= seq_kv_words;
         seq_head_dim_r <= seq_head_dim;
     end
-    wire seq_attend_legal = seq_attend_ok_r && cmd[127:115] == 0 && (KV8 == 0 || cmd[114:113] == 0) &&
+    wire seq_attend_legal = seq_attend_ok_r && cmd[127:120] == 0 && cmd[115] == 0 && (KV8 == 0 || cmd[114:113] == 0) &&
         32'(seq_head_dim_r) == SEQ_DIM && seq_positions_r <= SCORE_WORDS &&
         seq_output_end <= LOCAL_WORDS &&
         legal_source(seq_query, seq_width, seq_output, seq_output_end) &&
-        legal_source(seq_table, KV8 != 0 ? {16'd0, seq_kv_words_r} + HEAD_DIM / 4 : 32'd4097, seq_output, seq_output_end);
+        legal_source(seq_table, KV8 != 0 ? {16'd0, seq_kv_words_r} + (32'(seq_more)+1) * (HEAD_DIM / 4) : 32'd4097, seq_output, seq_output_end);
     wire seq_append_legal = seq_append_ok_r && cmd[127:89] == 0 &&
         {16'b0, seq_key_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS &&
         {16'b0, seq_value_source} + {16'b0, seq_kv_words_r} <= LOCAL_WORDS;
     reg seq_go_attend, seq_go_append;
+    // The sides keep dispatch; the sequence engine takes its starts from decoded_seq.
     wire seq_attend_start = dispatch && seq_go_attend && seq_attend_ok_q;
-    wire seq_append_start = dispatch && seq_go_append && seq_append_ok_q;
+    wire seq_engine_attend_start = decoded_seq && seq_go_attend && seq_attend_ok_q;
+    wire seq_append_start = decoded_seq && seq_go_append && seq_append_ok_q;
     wire scaled_stalled;
     reg seq_attending, seq_engine_finished, seq_unit_finished, seq_failed;
 
@@ -1050,28 +1110,28 @@ module v2_axi_top #(
                        .LAYERS(SEQ_LAYERS), .MAX_HEAD_DIM(SEQ_DIM), .VLANES(SEQ_VLANES),
                        .ATT_LANES(ATT_LANES), .OUTSTANDING(SEQ_TURN ? 2 * STREAM_OUTSTANDING : STREAM_OUTSTANDING),
                        .LANES(HBM_LANES), .STRIPE_BYTES(SEQ_TURN ? 512 : LANE_STRIPE), .MAX_BURST(LANE_MAX_BURST),
-                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING), .READ_WORDS(SEQ_READ_WORDS), .SCRATCH_LATENCY(SCRATCH_LATENCY),
+                       .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING), .CHAINED(KV8), .OPEN_WRITES(KV8 != 0 ? 15 : 1), .READ_WORDS(SEQ_READ_WORDS), .SCRATCH_LATENCY(SCRATCH_LATENCY),
                        .WRITE_BURST_BYTES(WIDE_PORTS == 0 ? STREAM_BYTES : 512)) sequence_state (
         .clk(clk), .reset(reset),
-        .cfg_write(dispatch && seq_go_cfg && seq_cfg_ok_q), .cfg_layer(seq_cmd[23:16]),
+        .cfg_write(decoded_seq && seq_go_cfg && seq_cfg_ok_q), .cfg_layer(seq_cmd[23:16]),
         .cfg_field(seq_cmd[31:24]), .cfg_value(seq_cmd[95:32]), .cfg_legal(seq_cfg_legal),
         .cfg_settling(seq_cfg_settling),
-        .page_command(seq_cmd), .page_start(dispatch && seq_go_page && page_ok_q), .page_legal(page_legal),
+        .page_command(seq_cmd), .page_start(decoded_seq && seq_go_page && page_ok_q), .page_legal(page_legal),
         .query_sequence(seq_query_id_q),
         .query_layer(seq_cmd[23:16]), .query_head(seq_cmd[31:24]), .query_position(seq_position_q),
         .append_legal(seq_append_ok), .attend_legal(seq_attend_ok),
         .attend_positions(seq_positions), .layer_kv_words(seq_kv_words), .layer_head_dim(seq_head_dim),
-        .prefetch_start(dispatch && seq_go_hint && seq_hint_ok_q),
+        .prefetch_start(decoded_seq && seq_go_hint && seq_hint_ok_q),
         .prefetch_legal(hint_ok),
-        .invalidate_start(dispatch && opcode == DMA_STORE),
+        .invalidate_start(decoded_seq && opcode == DMA_STORE),
         .invalidate_address(external_address), .invalidate_words(word_count),
         .append_start(seq_append_start), .append_key_source(seq_cmd[63:48]),
-        .append_value_source(seq_cmd[79:64]), .attend_start(seq_attend_start),
+        .append_value_source(seq_cmd[79:64]), .attend_start(seq_engine_attend_start), .attend_more(seq_more),
         .state_legal(slot_ok), .state_words(slot_words),
-        .state_read_start(dispatch && seq_go_read && slot_transfer_q),
-        .state_write_start(dispatch && seq_go_write && slot_transfer_q),
-        .state_commit(dispatch && seq_go_commit && slot_control_q),
-        .state_rollback(dispatch && seq_go_rollback && slot_control_q),
+        .state_read_start(decoded_seq && seq_go_read && slot_transfer_q),
+        .state_write_start(decoded_seq && seq_go_write && slot_transfer_q),
+        .state_commit(decoded_seq && seq_go_commit && slot_control_q),
+        .state_rollback(decoded_seq && seq_go_rollback && slot_control_q),
         .state_in_valid(slot_age == SLOT_AGE), .state_in_data((32*SEQ_VLANES)'(slot_words_q)),
         .state_in_ready(slot_ready),
         .busy(seq_busy), .done(seq_done), .error(seq_error),
@@ -1127,20 +1187,26 @@ module v2_axi_top #(
     end endgenerate
 
     // ----- The compute units, once a side (ADR-0021) -----
-    // Mode 3 starts both in the same cycle; they finish in the same cycle unless one fails.
-    wire side_a_on = lane_mode != 2'd2, side_b_on = lane_mode[1];
+    // Modes 3, 5 and 6 start theirs in the same cycle; they finish in the same cycle unless one fails.
+    wire side_a_on = lane_mode != 3'd2 && lane_mode != 3'd4, side_b_on = lane_mode == 3'd2 || lane_mode == 3'd3 || three;
+    wire side_c_on = lane_mode == 3'd4 || three;
     wire side_a_done, side_a_error, side_a_ready, side_a_stalled;
     wire side_b_done, side_b_error, side_b_ready, side_b_stalled;
+    wire side_c_done, side_c_error, side_c_ready, side_c_stalled;
+    // Registered copies of reset for the sides: their fan-out is thousands of flops across
+    // dies. All three are one cycle late and stay in step.
+    (* keep = "true" *) reg side_a_reset;
+    always @(posedge clk) side_a_reset <= reset;
     wire attend_cancel = seq_attending && seq_done && seq_error;
     vector_side #(.HEAD_DIM(HEAD_DIM), .LANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .BATCHED(BATCHED),
                   .SCRATCH_LATENCY(SCRATCH_LATENCY), .STREAM_LANES(SEQ_VLANES)) side_a (
-        .clk(clk), .reset(reset), .transform_start(transform_start && is_scaled && side_a_on), .transform_pack(is_kv_pack),
+        .clk(clk), .reset(side_a_reset), .transform_start(transform_start && is_scaled && side_a_on), .transform_pack(is_kv_pack),
         .attend_start(seq_attend_start && side_a_on), .attend_command(is_seq_attend),
-        .skip_last(lane_mode == 2'd3), .cancel(attend_cancel), .operation(transform_op),
+        .skip_tail({three, three || lane_mode == 3'd3}), .cancel(attend_cancel), .operation(transform_op),
         .source(vector_input), .destination(vector_output), .auxiliary(auxiliary), .extra(extra),
         .count(vector_count), .table_base(exp_table),
         .query(seq_query), .context_base(seq_output), .attend_table(seq_table), .positions(seq_count_q),
-        .value_offset(seq_kv_words_r), .last_query(cmd[114:112]),
+        .value_offset(seq_kv_words_r), .last_query(cmd[114:112]), .more_heads(seq_more),
         .beat_valid(seq_att_valid && side_a_on), .beat(seq_att_data), .beat_ready(side_a_ready), .stalled(side_a_stalled),
         .done(side_a_done), .error(side_a_error),
         .read_a(scaled_a_addresses), .read_b(scaled_b_addresses), .read_c(scaled_c_addresses),
@@ -1151,18 +1217,19 @@ module v2_axi_top #(
     wire [15:0] second_write_address;
     wire [32*VECTOR_LANES-1:0] second_write_lanes;
     wire [VECTOR_LANES-1:0] second_write_mask;
-    wire [32*3*VECTOR_LANES-1:0] second_rdata;
     wire [16*VECTOR_LANES-1:0] second_a, second_b, second_c;
     generate if (SIDES > 1) begin : second_side
+        (* keep = "true" *) reg side_b_reset;
+        always @(posedge clk) side_b_reset <= reset;
         vector_side #(.HEAD_DIM(HEAD_DIM), .LANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .BATCHED(BATCHED),
                       .SCRATCH_LATENCY(SCRATCH_LATENCY), .STREAM_LANES(SEQ_VLANES), .TAG(1)) side_b (
-            .clk(clk), .reset(reset), .transform_start(transform_start && is_scaled && side_b_on), .transform_pack(is_kv_pack),
+            .clk(clk), .reset(side_b_reset), .transform_start(transform_start && is_scaled && side_b_on), .transform_pack(is_kv_pack),
             .attend_start(seq_attend_start && side_b_on), .attend_command(is_seq_attend),
-            .skip_last(1'b0), .cancel(attend_cancel), .operation(transform_op),
+            .skip_tail({1'b0, three}), .cancel(attend_cancel), .operation(transform_op),
             .source(vector_input), .destination(vector_output), .auxiliary(auxiliary), .extra(extra),
             .count(vector_count), .table_base(exp_table),
             .query(seq_query), .context_base(seq_output), .attend_table(seq_table), .positions(seq_count_q),
-            .value_offset(seq_kv_words_r), .last_query(cmd[114:112]),
+            .value_offset(seq_kv_words_r), .last_query(cmd[114:112]), .more_heads(seq_more),
             .beat_valid(seq_att_valid && side_b_on), .beat(seq_att_data), .beat_ready(side_b_ready), .stalled(side_b_stalled),
             .done(side_b_done), .error(side_b_error),
             .read_a(second_a), .read_b(second_b), .read_c(second_c),
@@ -1171,7 +1238,7 @@ module v2_axi_top #(
             .write_address(second_write_address), .write_data(second_write_lanes), .write_mask(second_write_mask));
 `ifndef SYNTHESIS
         always @(posedge clk)
-            if (!reset && lane_mode == 2'd3 && (side_a_ready != side_b_ready ||
+            if (!reset && (lane_mode == 3'd3 || three) && (side_a_ready != side_b_ready ||
                 (side_a_done != side_b_done && !side_a_error && !side_b_error)))
                 $fatal(1, "the two sides are out of step");
 `endif
@@ -1180,11 +1247,49 @@ module v2_axi_top #(
         assign {second_a, second_b, second_c} = '0;
         assign {second_write_enable, second_write_address, second_write_lanes, second_write_mask} = '0;
     end endgenerate
+    wire third_write_enable;
+    wire [15:0] third_write_address;
+    wire [32*VECTOR_LANES-1:0] third_write_lanes;
+    wire [VECTOR_LANES-1:0] third_write_mask;
+    wire [16*VECTOR_LANES-1:0] third_a, third_b, third_c;
+    generate if (SIDES > 2) begin : third_side
+        (* keep = "true" *) reg side_c_reset;
+        always @(posedge clk) side_c_reset <= reset;
+        vector_side #(.HEAD_DIM(HEAD_DIM), .LANES(VECTOR_LANES), .SCORE_WORDS(SCORE_WORDS), .KV8(KV8), .BATCHED(BATCHED),
+                      .SCRATCH_LATENCY(SCRATCH_LATENCY), .STREAM_LANES(SEQ_VLANES), .TAG(2)) side_c (
+            .clk(clk), .reset(side_c_reset), .transform_start(transform_start && is_scaled && side_c_on), .transform_pack(is_kv_pack),
+            .attend_start(seq_attend_start && side_c_on), .attend_command(is_seq_attend),
+            .skip_tail({lane_mode == 3'd6, 1'b0}), .cancel(attend_cancel), .operation(transform_op),
+            .source(vector_input), .destination(vector_output), .auxiliary(auxiliary), .extra(extra),
+            .count(vector_count), .table_base(exp_table),
+            .query(seq_query), .context_base(seq_output), .attend_table(seq_table), .positions(seq_count_q),
+            .value_offset(seq_kv_words_r), .last_query(cmd[114:112]), .more_heads(seq_more),
+            .beat_valid(seq_att_valid && side_c_on), .beat(seq_att_data), .beat_ready(side_c_ready), .stalled(side_c_stalled),
+            .done(side_c_done), .error(side_c_error),
+            .read_a(third_a), .read_b(third_b), .read_c(third_c),
+            .data_a(third_rdata[0 +: 32*VECTOR_LANES]), .data_b(third_rdata[32*VECTOR_LANES +: 32*VECTOR_LANES]),
+            .data_c(third_rdata[32*2*VECTOR_LANES +: 32*VECTOR_LANES]), .write_enable(third_write_enable),
+            .write_address(third_write_address), .write_data(third_write_lanes), .write_mask(third_write_mask));
+`ifndef SYNTHESIS
+        always @(posedge clk)
+            if (!reset && three && (side_a_ready != side_c_ready ||
+                (side_a_done != side_c_done && !side_a_error && !side_b_error && !side_c_error)))
+                $fatal(1, "the third side is out of step");
+`endif
+    end else begin : two_sides
+        assign {side_c_done, side_c_error, side_c_ready, side_c_stalled} = 4'd0;
+        assign {third_a, third_b, third_c} = '0;
+        assign {third_write_enable, third_write_address, third_write_lanes, third_write_mask} = '0;
+    end endgenerate
     // An error on one side ends the command at once, and the controller then stays halted.
-    assign scaled_done = side_a_done || side_b_done;
-    assign scaled_error = (side_a_done && side_a_error) || (side_b_done && side_b_error);
-    assign scaled_stalled = side_a_stalled || side_b_stalled;
-    assign attention_ready = side_a_on ? side_a_ready : side_b_ready;
+    // Registered: the sides are on another die. A side's done is a one-cycle pulse, and the
+    // controller waits in its wait state for it, so one cycle late is safe.
+    always @(posedge clk) begin
+        scaled_done <= !reset && (side_a_done || side_b_done || side_c_done);
+        scaled_error <= !reset && ((side_a_done && side_a_error) || (side_b_done && side_b_error) || (side_c_done && side_c_error));
+    end
+    assign scaled_stalled = side_a_stalled || side_b_stalled || side_c_stalled;
+    assign attention_ready = side_a_on ? side_a_ready : side_b_on ? side_b_ready : side_c_ready;
 
     // Weight streaming: wide reader -> stream_gemv lanes -> INT32 to scratch.
     wire stream_start = dispatch && is_stream && stream_ok_q;
@@ -1196,7 +1301,7 @@ module v2_axi_top #(
     wire [15:0] stream_write_address;
     wire [127:0] stream_write_data;
     wire [3:0] stream_write_mask;
-    wire stream_write_enable, stream_beat, stream_write_second, stream_write_both;
+    wire stream_write_enable, stream_beat, stream_write_second, stream_write_third, stream_write_both;
     reg stream_engine_finished, stream_reader_finished, stream_failed;
     wire stream_abort = stream_reader_done && stream_reader_error;
 
@@ -1235,7 +1340,9 @@ module v2_axi_top #(
         always @(posedge clk)
             if (reset) piece <= 0;
             else if (seq_wvalid && taken) piece <= last_piece ? '0 : piece + 1'b1;
-        axi_slices #(.W(LANE_LG+NW), .STAGES(2)) bus (.clk(clk), .reset(reset),
+        // One stage a die, and one more beside the lanes' ports. Data and address take the same
+        // stages, so they keep their order.
+        axi_slices #(.W(LANE_LG+NW), .STAGES(4)) bus (.clk(clk), .reset(reset),
             .s_valid(seq_wvalid), .s_ready(taken),
             .s_data({lane, seq_wlast && last_piece, seq_wstrb[piece*WRITE_BYTES +: WRITE_BYTES],
                      seq_wdata[piece*8*WRITE_BYTES +: 8*WRITE_BYTES]}),
@@ -1244,7 +1351,7 @@ module v2_axi_top #(
         localparam integer STRIPE_LG = $clog2(LANE_STRIPE);
         wire [ADDR_BITS-1:0] port_address = LANE_LOCAL_ADDRESSING != 0 && HBM_LANES > 1 ?
             ((seq_awaddr >> (STRIPE_LG + LANE_LG)) << STRIPE_LG) | (seq_awaddr & ADDR_BITS'(LANE_STRIPE - 1)) : seq_awaddr;
-        axi_slices #(.W(LANE_LG+AWW), .STAGES(2)) address_bus (.clk(clk), .reset(reset),
+        axi_slices #(.W(LANE_LG+AWW), .STAGES(4)) address_bus (.clk(clk), .reset(reset),
             .s_valid(seq_awvalid), .s_ready(seq_awready), .s_data({lane, port_address, seq_awlen, seq_awsize, seq_awburst}),
             .m_valid(cut_aw_valid), .m_ready(cut_aw_ready[cut_aw_lane]), .m_data({cut_aw_lane, cut_aw}));
     end else begin : no_cut
@@ -1305,7 +1412,7 @@ module v2_axi_top #(
     // Only an arbitration preference, so it can arrive a cycle late.
     reg [1:0] critical_q;
     always @(posedge clk) critical_q <= reset ? 2'b00 : {scaled_stalled, stream_engine_stalled};
-    hbm_lane_fabric #(.LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
+    hbm_lane_fabric #(.OPEN_WRITES(KV8 != 0 ? 15 : 1), .LANES(HBM_LANES), .DATA_BYTES(STREAM_BYTES), .ADDR_BITS(ADDR_BITS),
                       .STRIPE_BYTES(LANE_STRIPE), .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING),
                       .GRANTS((SEQ_TURN ? 8 : 4) * STREAM_OUTSTANDING)) lanes (
         .clk(clk), .reset(reset), .critical(critical_q),
@@ -1336,7 +1443,7 @@ module v2_axi_top #(
                              .LOCAL_ADDRESSING(LANE_LOCAL_ADDRESSING)) weight_reader (
             .clk(clk), .reset(reset),
             .request_valid(stream_start), .request_ready(stream_reader_ready),
-            .request_address({{(ADDR_BITS-32){1'b0}}, stream_address}), .request_beats(stream_beats_q),
+            .request_address({{(ADDR_BITS-32){1'b0}}, stream_address}), .request_last(1'b1), .request_beats(stream_beats_q),
             .out_valid(stream_out_valid), .out_ready(stream_out_ready), .out_data(stream_out_data),
             .done(stream_reader_done), .error(stream_reader_error),
             .m_axi_araddr(fab_araddr[0 +: HBM_LANES*ADDR_BITS]),
@@ -1365,6 +1472,7 @@ module v2_axi_top #(
         );
         assign stream_write_mask = 4'b0001;
         assign stream_write_second = 1'b0;
+        assign stream_write_third = 1'b0;
         assign stream_write_both = 1'b0;
         assign stream_write_data[127:32] = 96'd0;
         assign stream_beat = 1'b0;                 // counted at the lanes
@@ -1378,11 +1486,13 @@ module v2_axi_top #(
             .clk(clk), .reset(reset), .start(stream_start),
             .address({2'b00, stream_address[31:5]} >> $clog2(WIDE_PORTS)),
             .activation(stream_act), .output_base(stream_out), .rows(stream_rows), .columns(stream_columns),
-            .inputs(stream_tokens), .step_base(stream_step), .twin(stream_twin), .second(SIDES > 1 && lane_mode == 2'd2), .merge(stream_merge), .pick(stream_pick),
+            .inputs(stream_tokens), .step_base(stream_step), .twin(stream_twin), .second(SIDES > 1 && lane_mode == 3'd2),
+            .triple(stream_triple), .third(SIDES > 2 && lane_mode == 3'd4), .merge(stream_merge), .pick(stream_pick),
             .done(stream_engine_done), .error(stream_engine_error), .busy(stream_engine_busy),
             .stalled(stream_engine_stalled), .beat(stream_beat),
             .read_address(stream_read_addresses), .read_data(scaled_data_a_lanes[32*READ_LANES-1:0]),
-            .read_data_b(second_rdata[32*READ_LANES-1:0]), .write_second(stream_write_second), .write_both(stream_write_both),
+            .read_data_b(second_rdata[32*READ_LANES-1:0]), .read_data_c(third_rdata[32*READ_LANES-1:0]),
+            .write_second(stream_write_second), .write_third(stream_write_third), .write_both(stream_write_both),
             .write_enable(stream_write_enable), .write_address(stream_write_address),
             .write_mask(stream_write_mask), .write_data(stream_write_data),
             .araddr(wide_araddr), .arlen(wide_arlen), .arvalid(wide_arvalid), .arready(wide_arready),
@@ -1468,9 +1578,17 @@ module v2_axi_top #(
             state_beats_now = state_beats_now + {7'd0, fab_rvalid[HBM_LANES + beat_lane]};
         end
     end
+    // Registered once: these come from far away. Each is counted one cycle late; a snapshot
+    // runs only after the commands that caused them, so the values it reads do not change.
+    reg ev_scaled_stalled, ev_seq_write, ev_m_axi_write;
+    always @(posedge clk) begin
+        ev_scaled_stalled <= !reset && scaled_stalled;
+        ev_seq_write <= !reset && seq_wvalid && seq_wready;
+        ev_m_axi_write <= !reset && m_axi_wvalid && m_axi_wready;
+    end
     wire [COUNTERS-1:0] counter_event = {
-        scaled_stalled,                                           // 14 attention waits on the KV stream
-        seq_wvalid && seq_wready,                                 // 13 sequence-state write beats
+        ev_scaled_stalled,                                        // 14 attention waits on the KV stream
+        ev_seq_write,                                             // 13 sequence-state write beats
         state_beats_now != 0,                                     // 12 sequence-state read beats (by lane count)
         dispatch && opcode == CONFIG_UPDATE,                      // 11 configuration commands
         state == IDLE && !command_valid && !halted,               // 10 waiting on host
@@ -1479,7 +1597,7 @@ module v2_axi_top #(
         matrix_state,                                             // 7  matrix (GEMV/GEMM/stream)
         stream_engine_stalled,                                    // 6  stream starved for weights
         weight_beats_now != 0,                                    // 5  wide weight beats (by lane count)
-        m_axi_wvalid && m_axi_wready,                             // 4  narrow write beats
+        ev_m_axi_write,                                           // 4  narrow write beats
         m_axi_rvalid && m_axi_rready,                             // 3  narrow read beats
         finished && finished_ready,                               // 2  completed commands
         state != IDLE || prefetch_pending,                        // 1  busy
@@ -1578,7 +1696,7 @@ module v2_axi_top #(
             cwa[legacy_write_address[BANK_BITS-1:0]] = legacy_write_address;
             cwd[legacy_write_address[BANK_BITS-1:0]] = legacy_write_data;
         end
-        if (stream_write_enable && (lane_mode != 2'd2 || stream_write_both) && !stream_write_second)
+        if (stream_write_enable && (side_a_on || stream_write_both) && !stream_write_second && !stream_write_third)
             for (wl = 0; wl < 4; wl = wl + 1)
                 if (stream_write_mask[wl]) begin
                     write_word = stream_write_address + 16'(wl);
@@ -1597,18 +1715,30 @@ module v2_axi_top #(
     wire [BANK_BITS-1:0] dma_bank = dma_local[BANK_BITS-1:0];
     // Any compute write holds the DMA back, whichever bank it goes to: the exact bank
     // would tie the DMA's handshake to the write steering above.
-    // A background load may run under a vector command of side B alone (mode 2).
-    reg second_we_q;
+    // A background load may run under a vector command of side B or C alone.
     reg [15:0] second_wa_q;
     reg [VECTOR_LANES-1:0] second_wm_q;
     reg [32*VECTOR_LANES-1:0] second_wd_q;
     always @(posedge clk) begin
-        second_we_q <= !reset && scaled_active && second_write_enable;
         second_wa_q <= second_write_address;
         second_wm_q <= second_write_mask;
         second_wd_q <= second_write_lanes;
     end
-    assign dma_write_ok = !scaled_we_q && !second_we_q && !slot_we_q && !stream_write_enable && fw_valid == 0 &&
+    reg [15:0] third_wa_q;
+    reg [VECTOR_LANES-1:0] third_wm_q;
+    reg [32*VECTOR_LANES-1:0] third_wd_q;
+    always @(posedge clk) begin
+        third_wa_q <= third_write_address;
+        third_wm_q <= third_write_mask;
+        third_wd_q <= third_write_lanes;
+    end
+    // The same signals as second_we_q and third_we_q, which sit beside sides B and C's memories,
+    // kept here for the DMA's handshake.
+    (* keep = "true" *) reg second_we_hold;
+    always @(posedge clk) second_we_hold <= !reset && scaled_active && second_write_enable;
+    (* keep = "true" *) reg third_we_hold;
+    always @(posedge clk) third_we_hold <= !reset && scaled_active && third_write_enable;
+    assign dma_write_ok = !scaled_we_q && !second_we_hold && !third_we_hold && !slot_we_q && !stream_write_enable && fw_valid == 0 &&
                           !(!scaled_active && legacy_write_enable);
     reg [SCRATCH_BANKS-1:0] bwe;
     reg [15:0] bwa [0:SCRATCH_BANKS-1];
@@ -1619,7 +1749,7 @@ module v2_axi_top #(
             bwa[wb] = cwa[wb];
             bwd[wb] = cwd[wb];
         end
-        if (local_write && lane_mode != 2'd2) begin
+        if (local_write && side_a_on) begin
             bwe[dma_bank] = 1'b1;
             bwa[dma_bank] = dma_local;
             bwd[dma_bank] = local_write_data;
@@ -1664,6 +1794,17 @@ module v2_axi_top #(
         assign scratch_raddr[16*(VECTOR_LANES + gl) +: 16] = scaled_b_addresses[16*gl +: 16];
         assign scratch_raddr[16*(2*VECTOR_LANES+gl) +: 16]=scaled_c_addresses[16*gl +: 16];
     end endgenerate
+    // The same without side A's own units, for the memories of sides B and C: their dies are far from side A.
+    wire [16*VECTOR_LANES-1:0] shared_raddr;
+    assign shared_raddr[0 +: 16] = state == STREAM_WAIT ? stream_read_address : state == VECTOR_ARGMAX ? arg_address :
+        state == DMA_WAIT ? dma_read_local : state == SLOT_WRITE ? slot_cursor :
+        state == SEQ_WAIT ? seq_scratch_address[15:0] : gather_index_address;
+    generate for (gl = 1; gl < VECTOR_LANES; gl = gl + 1) begin : shared_lanes
+        assign shared_raddr[16*gl +: 16] = state == SLOT_WRITE ? slot_cursor + gl :
+            state == VECTOR_ARGMAX ? arg_address + 16'(gl) :
+            SEQ_READ_WORDS > 1 && state == SEQ_WAIT ? seq_scratch_address[16*(gl % SEQ_READ_WORDS) +: 16] :
+                                                      stream_read_addresses[16*(gl % READ_LANES) +: 16];
+    end endgenerate
 
     scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
                   .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1), .ULTRA(SCRATCH_ULTRA),
@@ -1672,25 +1813,31 @@ module v2_axi_top #(
         .read_address(scratch_raddr), .read_data(scratch_rdata));
 
     generate if (SIDES > 1) begin : second_scratch
+        reg second_we_q;                           // side B's vector write, one cycle late
+        always @(posedge clk) second_we_q <= !reset && scaled_active && second_write_enable;
         wire [SCRATCH_BANKS-1:0] second_we;
         wire [16*SCRATCH_BANKS-1:0] second_wa;
         wire [32*SCRATCH_BANKS-1:0] second_wd;
-        wire copy = lane_mode == 2'd0;             // side B follows side A
+        wire copy = lane_mode == 3'd0;             // side B follows side A
         side_writes #(.LANES(VECTOR_LANES), .BANKS(SCRATCH_BANKS)) writes (
             .clk(clk), .reset(reset),
             .vector_enable(copy ? scaled_we_q : second_we_q),
             .vector_address(copy ? scaled_wa_q : second_wa_q),
             .vector_mask(copy ? scaled_wm_q : second_wm_q),
             .vector_data(copy ? scaled_wd_q : second_wd_q),
-            .stream_enable(stream_write_enable && (stream_write_both || (lane_mode == 2'd3 ? stream_write_second : lane_mode != 2'd1))),
+            .stream_enable(stream_write_enable && (stream_write_both || copy || lane_mode == 3'd2 || stream_write_second)),
             .stream_address(stream_write_address), .stream_mask(stream_write_mask), .stream_data(stream_write_data),
             .word_enable(fw_valid[0]), .word_address(fw_addr[0]), .word_data(fw_data[0]),
-            .dma_enable(local_write && lane_mode != 2'd1), .dma_address(dma_local), .dma_data(local_write_data),
+            .dma_enable(local_write && lane_mode != 3'd1 && lane_mode != 3'd4), .dma_address(dma_local), .dma_data(local_write_data),
             .bank_enable(second_we), .bank_address(second_wa), .bank_data(second_wd));
         // The controller's readers present the same address on both sides.
-        wire units = state == TRANSFORMER_WAIT || state == SEQ_ATTEND_WAIT;
+        // Registered: a side's start passes through its own registers, so in the first
+        // cycle of a wait state it has no read to present (see vector_side, kv8_unit,
+        // v2_scaled_ops). The one-cycle-late select changes nothing it consumes.
+        (* keep = "true" *) reg units;
+        always @(posedge clk) units <= state == TRANSFORMER_WAIT || state == SEQ_ATTEND_WAIT;
         wire [16*RPORTS-1:0] second_raddr;
-        assign second_raddr[0 +: 16*VECTOR_LANES] = units ? second_a : scratch_raddr[0 +: 16*VECTOR_LANES];
+        assign second_raddr[0 +: 16*VECTOR_LANES] = units ? second_a : shared_raddr;
         assign second_raddr[16*VECTOR_LANES +: 16*VECTOR_LANES] = second_b;
         assign second_raddr[16*2*VECTOR_LANES +: 16*VECTOR_LANES] = second_c;
         scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
@@ -1700,6 +1847,40 @@ module v2_axi_top #(
             .read_address(second_raddr), .read_data(second_rdata));
     end else begin : one_scratch
         assign second_rdata = '0;
+    end endgenerate
+    generate if (SIDES > 2) begin : third_scratch
+        reg third_we_q;                            // side C's vector write, one cycle late
+        always @(posedge clk) third_we_q <= !reset && scaled_active && third_write_enable;
+        wire [SCRATCH_BANKS-1:0] third_we;
+        wire [16*SCRATCH_BANKS-1:0] third_wa;
+        wire [32*SCRATCH_BANKS-1:0] third_wd;
+        wire copy = lane_mode == 3'd0;             // side C follows side A
+        side_writes #(.LANES(VECTOR_LANES), .BANKS(SCRATCH_BANKS)) writes (
+            .clk(clk), .reset(reset),
+            .vector_enable(copy ? scaled_we_q : third_we_q),
+            .vector_address(copy ? scaled_wa_q : third_wa_q),
+            .vector_mask(copy ? scaled_wm_q : third_wm_q),
+            .vector_data(copy ? scaled_wd_q : third_wd_q),
+            .stream_enable(stream_write_enable && (stream_write_both || copy || lane_mode == 3'd4 || stream_write_third)),
+            .stream_address(stream_write_address), .stream_mask(stream_write_mask), .stream_data(stream_write_data),
+            .word_enable(fw_valid[0]), .word_address(fw_addr[0]), .word_data(fw_data[0]),
+            .dma_enable(local_write && lane_mode != 3'd1 && lane_mode != 3'd2), .dma_address(dma_local), .dma_data(local_write_data),
+            .bank_enable(third_we), .bank_address(third_wa), .bank_data(third_wd));
+        (* keep = "true" *) reg units;
+        always @(posedge clk) units <= state == TRANSFORMER_WAIT || state == SEQ_ATTEND_WAIT;
+        wire [16*RPORTS-1:0] third_raddr;
+        assign third_raddr[0 +: 16*VECTOR_LANES] = units ? third_a : shared_raddr;
+        assign third_raddr[16*VECTOR_LANES +: 16*VECTOR_LANES] = third_b;
+        assign third_raddr[16*2*VECTOR_LANES +: 16*VECTOR_LANES] = third_c;
+        // Side B's 160 UltraRAMs leave half of its die's. Side C's would fill all of them, and block RAM alone (640) is
+        // more than the die has: half of the ten copies in each.
+        scratch_mem #(.WORDS(LOCAL_WORDS), .BANKS(SCRATCH_BANKS), .RPORTS(RPORTS),
+                      .SYNC_READ(SCRATCH_SYNC), .WRITE_STAGE(1), .ULTRA(SCRATCH_ULTRA),
+                      .SHARE(SCRATCH_SHARE), .COPIES(READ_LANES), .PIPE(SCRATCH_PIPE), .BLOCK_COPIES(READ_LANES > 4 ? 5 : 0)) scratch_ram (
+            .clk(clk), .write_enable(third_we), .write_address(third_wa), .write_data(third_wd),
+            .read_address(third_raddr), .read_data(third_rdata));
+    end else begin : two_scratches
+        assign third_rdata = '0;
     end endgenerate
 
     generate if (LEGACY_OPS != 0) begin : legacy_mirror
@@ -1756,6 +1937,8 @@ module v2_axi_top #(
             state <= IDLE;
             halted <= 0;
             lane_mode <= 0;
+            arg_top <= 0;
+            top_writing <= 0;
             slot_cursor <= 0;
             active_lanes <= LANES;
             active_columns <= 8'd1;
@@ -1929,6 +2112,7 @@ module v2_axi_top #(
                                     tile_offset <= arg_offset;
                                     tile_slot <= arg_slot;
                                     arg_issued <= 0;
+                                    arg_top <= argmax_two;
                                     state <= VECTOR_ARGMAX;
                                 end else begin
                                     requant_multiplier <= cmd[102:72];
@@ -1980,8 +2164,8 @@ module v2_axi_top #(
                         end
                         SYNC: finish_command(cmd[127:16] != 0);
                         LANE_MODE: begin
-                            if (SIDES > 1 && cmd[127:18] == 0) begin
-                                lane_mode <= cmd[17:16];
+                            if (SIDES > 1 && cmd[127:19] == 0 && cmd[18:16] < (SIDES > 2 ? 3'd7 : 3'd4)) begin
+                                lane_mode <= cmd[18:16];
                                 finish_command(1'b0);
                             end else
                                 finish_command(1'b1);
@@ -2040,7 +2224,21 @@ module v2_axi_top #(
                 VECTOR_ARGMAX: begin
                     if ({1'b0, row} + 17'(READ_LANES) >= {1'b0, rows}) arg_issued <= 1;
                     else row <= row + 16'(READ_LANES);
-                    if (arg_done) begin
+                    if (top_done) begin
+                        top_writing <= 1;
+                        top_word <= 0;
+                    end
+                    if (top_writing) begin
+                        fw_valid[0] <= 1'b1;
+                        fw_addr[0] <= output_base + 16'(top_word);
+                        fw_data[0] <= top_results[top_word];
+                        top_word <= top_word + 1'b1;
+                        if (top_word == 4'd8) begin
+                            top_writing <= 0;
+                            finish_command(1'b0);
+                        end
+                    end
+                    if (arg_done && !arg_top) begin
                         best_value[tile_slot] <= run_value;
                         best_index[tile_slot] <= run_index;
                         fw_valid[0] <= 1'b1;

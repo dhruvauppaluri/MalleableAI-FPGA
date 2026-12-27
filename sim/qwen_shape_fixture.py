@@ -9,7 +9,7 @@ from tests.test_fabric_decode import _spec, synthetic_weights
 
 
 def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_bytes=32, compact=False,
-             packed=False, weight_correction=True, pass_inputs=None, sides=1, batched=False):
+             packed=False, weight_correction=True, pass_inputs=None, sides=1, batched=False, joined=False, capture=True, spans=False):
     if large_vocab:
         spec = _spec(d_model=4, head_dim=8, n_heads=2, vocab=large_vocab, seq=5)
         prompt = [large_vocab - 1, 1, 2, 3]
@@ -34,7 +34,7 @@ def generate(prefix, large_vocab, corrected=False, pair_queries=True, stream_byt
     if packed:
         byte_cache(spec, weights, prompt, 1)
     make_fixture(prefix, spec, weights, prompt, 1, stream_bytes=stream_bytes, seq_engine=True,
-                 pass_inputs=pass_inputs, sides=sides, batched=batched)
+                 pass_inputs=pass_inputs, sides=sides, batched=batched, joined=joined, spans=spans, capture_intermediates=capture)
 
 
 if __name__ == '__main__':
@@ -47,9 +47,12 @@ if __name__ == '__main__':
     parser.add_argument('--compact-tied', action='store_true')
     parser.add_argument('--byte-cache', action='store_true')
     parser.add_argument('--plain-weights', action='store_true', help='no weight correction (ADR-0020)')
-    parser.add_argument('--pass-inputs', type=int, choices=(2, 4))
+    parser.add_argument('--pass-inputs', type=int, choices=(2, 4, 6))
     parser.add_argument('--batched', action='store_true')
-    parser.add_argument('--sides', type=int, choices=(1, 2), default=1)
+    parser.add_argument('--joined', action='store_true', help='one pass for matrices with the same input')
+    parser.add_argument('--spans', action='store_true', help='one attend for all heads (ADR-0025)')
+    parser.add_argument('--timing', action='store_true', help='check tokens and caches only: the commands of a product step')
+    parser.add_argument('--sides', type=int, choices=(1, 2, 3), default=1)
     args = parser.parse_args()
     generate(args.prefix, args.large_vocab, args.corrected, not args.single_query, args.stream_bytes, args.compact_tied,
-             args.byte_cache, not args.plain_weights, args.pass_inputs, args.sides, args.batched)
+             args.byte_cache, not args.plain_weights, args.pass_inputs, args.sides, args.batched, args.joined, not args.timing, args.spans)

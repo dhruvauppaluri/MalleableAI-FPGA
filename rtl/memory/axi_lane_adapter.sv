@@ -129,16 +129,19 @@ module axi_lane_adapter #(
     // ----- Read: pack narrow beats into wide beats -----
     // Each narrow beat goes straight to its place in the output register, which is valid
     // for the cycle after the last one: no second copy of the wide beat.
+    // The data bits load whenever m_rready is high, not only on a valid narrow beat, so
+    // the enable does not depend on m_rvalid. This is safe because m_rready is high only
+    // when s_rvalid is low or s_rready is high (the held wide beat is being taken this
+    // cycle), and the part written is `part`, which is not yet part of any valid beat:
+    // a real narrow beat overwrites it before its wide beat can become valid.
     reg [PB-1:0] part;                             // narrow beats held of the next wide beat
     reg [8:0] wide_done;                           // wide beats delivered of the head burst
     assign m_rready = !s_rvalid || s_rready;
     wire narrow_beat = m_rvalid && m_rready;
     wire wide_beat = narrow_beat && part == LAST_PART;
     always @(posedge clk) begin
-        if (narrow_beat) begin
-            s_rdata[part*8*NARROW_BYTES +: 8*NARROW_BYTES] <= m_rdata;
-            s_rresp <= part == 0 ? m_rresp : s_rresp | m_rresp;
-        end
+        if (m_rready) s_rdata[part*8*NARROW_BYTES +: 8*NARROW_BYTES] <= m_rdata;
+        if (narrow_beat) s_rresp <= part == 0 ? m_rresp : s_rresp | m_rresp;
         if (wide_beat) s_rlast <= wide_done + 1'b1 == wide_q[q_head];
         if (reset) begin
             part <= 0;

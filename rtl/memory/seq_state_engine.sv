@@ -49,6 +49,8 @@ module seq_state_engine #(
     parameter integer STRIPE_BYTES = 4096,
     parameter integer MAX_BURST = 128,
     parameter integer LOCAL_ADDRESSING = 0,
+    parameter integer OPEN_WRITES = 1,             // bursts an append may have without a response, at most 15 (ADR-0026)
+    parameter integer CHAINED = 0,                 // attends of whole-beat entries read ahead, any number of heads (ADR-0025)
     // Appends: scratch words read at once (for entries aligned to as many), and
     // write bursts, which end at a multiple of WRITE_BURST_BYTES.
     parameter integer READ_WORDS = 1,
@@ -88,6 +90,7 @@ module seq_state_engine #(
     input wire [15:0] append_key_source,
     input wire [15:0] append_value_source,
     input wire attend_start,
+    input wire [3:0] attend_more,                 // heads after query_head in the same attend
     // STATE slots.
     output wire [POS_BITS-1:0] state_words,
     output wire state_legal,                      // query_layer is a usable STATE layer
@@ -430,7 +433,11 @@ module seq_state_engine #(
         (!l_window || query_position-l_positions>=l_published || {1'b0,l_published} - {1'b0,query_position-l_positions} <= l_ring);
     assign append_legal = can_append && l_layer_ok && !l_state && (l_window ? {1'b0, l_capacity} <= l_ring :
                                                     query_position < l_capacity);
-    assign attend_legal = can_read && l_layer_ok && !l_state && query_head < l_heads && query_position != 0 &&
+    reg l_whole;                                  // every entry is whole beats
+    always @(posedge clk) l_whole <= CHAINED != 0 && head_dim[ql][WORD_SEL-1:0] == 0 &&
+        {key_base[ql][SIZE-1:0], value_base[ql][SIZE-1:0], head_stride[ql][SIZE-1:0]} == 0 && (query_position >> 13) == 0;
+    assign attend_legal = can_read && l_layer_ok && !l_state && 9'(query_head) + 9'(attend_more) < 9'(l_heads) && query_position != 0 &&
+                          (attend_more == 0 || (l_whole && query_sequence == 0)) &&
                           (l_window ? {1'b0, l_capacity} <= l_ring : query_position <= l_capacity);
     assign layer_kv_words = q_layer_ok ? {8'd0, kv_heads[ql]} * {7'd0, head_dim[ql]} : 16'd0;
     assign layer_head_dim = q_layer_ok ? head_dim[ql] : 9'd0;
@@ -506,7 +513,9 @@ module seq_state_engine #(
     reg [ADDR_BITS-1:0] beat_address, last_beat_address;
     // The next entry's words are read while the last burst's response is due.
     // Its address stays on the bus until then: the lane fabric routes B by it.
-    reg response_due, write_failed;
+    reg [3:0] responses_due;                      // bursts not yet answered
+    wire response_due = responses_due != 0;
+    reg write_failed;
     localparam integer BURST_BEATS = WRITE_BURST_BYTES / DATA_BYTES;
     localparam integer BURST_BITS = BURST_BEATS > 1 ? $clog2(BURST_BEATS) : 1;
     wire [BURST_BITS-1:0] beats_after = BURST_BEATS > 1 ?
@@ -530,6 +539,11 @@ module seq_state_engine #(
     reg length_we, copy_we;
     reg [31:0] copy_row;
     reg [POS_BITS-1:0] copy_length;
+    reg [SID-1:0] copy_parent;
+    // Page commands 26 and 27 clear a history's lengths or borrowed span one cycle
+    // after they start, so the clear enables come from registers, not from the command.
+    reg clear_lengths, clear_borrowed;
+    reg [SID-1:0] clear_sid;
     reg [31:0] length_row;
     reg [POS_BITS-1:0] length_value;
     always @(posedge clk) length_row<=active_row;
@@ -627,6 +641,7 @@ module seq_state_engine #(
     assign m_axi_awburst = 2'b01;
     assign m_axi_wlast = burst_after == 0;
     assign m_axi_bready = response_due || state == W_B;
+    wire burst_sent = state == A_W && burst_after == 0 && (!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready);
 
     // Beat data and strobes for the beat at beat_address.
     reg [8*DATA_BYTES-1:0] beat_data;
@@ -650,6 +665,16 @@ module seq_state_engine #(
     reg [POS_BITS-1:0] fill_count, fill_rest, fill_slot;
     reg [ADDR_BITS-1:0] seg_address [0:3];
     reg [31:0] seg_words [0:3];
+    // Chained attends: the entries are whole beats, so all segments of all heads are one stream for
+    // the gearbox, and each request goes out as soon as the reader has planned the one before.
+    // Fewer than 8,192 entries a head keep the length to one small product.
+    reg whole, chain_started;
+    reg [3:0] heads_left;
+    reg [POS_BITS+16:0] chain_entries;
+    reg [31:0] chain_words;                       // settled before the first request
+    wire chained = CHAINED != 0 && whole && !paged;
+    always @(posedge clk) if (state == IDLE) whole <= CHAINED != 0 && head_dim[ql][WORD_SEL-1:0] == 0 &&
+        {key_base[ql][SIZE-1:0], value_base[ql][SIZE-1:0], head_stride[ql][SIZE-1:0]} == 0 && (query_position >> 13) == 0;
     // The attended span, taken from the settled query with the start.
     reg [POS_BITS-1:0] att_count, att_first;
 `ifndef SYNTHESIS
@@ -720,27 +745,38 @@ module seq_state_engine #(
     reg [31:0] gear_take;
     reg [8*DATA_BYTES-1:0] align_data;
     reg [WORD_SEL:0] align_count;                 // 0: empty
-    // A two-entry slice after the gearbox: att_ready stops at its flags instead of
-    // steering every gearbox word.
-    reg [32*ATT_LANES-1:0] out_words, spare_words;
-    reg out_full, spare_full;
-    wire gear_pop = gear_count >= ATT_LANES && !spare_full;
+    // A two-entry ping-pong slice after the gearbox. att_ready moves only the head
+    // and tail pointers; the data enables depend on local used flags, not on the
+    // far-away att_ready, so no 1024-bit clock enable is driven from it.
+    reg [32*ATT_LANES-1:0] out_data [0:1];
+    reg [1:0] out_used;
+    (* max_fanout = 256 *) reg out_head;
+    reg out_tail;
+    wire [32*ATT_LANES-1:0] out_front = out_head ? out_data[1] : out_data[0];
+    wire gear_pop = gear_count >= ATT_LANES && !(&out_used);
     wire out_taken = att_valid && att_ready;
-    wire out_open = out_taken || !out_full;
-    wire out_drained = !spare_full && !out_full;
+    wire out_drained = out_used == 2'b00;
     reg [32*ATT_LANES-1:0] gear_words;
     integer gw;
     always @* for (gw = 0; gw < ATT_LANES; gw = gw + 1) gear_words[32*gw +: 32] = gear[GP'(gear_read + GP'(gw))];
+    // A free entry loads every cycle; junk in it is harmless until it is pushed.
     always @(posedge clk) begin
-        if (out_open) out_words <= spare_full ? spare_words : gear_words;
-        if (!spare_full) spare_words <= gear_words;
+        if (!out_used[0]) out_data[0] <= gear_words;
+        if (!out_used[1]) out_data[1] <= gear_words;
         if (reset || state == IDLE) begin
-            out_full <= 0;
-            spare_full <= 0;
-        end else if (out_open) begin
-            out_full <= spare_full || gear_pop;
-            spare_full <= 0;
-        end else if (gear_pop) spare_full <= 1;
+            out_used <= 2'b00;
+            out_head <= 0;
+            out_tail <= 0;
+        end else begin
+            if (gear_pop) begin
+                out_used[out_tail] <= 1'b1;
+                out_tail <= ~out_tail;
+            end
+            if (out_taken) begin
+                out_used[out_head] <= 1'b0;
+                out_head <= ~out_head;
+            end
+        end
     end
     // Store complete beats. Replay them through the same gearbox while
     // the striped reader is fetching the rest of the first K segment.
@@ -801,12 +837,18 @@ module seq_state_engine #(
     reg request_settled, hit_q;
     reg [ADDR_BITS-1:0] request_address_q;
     reg [31:0] request_beats_q;
-    wire hit = prefix_valid && segment == 0 && prefix_base == seg_address[0] &&
+    wire hit = prefix_valid && !chain_started && segment == 0 && prefix_base == seg_address[0] &&
                seg_words[0] > prefix_size * BW;
-    wire issue_request = request_settled && state == S_ISSUE && reader_ready && !take_some;
+    wire head_end = segment == 2'd3 || (segment == 2'd2 && seg_words[3] == 0);
+    reg request_last_q;
+    wire issue_request = request_settled && state == S_ISSUE && reader_ready &&
+                         (chained ? !reader_done : !take_some);
     always @(posedge clk) begin
         request_settled <= !reset && state == S_ISSUE && filled && seg_words[segment] != 0 && !issue_request;
         hit_q <= hit;
+        request_last_q <= !chained || (heads_left == 0 && head_end);
+        chain_entries <= (POS_BITS+17)'(17'(att_count[POS_BITS > 13 ? 12 : POS_BITS-1:0]) * 17'(5'(heads_left) + 5'd1));
+        if (!chain_started) chain_words <= 32'(26'(chain_entries[16:0]) * 26'(active_dim)) << 1;
         request_address_q <= hit ? prefix_end[ADDR_BITS-1:0] : request_address;
         request_beats_q <= hit ? request_beats - {28'd0,prefix_size} : request_beats;
     end
@@ -826,6 +868,7 @@ module seq_state_engine #(
                          .LOCAL_ADDRESSING(LOCAL_ADDRESSING)) reader (
         .clk(clk), .reset(reset),
         .request_valid(issue_request || state == COPY_ISSUE || state == P_ISSUE), .request_ready(reader_ready),
+        .request_last(state == COPY_ISSUE || state == P_ISSUE || request_last_q),
         .request_address(state == COPY_ISSUE ? copy_address : state == P_ISSUE ? prefix_base : request_address_q),
         .request_beats(state == COPY_ISSUE ? 32'd1 : state == P_ISSUE ? {28'd0,prefix_size} :
                        request_beats_q),
@@ -837,11 +880,11 @@ module seq_state_engine #(
         .m_axi_rvalid(m_axi_rvalid), .m_axi_rready(m_axi_rready)
     );
 
-    assign att_valid = out_full && state != IDLE;
+    assign att_valid = |out_used && state != IDLE;
     genvar ga;
     generate for (ga = 0; ga < VLANES; ga = ga + 1) begin : att_out
         if (ga < ATT_LANES) begin : used
-            assign att_data[32*ga +: 32] = out_words[32*ga +: 32];
+            assign att_data[32*ga +: 32] = out_front[32*ga +: 32];
         end else begin : unused
             assign att_data[32*ga +: 32] = 32'd0;
         end
@@ -1034,6 +1077,8 @@ module seq_state_engine #(
         if (reset) begin
             copy_we<=0;
             length_we<=0;
+            clear_lengths<=0;
+            clear_borrowed<=0;
             for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
                 pending[clear_layer]<=0;
             for (clear_layer=0;clear_layer<HISTORIES;clear_layer=clear_layer+1)
@@ -1091,19 +1136,19 @@ module seq_state_engine #(
             gear_skip <= 0;
             gear_take <= 0; take_some <= 0;
             segment <= 0;
+            chain_started <= 0;
+            heads_left <= 0;
             filled <= 0;
             filling <= 0;
-            response_due <= 0;
+            responses_due <= 0;
             write_failed <= 0;
             burst_length <= 0;
             burst_after <= 0;
         end else begin
             done <= 0;
             if (state == IDLE) write_failed <= 0;
-            if (response_due && m_axi_bvalid) begin
-                response_due <= 0;
-                if (m_axi_bresp != 2'b00) write_failed <= 1;
-            end
+            responses_due <= responses_due + 4'(burst_sent) - 4'(response_due && m_axi_bvalid);
+            if (response_due && m_axi_bvalid && m_axi_bresp != 2'b00) write_failed <= 1;
             if (page_start || cfg_write || state_write_start ||
                 (invalidate_start && invalidate_address < prefix_end && store_end > prefix_base) ||
                 ((state == A_BEAT || state == A_NEXT) && beat_address >= prefix_base && beat_address < prefix_end))
@@ -1133,11 +1178,24 @@ module seq_state_engine #(
 
             length_we<=0;
             if (length_we) lengths[length_row]<=length_value;
-            // The same for SEQ_COPY, from registers of its own.
+            // The same for SEQ_COPY, from registers of its own. Its borrowed span and
+            // parent are written here too, so they change in the same cycle as lengths.
             copy_we<=0;
             copy_row<=dst_row;
             copy_length<=copy_count;
-            if (copy_we) lengths[copy_row]<=copy_length;
+            copy_parent<=query_id;
+            if (copy_we) begin
+                lengths[copy_row]<=copy_length;
+                borrowed[copy_row]<=copy_length;
+                parent_id[copy_row]<=copy_parent;
+            end
+            clear_lengths<=0;
+            clear_borrowed<=0;
+            clear_sid<=SID'(page_command[23:16]-1'b1);
+            if (clear_lengths) for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                lengths[clear_sid*LAYERS+clear_layer]<=0;
+            if (clear_borrowed) for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
+                borrowed[clear_sid*LAYERS+clear_layer]<=0;
 
             // Gearbox runs whenever a stream is active.
             if (gear_pop) gear_read <= gear_read + GP'(ATT_LANES);
@@ -1164,6 +1222,8 @@ module seq_state_engine #(
             case (state)
                 IDLE: begin
                     paged<=0;
+                    chain_started<=0;
+                    heads_left<=0;
                     staging<=0;
                     publishing<=0;
                     copying<=0;
@@ -1195,8 +1255,6 @@ module seq_state_engine #(
                         state<=COPY_ISSUE;
                     end else if (page_start && copy_op) begin
                         copy_we<=1;
-                        borrowed[dst_row]<=copy_count;
-                        parent_id[dst_row]<=query_id;
                         done<=1;
                         error<=0;
                     end else if (page_start && tail_op) begin
@@ -1220,12 +1278,8 @@ module seq_state_engine #(
                             state<=A_READ;
                         end
                     end else if (page_start) begin
-                        if (page_command[7:0]==27)
-                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
-                                borrowed[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
-                        if (page_command[7:0]==26)
-                            for (clear_layer=0;clear_layer<LAYERS;clear_layer=clear_layer+1)
-                                lengths[SID'(page_command[23:16]-1'b1)*LAYERS+clear_layer]<=0;
+                        if (page_command[7:0]==27) clear_borrowed<=1;
+                        if (page_command[7:0]==26) clear_lengths<=1;
                         state<=TABLE_WAIT;
                         error<=0;
                         busy<=1;
@@ -1302,6 +1356,7 @@ module seq_state_engine #(
                         value_pass<=0;
                         layer <= ql;
                         head <= query_head;
+                        heads_left <= attend_more;
                         position <= query_position;
                         segment <= 0;
                         busy <= 1;
@@ -1357,8 +1412,8 @@ module seq_state_engine #(
                     last_beat_address <= append_last & ~{{(ADDR_BITS-SIZE){1'b0}}, {SIZE{1'b1}}};
                     state <= A_BEAT;
                 end
-                // First beat of a burst, once the previous one is answered.
-                A_BEAT: if (!response_due) begin
+                // First beat of a burst, once fewer than OPEN_WRITES are unanswered; a failure waits for all.
+                A_BEAT: if (write_failed ? !response_due : 32'(responses_due) < OPEN_WRITES) begin
                     if (write_failed) begin
                         error <= 1;
                         done <= 1;
@@ -1397,8 +1452,7 @@ module seq_state_engine #(
                             beat_line <= beat_line + 1'b1;
                             state <= A_NEXT;
                         end
-                    end else if ((!m_axi_awvalid || m_axi_awready) && (!m_axi_wvalid || m_axi_wready)) begin
-                        response_due <= 1;
+                    end else if (burst_sent) begin
                         read_issue <= 0;
                         read_capture <= 0;
                         if (beat_address != last_beat_address) begin
@@ -1455,7 +1509,19 @@ module seq_state_engine #(
                     end
                 end
                 S_ISSUE: begin
-                    if (!filled && !filling && !fill_settled) begin
+                    if (chained && reader_done) begin
+                        // Only a failure ends the stream before its last request.
+                        error <= 1;
+                        done <= 1;
+                        busy <= 0;
+                        gear_count <= 0;
+                        gear_low <= 1;
+                        gear_read <= 0;
+                        gear_write <= 0;
+                        align_count <= 0;
+                        gear_take <= 0; take_some <= 0;
+                        state <= IDLE;
+                    end else if (!filled && !filling && !fill_settled) begin
                         // The fill terms are being registered.
                     end else if (!filled && !filling && paged && past_committed_q) begin
                         tail_index<=3'(page_cursor-committed_end);
@@ -1494,15 +1560,27 @@ module seq_state_engine #(
                             state <= S_DRAIN;
                         else
                             segment <= segment + 1'b1;
+                    end else if (issue_request && chain_started) begin
+                        if (request_last_q) state <= S_RUN;
                     end else if (issue_request) begin
                         replay <= hit_q ? prefix_size : 0;
                         replaying <= hit_q && prefix_size != 0;
                         replay_index <= 0;
                         if (hit_q) prefix_valid <= 0;
                         gear_skip <= seg_address[segment][SIZE-1:2];
-                        gear_take <= seg_words[segment]; take_some <= 1;
-                        beat_kept <= keep_of(seg_words[segment], seg_address[segment][SIZE-1:2]);
-                        state <= S_RUN;
+                        gear_take <= chained ? chain_words : seg_words[segment]; take_some <= 1;
+                        beat_kept <= keep_of(chained ? chain_words : seg_words[segment], seg_address[segment][SIZE-1:2]);
+                        chain_started <= chained;
+                        if (request_last_q) state <= S_RUN;
+                    end
+                    // The next segment, or the first one of the next head.
+                    if (issue_request && !request_last_q) begin
+                        if (head_end) begin
+                            head <= head + 1'b1;
+                            heads_left <= heads_left - 1'b1;
+                            segment <= 0;
+                            filled <= 0;
+                        end else segment <= segment + 1'b1;
                     end
                 end
                 S_RUN: begin
@@ -1518,6 +1596,8 @@ module seq_state_engine #(
                             align_count <= 0;
                             gear_take <= 0; take_some <= 0;
                             state <= IDLE;
+                        end else if (chained) begin
+                            state <= S_DRAIN;
                         end else if (paged) begin
                             filled<=0;
                             if (run_more) begin
@@ -1656,4 +1736,9 @@ module seq_state_engine #(
             endcase
         end
     end
+`ifndef SYNTHESIS
+    always @(posedge clk)
+        if (!reset && issue_request && chained && !chain_started && chain_words !== 32'(att_count) * (32'(heads_left) + 1) * dim32 * 2)
+            $fatal(1, "chained attend starts before its length is known");
+`endif
 endmodule

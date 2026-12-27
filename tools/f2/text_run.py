@@ -94,7 +94,7 @@ def program(args):
     turns, kinds = turns_of(text, len(prompt), count, json.loads(args.guesses.read_text())[args.policy] if args.guesses else None)
     built = compile_scaled_decoder(spec, weights, [prompt], [steps], FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
                                    telemetry=True, stream_bytes=1024, seq_engine=True, capture_logits=False, turns=turns,
-                                   pass_inputs=args.pass_inputs, sides=args.sides, batched=args.batched)
+                                   pass_inputs=args.pass_inputs, sides=args.sides, batched=args.batched, joined=args.spans, spans=args.spans)
     first = len(prompt) - 1 if args.head_basis else 0          # a two-stage head picks nothing for earlier prompt positions
     expected = {f't{i}.token': (token,) for i, token in enumerate(picked) if i >= first}
     for layer, entries in enumerate(data['cache']):
@@ -109,7 +109,7 @@ def program(args):
     if built.observations.keys() != expected.keys():
         raise SystemExit('the program does not report every token and cache')
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds, version=5 if args.head_basis else interface(args),
+        pickle.dump(dict(program=built, expected=expected, stream_bytes=1024, prompt=prompt, decode_steps=steps, turns=turns, kinds=kinds, version=6 if args.spans else 5 if args.head_basis else interface(args),
                          source=f'Qwen3 checkpoint, {args.reference.stem}, {args.policy or "no guesses"}'), file, protocol=5)
     print(args.output, 'tokens', steps, 'decode steps', len(kinds), 'right', kinds.count(2), 'wrong', kinds.count(1))
 
@@ -132,6 +132,7 @@ def main():
     second.add_argument('--pass-inputs', type=int, choices=(2, 4))
     second.add_argument('--sides', type=int, choices=(1, 2), default=1)
     second.add_argument('--batched', action='store_true')
+    second.add_argument('--spans', action='store_true', help='joined passes and one attend for all heads (ADR-0025), needs interface 6')
     for each in (first, second):
         each.add_argument('output', type=Path)
         each.add_argument('--checkpoint', type=Path, required=True)

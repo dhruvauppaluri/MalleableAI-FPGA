@@ -32,6 +32,23 @@ class LiveSteps:
     spare: int                                     # word address of the record a guess of len(words) names
 
 
+@dataclass(frozen=True)
+class TripleSteps:
+    """Decode steps of three positions to choose from while the program runs (ADR-0027).
+
+    `outcome` holds the token of every lane, then (guess, second choice, lead) of every lane, then
+    (guess after the guess, unused, unused) of every lane.
+    """
+    starts: dict                                   # commands by (lane to go on from, source of lane B, source of lane C)
+    steps: dict                                    # commands by (position, 'chain' or 'fork', fill the slot before)
+    outcome: int
+    words: tuple
+    lead: int                                      # look ahead when the guess leads the second choice by this much
+    records: int
+    record_words: int
+    spare: int                                     # two records, which guesses 'copy' and 'copy2' name
+
+
 def rope_coefficients(position, theta, head_dim=4):
     """Pack adjacent Q15 coefficient pairs for one attention head."""
     words = []
