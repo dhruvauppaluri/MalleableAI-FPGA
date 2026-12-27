@@ -33,5 +33,5 @@ Limits of this comparison:
 
 ## PyTorch
 
-`tools/gpu/decode_speed.py` on 14 of the card's texts: 168.4 tokens/s in 16 bits, 108.1 in 32 ([pytorch.json](pytorch.json)). llama.cpp is faster, so it
+`tools/gpu/decode_speed.py` on the card's 42 texts: 168.4 tokens/s in 16 bits, 108.1 in 32 ([pytorch.json](pytorch.json)). llama.cpp is faster, so it
 is the comparison above. The entries under `equal` in that file are estimates for other memory rates, not measured speeds.
