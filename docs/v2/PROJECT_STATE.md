@@ -6,6 +6,9 @@
 eight usual texts, from 540.8 with two lanes, and 578.0 on twelve new prompts, from 514.2. Without guesses the same texts run at 348.0 and 357.8.
 Every token equals plain greedy decoding. The image meets 250 MHz with 0.000 ns to spare and uses 75% of the DSPs.
 
+For comparison, an NVIDIA RTX 5070 Ti Laptop GPU writes [469 tokens/s without guessing](evidence/gpu-5070ti-20261226/README.md) (8 bits, llama.cpp): the card with
+its guessers is 1.42 times that on the usual texts and 1.23 times on the new prompts, and 0.74 times without guesses. Guessing on the GPU has not been measured.
+
 ## 2026-12-24 · 492 tokens/s with the final guesser, 1.30 times on prompts it never saw
 
 [The final guesser](evidence/final-guesser-20261224/README.md), trained on more kinds of text and nine languages, on the same
