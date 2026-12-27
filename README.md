@@ -33,11 +33,11 @@ Tokens/s, 160 generated tokens a text, three runs, host round trips included. Th
 
 ## Against a GPU
 
-Guessing is part of this design, so it counts here. With it, the card writes **1.42×** as many tokens/s as a GeForce RTX 5070 Ti
+Guessing is part of this design, so it counts here. With it, the card writes **1.42×** as many tokens/s as an NVIDIA GeForce RTX 5070 Ti
 Laptop on the usual texts, and **1.23×** as many on the new prompts. The GPU has about 2.6 times the memory bandwidth
 this design uses.
 
-![Tokens per second: laptop GPU without guessing 469; this chip without guessing 348, with guessing 578 on twelve new prompts and 667 on eight familiar texts](docs/images/gpu.png)
+![Tokens per second: NVIDIA RTX 5070 Ti Laptop without guessing 469; this chip without guessing 348, with guessing 578 on twelve new prompts and 667 on eight familiar texts](docs/images/gpu.png)
 
 The GPU ran the same model in 8 bits with llama.cpp and **without guessing** (256 tokens, median of 20 runs). A GPU can guess too, and
 that has not been measured. With guessing off on both, the GPU is faster, 469 to 348.
