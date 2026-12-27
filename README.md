@@ -8,6 +8,11 @@ UltraScale+ VU47P with HBM), at 250 MHz.
 **Qwen3-0.6B writes 667 tokens/s on the card, for one user, with every token equal to plain
 greedy decoding.**
 
+[See the chip work, step by step](https://dhruvauppaluri.github.io/project-malleable-fpga-ai.html) on the project page, or
+[watch a replay of recorded runs](https://dhruvauppaluri.github.io/malleable-live.html).
+
+![Tokens per second for six versions of the design on the same eight texts: 107, 135, 248, 492, 541 and 667](docs/images/progress.png)
+
 ## Results, measured on the card
 
 | Texts | No guessing | Two lanes | Three lanes | Gain over no guessing |
@@ -26,10 +31,23 @@ Tokens/s, 160 generated tokens a text, three runs, host round trips included. Th
   first token after 50 ms, a 243-token prompt after 217 ms.
 - **The guesses never change the text.** They only decide how many tokens a step gives.
 
+## Against a GPU
+
+Guessing is part of this design, so it counts here. With it, the card writes **1.42×** as many tokens/s as a GeForce RTX 5070 Ti
+Laptop on the usual texts, and **1.23×** as many on the new prompts. The GPU has about 2.6 times the memory bandwidth
+this design uses.
+
+![Tokens per second: laptop GPU without guessing 469; this chip without guessing 348, with guessing 578 on twelve new prompts and 667 on eight familiar texts](docs/images/gpu.png)
+
+The GPU ran the same model in 8 bits with llama.cpp and **without guessing** (256 tokens, median of 20 runs). A GPU can guess too, and
+that has not been measured. With guessing off on both, the GPU is faster, 469 to 348.
+
 ## How it works
 
 Generating text one token at a time is limited by memory traffic more than by arithmetic: every new
 token rereads all of the model's weights. So the design tries to get more than one token from each reading.
+
+![The weights are read once into the matrix engine, which feeds three lanes: the last token, the first guess, and the guess after it or a second try. Two guessers on the same engine prepare the next guesses.](docs/images/three-lanes.png)
 
 1. **One reading of the weights, three positions.** The weights stream from 32 HBM ports into a wide matrix
    engine. Three lanes use the same stream: one computes the next token, the others check guesses
@@ -69,8 +87,7 @@ With good, bad and random guesses, 615 runs gave 98,889 tokens, every one correc
 ## Limits
 
 - **One model, one user, greedy decoding.**
-- **A laptop GPU is faster without guessing.** A GeForce RTX 5070 Ti Laptop runs the same model in 8 bits (llama.cpp) at 469
-  tokens/s, with 2.6 times the memory bandwidth this design uses. The card does 348 without guessing and 667 with it. Guessing on the GPU has not been measured.
+- **Without guessing, a laptop GPU is faster**, and guessing on a GPU has not been measured ([above](#against-a-gpu)).
 - **The number format costs some accuracy.** It picks the same next token as the floating-point model for 94.0% of
   test positions. Guessing adds no error to that. The two-stage head picked another token than the full head in 2 of about 4,800.
 - **Long prompts start slowly**, about 0.9 ms a token, because prompts are read three tokens at a time.
