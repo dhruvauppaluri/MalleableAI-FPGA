@@ -40,7 +40,7 @@ this design uses.
 ![Tokens per second: NVIDIA RTX 5070 Ti Laptop without guessing 469; this chip without guessing 348, with guessing 578 on twelve new prompts and 667 on eight familiar texts](docs/images/gpu.png)
 
 The GPU ran the same model in 8 bits with llama.cpp and **without guessing** (256 tokens, median of 20 runs). A GPU can guess too, and
-that has not been measured. With guessing off on both, the GPU is faster, 469 to 348.
+that has not been measured. With guessing off on both, the GPU is faster, 469 to 348 ([details](docs/v2/evidence/gpu-5070ti-20261226/README.md)).
 
 ## How it works
 

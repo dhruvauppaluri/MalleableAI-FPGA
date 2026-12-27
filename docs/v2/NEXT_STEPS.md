@@ -1,4 +1,7 @@
-# V2 next steps · 2026-12-22
+# V2 next steps · 2026-12-27
+
+**Now:** 667.5 tokens/s on the usual texts and 578.0 on new prompts, measured on the card ([state](PROJECT_STATE.md)). The next levers are better guessers, which need no
+new image, and measuring a GPU that also guesses. The sections below are in the order they were written.
 
 ## Agreed order (owner, 2026-12-22)
 
