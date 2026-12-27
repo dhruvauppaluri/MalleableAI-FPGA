@@ -5,24 +5,27 @@ compiler that turns a Llama-style decoder into a stream of hardware commands, an
 guesses its own next word. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
 UltraScale+ VU47P with HBM), at 250 MHz.
 
-**Qwen3-0.6B writes 492 tokens/s on the card, for one user, with every token equal to plain
+**Qwen3-0.6B writes 541 tokens/s on the card, for one user, with every token equal to plain
 greedy decoding.**
 
 ## Results, measured on the card
 
 | Texts | No guessing | With the guesser and copied guesses | Gain |
 | --- | ---: | ---: | ---: |
-| 8 texts of the usual kinds | 325.7 | **491.9** | 1.51× |
-| 10 other kinds (maths, German, SQL, letters, ...) | 334.6 | **446.3** | 1.33× |
-| 12 new prompts, fixed before the final training and run once | 334.7 | **435.9** | 1.30× |
+| 8 texts of the usual kinds | 348.0 | **540.8** | 1.55× |
+| 10 other kinds (maths, German, SQL, letters, ...) | 358.8 | **515.8** | 1.44× |
+| 12 new prompts, never used to train or to choose anything | 357.8 | **514.2** | 1.44× |
 
 Tokens/s, 160 generated tokens a text, three runs, host round trips included. The
-[full results](docs/v2/evidence/final-guesser-20261224/README.md) list every text.
+[full results](docs/v2/evidence/heads-together-20261226/README.md) list every text.
+
+The hardware changes behind these numbers are described in [ADR-0025](docs/adr/0025-heads-in-one-attend.md) and
+[ADR-0026](docs/adr/0026-writes-in-flight.md). Their code is not on `main` yet: `main` is the version before, at 491.9 tokens/s.
 
 - **The first version on this card gave [18 to 24 tokens/s](docs/v2/evidence/f2-card-20261223/README.md)**, on a shorter
   test. The steps since then are listed below.
-- **Steady.** A step takes 3.3 ms and 99% of them finish within 3.7 ms. A 56-token prompt gets its
-  first token after 76 ms, a 243-token prompt after 352 ms.
+- **Steady.** A step takes 3.0 ms and 99% of them finish within 3.4 ms. A 56-token prompt gets its
+  first token after 69 ms, a 243-token prompt after 318 ms.
 - **The guesses never change the text.** They only decide how many tokens a step gives.
 
 ## How it works
@@ -48,27 +51,30 @@ token rereads all of the model's weights. So the design tries to get more than o
 | and batched commands | 279.0 |
 | and the two-stage head | 325.8 |
 | and the first guesser with copied guesses | 485.3 |
-| [and the final guesser](docs/v2/evidence/final-guesser-20261224/README.md) | **491.9** |
+| [and the guesser trained further](docs/v2/evidence/final-guesser-20261224/README.md) | 491.9 |
+| [and all attention heads in one command, cache writes in flight, more guesser training](docs/v2/evidence/heads-together-20261226/README.md) | **540.8** |
 
 ## Stress test
 
 | Guesses, eight mixed texts | Tokens/s |
 | --- | ---: |
-| Always right (the ceiling of this design, not a real speed) | 598.5 |
-| The guesser on the chip, with copied guesses | 474.7 |
-| Always wrong | 296.2 |
+| Always right (the ceiling of this design, not a real speed) | 654.6 |
+| The guesser on the chip, with copied guesses | 526.2 |
+| Always wrong | 323.6 |
 
-With good, bad and random guesses, 1,434 runs gave 230,069 tokens, every one correct, and the speed of a text moved by at
-most 0.16% over 15 minutes ([details](docs/v2/evidence/final-guesser-20261224/README.md#stress-test)).
+With good, bad and random guesses, 1,100 runs gave 176,353 tokens, every one correct
+([details](docs/v2/evidence/heads-together-20261226/README.md#stress-test)).
 
 ## Limits
 
-- **One model, one user, greedy decoding.** Nothing here has been compared with a GPU running the same model.
+- **One model, one user, greedy decoding.**
+- **A laptop GPU is faster without guessing.** A GeForce RTX 5070 Ti Laptop runs the same model in 8 bits (llama.cpp) at 469
+  tokens/s, with 2.6 times the memory bandwidth this design uses. The card does 348 without guessing and 541 with it. Guessing on the GPU has not been measured.
 - **The number format costs some accuracy.** It picks the same next token as the floating-point model for 94.0% of
   test positions. Guessing adds no error to that. The two-stage head picked another token than the full head in 2 of about 4,800.
-- **Long prompts start slowly**, about 1.4 ms a token, because prompts are read two tokens at a time.
-- **The gain depends on the text.** Over the 30 texts it ranges from 1.20× to 1.72×.
-- The guesser is from one training run. Power has not been measured.
+- **Long prompts start slowly**, about 1.3 ms a token, because prompts are read two tokens at a time.
+- **The gain depends on the text.** Over the 42 texts it ranges from 1.25× to 1.83×.
+- The guesser is from one line of training runs. Power has not been measured.
 
 The design went through one major rewrite. Version 1 compiled four separate hardware
 "personalities" around a vendored OpenTPU core. Version 2 replaced them with one

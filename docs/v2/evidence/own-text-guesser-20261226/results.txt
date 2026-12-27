@@ -1,0 +1,180 @@
+go w2 PASS on F2 card: ref-go, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 23 copied; step 819758 cycles, 443.2 tokens/s
+go w2 alone PASS on F2 card: ref-go, 160 tokens equal over 3 runs, 117 steps, 43 guesses right, 0 copied; step 814235 cycles, 420.3 tokens/s
+go s1 PASS on F2 card: ref-go, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 22 copied; step 819921 cycles, 451.4 tokens/s
+go s1 alone PASS on F2 card: ref-go, 160 tokens equal over 3 runs, 114 steps, 46 guesses right, 0 copied; step 818863 cycles, 429.2 tokens/s
+go p1 decode tokens/s [336.2, 336.2, 336.2] turn ms by kind (plain, wrong, right) [2.974, 0.0, 0.0]
+french w2 PASS on F2 card: ref-french, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 39 copied; step 840662 cycles, 473.2 tokens/s
+french w2 alone PASS on F2 card: ref-french, 160 tokens equal over 3 runs, 121 steps, 39 guesses right, 0 copied; step 815973 cycles, 404.6 tokens/s
+french s1 PASS on F2 card: ref-french, 160 tokens equal over 3 runs, 96 steps, 64 guesses right, 22 copied; step 825666 cycles, 506.4 tokens/s
+french s1 alone PASS on F2 card: ref-french, 160 tokens equal over 3 runs, 115 steps, 45 guesses right, 0 copied; step 820596 cycles, 427.5 tokens/s
+french p1 decode tokens/s [334.3, 334.3, 334.3] turn ms by kind (plain, wrong, right) [2.992, 0.0, 0.0]
+refund w2 PASS on F2 card: ref-refund, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 9 copied; step 816816 cycles, 442.3 tokens/s
+refund w2 alone PASS on F2 card: ref-refund, 160 tokens equal over 3 runs, 115 steps, 45 guesses right, 0 copied; step 813188 cycles, 426.0 tokens/s
+refund s1 PASS on F2 card: ref-refund, 160 tokens equal over 3 runs, 99 steps, 62 guesses right, 6 copied; step 819012 cycles, 493.6 tokens/s
+refund s1 alone PASS on F2 card: ref-refund, 160 tokens equal over 3 runs, 100 steps, 61 guesses right, 0 copied; step 814484 cycles, 492.1 tokens/s
+refund p1 decode tokens/s [333.4, 333.4, 333.4] turn ms by kind (plain, wrong, right) [2.999, 0.0, 0.0]
+geometry w2 PASS on F2 card: ref-geometry, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 17 copied; step 823135 cycles, 482.5 tokens/s
+geometry w2 alone PASS on F2 card: ref-geometry, 160 tokens equal over 3 runs, 104 steps, 56 guesses right, 0 copied; step 815308 cycles, 473.0 tokens/s
+geometry s1 PASS on F2 card: ref-geometry, 160 tokens equal over 3 runs, 98 steps, 63 guesses right, 7 copied; step 828823 cycles, 497.9 tokens/s
+geometry s1 alone PASS on F2 card: ref-geometry, 160 tokens equal over 3 runs, 98 steps, 63 guesses right, 0 copied; step 815624 cycles, 505.1 tokens/s
+geometry p1 decode tokens/s [333.3, 333.3, 333.3] turn ms by kind (plain, wrong, right) [3.001, 0.0, 0.0]
+extract w2 PASS on F2 card: ref-extract, 160 tokens equal over 3 runs, 109 steps, 51 guesses right, 29 copied; step 844250 cycles, 437.9 tokens/s
+extract w2 alone PASS on F2 card: ref-extract, 160 tokens equal over 3 runs, 125 steps, 35 guesses right, 0 copied; step 841908 cycles, 383.6 tokens/s
+extract s1 PASS on F2 card: ref-extract, 160 tokens equal over 3 runs, 102 steps, 58 guesses right, 21 copied; step 850524 cycles, 466.4 tokens/s
+extract s1 alone PASS on F2 card: ref-extract, 160 tokens equal over 3 runs, 116 steps, 44 guesses right, 0 copied; step 842184 cycles, 414.0 tokens/s
+extract p1 decode tokens/s [327.4, 327.5, 327.4] turn ms by kind (plain, wrong, right) [3.054, 0.0, 0.0]
+chat5 w2 PASS on F2 card: ref-chat5, 160 tokens equal over 3 runs, 110 steps, 51 guesses right, 11 copied; step 855940 cycles, 428.9 tokens/s
+chat5 w2 alone PASS on F2 card: ref-chat5, 160 tokens equal over 3 runs, 112 steps, 49 guesses right, 0 copied; step 845394 cycles, 425.0 tokens/s
+chat5 s1 PASS on F2 card: ref-chat5, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 4 copied; step 853718 cycles, 437.2 tokens/s
+chat5 s1 alone PASS on F2 card: ref-chat5, 160 tokens equal over 3 runs, 106 steps, 55 guesses right, 0 copied; step 846014 cycles, 449.4 tokens/s
+chat5 p1 decode tokens/s [320.7, 320.7, 320.7] turn ms by kind (plain, wrong, right) [3.118, 0.0, 0.0]
+fable w2 PASS on F2 card: ref-fable, 160 tokens equal over 3 runs, 115 steps, 45 guesses right, 12 copied; step 813252 cycles, 427.4 tokens/s
+fable w2 alone PASS on F2 card: ref-fable, 160 tokens equal over 3 runs, 113 steps, 47 guesses right, 0 copied; step 805691 cycles, 439.0 tokens/s
+fable s1 PASS on F2 card: ref-fable, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 12 copied; step 812674 cycles, 447.0 tokens/s
+fable s1 alone PASS on F2 card: ref-fable, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 805028 cycles, 447.0 tokens/s
+fable p1 decode tokens/s [337.7, 337.7, 337.7] turn ms by kind (plain, wrong, right) [2.961, 0.0, 0.0]
+economics w2 PASS on F2 card: ref-economics, 160 tokens equal over 3 runs, 116 steps, 45 guesses right, 7 copied; step 812072 cycles, 426.3 tokens/s
+economics w2 alone PASS on F2 card: ref-economics, 160 tokens equal over 3 runs, 119 steps, 42 guesses right, 0 copied; step 804431 cycles, 419.3 tokens/s
+economics s1 PASS on F2 card: ref-economics, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 6 copied; step 811816 cycles, 458.0 tokens/s
+economics s1 alone PASS on F2 card: ref-economics, 160 tokens equal over 3 runs, 110 steps, 51 guesses right, 0 copied; step 803757 cycles, 454.0 tokens/s
+economics p1 decode tokens/s [337.7, 337.7, 337.7] turn ms by kind (plain, wrong, right) [2.961, 0.0, 0.0]
+regexbug w2 PASS on F2 card: ref-regexbug, 160 tokens equal over 3 runs, 106 steps, 54 guesses right, 11 copied; step 821875 cycles, 457.4 tokens/s
+regexbug w2 alone PASS on F2 card: ref-regexbug, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 0 copied; step 813146 cycles, 455.3 tokens/s
+regexbug s1 PASS on F2 card: ref-regexbug, 160 tokens equal over 3 runs, 103 steps, 57 guesses right, 12 copied; step 821791 cycles, 472.7 tokens/s
+regexbug s1 alone PASS on F2 card: ref-regexbug, 160 tokens equal over 3 runs, 103 steps, 57 guesses right, 0 copied; step 813485 cycles, 477.6 tokens/s
+regexbug p1 decode tokens/s [334.0, 334.0, 334.0] turn ms by kind (plain, wrong, right) [2.994, 0.0, 0.0]
+japanese w2 PASS on F2 card: ref-japanese, 160 tokens equal over 3 runs, 114 steps, 46 guesses right, 36 copied; step 821798 cycles, 429.4 tokens/s
+japanese w2 alone PASS on F2 card: ref-japanese, 160 tokens equal over 3 runs, 131 steps, 29 guesses right, 0 copied; step 803745 cycles, 379.6 tokens/s
+japanese s1 PASS on F2 card: ref-japanese, 160 tokens equal over 3 runs, 109 steps, 51 guesses right, 33 copied; step 814472 cycles, 451.6 tokens/s
+japanese s1 alone PASS on F2 card: ref-japanese, 160 tokens equal over 3 runs, 121 steps, 39 guesses right, 0 copied; step 805723 cycles, 411.5 tokens/s
+japanese p1 decode tokens/s [337.4, 337.5, 337.5] turn ms by kind (plain, wrong, right) [2.963, 0.0, 0.0]
+interview w2 PASS on F2 card: ref-interview, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 2 copied; step 815560 cycles, 437.9 tokens/s
+interview w2 alone PASS on F2 card: ref-interview, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 810188 cycles, 445.5 tokens/s
+interview s1 PASS on F2 card: ref-interview, 160 tokens equal over 3 runs, 103 steps, 57 guesses right, 2 copied; step 814609 cycles, 476.5 tokens/s
+interview s1 alone PASS on F2 card: ref-interview, 160 tokens equal over 3 runs, 102 steps, 58 guesses right, 0 copied; step 808236 cycles, 485.6 tokens/s
+interview p1 decode tokens/s [336.4, 336.4, 336.4] turn ms by kind (plain, wrong, right) [2.973, 0.0, 0.0]
+logic w2 PASS on F2 card: ref-logic, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 29 copied; step 815306 cycles, 455.4 tokens/s
+logic w2 alone PASS on F2 card: ref-logic, 160 tokens equal over 3 runs, 115 steps, 45 guesses right, 0 copied; step 812629 cycles, 427.4 tokens/s
+logic s1 PASS on F2 card: ref-logic, 160 tokens equal over 3 runs, 101 steps, 60 guesses right, 20 copied; step 817306 cycles, 486.8 tokens/s
+logic s1 alone PASS on F2 card: ref-logic, 160 tokens equal over 3 runs, 106 steps, 54 guesses right, 0 copied; step 812704 cycles, 464.4 tokens/s
+logic p1 decode tokens/s [334.9, 334.9, 334.9] turn ms by kind (plain, wrong, right) [2.986, 0.0, 0.0]
+physics w2 PASS on F2 card: physics, 160 tokens equal over 3 runs, 102 steps, 58 guesses right, 4 copied; step 833453 cycles, 478.2 tokens/s
+physics w2 alone PASS on F2 card: physics, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 0 copied; step 815536 cycles, 488.0 tokens/s
+physics s1 PASS on F2 card: physics, 160 tokens equal over 3 runs, 96 steps, 65 guesses right, 2 copied; step 821674 cycles, 511.2 tokens/s
+physics s1 alone PASS on F2 card: physics, 160 tokens equal over 3 runs, 96 steps, 65 guesses right, 0 copied; step 812978 cycles, 516.7 tokens/s
+cplusplus w2 PASS on F2 card: cplusplus, 160 tokens equal over 3 runs, 118 steps, 42 guesses right, 5 copied; step 815529 cycles, 415.1 tokens/s
+cplusplus w2 alone PASS on F2 card: cplusplus, 160 tokens equal over 3 runs, 116 steps, 44 guesses right, 0 copied; step 810209 cycles, 425.0 tokens/s
+cplusplus s1 PASS on F2 card: cplusplus, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 9 copied; step 817264 cycles, 441.0 tokens/s
+cplusplus s1 alone PASS on F2 card: cplusplus, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 811740 cycles, 445.1 tokens/s
+minutes w2 PASS on F2 card: minutes, 160 tokens equal over 3 runs, 109 steps, 51 guesses right, 8 copied; step 831583 cycles, 442.8 tokens/s
+minutes w2 alone PASS on F2 card: minutes, 160 tokens equal over 3 runs, 107 steps, 53 guesses right, 0 copied; step 822646 cycles, 455.1 tokens/s
+minutes s1 PASS on F2 card: minutes, 160 tokens equal over 3 runs, 104 steps, 56 guesses right, 1 copied; step 829112 cycles, 464.5 tokens/s
+minutes s1 alone PASS on F2 card: minutes, 160 tokens equal over 3 runs, 105 steps, 55 guesses right, 0 copied; step 823066 cycles, 464.1 tokens/s
+italian w2 PASS on F2 card: italian, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 32 copied; step 816072 cycles, 437.1 tokens/s
+italian w2 alone PASS on F2 card: italian, 160 tokens equal over 3 runs, 133 steps, 27 guesses right, 0 copied; step 813328 cycles, 369.7 tokens/s
+italian s1 PASS on F2 card: italian, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 19 copied; step 819497 cycles, 455.4 tokens/s
+italian s1 alone PASS on F2 card: italian, 160 tokens equal over 3 runs, 119 steps, 41 guesses right, 0 copied; step 812854 cycles, 413.9 tokens/s
+chat3 w2 PASS on F2 card: chat3, 160 tokens equal over 3 runs, 113 steps, 47 guesses right, 10 copied; step 839018 cycles, 421.3 tokens/s
+chat3 w2 alone PASS on F2 card: chat3, 160 tokens equal over 3 runs, 114 steps, 46 guesses right, 0 copied; step 832674 cycles, 420.9 tokens/s
+chat3 s1 PASS on F2 card: chat3, 160 tokens equal over 3 runs, 100 steps, 60 guesses right, 4 copied; step 840402 cycles, 475.9 tokens/s
+chat3 s1 alone PASS on F2 card: chat3, 160 tokens equal over 3 runs, 98 steps, 62 guesses right, 0 copied; step 832464 cycles, 489.8 tokens/s
+poem w2 PASS on F2 card: poem, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 1 copied; step 811556 cycles, 440.6 tokens/s
+poem w2 alone PASS on F2 card: poem, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 0 copied; step 805722 cycles, 444.0 tokens/s
+poem s1 PASS on F2 card: poem, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 10 copied; step 810331 cycles, 445.0 tokens/s
+poem s1 alone PASS on F2 card: poem, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 0 copied; step 803924 cycles, 453.1 tokens/s
+spanish w2 PASS on F2 card: spanish, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 25 copied; step 819686 cycles, 448.7 tokens/s
+spanish w2 alone PASS on F2 card: spanish, 160 tokens equal over 3 runs, 118 steps, 42 guesses right, 0 copied; step 812699 cycles, 417.1 tokens/s
+spanish s1 PASS on F2 card: spanish, 160 tokens equal over 3 runs, 98 steps, 62 guesses right, 16 copied; step 814310 cycles, 499.0 tokens/s
+spanish s1 alone PASS on F2 card: spanish, 160 tokens equal over 3 runs, 105 steps, 55 guesses right, 0 copied; step 810390 cycles, 469.3 tokens/s
+science w2 PASS on F2 card: science, 160 tokens equal over 3 runs, 121 steps, 39 guesses right, 12 copied; step 807716 cycles, 407.6 tokens/s
+science w2 alone PASS on F2 card: science, 160 tokens equal over 3 runs, 123 steps, 38 guesses right, 0 copied; step 803142 cycles, 407.4 tokens/s
+science s1 PASS on F2 card: science, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 6 copied; step 807321 cycles, 441.6 tokens/s
+science s1 alone PASS on F2 card: science, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 800933 cycles, 449.5 tokens/s
+contract w2 PASS on F2 card: contract, 160 tokens equal over 3 runs, 122 steps, 39 guesses right, 7 copied; step 826763 cycles, 400.7 tokens/s
+contract w2 alone PASS on F2 card: contract, 160 tokens equal over 3 runs, 121 steps, 39 guesses right, 0 copied; step 821193 cycles, 405.2 tokens/s
+contract s1 PASS on F2 card: contract, 160 tokens equal over 3 runs, 109 steps, 52 guesses right, 7 copied; step 823375 cycles, 449.5 tokens/s
+contract s1 alone PASS on F2 card: contract, 160 tokens equal over 3 runs, 107 steps, 53 guesses right, 0 copied; step 816963 cycles, 458.8 tokens/s
+bash w2 PASS on F2 card: bash, 160 tokens equal over 3 runs, 119 steps, 41 guesses right, 7 copied; step 815557 cycles, 411.1 tokens/s
+bash w2 alone PASS on F2 card: bash, 160 tokens equal over 3 runs, 119 steps, 41 guesses right, 0 copied; step 809035 cycles, 414.5 tokens/s
+bash s1 PASS on F2 card: bash, 160 tokens equal over 3 runs, 106 steps, 54 guesses right, 1 copied; step 816609 cycles, 461.0 tokens/s
+bash s1 alone PASS on F2 card: bash, 160 tokens equal over 3 runs, 106 steps, 54 guesses right, 0 copied; step 809554 cycles, 465.1 tokens/s
+classify w2 PASS on F2 card: classify, 160 tokens equal over 3 runs, 102 steps, 59 guesses right, 50 copied; step 838964 cycles, 472.3 tokens/s
+classify w2 alone PASS on F2 card: classify, 160 tokens equal over 3 runs, 120 steps, 40 guesses right, 0 copied; step 834208 cycles, 402.0 tokens/s
+classify s1 PASS on F2 card: classify, 160 tokens equal over 3 runs, 102 steps, 59 guesses right, 37 copied; step 839966 cycles, 472.2 tokens/s
+classify s1 alone PASS on F2 card: classify, 160 tokens equal over 3 runs, 113 steps, 47 guesses right, 0 copied; step 834393 cycles, 426.8 tokens/s
+javascript w2 PASS on F2 card: javascript, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 16 copied; step 807412 cycles, 457.3 tokens/s
+javascript w2 alone PASS on F2 card: javascript, 160 tokens equal over 3 runs, 109 steps, 51 guesses right, 0 copied; step 800928 cycles, 457.1 tokens/s
+javascript s1 PASS on F2 card: javascript, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 7 copied; step 806232 cycles, 489.9 tokens/s
+javascript s1 alone PASS on F2 card: javascript, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 0 copied; step 799791 cycles, 494.6 tokens/s
+letter w2 PASS on F2 card: letter, 160 tokens equal over 3 runs, 97 steps, 64 guesses right, 3 copied; step 827946 cycles, 506.4 tokens/s
+letter w2 alone PASS on F2 card: letter, 160 tokens equal over 3 runs, 98 steps, 63 guesses right, 0 copied; step 822278 cycles, 506.8 tokens/s
+letter s1 PASS on F2 card: letter, 160 tokens equal over 3 runs, 96 steps, 64 guesses right, 3 copied; step 816178 cycles, 512.6 tokens/s
+letter s1 alone PASS on F2 card: letter, 160 tokens equal over 3 runs, 98 steps, 62 guesses right, 0 copied; step 809799 cycles, 506.1 tokens/s
+maths w2 PASS on F2 card: maths, 160 tokens equal over 3 runs, 100 steps, 61 guesses right, 6 copied; step 821308 cycles, 491.1 tokens/s
+maths w2 alone PASS on F2 card: maths, 160 tokens equal over 3 runs, 95 steps, 65 guesses right, 0 copied; step 818292 cycles, 517.2 tokens/s
+maths s1 PASS on F2 card: maths, 160 tokens equal over 3 runs, 94 steps, 66 guesses right, 6 copied; step 822441 cycles, 518.6 tokens/s
+maths s1 alone PASS on F2 card: maths, 160 tokens equal over 3 runs, 93 steps, 67 guesses right, 0 copied; step 813322 cycles, 530.3 tokens/s
+sql w2 PASS on F2 card: sql, 160 tokens equal over 3 runs, 104 steps, 56 guesses right, 12 copied; step 825804 cycles, 465.2 tokens/s
+sql w2 alone PASS on F2 card: sql, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 0 copied; step 818908 cycles, 451.7 tokens/s
+sql s1 PASS on F2 card: sql, 160 tokens equal over 3 runs, 99 steps, 61 guesses right, 11 copied; step 825205 cycles, 488.7 tokens/s
+sql s1 alone PASS on F2 card: sql, 160 tokens equal over 3 runs, 103 steps, 57 guesses right, 0 copied; step 817966 cycles, 473.6 tokens/s
+translate w2 PASS on F2 card: translate, 160 tokens equal over 3 runs, 110 steps, 51 guesses right, 24 copied; step 819308 cycles, 443.0 tokens/s
+translate w2 alone PASS on F2 card: translate, 160 tokens equal over 3 runs, 128 steps, 32 guesses right, 0 copied; step 817533 cycles, 379.9 tokens/s
+translate s1 PASS on F2 card: translate, 160 tokens equal over 3 runs, 99 steps, 62 guesses right, 19 copied; step 823345 cycles, 491.2 tokens/s
+translate s1 alone PASS on F2 card: translate, 160 tokens equal over 3 runs, 113 steps, 47 guesses right, 0 copied; step 826810 cycles, 429.7 tokens/s
+chat w2 PASS on F2 card: chat, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 1 copied; step 823444 cycles, 437.5 tokens/s
+chat w2 alone PASS on F2 card: chat, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 0 copied; step 817238 cycles, 445.0 tokens/s
+chat s1 PASS on F2 card: chat, 160 tokens equal over 3 runs, 105 steps, 55 guesses right, 0 copied; step 826233 cycles, 462.1 tokens/s
+chat s1 alone PASS on F2 card: chat, 160 tokens equal over 3 runs, 105 steps, 55 guesses right, 0 copied; step 817719 cycles, 466.2 tokens/s
+story w2 PASS on F2 card: story, 160 tokens equal over 3 runs, 103 steps, 58 guesses right, 7 copied; step 802512 cycles, 486.0 tokens/s
+story w2 alone PASS on F2 card: story, 160 tokens equal over 3 runs, 103 steps, 58 guesses right, 0 copied; step 794802 cycles, 490.5 tokens/s
+story s1 PASS on F2 card: story, 160 tokens equal over 3 runs, 106 steps, 55 guesses right, 8 copied; step 802418 cycles, 472.0 tokens/s
+story s1 alone PASS on F2 card: story, 160 tokens equal over 3 runs, 108 steps, 53 guesses right, 0 copied; step 797360 cycles, 467.1 tokens/s
+rust w2 PASS on F2 card: rust, 160 tokens equal over 3 runs, 109 steps, 51 guesses right, 10 copied; step 819368 cycles, 449.1 tokens/s
+rust w2 alone PASS on F2 card: rust, 160 tokens equal over 3 runs, 108 steps, 52 guesses right, 0 copied; step 813027 cycles, 457.3 tokens/s
+rust s1 PASS on F2 card: rust, 160 tokens equal over 3 runs, 103 steps, 57 guesses right, 6 copied; step 819886 cycles, 475.2 tokens/s
+rust s1 alone PASS on F2 card: rust, 160 tokens equal over 3 runs, 101 steps, 59 guesses right, 0 copied; step 811878 cycles, 489.1 tokens/s
+debate w2 PASS on F2 card: debate, 160 tokens equal over 3 runs, 119 steps, 41 guesses right, 14 copied; step 811041 cycles, 413.7 tokens/s
+debate w2 alone PASS on F2 card: debate, 160 tokens equal over 3 runs, 123 steps, 37 guesses right, 0 copied; step 805786 cycles, 403.3 tokens/s
+debate s1 PASS on F2 card: debate, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 14 copied; step 813484 cycles, 447.1 tokens/s
+debate s1 alone PASS on F2 card: debate, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 807154 cycles, 446.8 tokens/s
+german w2 PASS on F2 card: german, 160 tokens equal over 3 runs, 120 steps, 40 guesses right, 25 copied; step 817165 cycles, 407.6 tokens/s
+german w2 alone PASS on F2 card: german, 160 tokens equal over 3 runs, 129 steps, 32 guesses right, 0 copied; step 814403 cycles, 383.8 tokens/s
+german s1 PASS on F2 card: german, 160 tokens equal over 3 runs, 117 steps, 43 guesses right, 21 copied; step 813328 cycles, 418.9 tokens/s
+german s1 alone PASS on F2 card: german, 160 tokens equal over 3 runs, 122 steps, 39 guesses right, 0 copied; step 811756 cycles, 407.0 tokens/s
+puzzle w2 PASS on F2 card: puzzle, 160 tokens equal over 3 runs, 114 steps, 46 guesses right, 11 copied; step 824688 cycles, 426.4 tokens/s
+puzzle w2 alone PASS on F2 card: puzzle, 160 tokens equal over 3 runs, 115 steps, 45 guesses right, 0 copied; step 820220 cycles, 426.0 tokens/s
+puzzle s1 PASS on F2 card: puzzle, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 15 copied; step 824856 cycles, 438.1 tokens/s
+puzzle s1 alone PASS on F2 card: puzzle, 160 tokens equal over 3 runs, 111 steps, 49 guesses right, 0 copied; step 817569 cycles, 442.2 tokens/s
+timetable w2 PASS on F2 card: timetable, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 14 copied; step 820400 cycles, 433.9 tokens/s
+timetable w2 alone PASS on F2 card: timetable, 160 tokens equal over 3 runs, 116 steps, 44 guesses right, 0 copied; step 816285 cycles, 421.8 tokens/s
+timetable s1 PASS on F2 card: timetable, 160 tokens equal over 3 runs, 102 steps, 58 guesses right, 11 copied; step 821349 cycles, 476.2 tokens/s
+timetable s1 alone PASS on F2 card: timetable, 160 tokens equal over 3 runs, 105 steps, 55 guesses right, 0 copied; step 814117 cycles, 466.5 tokens/s
+open-question w2 PASS on F2 card: open-question, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 0 copied; step 800518 cycles, 447.1 tokens/s
+open-question w2 alone PASS on F2 card: open-question, 160 tokens equal over 3 runs, 112 steps, 48 guesses right, 0 copied; step 794246 cycles, 451.0 tokens/s
+open-question s1 PASS on F2 card: open-question, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 0 copied; step 799376 cycles, 455.6 tokens/s
+open-question s1 alone PASS on F2 card: open-question, 160 tokens equal over 3 runs, 110 steps, 50 guesses right, 0 copied; step 792568 cycles, 459.3 tokens/s
+new-code w2 PASS on F2 card: new-code, 160 tokens equal over 3 runs, 99 steps, 61 guesses right, 1 copied; step 799937 cycles, 502.8 tokens/s
+new-code w2 alone PASS on F2 card: new-code, 160 tokens equal over 3 runs, 99 steps, 61 guesses right, 0 copied; step 791786 cycles, 507.5 tokens/s
+new-code s1 PASS on F2 card: new-code, 160 tokens equal over 3 runs, 96 steps, 65 guesses right, 0 copied; step 802153 cycles, 521.5 tokens/s
+new-code s1 alone PASS on F2 card: new-code, 160 tokens equal over 3 runs, 96 steps, 65 guesses right, 0 copied; step 793688 cycles, 526.2 tokens/s
+summarise w2 PASS on F2 card: summarise, 160 tokens equal over 3 runs, 97 steps, 64 guesses right, 15 copied; step 861369 cycles, 481.7 tokens/s
+summarise w2 alone PASS on F2 card: summarise, 160 tokens equal over 3 runs, 98 steps, 63 guesses right, 0 copied; step 855617 cycles, 481.0 tokens/s
+summarise s1 PASS on F2 card: summarise, 160 tokens equal over 3 runs, 99 steps, 61 guesses right, 15 copied; step 858972 cycles, 469.3 tokens/s
+summarise s1 alone PASS on F2 card: summarise, 160 tokens equal over 3 runs, 98 steps, 62 guesses right, 0 copied; step 853042 cycles, 478.0 tokens/s
+code-explain w2 PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 92 steps, 68 guesses right, 12 copied; step 852052 cycles, 508.6 tokens/s
+code-explain w2 alone PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 98 steps, 63 guesses right, 0 copied; step 846775 cycles, 483.9 tokens/s
+code-explain s1 PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 94 steps, 66 guesses right, 15 copied; step 855228 cycles, 496.7 tokens/s
+code-explain s1 alone PASS on F2 card: code-explain, 160 tokens equal over 3 runs, 96 steps, 65 guesses right, 0 copied; step 848835 cycles, 494.0 tokens/s
+code-edit w2 PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 100 steps, 61 guesses right, 17 copied; step 838600 cycles, 479.3 tokens/s
+code-edit w2 alone PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 103 steps, 58 guesses right, 0 copied; step 830216 cycles, 470.2 tokens/s
+code-edit s1 PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 97 steps, 64 guesses right, 10 copied; step 837436 cycles, 495.1 tokens/s
+code-edit s1 alone PASS on F2 card: code-edit, 160 tokens equal over 3 runs, 97 steps, 64 guesses right, 0 copied; step 830791 cycles, 499.6 tokens/s
+to-json w2 PASS on F2 card: to-json, 160 tokens equal over 3 runs, 86 steps, 75 guesses right, 1 copied; step 862526 cycles, 540.9 tokens/s
+to-json w2 alone PASS on F2 card: to-json, 160 tokens equal over 3 runs, 85 steps, 75 guesses right, 0 copied; step 854494 cycles, 549.4 tokens/s
+to-json s1 PASS on F2 card: to-json, 160 tokens equal over 3 runs, 85 steps, 75 guesses right, 0 copied; step 862401 cycles, 544.5 tokens/s
+to-json s1 alone PASS on F2 card: to-json, 160 tokens equal over 3 runs, 85 steps, 75 guesses right, 0 copied; step 854263 cycles, 549.5 tokens/s
+correct w2 PASS on F2 card: correct, 160 tokens equal over 3 runs, 90 steps, 71 guesses right, 40 copied; step 905640 cycles, 494.5 tokens/s
+correct w2 alone PASS on F2 card: correct, 160 tokens equal over 3 runs, 111 steps, 50 guesses right, 0 copied; step 898378 cycles, 404.8 tokens/s
+correct s1 PASS on F2 card: correct, 160 tokens equal over 3 runs, 92 steps, 69 guesses right, 42 copied; step 905984 cycles, 484.1 tokens/s
+correct s1 alone PASS on F2 card: correct, 160 tokens equal over 3 runs, 109 steps, 52 guesses right, 0 copied; step 895761 cycles, 413.0 tokens/s

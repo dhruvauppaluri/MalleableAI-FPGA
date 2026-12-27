@@ -1,0 +1,2 @@
+PASS normal: 481 runs, 77146 tokens equal, mean over texts 527.0 tokens/s, slowest step 3.55 ms
+PASS random: 449 runs, 71978 tokens equal, mean over texts 415.9 tokens/s, slowest step 3.78 ms
