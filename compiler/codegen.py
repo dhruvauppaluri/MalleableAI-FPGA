@@ -25,8 +25,9 @@ _HARDWARE_OPCODES = {
     'SEQ_READ': 20, 'SEQ_WRITE': 21, 'SEQ_COMMIT': 22, 'SEQ_ROLLBACK': 23, 'SEQ_PREFETCH': 24,
     'SEQ_SEED': 25, 'SEQ_OPEN': 26, 'SEQ_CLOSE': 27, 'SEQ_COPY': 28, 'SEQ_SPILL': 29, 'SEQ_RESTORE': 30, 'LANE_MODE': 31,
 }
-# LANE_MODE (ADR-0021): which scratch sides the following commands use.
-LANE_MODES = {'both': 0, 'a': 1, 'b': 2, 'twin': 3}
+# LANE_MODE (ADR-0021, ADR-0027): which scratch sides the following commands use.
+LANE_MODES = {'both': 0, 'a': 1, 'b': 2, 'twin': 3, 'c': 4, 'chain': 5, 'fork': 6}
+MODE_SIDES = {'twin': 2, 'chain': 3, 'fork': 3}     # sides that work in step
 # SEQ_CFG fields (ADR-0014). Geometry: [7:0] KV heads, {[18], [15:8]} head dim,
 # [17:16] mode (0 FULL, 1 WINDOW), [23:20] format (0 Q16), [28:24] log2 window.
 SEQ_FIELDS = {'key_base': 0, 'value_base': 1, 'head_stride': 2, 'geometry': 3, 'capacity': 4}
@@ -70,7 +71,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
     if type(local_words) is not int or not 1 <= local_words <= 65536:
         raise ValueError('invalid scratchpad capacity')
     initialized = set()                            # on either side
-    twin = False
+    sides = 1
     program = []
     for index, instr in enumerate(schedule):
         op = instr.op
@@ -88,8 +89,10 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
                 raise ValueError('configuration is unsupported by hardware v1')
             word |= kind7_word(config, max_columns=matrix_columns) << 16
         elif op == 'LANE_MODE':
-            mode, = _hardware_fields(meta, ('mode',), (2,))
-            twin = mode == LANE_MODES['twin']
+            mode, = _hardware_fields(meta, ('mode',), (3,))
+            if mode not in LANE_MODES.values():
+                raise ValueError('unknown lane mode')
+            sides = {LANE_MODES[name]: count for name, count in MODE_SIDES.items()}.get(mode, 1)
             word |= mode << 16
         elif op in ('DMA_LOAD', 'DMA_STORE', 'PREFETCH'):
             address, base, count = _hardware_fields(meta, ('address', 'local', 'words'),
@@ -128,10 +131,10 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             address, activation, output, rows, columns, step, tokens = _hardware_fields(
                 meta, fields, (32, 16, 16, 16, 16, 16, 8))
             if pick:
-                if (merge or stream_bytes != 1024 or not 0 < rows <= 4095 or tokens not in (1, 2) or address % 2048
+                if (merge or stream_bytes != 1024 or not 0 < rows <= 4095 or tokens not in (1, 2, 3) or tokens % sides or address % 2048
                         or address + rows * 144 * 1024 > 2**32):
                     raise ValueError('invalid pick')
-                behind = 1 if twin else tokens
+                behind = tokens // sides
                 inputs = set(_hardware_region(activation, behind * 256, local_words))
                 inputs.update(_hardware_region(columns, behind * 64, local_words))
                 inputs.update(_hardware_region(step, behind, local_words))
@@ -151,11 +154,13 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if address + beats * stream_bytes > 2**32:
                 raise ValueError('streamed weights exceed the AXI address space')
             stride = (columns + 3) // 4
-            if twin and tokens % 2:
-                raise ValueError('two sides need an even number of inputs')
-            behind = tokens // 2 if twin else tokens   # inputs behind each other on a side
+            if tokens % sides:
+                raise ValueError('sides in step need equally many inputs')
+            behind = tokens // sides                   # inputs behind each other on a side
             if merge and (behind != 2 or stream_bytes < 1024):
                 raise ValueError('a merging pass takes two inputs a side')
+            if tokens > 4 and not merge and stream_bytes >= 1024:
+                raise ValueError('a wide pass over more than four inputs has to merge')
             inputs = set(_hardware_region(activation, behind * stride, local_words))
             inputs.update(_hardware_region(step, behind, local_words))
             outputs = _hardware_region(output, (1 if merge else behind) * rows, local_words)
@@ -277,6 +282,7 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
         elif op == 'SEQ_ATTEND':
             meta = dict(meta)
             packed = meta.pop('packed', 0)                       # words of a packed cache entry
+            together = meta.pop('heads', 1)                      # heads that follow each other (ADR-0025)
             if 'queries' in meta:
                 if 'pair' in meta or type(meta['queries']) is not int or not 1 <= meta['queries'] <= 8:
                     raise ValueError('invalid sequence query group')
@@ -291,9 +297,12 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if packed and (group or 1 + pair) > 2:
                 raise ValueError('an 8-bit cache serves two queries at a time')
             # A head's key shifts and value shifts, or the exponential.
-            table_words = packed + head_dim // 4 if packed else 4097
+            if type(together) is not int or not 1 <= together <= 16 or together > 1 and (not packed or sequence):
+                raise ValueError('several heads an attend need the 8-bit cache and sequence 0')
+            table_words = packed + together * head_dim // 4 if packed else 4097
             queries = group if group is not None else 1 + pair
-            word |= (queries - 1) << 112
+            word |= (queries - 1) << 112 | (together - 1) << 116
+            queries *= together
             inputs = [_hardware_region(query, head_dim * queries, local_words),
                       _hardware_region(table, table_words, local_words)]
             result = _hardware_region(output, head_dim * queries, local_words)
@@ -320,12 +329,15 @@ def emit_hardware_v1(schedule, *, lanes=4, matrix_columns=1, local_words=256, he
             if vector_op == 'argmax':
                 fields.setdefault('offset', 0)
                 fields.setdefault('slot', 0)
+                two = fields.pop('two', False)     # every side's best two and their difference (ADR-0027)
                 source, output, count, offset, slot = _hardware_fields(
                     fields, ('source', 'output', 'count', 'offset', 'slot'), (16, 16, 16, 32, 2))
                 if offset + count >= 2**32:
                     raise ValueError('argmax vocabulary overflow')
-                word |= (offset << 72) | (slot << 104)
-                output_count = 1
+                if two and (offset or slot or count < 2):
+                    raise ValueError('a pair of maxima takes one whole vector')
+                word |= (offset << 72) | (slot << 104) | (bool(two) << 106)
+                output_count = 9 if two else 1
                 word |= 1 << 16
             elif vector_op == 'requantize':
                 source, output, count, multiplier, shift = _hardware_fields(

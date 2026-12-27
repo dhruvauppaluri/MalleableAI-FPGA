@@ -5,14 +5,18 @@
 //
 //   pack     Q16 words of the scratch to signed bytes, round(x / 2^shift) limited to
 //            127, LANES words a cycle. Shifts are bytes in the scratch, one a channel.
-//   attend   one or two queries over one head. The stream brings HEAD_DIM bytes a
-//            beat, the keys of every position and then the values. Both queries
+//   attend   one or two queries over each of 1 + more_heads heads. The stream brings HEAD_DIM bytes a
+//            beat, for every head the keys of every position and then the values. Both queries
 //            take a beat every cycle.
 //
 // An attend scans the query for its size, aligns it to 16 bits, takes the keys
 // (scores and their maximum), takes the values (weights from the stored scores, and
 // one accumulator a channel), divides once and writes LANES words a cycle.
 // Nothing after an accepted beat can stall, so every pipeline has a fixed length.
+//
+// With more_heads the next heads follow in the same attend (ADR-0025), and three parts work at
+// once: `prep` scans and aligns the queries of a head ahead, `state` takes beats, and `back`
+// divides and writes the head before.
 //
 // Scratch timing is that of v2_scaled_ops: an address leaves here registered, and its
 // data is registered here READ_LATENCY cycles after the cycle that issued it.
@@ -29,7 +33,8 @@ module kv8_unit #(
     // shifts the value shifts lie.
     input wire [15:0] source, destination, shifts, count, value_offset,
     input wire pair,                               // attend: two queries
-    input wire skip_last,                          // attend: take the last position's beats but leave it out
+    input wire [3:0] more_heads,                   // attend: heads after the first; queries, results and shifts lie behind each other
+    input wire [1:0] skip_tail,                    // attend: take the beats of the last position (0) or the one before it (1) but leave them out
     input wire cancel,
     output wire done, error,
     output wire stalled,
@@ -75,25 +80,6 @@ module kv8_unit #(
         17'd54331, 17'd54119, 17'd53908, 17'd53698, 17'd53489, 17'd53280, 17'd53073, 17'd52866,
         17'd52660, 17'd52454, 17'd52250, 17'd52046, 17'd51843, 17'd51641, 17'd51440, 17'd51239};
 
-    localparam [3:0] IDLE = 0, PACK = 1, PACK_DRAIN = 2, SCAN = 3, SCAN_DRAIN = 4, ALIGN = 5, ALIGN_DRAIN = 6,
-                     KEYS = 7, KEY_DRAIN = 8, VALUES = 9, VALUE_DRAIN = 10, DIVIDE = 11, WRITE = 12, WRITE_DRAIN = 13;
-    reg [3:0] state;
-    reg [15:0] src, dst, table_base, value_base, length, index;
-    reg two, skip;
-    reg [4:0] wait_count;
-    reg done_q, error_q;
-    assign done = done_q;
-    assign error = error_q;
-
-    wire scan_last = index == 16'(ROWS - 1);
-    wire write_last = index == 16'((two ? 2 * ROWS : ROWS) - 1);
-    wire beat_last = index == length - 1'b1;
-    assign beat_ready = state == KEYS || state == VALUES;
-    assign stalled = beat_ready && !beat_valid;
-    wire take = beat_ready && beat_valid;
-    wire use_beat = take && !(skip && beat_last);
-    reg [4:0] divide_step;
-
     // Cycles from the last issue or beat of a phase until its results are settled.
     localparam integer PACK_WAIT = READ_LATENCY + 5;
     localparam integer SCAN_WAIT = READ_LATENCY + 6;
@@ -103,78 +89,197 @@ module kv8_unit #(
     // The shifts of a written row are read with it; behind a slower scratch the row waits for them.
     localparam integer ROW_DELAY = READ_LATENCY > 4 ? READ_LATENCY - 4 : 0;
     localparam integer WRITE_WAIT = 9 + ROW_DELAY;
+    // A value beat reaches the sums 17 cycles after it is taken. With at most this many rows left
+    // to write, the next head's values may come: the sums of those rows are read before.
+    localparam integer ROWS_AHEAD = 14 - ROW_DELAY;
+
+    localparam [2:0] IDLE = 0, PACK = 1, PACK_DRAIN = 2, KEY_HOLD = 3, KEYS = 4, KEY_DRAIN = 5, VALUES = 6, FINISH = 7;
+    localparam [2:0] P_IDLE = 0, P_SCAN_HOLD = 1, P_SCAN = 2, P_SCAN_WAIT = 3, P_ALIGN_HOLD = 4, P_ALIGN = 5, P_ALIGN_WAIT = 6;
+    localparam [1:0] B_IDLE = 0, B_DIVIDE = 1, B_PORT = 2, B_WRITE = 3;
+    reg [2:0] state, prep;
+    reg [1:0] back;
+    reg [15:0] src, dst, table_base, value_base, length, index;
+    reg [15:0] prep_src, prep_table, prep_index;
+    reg [15:0] tail_dst, tail_values, write_dst, write_values, write_index;
+    reg two;
+    reg [1:0] skip;
+    reg [15:0] last_index, before_last;            // of a stream
+    reg [3:0] heads_left, prep_left;               // after the one in hand
+    reg aligned_ready;                             // the aligned queries wait for their keys
+    reg aligned_used;                              // the aligned queries may not change
+    reg tail_on, tail_last, write_last_head;       // a head's sums are settling; it is the last head
+    reg closing;                                   // the last head's rows are on their way
+    reg [4:0] wait_count, prep_wait, tail_wait, close_wait;
+    reg done_q, error_q;
+    assign done = done_q;
+    assign error = error_q;
+
+    wire [15:0] step = 16'(two ? 2 * HEAD_DIM : HEAD_DIM);      // from one head's queries to the next's
+    wire prep_row_last = prep_index == 16'(ROWS - 1);
+    wire [15:0] write_rows = 16'(two ? 2 * ROWS : ROWS);
+    wire write_last = write_index == write_rows - 1'b1;
+    wire beat_last = index == last_index;
+    assign beat_ready = state == KEYS || state == VALUES;
+    assign stalled = beat_ready && !beat_valid;
+    wire take = beat_ready && beat_valid;
+    wire use_beat = take && !(skip[0] && beat_last) && !(skip[1] && index == before_last);
+    reg [4:0] divide_step;
+    // Prep and the writer share the shift port. The writer goes first, after the rows prep is reading.
+    wire port_open = back != B_PORT && back != B_WRITE;
+    wire sums_free = !tail_on && (back == B_IDLE || (back == B_WRITE && write_index + 16'(ROWS_AHEAD) >= write_rows));
+
     always @(posedge clk) begin
         done_q <= 0;
         error_q <= 0;
         wait_count <= wait_count - 1'b1;
+        prep_wait <= prep_wait - 1'b1;
+        tail_wait <= tail_wait == 0 ? 5'd0 : tail_wait - 1'b1;
+        close_wait <= close_wait - 1'b1;
         divide_step <= divide_step + 1'b1;
-        if (reset) state <= IDLE;
-        else if (cancel && state != IDLE) begin
+        if (reset || (cancel && state != IDLE)) begin
             state <= IDLE;
-            done_q <= 1;
-            error_q <= 1;
-        end else case (state)
-            IDLE: begin
-                src <= source;
-                dst <= destination;
-                table_base <= shifts;
-                value_base <= shifts + value_offset;
-                length <= count;
-                two <= pair;
-                skip <= skip_last;
-                index <= 0;
-                if (pack_start) state <= PACK;
-                else if (attend_start) state <= SCAN;
-            end
-            PACK: begin
-                index <= index + 16'(LANES);
-                if ({1'b0, index} + 17'(LANES) >= {1'b0, length}) state <= PACK_DRAIN;
-                wait_count <= 5'(PACK_WAIT);
-            end
-            SCAN: begin
-                index <= scan_last ? 16'd0 : index + 1'b1;
-                if (scan_last) state <= SCAN_DRAIN;
-                wait_count <= 5'(SCAN_WAIT);
-            end
-            SCAN_DRAIN: if (wait_count == 0) state <= ALIGN;
-            ALIGN: begin
-                index <= scan_last ? 16'd0 : index + 1'b1;
-                if (scan_last) state <= ALIGN_DRAIN;
-                wait_count <= 5'(ALIGN_WAIT);
-            end
-            ALIGN_DRAIN: if (wait_count == 0) state <= KEYS;
-            KEYS: begin
-                if (take) begin
-                    index <= beat_last ? 16'd0 : index + 1'b1;
-                    if (beat_last) state <= KEY_DRAIN;
+            prep <= P_IDLE;
+            back <= B_IDLE;
+            aligned_ready <= 0;
+            aligned_used <= 0;
+            tail_on <= 0;
+            closing <= 0;
+            done_q <= !reset;
+            error_q <= !reset;
+        end else begin
+            // Beats, and the pack command.
+            case (state)
+                IDLE: begin
+                    src <= source;
+                    dst <= destination;
+                    table_base <= shifts;
+                    value_base <= shifts + value_offset;
+                    length <= count;
+                    two <= pair;
+                    skip <= skip_tail;
+                    last_index <= count - 16'd1;
+                    before_last <= count - 16'd2;
+                    index <= 0;
+                    heads_left <= more_heads;
+                    if (pack_start) state <= PACK;
+                    else if (attend_start) state <= KEY_HOLD;
                 end
-                wait_count <= 5'(KEY_WAIT);
-            end
-            KEY_DRAIN: if (wait_count == 0) state <= VALUES;
-            VALUES: begin
-                if (take) begin
-                    index <= beat_last ? 16'd0 : index + 1'b1;
-                    if (beat_last) state <= VALUE_DRAIN;
+                PACK: begin
+                    index <= index + 16'(LANES);
+                    if ({1'b0, index} + 17'(LANES) >= {1'b0, length}) state <= PACK_DRAIN;
+                    wait_count <= 5'(PACK_WAIT);
                 end
-                wait_count <= 5'(VALUE_WAIT);
-            end
-            VALUE_DRAIN: begin
-                divide_step <= 0;
-                if (wait_count == 0) state <= DIVIDE;
-            end
-            DIVIDE: if (divide_step == 5'd18) state <= WRITE;
-            WRITE: begin
-                index <= index + 1'b1;
-                if (write_last) state <= WRITE_DRAIN;
-                wait_count <= 5'(WRITE_WAIT);
-            end
-            PACK_DRAIN, WRITE_DRAIN: if (wait_count == 0) begin
-                state <= IDLE;
-                done_q <= 1;
-            end
-            default: state <= IDLE;
-        endcase
+                PACK_DRAIN: if (wait_count == 0) begin
+                    state <= IDLE;
+                    done_q <= 1;
+                end
+                KEY_HOLD: if (aligned_ready) begin
+                    aligned_ready <= 0;
+                    state <= KEYS;
+                end
+                KEYS: begin
+                    if (take) begin
+                        index <= beat_last ? 16'd0 : index + 1'b1;
+                        if (beat_last) begin
+                            state <= KEY_DRAIN;
+                            aligned_used <= 0;     // rows arrive long after the last key has met its query
+                        end
+                    end
+                    wait_count <= 5'(KEY_WAIT);
+                end
+                KEY_DRAIN: begin
+                    if (wait_count == 0) wait_count <= 0;
+                    if (wait_count == 0 && sums_free) state <= VALUES;
+                end
+                VALUES: if (take) begin
+                    index <= beat_last ? 16'd0 : index + 1'b1;
+                    if (beat_last) begin
+                        tail_on <= 1;
+                        tail_wait <= 5'(VALUE_WAIT);
+                        tail_last <= heads_left == 0;
+                        tail_dst <= dst;
+                        tail_values <= value_base;
+                        dst <= dst + step;
+                        value_base <= value_base + 16'(HEAD_DIM / 4);
+                        heads_left <= heads_left - 1'b1;
+                        state <= heads_left == 0 ? FINISH : KEY_HOLD;
+                    end
+                end
+                FINISH: if (closing && close_wait == 0) begin
+                    closing <= 0;
+                    state <= IDLE;
+                    done_q <= 1;
+                end
+                default: state <= IDLE;
+            endcase
+
+            // The queries of the next head.
+            case (prep)
+                P_IDLE: begin
+                    prep_src <= source;
+                    prep_table <= shifts;
+                    prep_left <= more_heads;
+                    prep_index <= 0;
+                    if (state == IDLE && attend_start && !pack_start) prep <= P_SCAN;
+                end
+                P_SCAN_HOLD: if (port_open) prep <= P_SCAN;
+                P_SCAN: begin
+                    prep_index <= prep_row_last ? 16'd0 : prep_index + 1'b1;
+                    if (prep_row_last) prep <= P_SCAN_WAIT;
+                    prep_wait <= 5'(SCAN_WAIT);
+                end
+                P_SCAN_WAIT: if (prep_wait == 0) prep <= P_ALIGN_HOLD;
+                P_ALIGN_HOLD: if (port_open && !aligned_used) begin
+                    aligned_used <= 1;
+                    prep <= P_ALIGN;
+                end
+                P_ALIGN: begin
+                    prep_index <= prep_row_last ? 16'd0 : prep_index + 1'b1;
+                    if (prep_row_last) prep <= P_ALIGN_WAIT;
+                    prep_wait <= 5'(ALIGN_WAIT);
+                end
+                P_ALIGN_WAIT: if (prep_wait == 0) begin
+                    aligned_ready <= 1;
+                    prep_src <= prep_src + step;
+                    prep_table <= prep_table + 16'(HEAD_DIM / 4);
+                    prep_left <= prep_left - 1'b1;
+                    prep <= prep_left == 0 ? P_IDLE : P_SCAN_HOLD;
+                end
+                default: prep <= P_IDLE;
+            endcase
+
+            // The sums of the head before.
+            case (back)
+                B_IDLE: begin
+                    divide_step <= 0;
+                    write_index <= 0;
+                    if (tail_on && tail_wait == 0) begin
+                        tail_on <= 0;
+                        write_dst <= tail_dst;
+                        write_values <= tail_values;
+                        write_last_head <= tail_last;
+                        back <= B_DIVIDE;
+                    end
+                end
+                B_DIVIDE: if (divide_step == 5'd18) back <= B_PORT;
+                B_PORT: if (prep != P_SCAN && prep != P_ALIGN) back <= B_WRITE;
+                B_WRITE: begin
+                    write_index <= write_index + 1'b1;
+                    if (write_last) begin
+                        back <= B_IDLE;
+                        closing <= write_last_head;
+                        close_wait <= 5'(WRITE_WAIT);
+                    end
+                end
+            endcase
+        end
     end
+`ifndef SYNTHESIS
+    always @(posedge clk) if (!reset && !cancel) begin
+        if (state == VALUES && take && beat_last && tail_on) $fatal(1, "kv8_unit: a head overtakes the one before");
+        if (tail_on && tail_wait == 0 && back != B_IDLE) $fatal(1, "kv8_unit: the divider is late");
+    end
+`endif
 
     // ----- Scratch reads -----
     localparam integer ROW_BITS = ROWS > 1 ? $clog2(ROWS) : 1;
@@ -182,14 +287,13 @@ module kv8_unit #(
     reg [15:0] request_a, request_b, request_c;
     always @* begin
         request_a = src + index;
-        request_b = src;
+        request_b = prep_src + HEAD_DIM[15:0] + prep_index * LANES[15:0];
         request_c = table_base + (index >> 2);
         if (state != PACK) begin
-            request_a = src + index * LANES[15:0];
-            request_b = src + HEAD_DIM[15:0] + index * LANES[15:0];
-            request_c = table_base + index * SHIFT_WORDS[15:0];
-            if (state == WRITE)
-                request_c = value_base + (index & ROW_MASK) * SHIFT_WORDS[15:0];
+            request_a = prep_src + prep_index * LANES[15:0];
+            request_c = prep_table + prep_index * SHIFT_WORDS[15:0];
+            if (back == B_WRITE)
+                request_c = write_values + (write_index & ROW_MASK) * SHIFT_WORDS[15:0];
         end
     end
     integer ra;
@@ -211,9 +315,9 @@ module kv8_unit #(
     integer dl;
     always @(posedge clk) begin
         d_pack <= reset ? '0 : READ_LATENCY'({d_pack, state == PACK});
-        d_scan <= reset ? '0 : READ_LATENCY'({d_scan, state == SCAN});
-        d_align <= reset ? '0 : READ_LATENCY'({d_align, state == ALIGN});
-        for (dl = 1; dl <= READ_LATENCY; dl = dl + 1) d_index[dl] <= dl == 1 ? index : d_index[dl-1];
+        d_scan <= reset ? '0 : READ_LATENCY'({d_scan, prep == P_SCAN});
+        d_align <= reset ? '0 : READ_LATENCY'({d_align, prep == P_ALIGN});
+        for (dl = 1; dl <= READ_LATENCY; dl = dl + 1) d_index[dl] <= dl == 1 ? (state == PACK ? index : prep_index) : d_index[dl-1];
     end
     wire [15:0] c_index = d_index[READ_LATENCY];
 
@@ -320,14 +424,14 @@ module kv8_unit #(
         reg [15:0] at [1:ROW_DELAY];
         integer rd;
         always @(posedge clk) begin
-            go <= reset || cancel ? '0 : ROW_DELAY'({go, state == WRITE});
-            for (rd = 1; rd <= ROW_DELAY; rd = rd + 1) at[rd] <= rd == 1 ? index : at[rd-1];
+            go <= reset || cancel ? '0 : ROW_DELAY'({go, back == B_WRITE});
+            for (rd = 1; rd <= ROW_DELAY; rd = rd + 1) at[rd] <= rd == 1 ? write_index : at[rd-1];
         end
         assign row_go = go[ROW_DELAY];
         assign w_from = at[ROW_DELAY];
     end else begin : row_now
-        assign row_go = state == WRITE;
-        assign w_from = index;
+        assign row_go = back == B_WRITE;
+        assign w_from = write_index;
     end endgenerate
     integer wp, wq;
     always @(posedge clk) begin
@@ -365,7 +469,7 @@ module kv8_unit #(
             for (s = 0; s < LANES; s = s + 1)
                 wide[s] <= 57'($signed(x_word[u][s])) <<< data_c[8*s +: 5];
             any_row <= any_next;
-            if (state == IDLE) any <= 0;
+            if (prep == P_SCAN && prep_index == 0) any <= 0;   // its first row arrives later
             else if (s_scan[1]) any <= any | any_row;
             bits <= 0;
             for (b = 0; b < 56; b = b + 1) if (any[b]) bits <= 6'(b + 1);
@@ -429,7 +533,7 @@ module kv8_unit #(
         reg [32:0] distance;
         reg [32:0] d_operand;
         (* use_dsp = "yes" *) reg [52:0] scaled, scaled_q;
-        reg [5:0] right;
+        reg [5:0] right, right_aligned, right_keys;    // of the head whose values, aligned queries and keys are in hand
         reg [52:0] coarse_shift;
         reg [12:0] entry;                          // [12]: beyond the table
         reg [16:0] factor_a, factor_b;
@@ -439,7 +543,9 @@ module kv8_unit #(
         reg [52:0] fine_shift;
         always @* fine_shift = coarse_shift >> right[2:0];
         always @(posedge clk) begin
-            right <= 6'd44 - drop;
+            if (prep == P_ALIGN_WAIT) right_aligned <= 6'd44 - drop;
+            if (state == KEY_HOLD) right_keys <= right_aligned;
+            if (state == KEY_DRAIN && wait_count == 0) right <= right_keys;  // the values before are weighed by then
             distance <= peak - $signed(score_q);   // stage 4
             d_operand <= distance;                 // stage 5
             scaled <= d_operand * FACTOR;          // stage 6
@@ -492,8 +598,8 @@ module kv8_unit #(
         always @(posedge clk) begin
             top <= 0;
             for (t = 16; t < 30; t = t + 1) if (total[t]) top <= 5'(t);
-            if (state == VALUE_DRAIN) remainder <= 31'd1 << top;
-            else if (state == DIVIDE && divide_step < 5'd17) begin
+            if (back == B_IDLE) remainder <= 31'd1 << top;
+            else if (back == B_DIVIDE && divide_step < 5'd17) begin
                 remainder <= (bigger ? remainder - {1'b0, total} : remainder) << 1;
                 inverse <= {inverse[15:0], bigger};
             end
@@ -535,7 +641,7 @@ module kv8_unit #(
             for (wl = 0; wl < LANES; wl = wl + 1)
                 write_mask[wl] <= wl < SHIFT_WORDS && 32'(p_index[3]) + 4*wl < 32'(length);
         end else begin
-            write_address <= dst + w_index[5] * LANES[15:0];
+            write_address <= write_dst + w_index[5] * LANES[15:0];
             write_mask <= '1;
             for (wl = 0; wl < LANES; wl = wl + 1) begin
                 w5_up = 34'(w5_twice[wl]) + 34'sd1;

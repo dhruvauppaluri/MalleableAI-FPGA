@@ -45,6 +45,24 @@ Status, 2026-12-24: [485.3 tokens/s on eight real texts](evidence/two-lane-guess
 guesser on the chip and two position lanes. The owner's order from here: test an SSM as the guesser again, at
 equal size and with the training that works now, then write the paper around the guesser.
 
+Status, 2026-12-25: a faster step exists in simulation, not on the card. All heads of a layer in one attend
+([ADR-0025](../adr/0025-heads-in-one-attend.md)), cache writes in flight ([ADR-0026](../adr/0026-writes-in-flight.md)) and joined
+matrix passes take a step of two tokens from 28,723 to 26,315 cycles, bit for bit. Estimate for the card, eight usual
+texts: 492 to about 535 tokens/s; twelve unseen prompts: 436 to about 475. The image needs interface 6 and programs built with `live_run.py --spans`. It has not been placed and routed, and the
+present image has 0.009 ns to spare, so timing is the open question. The owner decides when the instance starts.
+
+A new guesser, trained on 10 million tokens of the model's own writing, needs no chip change: 1.412 to 1.499 tokens a step (+6%) on the 12 prompts
+of `tools/f2/prompts/fresh.json` in software. On the card, same image: 444.5 to 469.5 tokens/s on those prompts, 435 to 466 on the twelve of 12-24, unchanged at 491 on the usual texts
+([evidence](evidence/own-text-guesser-20261226/)).
+
+Ruled out by our own tests on Qwen3-0.6B: 4-bit weights (at best 87.9% the same token on its own text, 90% needed) and lossless
+coding of the INT8 weights (1.13 to 1 at best). The main clock has no room; the memory ports run at 250 of a possible 450 MHz,
+which pays only with a wider matrix engine.
+
+Status, 2026-12-26: both are on the card. Two lanes with all heads in one attend: [540.8 tokens/s on the usual texts, 514.2 on twelve new
+prompts](evidence/heads-together-20261226/README.md). Three lanes with a second guesser: [667.5 and 578.0](evidence/three-lanes-20261226/README.md).
+The chip has no timing to spare. What can still raise the speed without a new image is a better pair of guessers.
+
 ## Future plan: guess several tokens ahead with an SSM (owner, 2026-12-24)
 
 After the paper. Today's guesser proposes one token, right after the model has read everything before it, and there an SSM memory
@@ -57,6 +75,10 @@ guesses in between, so the guesser must carry them itself. That is where a memor
 2. **Work out the gain.** Tokens a step against the cost of 3 or 4 positions. The second lane took 78,205 LUTs; four input vectors a pass now
    carry two positions, so more positions need more vectors a pass or a second pass. Measure that cost in simulation.
 3. **Build only if** the estimate, all costs counted, beats the present design by at least 10% on the texts of other kinds.
+
+Result, 2026-12-25 ([evidence](evidence/two-ahead-20261225/)): steps 1 and 2 are done for two tokens ahead. The SSM memory gives 0.4% more tokens a step than
+the same network without it, so it is left out. A third lane without memory is worth about 11% by estimate if it looks ahead only when the first guess is
+sure, and needs a matrix engine of six inputs. That is just over the 10% rule, so it waits until the interface 6 image is measured on the card.
 
 Prior work: H-Spec and Mamba Drafters (links below) already draft blocks with Mamba in software. The open question is the worth on a card.
 

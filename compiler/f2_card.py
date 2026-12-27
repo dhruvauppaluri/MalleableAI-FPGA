@@ -16,10 +16,11 @@ import time
 
 from .codegen import COUNTER_NAMES
 from .command_ring import SLOT_BYTES, encode, publish_encoded
-from .decoder import DecoderProgram
+from .copied_guess import outcome as outcome_of, plan
+from .decoder import DecoderProgram, TripleSteps
 from .transport import Result
 
-IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3, 4, 5)   # 3: byte key and value cache (ADR-0019); 4: two lanes, batched commands (ADR-0021, 0022); 5: two-stage head (ADR-0024)
+IDENTITY, INTERFACE_VERSIONS = 0x4D4C4132, (1, 2, 3, 4, 5, 6, 7)   # 3: byte key and value cache (ADR-0019); 4: two lanes, batched commands (ADR-0021, 0022); 5: two-stage head (ADR-0024); 6: all heads in one attend (ADR-0025); 7: three lanes (ADR-0027)
 CLOCK_HZ = 250_000_000
 HBM_BYTES = 1 << 34
 PAGE = 4096
@@ -209,6 +210,8 @@ class Card:
         live = program.live
         if live is None or tokens < 1:
             raise ValueError('expected a live program')
+        if isinstance(live, TripleSteps):
+            return self._generate_three(program, tokens, copied, timeout)
         starts = [encode(part) for part in live.starts]
         steps = {position: encode(part) for position, part in live.steps.items()}
         self.load(program)
@@ -248,6 +251,48 @@ class Card:
                     copied.add(token)
             position += 1 + right
             guess = row[3] if right else row[1]
+        return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
+
+    def _generate_three(self, program, tokens, copied, timeout):
+        """`generate` with three lanes (ADR-0027). A step is (position, tokens kept, kind, source of B, source of C)."""
+        live = program.live
+        starts = {key: encode(part) for key, part in live.starts.items()}
+        steps = {key: encode(part) for key, part in live.steps.items()}
+        self.load(program)
+        self.execute()
+
+        def outcome():
+            end = self._clock() + timeout
+            while not self.poll():
+                if self._clock() > end:
+                    raise CardError('the step did not finish')
+            return struct.unpack('<21I', self.windows.memory_read(4*live.outcome, 84))
+        row, lane, behind = outcome(), 0, False
+        position, size = min(p for p, *_ in steps), live.record_words
+        text, kinds = [row[0]], []
+        if copied is not None:
+            copied.add(row[0])
+        while len(text) <= tokens:
+            best, other, lead = row[3+3*lane:6+3*lane]
+            kind, *sources, second, third = plan(copied, live.words, live.lead, best, other, lead, row[12+3*lane])
+            for source, token in zip(sources, (second, third)):
+                if source.startswith('copy'):      # its embedding goes where the start of that name looks
+                    record = live.records + token*size
+                    self._store(4*(live.spare + size*(source == 'copy2')), _bytes(program.memory[record:record+size]))
+            self._extend((starts[lane, sources[0], sources[1]], steps[position, kind, behind]))
+            network, copy = live.words[best], None if copied is None else copied.find()
+            row = outcome()
+            kept, lane = outcome_of(kind, row[:3], second, third)
+            picked = (row[0],) if kept == 1 else (row[0], row[lane]) if kept == 2 else row[:3]
+            kinds.append((position, kept, kind, *sources))
+            text += picked
+            if copied is not None:
+                if copy is not None:
+                    copied.score(network == row[0], copy == row[0])
+                for token in picked:
+                    copied.add(token)
+            behind = kind == 'fork' and lane == 2
+            position += kept
         return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
 
     def _publish(self, most=None):

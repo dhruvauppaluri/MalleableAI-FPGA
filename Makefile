@@ -871,6 +871,13 @@ test-f2-live: $(LIVE)
 $(LIVE): $(BUILD_DIR)/f2_lanes_32/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
 
+# The same with one attend for all heads (ADR-0025).
+SPANS_LIVE := $(foreach s,0 2,$(foreach c,32 33 36 38,spans-live-$(s)-$(c)))
+.PHONY: $(SPANS_LIVE)
+test-f2-spans: $(SPANS_LIVE)
+$(SPANS_LIVE): $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 4,$(subst -, ,$@)) +stall=$(word 3,$(subst -, ,$@))
+
 test-f2-lanes-qwen: $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/lanes_qwen --corrected --plain-weights --stream-bytes 1024 \
 		--byte-cache --pass-inputs 4 --sides 2 --batched
@@ -880,27 +887,88 @@ $(BUILD_DIR)/f2_lanes_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv M
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$* -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
 		-GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_lanes_$* $(filter %.sv,$^)
 
+# All heads of a layer in one attend (ADR-0025): entries must be whole beats, so heads are 128 wide.
+.PHONY: test-f2-spans $(SPANS)
+SPANS := $(foreach c,0:aborts=0 1:aborts=20 2:aborts=8 \
+	$(foreach f,0-30 0-100 1-60 2-200 3-45 5-150,1:hbm_fault_port=$(word 1,$(subst -, ,$f)):hbm_fault_after=$(word 2,$(subst -, ,$f))) \
+	$(foreach f,0-0 0-9 4-3 8-5 12-1,1:hbm_fault_writes=1:hbm_fault_port=$(word 1,$(subst -, ,$f)):hbm_fault_after=$(word 2,$(subst -, ,$f))),spans+stall=$(subst :,+,$c))
+test-f2-spans: $(SPANS) spans-apart
+$(BUILD_DIR)/spans.sizes: $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb sim/spans_fixture.py compiler/scaled_decoder.py compiler/codegen.py
+	PYTHONPATH=. $(PYTHON) sim/spans_fixture.py $(BUILD_DIR)/spans
+$(SPANS): $(BUILD_DIR)/spans.sizes
+	$(CHECK_RTL) $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb +decoder=$(BUILD_DIR)/spans $(addprefix +,$(wordlist 2,9,$(subst +, ,$@)))
+.PHONY: spans-apart
+spans-apart: $(BUILD_DIR)/f2_lanes_128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/spans_fixture.py $(BUILD_DIR)/spans_apart --apart
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/spans_apart +stall=0
+
 # The same with the two-stage output head (ADR-0024); case 14 also copies guesses.
 .PHONY: test-f2-pick $(PICKS)
 PICKS := $(foreach r,0-9 0-11 2-10 2-14 0-25 2-30,pick-$(r))
 test-f2-pick: $(PICKS)
 $(PICKS): $(BUILD_DIR)/f2_pick/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 3,$(subst -, ,$@)) +stall=$(word 2,$(subst -, ,$@))
+# The configuration of the card image: 128-wide heads, two-stage head, all heads in one attend (interface 6).
+.PHONY: $(PICKS_WIDE)
+PICKS_WIDE := $(foreach r,0-41 0-43 2-41 0-57,pick-wide-$(r))
+test-f2-pick: $(PICKS_WIDE)
+$(PICKS_WIDE): $(BUILD_DIR)/f2_pick_128/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 4,$(subst -, ,$@)) +stall=$(word 3,$(subst -, ,$@))
+$(BUILD_DIR)/f2_pick_128/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=128 -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
+		-GPICK=1 -GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_pick_128 $(filter %.sv,$^)
+
+.PHONY: test-top-two
+test-top-two: $(BUILD_DIR)/top_two/Vtop_two_tb
+	$(CHECK_RTL) $<
+$(BUILD_DIR)/top_two/Vtop_two_tb: rtl/controller/vector_side.sv sim/top_two_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module top_two_tb --Mdir $(BUILD_DIR)/top_two $(filter %.sv,$^)
+
+# Three position lanes and a second guesser (ADR-0027). The last cases have the configuration of the card image (interface 7).
+.PHONY: test-f2-three $(THREES)
+THREES := $(foreach r,0-64 0-65 2-66 0-67 0-68 30-69 0-70 0-71 0-80 0-83,three-32-$(r)) \
+	$(foreach r,0-72 2-75 0-78 0-88 30-91 0-95,three-32p-$(r)) $(foreach r,0-105 2-107 0-111 0-120 30-121 0-123 0-127,three-128p-$(r))
+test-f2-three: $(THREES)
+# Every intermediate value of all lanes in a prompt of threes, at full width, then aborted runs and failing HBM ports.
+.PHONY: three-qwen three-faults
+test-f2-three: three-qwen three-faults
+three-qwen: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/qwen_shape_fixture.py $(BUILD_DIR)/three_qwen --corrected --plain-weights --stream-bytes 1024 \
+		--byte-cache --pass-inputs 6 --sides 3 --batched
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_qwen +stall=0
+three-faults: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) sim/spans_fixture.py $(BUILD_DIR)/three_spans --sides 3
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=0 +aborts=20
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=2 +aborts=8
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=1 +hbm_fault_port=1 +hbm_fault_after=60
+	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=1 +hbm_fault_writes=1 +hbm_fault_port=4 +hbm_fault_after=3
+three-32-%: $(BUILD_DIR)/f2_three_32/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
+three-32p-%: $(BUILD_DIR)/f2_three_32p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
+three-128p-%: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
+$(BUILD_DIR)/f2_three_%/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=$(patsubst %p,%,$*) -GKV8=1 -GINPUTS=6 -GSIDES=3 -GBATCHED=1 \
+		-GPICK=$(if $(findstring p,$*),1,0) -GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_three_$* $(filter %.sv,$^)
 $(BUILD_DIR)/f2_pick/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Makefile | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=32 -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
 		-GPICK=1 -GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_pick $(filter %.sv,$^)
 
-test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-live test-f2-pick
+test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-spans test-f2-live test-f2-pick test-top-two test-f2-three
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.
 .PHONY: test-wide-gemv
-test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_pick/Vwide_gemv_tb
+test-wide-gemv: $(BUILD_DIR)/wide_gemv_4/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_8/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_pick/Vwide_gemv_tb $(BUILD_DIR)/wide_gemv_three/Vwide_gemv_tb
 	@set -e; for x in $^; do $(CHECK_RTL) $$x; done
 
 $(BUILD_DIR)/wide_gemv_pick/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=8 -GREAD_LATENCY=3 -GINPUTS=4 -GPICK=1 \
 		--Mdir $(BUILD_DIR)/wide_gemv_pick $^
+$(BUILD_DIR)/wide_gemv_three/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
+	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=8 -GREAD_LATENCY=3 -GINPUTS=6 -GPICK=1 \
+		--Mdir $(BUILD_DIR)/wide_gemv_three $^
 $(BUILD_DIR)/wide_gemv_%/Vwide_gemv_tb: rtl/compute/wide_gemv.sv sim/wide_gemv_tb.sv | $(BUILD_DIR)
 	$(VERILATOR) --binary --timing -Wno-fatal -j 4 --top-module wide_gemv_tb -GREAD_WORDS=$* -GREAD_LATENCY=$(if $(filter 8,$*),2,1) \
 		--Mdir $(BUILD_DIR)/wide_gemv_$* $^

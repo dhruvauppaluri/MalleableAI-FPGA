@@ -43,11 +43,13 @@ module hbm_axi3_model #(
     integer write_beats [0:PORTS-1];
     integer now = 0;
     always @(posedge clk) now <= now + 1;
-    // +hbm_fault_port=P +hbm_fault_after=N: read beat N of port P returns SLVERR.
-    integer fault_port = -1, fault_after = 0;
+    // +hbm_fault_port=P +hbm_fault_after=N: read beat N of port P returns SLVERR, or with
+    // +hbm_fault_writes=1 the response of its write burst N.
+    integer fault_port = -1, fault_after = 0, fault_writes = 0;
     initial begin
         void'($value$plusargs("hbm_fault_port=%d", fault_port));
         void'($value$plusargs("hbm_fault_after=%d", fault_after));
+        void'($value$plusargs("hbm_fault_writes=%d", fault_writes));
     end
 
     function automatic [33:0] logical(input [33:0] physical);
@@ -66,6 +68,7 @@ module hbm_axi3_model #(
         reg [31:0] mask [0:16*Q-1];
         integer done_time [0:Q-1];
         integer rq_in = 0, rq_out = 0, r_beat = 0;
+        integer answers = 0;                       // not cleared by a reset, so a fault comes once
         integer wq_in = 0, w_at = 0, w_beat = 0, b_out = 0;
         reg [31:0] noise;
         reg [33:0] a, held_ar, held_aw;
@@ -128,7 +131,7 @@ module hbm_axi3_model #(
                 if ((!rvalid[p] || rready[p]) && rq_out != rq_in && now >= rq_time[rq_out % Q] && pass(noise[3:2])) begin
                     for (i = 0; i < 8; i = i + 1)
                         rdata[256*p + 32*i +: 32] <= memory[rq_address[rq_out % Q] / 4 + 8 * r_beat + i];
-                    rresp[2*p +: 2] <= p == fault_port && read_beats[p] == fault_after ? 2'b10 : 2'b00;
+                    rresp[2*p +: 2] <= p == fault_port && fault_writes == 0 && read_beats[p] == fault_after ? 2'b10 : 2'b00;
                     rid[p] <= rq_id[rq_out % Q];
                     rlast[p] <= r_beat + 1 == rq_beats[rq_out % Q];
                     rvalid[p] <= 1;
@@ -172,7 +175,8 @@ module hbm_axi3_model #(
                                 memory[wq_address[b_out % Q] / 4 + 8 * k + i / 4][8*(i % 4) +: 8] =
                                     store[(b_out % Q) * 16 + k][8*i +: 8];
                     bvalid[p] <= 1;
-                    bresp[2*p +: 2] <= 2'b00;
+                    bresp[2*p +: 2] <= p == fault_port && fault_writes != 0 && answers == fault_after ? 2'b10 : 2'b00;
+                    answers = answers + 1;
                     b_out = b_out + 1;
                 end
             end

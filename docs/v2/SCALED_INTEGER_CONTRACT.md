@@ -35,7 +35,7 @@ These move and address per-sequence state. They do no arithmetic: `SEQ_ATTEND` r
 | Opcode | Fields | Effect |
 | --- | --- | --- |
 | SEQ_CFG (16) | [23:16] layer, [31:24] field, [95:32] value | Writes one field of a layer's descriptor: 0 key base and 1 value base (byte addresses, 4-byte aligned, below 2^ADDR_BITS); 2 head stride in bytes; 3 geometry: [7:0] KV heads, {[18], [15:8]} head dim (at most HEAD_DIM, a multiple of the attention lanes), [17:16] mode (0 FULL, 1 WINDOW, 2 STATE), [23:20] format (0 Q16), [28:24] log2 ring slots for WINDOW; 4 capacity (FULL: slots per head; WINDOW: the window, at most the ring; STATE: words per slot). Writing the geometry marks the layer configured. |
-| SEQ_ATTEND (17) | [23:16] layer, [31:24] KV head, [47:32] Q16 query, [63:48] Q16 output head, [79:64] exponential table, [103:80] positions so far, [111:104] sequence ID, [114:112] adjacent query count minus one | Streams the head's keys, then its values, for the last min(positions, window) positions (all of them in FULL mode) into the attention unit. Needs a FULL or WINDOW layer whose head dim equals the attention unit's, positions at most capacity (FULL) and at most SCORE_WORDS after windowing, and an output disjoint from the query and table. |
+| SEQ_ATTEND (17) | [23:16] layer, [31:24] KV head, [47:32] Q16 query, [63:48] Q16 output head, [79:64] exponential table, [103:80] positions so far, [111:104] sequence ID, [114:112] adjacent query count minus one, [119:116] heads minus one (byte cache and sequence 0 only, ADR-0025) | Streams the head's keys, then its values, for the last min(positions, window) positions (all of them in FULL mode) into the attention unit. Needs a FULL or WINDOW layer whose head dim equals the attention unit's, positions at most capacity (FULL) and at most SCORE_WORDS after windowing, and an output disjoint from the query and table. |
 | SEQ_APPEND (18) | [23:16] layer, [47:24] position, [63:48] keys, [79:64] values, [87:80] sequence ID | Writes every KV head's key and value at the position (slot position mod ring in WINDOW mode). Keys and values are kv_heads × head_dim consecutive scratch words each. FULL mode needs position < capacity. |
 
 Layout in external memory: entry (head h, slot s) of a layer starts at base + h × head stride + s × head dim × 4, one Q16 word per component, as the staged path's cache. A STATE slot keeps two copies at key base and key base + head stride; one is committed. Whole-slot STATE operations use opcodes 20–23.
@@ -143,6 +143,13 @@ output regions each span that many contiguous heads. Existing scalar and
 paired encodings are unchanged. The engine holds each K or V vector until
 all active pairs consume it. Each query has independent score, maximum,
 probability mass and weighted output state.
+
+SEQ_ATTEND [119:116] encodes one less than the number of KV heads served by one
+command (ADR-0025). Head h + i reads its queries i q d words after the first
+head's (q queries of d words), its key and value shifts i d / 4 words after, and
+writes i q d words after. Results equal those of single commands. More than one
+head needs the byte cache with entries of whole bus beats, and sequence 0;
+anything else fails the command.
 
 The compiler uses ceil(G / 8) history streams and never crosses a KV
 group boundary. Unused lanes in the final pair are ignored. Registered

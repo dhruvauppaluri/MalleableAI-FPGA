@@ -7,6 +7,7 @@
 //   +decoder=PREFIX  fixture files          +stall=0..2  HBM stalls
 //   +aborts=N        N runs reset at random points before the complete run
 //   +hbm_fault_port=P +hbm_fault_after=N  first run must report the bad beat
+//   +timeline=FILE  one line a command: cycle of its dispatch, cycle its work ended, command word
 //   +host=PREFIX     no fixture: obey PREFIX.in, answer on PREFIX.out (sim/f2_cosim.py)
 module f2_core_tb #(
     parameter integer HEAD_DIM = 8,
@@ -165,6 +166,23 @@ module f2_core_tb #(
         end
     endtask
 
+    // ----- Timeline -----
+    string timeline_path;
+    integer timeline = 0, line_start = 0, line_beats = 0;
+    reg line_open = 0;
+    reg [127:0] line_command;
+    initial if ($value$plusargs("timeline=%s", timeline_path)) timeline = $fopen(timeline_path, "w");
+    always @(posedge clk) if (timeline != 0 && !reset) begin
+        if (dut.core.weight_beats_now != 0) line_beats = line_beats + 1;
+        if (line_open && dut.core.state == 0) begin
+            $fdisplay(timeline, "%0d %0d %0d %032x", line_start, cycle, line_beats, line_command);
+            line_open = 0;
+        end
+        if (dut.core.dispatch) begin
+            line_open = 1; line_start = cycle; line_beats = 0; line_command = dut.core.cmd;
+        end
+    end
+
     // ----- One run -----
     reg [31:0] value, consumer;
     integer producer, issued;
@@ -301,7 +319,7 @@ module f2_core_tb #(
         repeat (5) @(negedge clk);
         reset = 0;
         ocl_read(32'h000, value); if (value !== 32'h4d4c4132) $fatal(1, "identity %h", value);
-        ocl_read(32'h004, value); if (value !== (SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? 5 : 4) : KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
+        ocl_read(32'h004, value); if (value !== (SIDES != 1 && BATCHED != 0 ? (PICK != 0 ? (HEAD_DIM % STREAM_BYTES == 0 ? (SIDES > 2 ? 7 : 6) : 5) : 4) : KV8 != 0 ? 3 : 2)) $fatal(1, "version %h", value);
         ocl_read(32'h008, value); if (value !== {8'(RING_LG), 8'd10, 16'd8}) $fatal(1, "shape %h", value);
         ocl_read(32'h00c, value); if (value !== SCRATCH_WORDS) $fatal(1, "scratch size %h", value);
         ocl_write(32'h010, 32'hc001d00d);

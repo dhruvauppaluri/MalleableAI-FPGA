@@ -35,6 +35,7 @@ module seq_state_engine_tb #(
     wire [15:0] layer_kv_words;
     wire [8:0] layer_head_dim;
     reg append_start = 0, attend_start = 0;
+    reg [3:0] attend_more = 0;
     wire [POS_BITS-1:0] state_words;
     wire prefetch_start = 0, invalidate_start = 0;
     wire prefetch_legal;

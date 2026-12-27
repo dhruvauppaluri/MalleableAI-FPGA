@@ -23,20 +23,24 @@
 // the second half from read_data_b, both from the same addresses, and write_second
 // marks the results of the second half. `second` takes everything from read_data_b.
 //
-// `merge` (ADR-0022) adds the results of inputs 0 and 1, and of 2 and 3, and writes the sum where
-// the even input's results would go. A sum outside signed INT32 is a failure too.
+// With three sides (INPUTS = 6, ADR-0027) `triple` divides the inputs over read_data, read_data_b and
+// read_data_c, `third` takes everything from the last, and write_third marks the last side's results. The
+// inputs of all sides load at the same time. A pass with more than four inputs has to merge.
+//
+// `merge` (ADR-0022) adds the results of inputs 0 and 1, of 2 and 3, and of 4 and 5, and writes the sum
+// where the even input's results would go. A sum outside signed INT32 is a failure too.
 //
 // `pick` (ADR-0024) finds the row with the largest result instead, and writes its position, one word an
 // input. A quick pass over a quarter of a beat for each row lists candidates; their full rows decide.
 // The address must be an even beat, so that a row and its scale are one burst.
 module wide_gemv #(
     parameter integer PORTS = 32,                  // a power of two, at least 8
-    parameter integer INPUTS = 2,                  // activation vectors per pass, 2 or 4
+    parameter integer INPUTS = 2,                  // activation vectors per pass, 2, 4 or 6
     parameter integer MAX_COLUMNS = 4096,
     parameter integer READ_WORDS = 4,              // scratch words read per cycle, 4 or 8
     parameter integer READ_LATENCY = 1,            // cycles from a scratch address to its data, 1 to 3
     parameter integer FIFO_BEATS = 128,            // per port
-    parameter integer SPREAD = 5,                  // register stages between here and the slices
+    parameter integer SPREAD = 6,                  // register stages between here and the slices
     parameter integer PICK = 0,                    // 1 adds pick; needs 32 ports
     parameter integer LIST_LG = 13                 // candidates an input can have
 ) (
@@ -50,7 +54,7 @@ module wide_gemv #(
     input wire [15:0] columns,
     input wire [7:0] inputs,
     input wire [15:0] step_base,
-    input wire twin, second, merge, pick,
+    input wire twin, second, triple, third, merge, pick,
     output reg done,
     output reg error,
     output wire busy,
@@ -59,13 +63,13 @@ module wide_gemv #(
 
     // Scratch reads: data is valid READ_LATENCY cycles after the address.
     output reg [16*READ_WORDS-1:0] read_address,
-    input wire [32*READ_WORDS-1:0] read_data, read_data_b,
+    input wire [32*READ_WORDS-1:0] read_data, read_data_b, read_data_c,
     // Up to four consecutive words a cycle.
     output reg write_enable,
     output reg [15:0] write_address,
     output reg [3:0] write_mask,
     output reg [127:0] write_data,
-    output reg write_second, write_both,
+    output reg write_second, write_third, write_both,
 
     // Weight ports: 32-byte beats, bursts of at most 16 inside 512 bytes.
     // Read data is always taken.
@@ -86,6 +90,8 @@ module wide_gemv #(
     localparam integer ROW_BEATS = (MAX_COLUMNS + 32*PORTS - 1) / (32*PORTS);
     localparam integer BB = ROW_BEATS > 1 ? $clog2(ROW_BEATS) : 1;
     localparam integer IB = $clog2(INPUTS);
+    // Sides that load at the same time, each on a channel of its own.
+    localparam integer CHANNELS = INPUTS == 6 ? 3 : 1;
     localparam integer RB = $clog2(READ_WORDS);
     // Cycles from a beat leaving the slice input registers to the slice's sums,
     // set by wide_slice, then the tree below.
@@ -93,7 +99,7 @@ module wide_gemv #(
 
     initial begin
         if (PORTS < 8 || (PORTS & (PORTS - 1)) != 0) $fatal(1, "wide_gemv needs a power of two of at least 8 ports");
-        if (INPUTS != 2 && INPUTS != 4) $fatal(1, "wide_gemv takes 2 or 4 inputs");
+        if (INPUTS != 2 && INPUTS != 4 && INPUTS != 6) $fatal(1, "wide_gemv takes 2, 4 or 6 inputs");
         if (READ_WORDS != 4 && READ_WORDS != 8) $fatal(1, "wide_gemv reads 4 or 8 words a cycle");
         if (PICK != 0 && (PORTS != 32 || MAX_COLUMNS < 2048)) $fatal(1, "pick needs 32 ports and room for two activation beats");
     end
@@ -105,11 +111,11 @@ module wide_gemv #(
     reg [28:0] address_q;
     reg [15:0] activation_q, output_q, rows_q, columns_q, step_q;
     reg [7:0] inputs_q;
-    reg twin_q, second_q, merge_q, pick_q;
+    reg twin_q, second_q, triple_q, third_q, merge_q, pick_q;
     always @(posedge clk) begin
         start_q <= start && !reset;
-        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q, twin_q, second_q, merge_q, pick_q} <=
-            {address, activation, output_base, rows, columns, step_base, inputs, twin, second, merge, PICK != 0 && pick};
+        {address_q, activation_q, output_q, rows_q, columns_q, step_q, inputs_q, twin_q, second_q, triple_q, third_q, merge_q, pick_q} <=
+            {address, activation, output_base, rows, columns, step_base, inputs, twin, second, triple, third, merge, PICK != 0 && pick};
     end
     assign busy = state != IDLE || start_q;
     integer i, p, n;
@@ -118,7 +124,11 @@ module wide_gemv #(
     reg [15:0] row_count, stride, row_beats, act_base, step_addr;
     reg [15:0] first [0:INPUTS-1];                 // output address of each input's row 0
     reg [IB:0] input_count, half;                  // half: first input of side B, or none
-    reg all_second, merging;
+    reg [IB:0] share;                              // inputs a side has
+    reg [1:0] side_of [0:INPUTS-1];
+    reg [IB:0] place [0:INPUTS-1];                 // among the inputs of its side
+    reg all_second, all_third, several, merging;
+    reg paired;                                    // two inputs on each of several sides
     reg [31:0] beats;
     reg [28:0] base;
     reg [3:0] sizing;
@@ -143,13 +153,20 @@ module wide_gemv #(
     reg [SEEN:0] tag_quick;
     reg [31:0] step [0:INPUTS-1];
     reg [32*READ_WORDS-1:0] words, step_words;     // step_words: side B's steps
+    reg [32*READ_WORDS-1:0] words_b, words_c;      // channels 1 and 2
+    reg [INPUTS-1:0] load_mask;                    // the inputs that take these words
     reg word_second;
     wire load_row_end = load_word + 16'(READ_WORDS) >= (load_quick ? 16'(2 * PORTS) : stride);
     always @(posedge clk) begin
         for (i = 0; i < READ_WORDS; i = i + 1)
             read_address[16*i +: 16] <= (state == STEP ? step_addr : load_base + load_word) + 16'(i);
         word_second <= all_second || tag_input[SEEN-2] >= half;
-        words <= word_second ? read_data_b : read_data;
+        if (CHANNELS == 1) words <= word_second ? read_data_b : read_data;
+        else begin                                 // one side alone is on every channel
+            words <= all_second ? read_data_b : all_third ? read_data_c : read_data;
+            words_b <= all_second || several ? read_data_b : all_third ? read_data_c : read_data;
+            words_c <= all_third || several ? read_data_c : all_second ? read_data_b : read_data;
+        end
         step_words <= all_second ? read_data : read_data_b;
         issue_valid <= reset ? '0 : {issue_valid[SEEN-1:0], state == LOAD};
         step_seen <= reset ? '0 : {step_seen[SEEN-1:0], state == STEP};
@@ -162,7 +179,9 @@ module wide_gemv #(
         end
         if (step_seen[SEEN])
             for (i = 0; i < INPUTS; i = i + 1)
-                step[i] <= i < 32'(half) ? words[32*i +: 32] : step_words[32*(i - 32'(half)) % (32*INPUTS) +: 32];
+                if (CHANNELS > 1)
+                    step[i] <= 32'((side_of[i] == 2'd0 ? words : side_of[i] == 2'd1 ? words_b : words_c) >> (32 * 32'(place[i])));
+                else step[i] <= i < 32'(half) ? words[32*i +: 32] : step_words[32*(i - 32'(half)) % (32*INPUTS) +: 32];
     end
 
     // ----- Beat start -----
@@ -206,21 +225,26 @@ module wide_gemv #(
 
     // ----- To the slices: control and activation words, SPREAD registers -----
     localparam integer CW = 3 + BB + GB;           // valid, header, last, beat, row in group
-    localparam integer AW = 1 + 1 + IB + BB + PB + 1 + 32*READ_WORDS;    // spread first
-    reg [CW-1:0] control [0:SPREAD-1];
+    localparam integer AW = 1 + 1 + INPUTS + BB + PB + 1 + 32*READ_WORDS*CHANNELS;    // spread first
+    reg [CW-1:0] control [0:SPREAD-2];
     reg [AW-1:0] loading [0:SPREAD-2];
     // The last stage has a copy for every four slices: the slices span the whole chip.
     (* keep = "true" *) reg [AW-1:0] loading_near [0:(PORTS+3)/4-1];
+    (* keep = "true" *) reg [CW-1:0] control_near [0:(PORTS+3)/4-1];
+    always @* for (int m = 0; m < INPUTS; m++)
+        load_mask[m] = issue_valid[SEEN] && (CHANNELS > 1 ? place[m] == tag_input[SEEN] && m < 32'(input_count)
+                                                          : 32'(tag_input[SEEN]) == m);
     always @(posedge clk) begin
         control[0] <= {go && !reset, header_next, row_end, quick ? BB'(1) : row_beat, group_row};
-        loading[0] <= {tag_quick[SEEN], issue_valid[SEEN], tag_input[SEEN][IB-1:0],
+        loading[0] <= {tag_quick[SEEN], paired, load_mask,
                        tag_quick[SEEN] ? BB'(1) : BB'(tag_word[SEEN] >> WB), tag_word[SEEN][3 +: PB],
-                       tag_word[SEEN][2], words};
+                       tag_word[SEEN][2], (32*READ_WORDS*CHANNELS)'({words_c, words_b, words})};
         for (n = 1; n < SPREAD; n = n + 1) begin
-            control[n] <= control[n-1];
+            if (n < SPREAD - 1) control[n] <= control[n-1];
             if (n < SPREAD - 1) loading[n] <= loading[n-1];
         end
         for (n = 0; n < (PORTS+3)/4; n = n + 1) loading_near[n] <= loading[SPREAD-2];
+        for (n = 0; n < (PORTS+3)/4; n = n + 1) control_near[n] <= control[SPREAD-2];
     end
 
     // ----- Slices -----
@@ -244,12 +268,12 @@ module wide_gemv #(
     end
     genvar g;
     generate for (g = 0; g < PORTS; g = g + 1) begin : slice
-        wide_slice #(.INDEX(g), .PORTS(PORTS), .INPUTS(INPUTS), .BEAT_BITS(BB), .READ_WORDS(READ_WORDS),
+        wide_slice #(.INDEX(g), .PORTS(PORTS), .INPUTS(INPUTS), .CHANNELS(CHANNELS), .BEAT_BITS(BB), .READ_WORDS(READ_WORDS),
                      .FIFO_BEATS(FIFO_BEATS), .PICK(PICK), .POSITION_BITS(PW)) unit (
             .clk(clk), .reset(reset), .clear(clear), .fetch(fetch), .stop(state == FLUSH),
             .base(base), .beats(beats), .exact_base(exact_base), .asking(asking[SPREAD-1]),
             .arrived(arrived[g]), .error(slice_error[g]), .quiet(slice_quiet[g]),
-            .control(control[SPREAD-1]), .loading(loading_near[g/4]),
+            .control(control_near[g/4]), .loading(loading_near[g/4]),
             .sum(far_sum[21*INPUTS*g +: 21*INPUTS]), .scale(far_scale[32*g +: 32]),
             .araddr(araddr[29*g +: 29]), .arlen(arlen[4*g +: 4]), .arvalid(arvalid[g]), .arready(arready[g]),
             .rdata(rdata[256*g +: 256]), .rerror(rerror[g]), .rlast(rlast[g]), .rvalid(rvalid[g]));
@@ -359,11 +383,15 @@ module wide_gemv #(
     reg [13:0] fill_group;
     wire [1:0] slot = filling ? fill_slot : at[1:0];
     wire group_end = (row_valid || filling) && slot == 2'd3;
-    reg [INPUTS-1:0] used, late;
+    reg [INPUTS-1:0] used;
+    reg late;
     reg bad;
     reg [95:0] kept [0:INPUTS-1];
     reg [127:0] full [0:INPUTS-1];
-    reg [INPUTS-1:0] turn;                         // which input writes in this cycle
+    localparam integer TURNS = INPUTS < 4 ? INPUTS : 4;     // a group of four rows takes four cycles
+    reg [TURNS-1:0] turn;                          // which input, or merged pair, writes in this cycle
+    wire [IB:0] last_turn = (merging ? input_count >> 1 : input_count) - 1'b1;
+    integer from;
     reg [3:0] full_mask;
     reg [15:0] full_row;
     reg finishing, failing;
@@ -384,22 +412,26 @@ module wide_gemv #(
             if (group_end) full[i] <= {value[i], kept[i]};
         end
         failing <= !reset && !clear && (row_valid && |(invalid & used) || failing_pick);
-        turn <= reset || clear || failing ? '0 : group_end ? INPUTS'(1) : turn << 1;
+        turn <= reset || clear || failing ? '0 : group_end ? TURNS'(1) : turn << 1;
         if (group_end) begin
             full_mask <= filling ? 4'hf >> (2'd3 - final_slot) : 4'hf;
             full_row <= {filling ? fill_group : at[15:2], 2'b00};
             finishing <= filling || final_row;
         end
-        write_enable <= !reset && !failing && !bad && |(turn & used);
+        write_enable <= 0;
         write_mask <= full_mask;
         write_address <= 0;
         write_data <= 0;
-        for (i = 0; i < INPUTS; i = i + 1)
-            if (turn[i]) begin
-                write_address <= first[i] + full_row;
-                write_data <= full[i];
-                write_second <= i >= 32'(half);
+        for (i = 0; i < TURNS; i = i + 1) begin
+            from = merging && 2 * i < INPUTS ? 2 * i : i;
+            if (turn[i] && !(merging && 2 * i >= INPUTS)) begin
+                write_enable <= !reset && !failing && !bad && used[from];
+                write_address <= first[from] + full_row;
+                write_data <= full[from];
+                write_second <= several && side_of[from] == 2'd1;
+                write_third <= several && side_of[from] == 2'd2;
             end
+        end
         write_both <= 0;
         if (pick_done && !failing && !bad) begin
             write_enable <= !reset;
@@ -407,17 +439,18 @@ module wide_gemv #(
             write_address <= first[0] + 16'(current);
             write_data <= 128'(winner);
             write_second <= 0;
+            write_third <= 0;
             write_both <= 1;                       // like argmax, a pick serves both sides
         end
-        late <= reset || clear ? '0 : turn & {INPUTS{finishing}};
+        late <= !reset && !clear && finishing && |(turn & (TURNS'(1) << last_turn));
         if (reset || clear) bad <= 0;
         else if (failing) bad <= 1;
     end
 
     // ----- Pick: the best two quick scores of each group, then the best exact value -----
-    localparam integer PICKS = 2, SW = 24;         // inputs, bits of a quick score
+    localparam integer PICKS = INPUTS == 6 ? 3 : 2, SW = 24;         // inputs, bits of a quick score
     reg [LIST_LG:0] kept_count [0:PICKS-1];
-    wire [LIST_LG:0] current_count = kept_count[current[0]];
+    wire [LIST_LG:0] current_count = kept_count[32'(current) % PICKS];
     reg next_input;                                // fetch the list of `current`
     generate if (PICK != 0) begin : picks
         localparam integer CAND = SW + PW;
@@ -521,10 +554,10 @@ module wide_gemv #(
         reg have, finished;
         reg [3:0] look;
         wire pick_valid = value_valid[RESTORE-1] && picking;
-        wire signed [31:0] candidate = value[current[0]];
-        assign failing_pick = pick_valid && invalid[current[0]];
+        wire signed [31:0] candidate = value[32'(current) % PICKS];
+        assign failing_pick = pick_valid && invalid[32'(current) % PICKS];
         always @(posedge clk) begin
-            list_out <= list_q[current[0]];
+            list_out <= list_q[32'(current) % PICKS];
             ask_seen <= reset || clear ? '0 : {ask_seen[0], ask};
             // The last group's second candidate is in the list three cycles after q6.
             list_end <= reset || clear ? '0 : {list_end[1:0], stage[7] && ends[7]};
@@ -614,6 +647,22 @@ module wide_gemv #(
                     input_count <= inputs_q[IB:0];
                     half <= twin_q ? inputs_q[IB:0] >> 1 : (IB+1)'(INPUTS);
                     all_second <= second_q;
+                    all_third <= CHANNELS > 1 && third_q;
+                    several <= twin_q || (CHANNELS > 1 && triple_q);
+                    paired <= CHANNELS > 1 && (twin_q ? inputs_q == 8'd4 : triple_q && inputs_q == 8'd6);
+                    share <= twin_q ? inputs_q[IB:0] >> 1 : triple_q ? (inputs_q == 8'd6 ? (IB+1)'(2) : (IB+1)'(1)) : inputs_q[IB:0];
+                    for (i = 0; i < INPUTS; i = i + 1) begin
+                        side_of[i] <= second_q ? 2'd1 : third_q ? 2'd2 : 2'd0;
+                        place[i] <= (IB+1)'(i);
+                        if (twin_q && i >= 32'(inputs_q >> 1)) begin
+                            side_of[i] <= 2'd1;
+                            place[i] <= (IB+1)'(i - 32'(inputs_q >> 1));
+                        end
+                        if (triple_q && CHANNELS > 1) begin
+                            side_of[i] <= inputs_q == 8'd6 ? 2'(i / 2) : 2'(i % 3);
+                            place[i] <= inputs_q == 8'd6 ? (IB+1)'(i % 2) : (IB+1)'(i / 3);
+                        end
+                    end
                     merging <= merge_q;
                     act_base <= activation_q;
                     step_addr <= step_q;
@@ -637,10 +686,10 @@ module wide_gemv #(
                 load_word <= load_word + 16'(READ_WORDS);
                 if (load_row_end) begin
                     load_word <= 0;
-                    load_base <= load_input + 1'b1 == half ? (load_quick ? quick_base : act_base)
+                    load_base <= CHANNELS == 1 && load_input + 1'b1 == half ? (load_quick ? quick_base : act_base)
                                                            : load_base + (load_quick ? 16'(2 * PORTS) : stride);
                     load_input <= load_input + 1'b1;
-                    if (load_input + 1'b1 == input_count) begin
+                    if (load_input + 1'b1 == (CHANNELS > 1 ? share : input_count)) begin
                         settle <= 0;
                         if (picking && !load_quick) begin
                             load_quick <= 1;
@@ -693,7 +742,7 @@ module wide_gemv #(
                     picking <= 0;
                     state <= IDLE;
                     done <= 1;
-                end else if (|(late & (INPUTS'(1) << (input_count - 1'b1)))) begin
+                end else if (late) begin
                     state <= IDLE;
                     done <= 1;
                 end
@@ -713,7 +762,7 @@ module wide_gemv #(
             default: state <= IDLE;
         endcase
         for (i = 1; i < INPUTS; i = i + 1)
-            if (sizing[0]) first[i] <= first[0] + 16'((i >= 32'(half) ? i - 32'(half) : i) * row_count);
+            if (sizing[0]) first[i] <= first[0] + 16'(place[i] * row_count);
     end
 endmodule
 
@@ -723,6 +772,7 @@ module wide_slice #(
     parameter integer INDEX = 0,
     parameter integer PORTS = 32,
     parameter integer INPUTS = 2,
+    parameter integer CHANNELS = 1,
     parameter integer BEAT_BITS = 2,
     parameter integer READ_WORDS = 4,
     parameter integer FIFO_BEATS = 128,
@@ -736,7 +786,7 @@ module wide_slice #(
     input wire [POSITION_BITS:0] asking,           // fetch the two beats of this position
     output reg arrived, error, quiet,
     input wire [3 + BEAT_BITS + $clog2(PORTS) + 3 - 1:0] control,
-    input wire [1 + 1 + $clog2(INPUTS) + BEAT_BITS + $clog2(PORTS) + 1 + 32*READ_WORDS - 1:0] loading,
+    input wire [1 + 1 + INPUTS + BEAT_BITS + $clog2(PORTS) + 1 + 32*READ_WORDS*CHANNELS - 1:0] loading,
     output reg [21*INPUTS-1:0] sum,
     output reg [31:0] scale,
     output reg [28:0] araddr,
@@ -746,7 +796,7 @@ module wide_slice #(
     input wire [255:0] rdata,
     input wire rerror, rlast, rvalid
 );
-    localparam integer PB = $clog2(PORTS), IB = $clog2(INPUTS), FB = $clog2(FIFO_BEATS);
+    localparam integer PB = $clog2(PORTS), FB = $clog2(FIFO_BEATS);
     localparam integer QUADS = 8, PAIRS = INPUTS / 2;
     integer i, n;
 
@@ -852,7 +902,9 @@ module wide_slice #(
     // ----- FIFO, read through the memory's output register -----
     // In quarters, each with its own write enable; one register more on the way from the port.
     reg [FB-1:0] head, tail;
-    reg [255:0] port_data, near_data, in_data, weights;
+    // The slice can be a die away from its port: these are registers, not a shift register in one place.
+    (* shreg_extract = "no" *) reg [255:0] port_data, near_data;
+    reg [255:0] in_data, weights;
     wire [255:0] fifo_q;
     reg port_valid, near_valid, in_valid;
     (* keep = "true" *) reg [3:0] in_write;
@@ -916,34 +968,39 @@ module wide_slice #(
     end
 
     // ----- Activation bytes of every input -----
-    wire load_valid, load_half, load_spread;
-    wire [IB-1:0] load_input;
+    wire load_paired, load_half, load_spread;      // paired: inputs 2k and 2k + 1 are on channel k, else input k
+    wire [INPUTS-1:0] load_inputs;
     wire [BEAT_BITS-1:0] load_beat;
     wire [PB-1:0] load_slice;
-    wire [32*READ_WORDS-1:0] load_words;
+    wire [32*READ_WORDS*CHANNELS-1:0] load_words;
     reg [$bits(loading)-1:0] loading_q;
     always @(posedge clk) loading_q <= loading;
-    assign {load_spread, load_valid, load_input, load_beat, load_slice, load_half, load_words} = loading_q;
+    assign {load_spread, load_paired, load_inputs, load_beat, load_slice, load_half, load_words} = loading_q;
     // The quick inputs of a pick are a quarter of a beat, the same in every quarter.
-    wire load_here = load_valid && (load_spread ? load_slice[PB-3:0] == (PB-2)'(INDEX) : load_slice == PB'(INDEX));
+    wire load_here = (load_spread ? load_slice[PB-3:0] == (PB-2)'(INDEX) : load_slice == PB'(INDEX));
     // Decoded and registered once more before the memories.
     reg [INPUTS-1:0] store;
     reg store_half;
     reg [BEAT_BITS-1:0] store_beat;
-    reg [32*READ_WORDS-1:0] store_words;
+    reg [32*READ_WORDS*CHANNELS-1:0] store_words;
+    reg store_paired;
     always @(posedge clk) begin
-        for (n = 0; n < INPUTS; n = n + 1) store[n] <= load_here && load_input == IB'(n);
+        for (n = 0; n < INPUTS; n = n + 1) store[n] <= load_here && load_inputs[n];
         store_half <= load_half;
         store_beat <= load_beat;
         store_words <= load_words;
+        store_paired <= load_paired;
     end
     wire [255:0] active [0:INPUTS-1];
     genvar g, h, k;
     generate for (g = 0; g < INPUTS; g = g + 1) begin : vector
         reg [255:0] picked, held;
+        localparam integer ALONE = CHANNELS == 1 ? 0 : g < 3 ? g : 2, IN_PAIR = CHANNELS == 1 ? 0 : g / 2;
+        wire [32*READ_WORDS-1:0] mine = store_paired ? store_words[32*READ_WORDS*IN_PAIR +: 32*READ_WORDS]
+                                                     : store_words[32*READ_WORDS*ALONE +: 32*READ_WORDS];
         for (h = 0; h < 2; h = h + 1) begin : half
             (* ram_style = "distributed" *) reg [127:0] memory [0:(1<<BEAT_BITS)-1];
-            wire [127:0] data = READ_WORDS == 8 ? store_words[(READ_WORDS == 8 ? 128*h : 0) +: 128] : store_words[127:0];
+            wire [127:0] data = READ_WORDS == 8 ? mine[(READ_WORDS == 8 ? 128*h : 0) +: 128] : mine[127:0];
             always @(posedge clk) begin
                 if (store[g] && (READ_WORDS == 8 || store_half == h))
                     memory[store_beat] <= data;

@@ -24,6 +24,7 @@ module hbm_striped_reader_tb #(
     wire request_ready;
     reg [ADDR_BITS-1:0] request_address = 0;
     reg [31:0] request_beats = 0;
+    reg request_last = 1;
     wire out_valid;
     reg out_ready = 0;
     wire [8*DATA_BYTES-1:0] out_data;
@@ -146,7 +147,44 @@ module hbm_striped_reader_tb #(
         end
     endtask
 
-    integer t, beats, total;
+    // Several requests in one stream (request_last), offered while earlier beats are still due.
+    integer chain_address [0:7], chain_beats [0:7];
+    task automatic run_chain(input integer count, input expect_error);
+        integer sent, piece, got, guard, k, accepted;
+        begin
+            sent = 0; piece = 0; got = 0; guard = 0;
+            @(negedge clk);
+            while (!done) begin
+                request_valid = sent < count && (stall_mode == 0 || lfsr[3]);
+                request_address = chain_address[sent % 8];
+                request_beats = chain_beats[sent % 8];
+                request_last = sent == count - 1;
+                out_ready = stall_mode == 0 || lfsr[20];
+                #1 accepted = request_valid && request_ready;
+                if (out_valid && out_ready) begin
+                    for (k = 0; k < BW; k = k + 1)
+                        if (out_data[32*k +: 32] !== memory[(chain_address[piece] >> 2) + got * BW + k])
+                            $fatal(1, "request %0d beat %0d word %0d differs", piece, got, k);
+                    got = got + 1;
+                    if (got == chain_beats[piece]) begin
+                        got = 0;
+                        piece = piece + 1;
+                    end
+                end
+                @(negedge clk);
+                if (accepted) sent = sent + 1;
+                guard = guard + 1;
+                if (guard > 200000) $fatal(1, "chain timeout");
+            end
+            request_valid = 0;
+            request_last = 1;
+            out_ready = 0;
+            if (error !== expect_error) $fatal(1, "chain error %0d expected %0d", error, expect_error);
+            if (!expect_error && (piece != count || sent != count)) $fatal(1, "chain ended after %0d of %0d", piece, count);
+        end
+    endtask
+
+    integer t, u, beats, total;
     reg [ADDR_BITS-1:0] a;
     initial begin
         for (i = 0; i < MEM_WORDS; i = i + 1)
@@ -160,6 +198,25 @@ module hbm_striped_reader_tb #(
             a = ($urandom % (MEM_WORDS * 4 - beats * DATA_BYTES - 4096)) & ~(DATA_BYTES - 1);
             run_request(a, beats, 0);
             total = total + beats;
+        end
+        for (t = 0; t < 60; t = t + 1) begin
+            for (u = 0; u < 8; u = u + 1) begin
+                chain_beats[u] = 1 + $urandom % (t % 3 == 0 ? 3 : t % 3 == 1 ? 40 : 300);
+                chain_address[u] = ($urandom % (MEM_WORDS * 4 - chain_beats[u] * DATA_BYTES - 4096)) & ~(DATA_BYTES - 1);
+            end
+            run_chain(1 + t % 8, 0);
+        end
+        // A fault inside a chain ends it, wherever the later requests are; the next one succeeds.
+        for (t = 0; t < 20; t = t + 1) begin
+            for (u = 0; u < 8; u = u + 1) begin
+                chain_beats[u] = 4 * LANES * STRIPE_BYTES / DATA_BYTES / 8 + 1;
+                chain_address[u] = u * 512;
+            end
+            fault_lane = 0;
+            fault_after = lane_beats[0] + $urandom % (STRIPE_BYTES / DATA_BYTES / 2);
+            run_chain(8, 1);
+            fault_lane = -1;
+            run_chain(3, 0);
         end
         // Error on one lane: the request fails, and the next one succeeds.
         fault_lane = LANES - 1;

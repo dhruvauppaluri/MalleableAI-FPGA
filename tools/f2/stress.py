@@ -31,8 +31,9 @@ class Given(CopiedGuess):
     def add(self, token):
         self.text.append(token)
 
-    def find(self):
-        right = self.whole[len(self.text)] if len(self.text) < len(self.whole) else None
+    def find(self, *then):                         # `then`: tokens taken to follow (three lanes, ADR-0027)
+        place = len(self.text) + len(then)
+        right = self.whole[place] if place < len(self.whole) else None
         if self.mode == 'perfect':
             return right
         guess = self.draw.choice(self.words)
@@ -96,7 +97,7 @@ def main():
                         mine['tokens'] += len(text) - 1
                         mine['cycles'] += sum(steps)
                         mine['steps'] += len(steps)
-                        mine['right'] += sum(right for _, right, _ in kinds)
+                        mine['right'] += sum(kind[1] - 1 if len(kind) > 3 else kind[1] for kind in kinds)
                         mine['slowest'] = max(mine['slowest'], *steps)
                         mine['rates'].append(round((len(text) - 1) / sum(steps) * CLOCK_HZ, 2))
                     gc.collect()

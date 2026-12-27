@@ -122,7 +122,7 @@ def main():
     parser.add_argument('--classes', type=int, help='train on the most frequent tokens only: faster steps')
     parser.add_argument('--start', type=Path, help='go on from the weights of a model trained on the same texts')
     args = parser.parse_args()
-    device = 'mps' if torch.backends.mps.is_available() else 'cpu'
+    device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
     with safe_open(glob.glob(args.checkpoint + '/*.safetensors')[0], 'pt') as file:
         embedding = file.get_tensor('model.embed_tokens.weight').float()
     deviation = float(embedding.std())

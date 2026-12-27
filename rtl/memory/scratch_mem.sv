@@ -28,6 +28,8 @@
 // PIPE = 1 (with SHARE > 1) registers each bank's word: data comes in cycle t+2.
 // PIPE = 2 also registers row and write port beside every bank: data comes in cycle t+3. The
 //   memories of a group fill much of a die region, too far for one cycle from a reader.
+// BLOCK_COPIES (with ULTRA and SHARE > 1): the last group's last BLOCK_COPIES copies are block RAM, so that a
+//   memory can take some of both kinds where a die has too little left of either.
 // In every configuration a write presented in cycle t is visible to any read
 // presented in cycle t+1 or later and to no read presented in cycle t
 // ("read-first").
@@ -43,7 +45,8 @@ module scratch_mem #(
     parameter integer ULTRA = 0,
     parameter integer SHARE = 1,
     parameter integer COPIES = 1,
-    parameter integer PIPE = 0
+    parameter integer PIPE = 0,
+    parameter integer BLOCK_COPIES = 0
 ) (
     input wire clk,
     input wire [BANKS-1:0] write_enable,
@@ -108,6 +111,7 @@ module scratch_mem #(
         for (r = 0; r < RPORTS / SHARE; r = r + 1) begin : group
             localparam integer C = r == RPORTS / SHARE - 1 ? COPIES : 1;
             for (c = 0; c < C; c = c + 1) begin : copy
+                localparam integer U = ULTRA != 0 && (r != RPORTS / SHARE - 1 || c < COPIES - BLOCK_COPIES);
                 // Lanes c, c + C, ... A bank at or after the first lane's holds a
                 // word of that lane's row, a bank before it one of the last lane's.
                 wire [15:0] first = read_address[16*(SHARE*r + c) +: 16];
@@ -146,7 +150,7 @@ module scratch_mem #(
                         hit <= we && wa == row;
                         staged_word <= bank_wd[32*b +: 32];
                     end
-                    if (ULTRA != 0) begin : ultra
+                    if (U != 0) begin : ultra
                         (* ram_style = "ultra" *) reg [63:0] memory [0:DEPTH/2-1];
                         reg [63:0] q;
                         reg half;

@@ -1,0 +1,14 @@
+{
+ "geometry": [["user", "A ladder 6.5 m long leans against a wall with its foot 2.5 m from the wall. How high does it reach, and how far does the top slide down if the foot is pulled out by another 1.4 m? Show the working."]],
+ "go": [["user", "Write a Go function that limits how many requests each client can send per minute. It must be safe to call from several goroutines. Explain why you chose that design."]],
+ "refund": [["user", "Reply to this customer in a calm, helpful tone: 'I ordered the blue jacket three weeks ago, you sent a green one, and now your website says my return window is closed. This is ridiculous.' Offer two solutions."]],
+ "french": [["user", "Je commence un potager sur mon balcon à Lille. Quels légumes puis-je planter en avril, et de combien de lumière ont-ils besoin ? Réponds sous forme de liste."]],
+ "chat5": [["user", "I found an old violin in my grandfather's attic."], ["assistant", "What a find! Is there a label inside, visible through one of the f-shaped holes?"], ["user", "Yes, it says Stradivarius 1721."], ["assistant", "Many factory violins carry that label as a tribute, so it does not prove who made it. What condition is it in?"], ["user", "Two strings are missing and there is a crack near the chin rest. Is it worth repairing, and who should look at it?"]],
+ "extract": [["user", "Pull out every name, date and amount from this text and return them as a table: On 4 June Mara Okafor paid 1,250 euros to Hollis Printing. A second payment of 310 euros by Jonas Weil followed on 19 June, and Hollis refunded 95 euros on 2 July."]],
+ "fable": [["user", "Write a fable in which a heron and a crab argue about who owns a tide pool. End with a moral that is not obvious."]],
+ "economics": [["user", "Why can prices keep rising even when people are buying less? Explain it with an example from housing, and name one thing economists disagree about."]],
+ "regexbug": [["user", "This Python line should find all prices like $12.50 but it returns nothing: re.findall('^$[0-9]+.[0-9]{2}$', text). Explain each mistake and give a corrected version with a test."]],
+ "japanese": [["user", "来月、初めて一人で北海道へ三日間旅行します。電車だけで回れる計画を、一日ごとに分けて考えてください。"]],
+ "interview": [["user", "I have a job interview for a junior nurse position on Tuesday. Ask me the five hardest questions they might ask, and for each one tell me what a good answer should contain."]],
+ "logic": [["user", "Five runners finished a race. Priya finished before Tomas but after Elif. Hugo was last. Noor finished directly after Elif. List the finishing order and explain how you know it is the only one possible."]]
+}
