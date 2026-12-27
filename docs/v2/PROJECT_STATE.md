@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-26 · 667 tokens/s with three lanes, 1.62 times plain decoding on prompts it never saw
+
+[Three lanes and a second guesser](evidence/three-lanes-20261226/README.md) (interface 7, [ADR-0027](../adr/0027-three-lanes.md)): 667.5 tokens/s on the
+eight usual texts, from 540.8 with two lanes, and 578.0 on twelve new prompts, from 514.2. Without guesses the same texts run at 348.0 and 357.8.
+Every token equals plain greedy decoding. The image meets 250 MHz with 0.000 ns to spare and uses 75% of the DSPs.
+
 ## 2026-12-24 · 492 tokens/s with the final guesser, 1.30 times on prompts it never saw
 
 [The final guesser](evidence/final-guesser-20261224/README.md), trained on more kinds of text and nine languages, on the same
