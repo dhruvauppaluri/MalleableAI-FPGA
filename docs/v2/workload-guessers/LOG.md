@@ -104,3 +104,33 @@ Tokens a step over the deployed guessers with each request's own copies (arm A),
 
 Not covered: fresh requests of real people, the combination on mixed traffic, the second guesser learning, INT8 rounding of small updates, and the card, where learning needs the
 states read back (a compiler change) and the word scores rewritten. The kept copies need neither.
+
+## E6. Kept copies on fresh coding sessions: FAIL (2026-12-28)
+
+The test was fixed in `MANIFEST.md` before a session was written: 12 sessions on real Python files, 192 requests asked in two ways, 98,401 tokens scored.
+Code: `compiler/copied_guess.py` (`CopyMemory`, `KeptCopies`), `optimizer/serving/coding_sessions.py`. Raw results: `build/workload-guessers/sessions/` (not in git).
+Tokens a step over today's copies, 95% intervals over sessions:
+
+| | apart (today 2.148) | worst session | chat (today 2.237) | worst session |
+|---|---|---|---|---|
+| Kept copies, always on | −0.8% [−1.3, −0.2] | −2.5% | −1.4% [−1.8, −1.1] | −2.7% |
+| **Kept copies that prove themselves** (the one that counts) | **+0.2% [−0.3, +0.9]** | −0.5% | **−0.6% [−0.8, −0.4]** | **−1.3%** |
+| The same, memory emptied before each session | +0.3% [−0.2, +1.0] | −0.7% | −0.4% [−0.6, −0.3] | −1.0% |
+
+Needed: +3% on apart, interval above zero, no session below −1%. **It fails on all three.** There is no growth through a session or from the first six sessions to the last six.
+The host's own time (about 10 us a step on the Mac, 0.3%) is not in these numbers and would make them slightly worse.
+
+**Why** (`live/sessions_why.py`, `sessions_where.py`, `sessions_choice.py`; done after the result, so exploratory):
+
+- Copies from the request itself already give +26% here (1.698 to 2.148 tokens a step). A request about code has the code in it, and an answer repeats it.
+- An oracle that always knows whether to believe the request's own copy or the kept one gains only +2.8% (apart) and +1.1% (chat). So no proving rule could have passed.
+- The proving rule also has a flaw: trust is earned on places where the request's own copy says the same. Judging only the places without an own copy gives +0.3% and 0.0%.
+- **Live learning (E5's rule, unchanged) fails too:** +0.2% apart, +0.2% chat; with the kept copies +0.2% and −0.4%. The first guess is right more often (52.8 to 56.9% apart, 54.7 to 59.1%
+  chat), but nearly all of that is where the copy is right already (50.3 to 57.4%). Where no copy exists it goes from 57.0 to 58.2%. Without any copies it would gain 3.5% and 3.3%.
+- A perfect choice, step by step, between the guesses the card already has would give +7.3% and +7.1%. That is a ceiling which reads the answer; a real rule gets a part of it.
+
+**What E5 showed was the templates.** Its requests came from 20 patterns a workload, so answers repeated each other. Real requests about different functions do not.
+
+Limits: one small model, Python only, wordings written by hand, 320 tokens at most (46% of the answers were cut there). Nothing ran on the card.
+
+**Decision:** neither goes on the card. `KeptCopies` stays in the code, tested but not used by default.
