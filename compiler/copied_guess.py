@@ -2,28 +2,30 @@
 
 The guess is what followed the latest earlier occurrence of the longest suffix of the text. It
 replaces the network's when at least MATCH tokens matched and copies have been right more often than
-the network where both had a guess. optimizer/serving/mix_study.py chose MATCH and KEEP.
+the network where both had a guess. optimizer/serving/mix_study.py chose MATCH and KEEP. A `memory` dict (suffix to next
+token) may be shared between requests, and `longest` bounds the suffix length stored and looked up; the defaults are the card's.
 """
 LONGEST = 32
 MATCH, KEEP = 2, 0.8
 
 
 class CopiedGuess:
-    def __init__(self, text):
-        self.text, self.last, self.network, self.copies = [], {}, 0.5, 0.5
+    def __init__(self, text, memory=None, longest=LONGEST):
+        self.text, self.longest, self.network, self.copies = [], longest, 0.5, 0.5
+        self.last = {} if memory is None else memory
         for token in text:
             self.add(token)
 
     def add(self, token):
         text = self.text
-        for n in range(MATCH, min(LONGEST, len(text)) + 1):
+        for n in range(MATCH, min(self.longest, len(text)) + 1):
             self.last[tuple(text[-n:])] = token
         text.append(token)
 
     def find(self, *then):
         """The copied guess, or None. `then` are tokens taken to follow the text."""
-        end = [*self.text[-LONGEST:], *then]
-        for n in range(min(LONGEST, len(end)), MATCH - 1, -1):
+        end = [*self.text[-self.longest:], *then]
+        for n in range(min(self.longest, len(end)), MATCH - 1, -1):
             found = self.last.get(tuple(end[-n:]))
             if found is not None:
                 return found
