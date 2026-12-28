@@ -100,3 +100,16 @@ subject, and 38 of its 100 test requests equal a training request except for the
   reported: the memory emptied before each session, and the gain by place in the session.
 - **Measure:** tokens a step as before, with 95% intervals from a bootstrap over whole sessions.
 - **Pass:** at least +3% on *apart*, interval above zero, and no session more than 1% slower in either way of asking. *Chat* is reported whatever it is.
+
+**2026-12-28, before the users were written or the model was trained.** A user memory: a small state-space model that reads the guesser's own mistakes.
+
+- **Why it might work where two earlier ones did not (ADR-0023, two-ahead):** those read only the model's states, which the guesser has anyway. This one is told, after every word, what the
+  guesser said and what was right, keeps that over requests, and is trained where copying has no right answer. In theory the past adds nothing the model's state does not
+  hold, because greedy answers depend on the prompt alone. It can only help because the guesser is small. E7 shows that it does help a little (+1.7% over the same guesser without it).
+- **Model:** four matrix memories with decay, from about 60 to 30,000 words. Keys come from the guesser's last vector, values from the right word and the mistake. Its output is added to the guess and is zero at the start of training.
+- **Users:** simulated coders, researchers and chatters, many for training. Final test: 18 new users (6 of each kind), 24 requests each, on files, topics and wordings no training user has. The last
+  4 requests of each leave the user's usual kind; for a third of the users they turn to Spanish.
+- **Arms, all with today's copies:** today; the following list; the list and the guesser trained on with the same data and steps but **no** memory; the list and the memory, kept over the user's requests; the
+  same emptied at each request; the same with another user's past. Settings are chosen on development users. The final test is used once.
+- **Pass, all three:** (1) kept memory over today at least +3%, interval above zero, no user below −1%, and the last 4 requests together not below −1%; (2) over the best arm without memory at
+  least +1%, interval above zero; (3) better than with another user's past, interval above zero. Intervals: bootstrap over users.

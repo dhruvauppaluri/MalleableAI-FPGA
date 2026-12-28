@@ -134,3 +134,28 @@ The host's own time (about 10 us a step on the Mac, 0.3%) is not in these number
 Limits: one small model, Python only, wordings written by hand, 320 tokens at most (46% of the answers were cut there). Nothing ran on the card.
 
 **Decision:** neither goes on the card. `KeptCopies` stays in the code, tested but not used by default.
+
+## E7. A narrower use, catching up, a list that follows the user, and switching to Spanish (2026-12-28, development)
+
+On the 12 sessions of E6, which are development data from here on. Tokens a step over today, apart / chat. First guesser only. Scripts: `live/focus.py`, `lists.py`, `switch.py`.
+
+| | apart | chat |
+|---|---|---|
+| Word list of python, code, documents, questions | −0.1% | −0.2% |
+| Guesser trained on for those four (90,000 positions, 39 s) | −0.5% | −0.5% |
+| The same, and trained on again on the user's earlier sessions after every third one (about 20 s each time) | +0.7%, by three sessions +0.3 +0.3 +0.9 +1.5 | +0.7%, −0.1 +0.9 +0.7 +1.4 |
+| Deployed guesser, list takes in the words of the request | +0.6% | +0.5% |
+| The same and the user's last 3,000 words | +0.9% | +0.8% |
+| The same, and trained on from the deployed guesser on earlier sessions | **+1.6% [+1.1, +2.0]**, +0.7 +1.5 +2.2 +1.9 | **+1.3% [+0.8, +1.7]**, +0.6 +1.4 +1.2 +1.8 |
+
+- 18% of the next words of these sessions are not in the deployed list. With the request's and the user's words in it, 2.5% are. The first guess is right 57 to 59% of the time instead of 53 to 55%.
+- Narrowing the training to a kind of use does not help. Catching up on the user's own sessions does, and it grows.
+
+**A programmer turns to Spanish** (60 requests, 11,872 tokens, after training on all 12 coding sessions; the deployed guesser was trained on these Spanish texts, which favours it):
+
+| | all | requests 1 to 3 | 4 to 20 |
+|---|---|---|---|
+| List cut down to code, never changed | −6.9% | −10.2% | −8.1% |
+| Tailored to the user, never changed | −2.0% | −3.1% | −3.2% |
+| Tailored, words come back as they are used | +0.9% | −0.3% | +0.6% |
+| The same, the deployed guesser kept beside it, each used while it is right more often | **+1.6%** | **+0.0%** | **+2.1%** |
