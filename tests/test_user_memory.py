@@ -24,7 +24,7 @@ class MemoryTests(unittest.TestCase):
     def test_silent_before_training(self):
         for kind in ('memory', 'plain'):
             memory = Memory(kind)
-            self.assertEqual(float(memory(*inputs(9), memory.start(2))[0].detach().abs().max()), 0.0)
+            self.assertEqual(float(memory.add(memory(*inputs(9), memory.start(2))[0]).detach().abs().max()), 0.0)
 
     def test_in_pieces(self):
         memory, (z, y, right, valid) = loud(), inputs(40)
@@ -44,7 +44,7 @@ class MemoryTests(unittest.TestCase):
         for t in range(12):
             key = torch.nn.functional.normalize(memory.key(z[0, t]).view(4, 64), dim=-1)
             read = torch.einsum('hk,hkv->hv', key, held) / (seen + torch.nn.functional.softplus(memory.doubt))[:, None]
-            torch.testing.assert_close(memory.add(read.flatten() * torch.sigmoid(memory.gate(z[0, t]))), whole[0, t], atol=1e-5, rtol=1e-4)
+            torch.testing.assert_close(read.flatten() * torch.sigmoid(memory.gate(z[0, t])), whole[0, t], atol=1e-5, rtol=1e-4)
             value = memory.write(torch.cat([right[0, t], y[0, t]])).view(4, 64)
             held = fade[:, None, None] * (held + valid[0, t] * torch.einsum('hk,hv->hkv', key, value))
             seen = fade * (seen + valid[0, t])
