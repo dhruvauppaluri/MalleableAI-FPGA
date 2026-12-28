@@ -14,13 +14,22 @@ import sys
 
 import numpy as np
 
-from compiler.copied_guess import CopiedGuess
+from compiler.copied_guess import KEPT_LONGEST, CopiedGuess, CopyMemory, KeptCopies
 from compiler.f2_card import Card
 from compiler.scaled_decoder import compile_scaled_decoder
 from sim.f2_cosim import SimulatedWindows
 from sim.scaled_decoder_fixture import apply_rings
 from tests.test_live_guesses import CASES, CONFIG, expected_run, expected_three, workload
 
+
+
+def primed(prompt, answer):
+    """A copy memory taught by one request: the prompt and its answer through a CopiedGuess."""
+    memory = CopyMemory()
+    copied = CopiedGuess(prompt, memory=memory, longest=KEPT_LONGEST)
+    for token in answer:
+        copied.add(token)
+    return memory
 
 
 def main(simulator, case, *arguments):
@@ -73,12 +82,20 @@ def main(simulator, case, *arguments):
                     checked += int(mask.sum())
                     if not np.array_equal(data[mask], np.array(wanted, dtype=np.uint32)[mask]):
                         raise SystemExit(f'FAIL: {name} differs')
+                kept_note = ''
+                if three and copying:              # a kept memory taught by the first answer: the same steps from the model
+                    again, took_again, _ = card.generate(program, tokens, copied=KeptCopies(prompt, primed(prompt, got), needed=0.0))
+                    wanted, kinds_again, _, _ = expected_three(spec, weights, guesser, prompt, tokens, KeptCopies(prompt, primed(prompt, got), needed=0.0))
+                    both = min(len(again), len(wanted))
+                    if took_again != kinds_again or again[:both] != wanted[:both] or both <= tokens:
+                        raise SystemExit(f'FAIL: kept copies gave {again} by {took_again}, expected {wanted} by {kinds_again}')
+                    kept_note = f', kept copies from the first answer: same text and steps ({len(kinds_again)})'
                 if three:
                     seen += [kept > 1 for _, kept, *_ in kinds]
                     late = sum(b is not None and a is not None and b < a for a, b in zip(places, places[1:]))
                     print(f'PASS: three lanes{", two-stage head" * two_stage}{", inner layer" * bool(middles)}{", heads in one attend" * spans}, prompt {len(prompt)}, {len(got) - 1} tokens in {len(kinds)} steps, '
                           f'kept {[k[1] for k in kinds]}, {sum(k[2] == "fork" for k in kinds)} forks, {late} places filled late, {sum("copy" in k[3:] for k in kinds)} copied, {checked} cache words; '
-                          f'steps {sorted(cycles[program.prefill_syncs:])[len(kinds)//2]} cycles', flush=True)
+                          f'steps {sorted(cycles[program.prefill_syncs:])[len(kinds)//2]} cycles{kept_note}', flush=True)
                     continue
                 seen += [right for _, right, _ in kinds]
                 print(f'PASS: live guessing{", two-stage head" * two_stage}{", inner layer" * bool(middles)}{", heads in one attend" * spans}, prompt {len(prompt)}, {tokens} tokens in {len(kinds)} steps, {sum(r for _, r, _ in kinds)} guesses '

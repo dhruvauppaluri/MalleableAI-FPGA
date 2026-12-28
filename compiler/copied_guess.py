@@ -4,9 +4,12 @@ The guess is what followed the latest earlier occurrence of the longest suffix o
 replaces the network's when at least MATCH tokens matched and copies have been right more often than
 the network where both had a guess. optimizer/serving/mix_study.py chose MATCH and KEEP. A `memory` dict (suffix to next
 token) may be shared between requests, and `longest` bounds the suffix length stored and looked up; the defaults are the card's.
+CopyMemory is a bounded suffix memory for one user and one model, kept only in memory; KeptCopies uses it only while its
+guesses have been right (trust above `needed`), and its own copies otherwise.
 """
 LONGEST = 32
 MATCH, KEEP = 2, 0.8
+KEPT_LONGEST, KEPT_NEEDED, KEPT_DECAY = 8, 0.7, 0.9
 
 
 class CopiedGuess:
@@ -38,6 +41,59 @@ class CopiedGuess:
     @property
     def better(self):
         return self.copies > self.network
+
+
+class CopyMemory:
+    """Suffix to next token for one user and one model, at most `limit` suffixes; the newer half is kept when full."""
+    def __init__(self, limit=1_000_000):
+        if limit < 2:
+            raise ValueError('a copy memory holds at least two suffixes')
+        self.limit, self.new, self.old = limit, {}, {}
+
+    def __setitem__(self, key, token):
+        if len(self.new) >= self.limit // 2:
+            self.old, self.new = self.new, {}
+        self.new[key] = token
+
+    def get(self, key):
+        found = self.new.get(key)
+        return self.old.get(key) if found is None else found
+
+    def clear(self):
+        self.new.clear()
+        self.old.clear()
+
+    def __len__(self):
+        return len(self.new) + len(self.old)
+
+
+class KeptCopies:
+    """CopiedGuess of the request, and of a memory kept between requests, used only while its guesses have been right."""
+    def __init__(self, text, memory, needed=KEPT_NEEDED):
+        self.own = CopiedGuess(text)
+        self.kept = CopiedGuess(text, memory=memory, longest=KEPT_LONGEST)
+        self.needed, self.trust = needed, 0.0
+
+    def add(self, token):
+        guess = self.kept.find()
+        if guess is not None:
+            self.trust = KEPT_DECAY * self.trust + 0.1 * (guess == token)
+        self.own.add(token)
+        self.kept.add(token)
+
+    def find(self, *then):
+        return (self.kept if self.trust > self.needed else self.own).find(*then)
+
+    def score(self, network_right, copy_right):
+        self.own.score(network_right, copy_right)
+
+    @property
+    def better(self):
+        return self.own.better
+
+    @property
+    def text(self):
+        return self.own.text
 
 
 def plan(copied, words, lead_wanted, best, other, lead, ahead):
