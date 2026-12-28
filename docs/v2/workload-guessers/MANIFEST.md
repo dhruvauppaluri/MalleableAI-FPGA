@@ -113,3 +113,6 @@ subject, and 38 of its 100 test requests equal a training request except for the
   same emptied at each request; the same with another user's past. Settings are chosen on development users. The final test is used once.
 - **Pass, all three:** (1) kept memory over today at least +3%, interval above zero, no user below −1%, and the last 4 requests together not below −1%; (2) over the best arm without memory at
   least +1%, interval above zero; (3) better than with another user's past, interval above zero. Intervals: bootstrap over users.
+- **Frozen before the final users were scored (2026-12-28):** `users1-memory.pt` (sha256 ea5af94f…) and `users1-plain.pt` (be3983f4…): 420 users, 6,000 steps, defaults of `user_memory.py`, both guessers trained.
+  `final.requests.json` is 18195a39…. No setting was changed after the development users were scored. There, over today: memory +6.3%, plain +5.3%; memory over plain +1.0% [+0.7, +1.2]; over another user's past +0.1% [−0.1, +0.3].
+  So rule 1 is expected to pass, rule 2 is on the line and rule 3 is expected to fail.
