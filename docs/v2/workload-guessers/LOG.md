@@ -77,3 +77,30 @@ Looked at afterwards, so a pointer and not a result. Gain over A, geometric mean
 - Copies kept across requests give most on code (+8.5%, unseen +7.2%) and python (+7.7%, unseen +5.1%), and cost on questions (-1.2%) and on unseen german patterns (-2.2%).
 - Limits: requests from patterns, not from people; 240 training requests a workload; tokens a step, not tokens/s; the second guesser was not trained; the studies of going back and of
   update delay were not run.
+
+## E5. Learning while serving (2026-12-28, train and dev only)
+
+Question: can the first guesser get better while it is used, without a separate training run? Each request is guessed, then learned from: the soft rule of
+`adapt_online.py` moves only the word scores towards the model's own probabilities. Exploratory: the variants were compared on dev, so the best one is flattered.
+Tokens a step over the deployed guessers with each request's own copies (arm A), 60 dev requests a workload after 240 train requests. Scripts: `live/`.
+
+- **Same:** has learned from requests of the same 20 patterns. **New:** has learned from half of the patterns, scored on the other half, no learning in between.
+
+| | python | code | documents | questions | maths | json | german | chinese | mean |
+|---|---|---|---|---|---|---|---|---|---|
+| Same, copies kept, always on | +11.7 | +9.1 | +2.6 | −0.8 | +1.6 | +1.8 | +4.5 | +5.0 | +4.4 |
+| New, copies kept, always on | −2.2 | −1.3 | −1.7 | −0.8 | −0.4 | −0.6 | −1.4 | −0.8 | −1.2 |
+| Same, learning, rate 3e-4, every 16 tokens | +6.1 | +5.4 | +3.5 | +1.5 | +4.1 | +3.7 | +2.1 | +2.8 | +3.6 |
+| New, learning, rate 3e-4, every 16 tokens | −0.4 | −0.6 | +0.0 | −0.3 | −0.7 | +2.5 | −0.4 | −0.1 | −0.0 |
+| **Same, both, each must prove itself (0.7)** | **+11.5** | **+7.7** | **+3.7** | **+1.0** | **+4.2** | **+2.9** | **+3.4** | **+3.5** | **+4.7** |
+| **New, both, each must prove itself (0.7)** | −0.3 | −0.4 | −0.2 | −0.1 | −0.2 | +0.9 | +0.1 | −0.2 | −0.1 |
+
+- **Prove itself:** the kept copies are judged at every token, used or not, and join only while more than 70% of their recent guesses were right. The learned scores are used
+  where they were right more often lately than the deployed ones.
+- **Too fast a rate does harm.** One update a request at rate 1e-3 gains on repeated patterns but loses 2.1 to 5.3% on new ones (json +1.2%). One guesser at that rate serving all
+  eight workloads in turn: from +3.3% (python) to −4.7% (german).
+- Pulling the weights back to the deployed ones (1% a block, rate 1e-3) removes the harm and the gain.
+- Repeated work is what gets faster. On new patterns nothing here makes the guesser better.
+
+Not covered: fresh requests of real people, the combination on mixed traffic, the second guesser learning, INT8 rounding of small updates, and the card, where learning needs the
+states read back (a compiler change) and the word scores rewritten. The kept copies need neither.
