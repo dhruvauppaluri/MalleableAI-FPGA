@@ -1,0 +1,73 @@
+# Guessers that adapt to the workload: experiment manifest
+
+Fixed on 2026-12-27, before any training. Later changes go to the end of this page with a date and a reason.
+
+## Question
+
+Does fitting the guessers to one workload make the design faster on new requests of that workload than simpler measures do? If so, does the learning have to be on the chip?
+
+## Workloads
+
+Eight: python, code (other languages), documents, questions, maths, json, german, chinese. Mixed traffic interleaves them.
+Requests and answers are written by Qwen3-0.6B itself (`optimizer/serving/workloads.py`); no personal text.
+
+- 400 requests a workload, in time order: 60% train, then 15% dev, then 25% test.
+- Split by subject: no subject is in two parts of a workload.
+- Requests close to a prompt of `tools/f2/prompts`, or naming a held-out subject of the earlier training texts, are dropped (`own_texts.Filter`).
+- Answers: greedy, at most 224 tokens.
+
+The deployed guessers were trained on about 10 million tokens that the same model wrote. They already know this style, which makes a gain harder, not easier.
+
+## Measure
+
+Tokens a step over whole answers, by the rules of the card (`compiler/copied_guess.py`: `plan`, `outcome`), with copied guesses on. Every step costs
+about the same (AUDIT.md), so this stands for tokens/s. States are those of the floating-point model. Also reported: share of first guesses right,
+of runner-ups, of second guesses after a right first; share of tokens outside the list; chains and forks.
+
+## Arms
+
+| | Arm | Notes |
+|---|---|---|
+| A | Deployed guessers | baseline |
+| B | A, copy memory kept across the requests of a workload | free, on the host |
+| C | A, word list of the workload | from train tokens only, no training |
+| D | C, low-rank change of `out`, rank 4, 8, 16 | merged into the word matrix |
+| E | C, whole guesser trained on | same size and speed on the chip |
+| F | E's recipe on the same number of tokens of *all* workloads mixed | is it the workload, or only more training? |
+| G | One guesser trained on the workloads one after the other | shows forgetting |
+
+D to F also run with B's copy memory. The second guesser follows only if the first one improves. Loss: the model's own probabilities over the word list.
+
+## Rules
+
+- Rank, rate, steps, copy rule and `lead_scale` are chosen on dev. Test is used once for each final arm.
+- Three seeds (1, 2, 3). Differences are paired by request; 95% intervals from 10,000 bootstrap draws over requests, on the mean of the seeds.
+- A profile is used only if it beats the deployed guessers on dev. Otherwise the workload keeps them (the fallback).
+
+## Gate 1
+
+Go on to the card only if, on test, the chosen one of C, D and E
+
+1. has at least 3% more tokens a step than the better of A and B, **and** than F, with the interval above zero, on at least four of the eight workloads; and
+2. after the fallback, makes no workload more than 1% slower than A.
+
+If F wins, the result is a better guesser for everyone, without profiles.
+
+## Also measured
+
+- **Going back (A, B, A):** python, german, python, and documents, json, documents; each request is scored before it is learned from. With the workload named, with
+  a simple rule that picks the profile, and with one shared guesser.
+- **How soon an update must come:** the same updates applied after 1 token, 16 tokens, 1 request and 10 requests.
+- **Sparse updates in fixed point:** on a wrong guess, add the state to the row of the right word and subtract it from the row of the guessed one.
+
+## Hardware learning
+
+RTL is designed only if updates after each token beat updates after each request by at least 3% tokens a step, **and** the host cannot do it: reading one state and writing two
+rows takes more than 1% of a step on the card.
+
+## Baseline commands
+
+```sh
+python -m optimizer.serving.card_steps build/guesser-data/s3t-8192.npz build/f2-g1/card build/f2-g1/refs/ref-*.npz \
+    --checkpoint CHECKPOINT --float --native build/qwen_dot.so
+```
