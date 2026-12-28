@@ -13,3 +13,16 @@ Web searches, mostly abstracts and excerpts. Read the papers marked * in full be
 The safest claim is the whole loop: one stream of weights serves the token, the check of a guess and the next
 guess for either outcome, with output that is word for word that of plain greedy decoding, measured on a card.
 It still needs the measurement.
+
+## Choosing between guess sources, and Gated DeltaNet hardware (searched 2026-12-28)
+
+| Part of the idea | Known work | What is left to claim |
+|---|---|---|
+| Keep text across requests and guess from it | SuffixDecoding (2411.04975): a global suffix tree of earlier outputs beside one per request | Not the memory |
+| Choose each step between copies and a neural guesser | SuffixDecoding's hybrid: uses the tree when its score passes a threshold, otherwise EAGLE-3 | Not the choice |
+| Score every source afterwards, also the unused ones | Not-a-Bandit / HedgeSpec (2510.20064, ICLR 2026), with neural guessers; BanditSpec (2505.15141), MetaSD (2604.05417) | Not the learning rule |
+| Hardware that adapts its speculation | ISSCC 2026 31.1 (2605.09375): switches between short and long drafts by whether the last drafts were accepted; SPECTRA (2609.24847): adapts the compute layout, the host sequences it | A block on the chip that learns which guess source to trust, with small tables: not found, not proof that it is new |
+| Gated DeltaNet on an FPGA | 2603.05931: the recurrence with its 2 MB state in block RAM, Alveo U55C; FPGDN (KAUST, repository says DATE 2027): GatedDeltaNet-1.3B, U55C | A hybrid model (Qwen3.5) with speculative decoding and exact undo of the state: not found |
+
+Read as text: 2411.04975, 2510.20064, 2609.24847, 2605.09375 and 2603.05931, by searching for the relevant parts, not in full.
+From search results only: BanditSpec, MetaSD, FPGDN. Not opened: DFVG (ASPLOS 2026, 10.1145/3779212.3790153; the page refuses automated reading).
