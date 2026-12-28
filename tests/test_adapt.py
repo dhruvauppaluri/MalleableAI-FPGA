@@ -364,6 +364,23 @@ class ArmsTest(unittest.TestCase):
         self.assertEqual(plain['tokens_a_step'], again['tokens_a_step'])
 
 
+class ChoicesTest(unittest.TestCase):
+    def test_only_the_setting_chosen_on_dev_is_left(self):
+        def dev(arm, seed, chosen=True, **setting):
+            return dict(workload='w', arm=arm, seed=seed, part='dev', chosen=chosen, setting=setting)
+        records = [dev('D', 1, rank=4, rate=1e-3, steps=300, memory=True, mult=2.0), dev('D', 1, False, rank=8, rate=3e-3, steps=9, memory=False, mult=1.0),
+                   dev('E', 1, rate=3e-4, steps=1000, memory=True, mult=1.0)]
+        ctx = adapt.argparse.Namespace(args=adapt.argparse.Namespace(ranks=[4, 8], rates=[1, 2], whole_rates=[3, 4], steps=[5, 6]), cache={})
+        low = adapt.only(ctx, adapt.chosen_setting(records, 'w', 'D', 1))
+        self.assertEqual((low.args.ranks, low.args.rates, low.args.steps), ([4], [1e-3], [300]))
+        whole = adapt.only(ctx, adapt.chosen_setting(records, 'w', 'E', 1))
+        self.assertEqual((whole.args.whole_rates, whole.args.steps), ([3e-4], [1000]))
+        self.assertIs(low.cache, ctx.cache)
+        self.assertEqual(ctx.args.steps, [5, 6])
+        with self.assertRaises(SystemExit):
+            adapt.chosen_setting(records, 'w', 'D', 2)
+
+
 class MetricsTest(unittest.TestCase):
     def test_metrics_of_a_known_text(self):
         text = adapt.Text('dev', [0], [5, 6, 7], slice(0, 3))

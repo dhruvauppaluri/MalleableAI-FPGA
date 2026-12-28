@@ -625,6 +625,24 @@ def has_test(records, name, arm, seed):
     return any(r['part'] == 'test' and r['workload'] == name and r['arm'] == arm and r['seed'] == seed for r in records)
 
 
+def chosen_setting(records, name, arm, seed):
+    """The setting that an earlier run chose on dev for (workload, arm, seed)."""
+    found = [r['setting'] for r in records if r.get('chosen') and (r['workload'], r['arm'], r['seed'], r['part']) == (name, arm, seed, 'dev')]
+    if not found:
+        raise SystemExit(f'--choices has no dev choice for {name} {arm} seed {seed}')
+    return found[-1]
+
+
+def only(ctx, setting):
+    """ctx with grids that hold nothing but this setting."""
+    args = argparse.Namespace(**vars(ctx.args))
+    if 'rank' in setting:
+        args.ranks = [setting['rank']]
+    if 'steps' in setting:
+        args.rates, args.whole_rates, args.steps = [setting['rate']], [setting['rate']], [setting['steps']]
+    return argparse.Namespace(**dict(vars(ctx), args=args))
+
+
 def save(path, args, records):
     meta = {key: (str(value) if isinstance(value, Path) else value) for key, value in vars(args).items() if key != 'func'}
     tmp = f'{path}.tmp'
@@ -662,18 +680,29 @@ def study(args):
                              loaded=loaded, names=names, mix_words=mix_words, cache={})
     out = Path(args.out)
     records, refused = load_records(out), []
+    choices = load_records(args.choices) if args.choices else None
+    if choices is not None and (args.second_arm or 'G' in arms):
+        raise SystemExit('--choices is for the arms A to F without a second guesser')
+    if args.resume and args.second_arm:
+        raise SystemExit('--resume cannot skip an arm whose second guesser is still to be trained')
     for seed in args.seeds:
         for name in wanted:
             W = loaded[name]
             for arm in arms:
                 if arm == 'G':
                     continue
+                if args.resume and any(r.get('chosen') and (r['workload'], r['arm'], r['seed'], r['part']) == (name, arm, seed, args.part) for r in records):
+                    print(f'{name} {arm} seed {seed}: already done', flush=True)
+                    continue
                 if args.part == 'test' and has_test(records, name, arm, seed):
                     refused.append((name, arm, seed))
                     print(f'REFUSED {name} {arm} seed {seed}: OUT.json already has a test record for it', flush=True)
                     continue
                 start = time.time()
-                candidates, memories, mults = candidates_for(arm, W, seed, ctx)
+                setting = chosen_setting(choices, name, arm, seed) if choices is not None else None
+                candidates, memories, mults = candidates_for(arm, W, seed, only(ctx, setting) if setting else ctx)
+                if setting:
+                    memories, mults = [setting['memory']], [setting['mult']]
                 rows, best = evaluate(ctx, W, arm, seed, candidates, memories, mults)
                 records.extend(rows)
                 save(out, args, records)
@@ -726,6 +755,8 @@ def main():
     study_parser.add_argument('--whole-rates', nargs='+', type=float, default=[1e-4, 3e-4], help='whole-network rates (E, F, G, and second guessers)')
     study_parser.add_argument('--second-arm', action='store_true', help='also train the second guesser on the chosen C, D, E, F (arms C2, D2, E2, F2)')
     study_parser.add_argument('--batch', type=int, default=1024)
+    study_parser.add_argument('--choices', type=Path, help='records of a dev run: train and test only the setting chosen there')
+    study_parser.add_argument('--resume', action='store_true', help='skip what OUT.json already holds')
     study_parser.set_defaults(func=study)
     report_parser = commands.add_parser('report')
     report_parser.add_argument('out', type=Path)
