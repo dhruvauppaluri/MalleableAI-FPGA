@@ -87,3 +87,16 @@ Patterns make a workload more regular than a person's requests, which could flat
 **2026-12-27, before any training (2).** The 3,200 requests are written (seed 7). About 40 patterns were reworded because the filter against the card's test prompts dropped
 nearly every filling of them: it compares single words, and short requests share many. The requests that remain pass the unchanged filter. In maths, several patterns name no
 subject, and 38 of its 100 test requests equal a training request except for the numbers; maths results on seen patterns therefore say little about new requests.
+
+**2026-12-28, before any coding session was written.** Follow-up to E5 of the log: the copy memory with its proving rule, on fresh requests.
+
+- **Rule, fixed:** `KeptCopies` of `compiler/copied_guess.py`: suffixes of 2 to 8 tokens shared between requests; the shared memory is judged at every token
+  (trust = 0.9 trust + 0.1 right, from 0 at the start of each answer) and is used only while trust is above 0.7. Nothing is tuned on the new sessions.
+- **Sessions:** 12, each on one real Python file: 6 of this repository, 6 of installed packages (one a package). Files and functions are drawn by hash, not by hand.
+  A session is 4 functions with 4 requests each. The wordings are written by hand, and none is used twice in a session. Qwen3-0.6B answers greedily, at most 320 tokens.
+- **Two ways of asking the same things:** *apart*, every request is new and has the function pasted in (an editor tool); *chat*, the 4 requests about a function are one
+  conversation, whose earlier turns are in the prompt. In a chat today's copies already see the earlier turns, so this is the harder test.
+- **Arms:** today's copies; kept copies always on; kept copies that prove themselves (the one that counts). The memory starts empty and goes on through all 12 sessions. Also
+  reported: the memory emptied before each session, and the gain by place in the session.
+- **Measure:** tokens a step as before, with 95% intervals from a bootstrap over whole sessions.
+- **Pass:** at least +3% on *apart*, interval above zero, and no session more than 1% slower in either way of asking. *Chat* is reported whatever it is.
