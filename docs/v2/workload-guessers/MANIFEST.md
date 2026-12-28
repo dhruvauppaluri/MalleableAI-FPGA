@@ -83,3 +83,7 @@ Patterns make a workload more regular than a person's requests, which could flat
 - 10 of the 30 patterns appear only in test, on half of its requests. Results are given for seen and unseen patterns apart.
 - Gate 1 has a third condition: on the unseen patterns alone, the chosen arm has at least as many tokens a step as the better of A and B in each workload that counts as passed.
 - Arm B chooses its lead threshold on dev, as the trained arms do.
+
+**2026-12-27, before any training (2).** The 3,200 requests are written (seed 7). About 40 patterns were reworded because the filter against the card's test prompts dropped
+nearly every filling of them: it compares single words, and short requests share many. The requests that remain pass the unchanged filter. In maths, several patterns name no
+subject, and 38 of its 100 test requests equal a training request except for the numbers; maths results on seen patterns therefore say little about new requests.
