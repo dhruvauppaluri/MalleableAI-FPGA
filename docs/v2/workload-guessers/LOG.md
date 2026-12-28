@@ -42,3 +42,38 @@ these same requests, so the numbers flatter all arms that choose, most of all D 
 - E is the best arm everywhere. Four workloads (chinese, documents, german, maths) meet both 3% conditions, the smallest number that passes, three of them with less than one point to spare over F.
 - Dev holds no unseen patterns, so the third condition is not tested here.
 - Most of E's gain over A is available without training a guesser for each workload: F and the kept copies give a large part of it.
+
+## E4. Gate 1 on test: failed (2026-12-27, float software)
+
+Tokens a step, mean of three seeds, 100 new requests a workload, half of them from patterns that appear only in test. Trained again on the Mac with the settings chosen on
+dev; test was used once. Record: `build/workload-guessers/out/test.json`.
+
+| Workload | A | B | C | D | E | F | E over better of A, B | the same, unseen patterns | E over F | Counts |
+|---|---:|---:|---:|---:|---:|---:|---|---|---|---|
+| chinese | 1.540 | 1.572 | 1.608 | 1.591 | **1.648** | 1.596 | 1.049 [1.038, 1.060] | 1.037 | 1.032 [1.026, 1.040] | yes |
+| german | 1.815 | 1.839 | 1.867 | 1.860 | **1.935** | 1.838 | 1.052 [1.042, 1.063] | 1.051 | 1.053 [1.044, 1.061] | yes |
+| documents | 1.833 | 1.854 | 1.863 | 1.883 | **1.918** | 1.872 | 1.034 [1.022, 1.046] | 1.001 | 1.024 [1.013, 1.035] | no |
+| json | 2.154 | 2.183 | 2.193 | 2.259 | **2.294** | 2.265 | 1.051 [1.037, 1.064] | 1.055 | 1.013 [1.005, 1.020] | no |
+| maths | 2.259 | 2.295 | 2.309 | 2.309 | **2.357** | 2.295 | 1.027 [1.017, 1.038] | 0.994 | 1.027 [1.021, 1.033] | no |
+| questions | 1.849 | 1.827 | 1.852 | 1.846 | **1.867** | 1.843 | 1.010 [1.002, 1.018] | 0.992 | 1.013 [1.006, 1.019] | no |
+| code | 1.829 | 1.984 | 1.997 | 1.983 | 1.987 | **2.010** | 1.001 [0.985, 1.017] | 0.962 | 0.988 [0.976, 1.000] | no |
+| python | 1.891 | 2.038 | 2.045 | 2.026 | 2.015 | **2.066** | 0.989 [0.976, 1.002] | 0.962 | 0.976 [0.964, 0.986] | no |
+
+- **Condition 1 fails:** two of eight workloads, four needed. Condition 2 holds: no workload is slower than the deployed guessers.
+- By the manifest, adapted guessers do not go to the card, and no learning hardware is designed.
+
+Looked at afterwards, so a pointer and not a result. Gain over A, geometric mean of the eight workloads:
+
+| | Seen patterns | Unseen patterns |
+|---|---:|---:|
+| B copies kept | +4.5% | +1.3% |
+| C word list and copies, no training | +5.6% | +2.2% |
+| D low rank | +7.0% | +1.2% |
+| E whole guesser | +9.8% | +2.1% |
+| F mixed training | +6.8% | +1.6% |
+
+- Most of what training on a workload gives is tied to the patterns it saw. On unseen patterns it is no better than C, which trains nothing.
+- The two workloads that count are the two that are another language.
+- Copies kept across requests give most on code (+8.5%, unseen +7.2%) and python (+7.7%, unseen +5.1%), and cost on questions (-1.2%) and on unseen german patterns (-2.2%).
+- Limits: requests from patterns, not from people; 240 training requests a workload; tokens a step, not tokens/s; the second guesser was not trained; the studies of going back and of
+  update delay were not run.
