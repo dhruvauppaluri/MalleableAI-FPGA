@@ -71,3 +71,15 @@ rows takes more than 1% of a step on the card.
 python -m optimizer.serving.card_steps build/guesser-data/s3t-8192.npz build/f2-g1/card build/f2-g1/refs/ref-*.npz \
     --checkpoint CHECKPOINT --float --native build/qwen_dot.so
 ```
+
+## Changes
+
+**2026-12-27, before any training.** Requests are no longer written by the model. A trial of 60 showed that Qwen3-0.6B writes vague ones ("Why is my Python code
+failing?"), whose answers hold almost no code, so there would have been no workload to adapt to. Requests now come from 30 hand-written patterns a workload, filled with facts about the
+subject. The answers are still the model's own.
+
+Patterns make a workload more regular than a person's requests, which could flatter every arm that learns. Therefore:
+
+- 10 of the 30 patterns appear only in test, on half of its requests. Results are given for seen and unseen patterns apart.
+- Gate 1 has a third condition: on the unseen patterns alone, the chosen arm has at least as many tokens a step as the better of A and B in each workload that counts as passed.
+- Arm B chooses its lead threshold on dev, as the trained arms do.
