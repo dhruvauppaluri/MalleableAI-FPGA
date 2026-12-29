@@ -64,11 +64,15 @@ class GuesserReference(ScaledIntegerDecoder):
         """The index of the guessed word. Inputs are Q16 vectors."""
         return int(np.argmax(self.scores(hidden, embedding, middle)[0]))
 
-    def guess_two(self, hidden, embedding, middle, table):
-        """(guess, second choice, lead of the guess, guess for the token after the guess). `table` holds the
+    def guess_two(self, hidden, embedding, middle, table, sure=False):
+        """(guess, second choice, lead of the guess, guess for the token after the guess, with `sure` also that one's lead). `table` holds the
         Q16 embedding of every word of the list."""
         scores, note = self.scores(hidden, embedding, middle)
         order = np.argsort(-scores.astype(np.int64), kind='stable')
         best, other = int(order[0]), int(order[1])
         ahead, _ = self.scores(hidden, table[best], middle, 'ahead.', note)
-        return best, other, min(int(scores[best]) - int(scores[other]), 2**31 - 1), int(np.argmax(ahead))
+        found = best, other, min(int(scores[best]) - int(scores[other]), 2**31 - 1), int(np.argmax(ahead))
+        if not sure:
+            return found
+        top = np.partition(ahead.astype(np.int64), -2)[-2:]
+        return *found, min(int(top[1] - top[0]), 2**31 - 1)

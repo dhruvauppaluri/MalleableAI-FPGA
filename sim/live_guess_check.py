@@ -19,7 +19,7 @@ from compiler.f2_card import Card
 from compiler.scaled_decoder import compile_scaled_decoder
 from sim.f2_cosim import SimulatedWindows
 from sim.scaled_decoder_fixture import apply_rings
-from tests.test_live_guesses import CASES, CONFIG, expected_run, expected_three, workload
+from tests.test_live_guesses import CASES, CONFIG, expected_run, expected_three, random_rule, workload
 
 
 
@@ -90,6 +90,14 @@ def main(simulator, case, *arguments):
                     if took_again != kinds_again or again[:both] != wanted[:both] or both <= tokens:
                         raise SystemExit(f'FAIL: kept copies gave {again} by {took_again}, expected {wanted} by {kinds_again}')
                     kept_note = f', kept copies from the first answer: same text and steps ({len(kinds_again)})'
+                if three:                          # steps chosen by a table: any table gives the same text
+                    rule = random_rule(guesser, int(case))
+                    again, took_again, _ = card.generate(program, tokens, copied=CopiedGuess(prompt), rule=rule)
+                    wanted, kinds_again, _, _ = expected_three(spec, weights, guesser, prompt, tokens, CopiedGuess(prompt), rule)
+                    both = min(len(again), len(text))
+                    if took_again != kinds_again or again[:both] != text[:both] or both <= tokens:
+                        raise SystemExit(f'FAIL: a random rule gave {again} by {took_again}, expected {text} by {kinds_again}')
+                    kept_note += f', a random rule: same text in {len(kinds_again)} steps'
                 if three:
                     seen += [kept > 1 for _, kept, *_ in kinds]
                     late = sum(b is not None and a is not None and b < a for a, b in zip(places, places[1:]))

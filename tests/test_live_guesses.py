@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from compiler.fabric import FabricConfig
-from compiler.copied_guess import CopiedGuess, outcome, plan
+from compiler.copied_guess import CopiedGuess, StepRule, outcome, plan
 from compiler.guesser import LEAD, MATRICES, GuesserReference
 from compiler.scaled_decoder import compile_scaled_decoder
 from compiler.scaled_integer import ScaledIntegerDecoder
@@ -81,10 +81,17 @@ def look_after(guesser, model, token):
     """guess_two for what follows the token that `model` just picked."""
     table = model.constants['model.embed_tokens.weight']
     return guesser.guess_two(model.trace['model.norm.weight'], table[token],
-                             {layer: model.trace[f'model.layers.{layer - 1}.output'] for layer in guesser.middles}, table[guesser.words])
+                             {layer: model.trace[f'model.layers.{layer - 1}.output'] for layer in guesser.middles}, table[guesser.words], sure=True)
 
 
-def expected_three(spec, weights, guesser, prompt, tokens, copied=None):
+def random_rule(guesser, seed):
+    """A StepRule of random entries, with edges around the leads that occur."""
+    draw = np.random.default_rng(seed)
+    edges = [0.5 * guesser.lead / 65536, guesser.lead / 65536, 2 * guesser.lead / 65536]
+    return StepRule(edges, edges, draw.integers(StepRule.KINDS, size=(4, 5, 2, 4)).tolist())
+
+
+def expected_three(spec, weights, guesser, prompt, tokens, copied=None, rule=None):
     """The text of plain greedy decoding, the steps of three lanes over it, and the positions of cache places."""
     model = ScaledIntegerDecoder(spec, weights)
     text, looks = list(prompt), {}
@@ -98,8 +105,8 @@ def expected_three(spec, weights, guesser, prompt, tokens, copied=None):
         if copied is not None:
             for token in text[len(copied.text):position + 1]:
                 copied.add(token)
-        best, other, lead, ahead = looks[position]
-        kind, *sources, second, third = plan(copied, guesser.words, guesser.lead, best, other, lead, ahead)
+        best, other, lead, ahead, sure = looks[position]
+        kind, *sources, second, third = plan(copied, guesser.words, guesser.lead, best, other, lead, ahead, sure, rule)
         # Lane A picks the true next token, lane B the one after it if its guess was right.
         kept, lane = outcome(kind, (text[position + 1], text[position + 2]), second, third)
         copy = None if copied is None else copied.find()
@@ -196,6 +203,34 @@ class ThreeLaneTests(unittest.TestCase):
                 seen.update('late' for a, b in zip(places, places[1:]) if a and b and b < a)
         self.assertEqual(seen, {(1, 'chain'), (2, 'chain'), (3, 'chain'), (1, 'fork'), (2, 'fork'),
                                 'guess', 'other', 'ahead', 'copy', 'copy2', 'late'})
+
+    def test_a_rule_changes_the_steps_and_never_the_text(self):
+        prompt, tokens, words, kv_heads = CASES[0]
+        spec, weights, guesser = workload(prompt, tokens + 3, words, kv_heads, three=True)
+        text, usual, _, _ = expected_three(spec, weights, guesser, prompt, tokens, CopiedGuess(prompt))
+        found = [expected_three(spec, weights, guesser, prompt, tokens, CopiedGuess(prompt), random_rule(guesser, seed)) for seed in range(4)]
+        self.assertTrue(all(other[0] == text for other in found))
+        self.assertTrue(any(other[1] != usual for other in found))
+
+    def test_rule_places(self):
+        table = np.zeros((2, 5, 2, 2), int)
+        table[1, 0, 0, 1], table[0, 3, 0, 0], table[0, 4, 1, 0], table[0, 1, 0, 0] = 1, 3, 2, 3
+        rule, words = StepRule([1.0], [1.0], table.tolist()), [7, 8, 9]
+        low, high = 65535, 65536
+        def step(text, lead, sure, better=False):
+            copied = CopiedGuess(text)
+            if better:
+                copied.score(False, True)
+            return plan(copied, words, 0, 0, 1, lead, 2, sure, rule)
+        self.assertEqual(step([1], high, low), ('chain', 'guess', 'ahead', 7, 9))
+        self.assertEqual(step([1], high, high), ('fork', 'guess', 'other', 7, 8))
+        self.assertEqual(step([5, 6, 4, 5, 6], low, low), ('fork', 'copy', 'guess', 4, 7) if CopiedGuess([5, 6, 4, 5, 6]).find(4) is None else ('chain', 'guess', 'ahead', 7, 9))
+        self.assertEqual(step([5, 6, 4, 3, 5, 6], low, low, True), ('chain', 'copy', 'copy2', 4, 3))
+        # The copy is the guess itself: there is no other candidate in it, so the runner-up is the second.
+        self.assertEqual(step([5, 6, 7, 5, 6], low, low)[0], 'fork' if CopiedGuess([5, 6, 7, 5, 6]).find(7) is None else 'chain')
+        for bad in (table[:1], table[:, :4], table + 4):
+            with self.assertRaises(ValueError):
+                StepRule([1.0], [1.0], bad.tolist())
 
     def test_parts_of_the_program(self):
         prompt = (20, 21, 3)

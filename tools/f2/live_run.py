@@ -1,10 +1,12 @@
 """Generate real text with guesses the card makes itself (ADR-0023), checked against the exact reference.
 
   prepare REF.npz GUESSER.npz OUT.run --checkpoint DIR --shifts S.npy     compile the live program
-  run     OUT.run RESULT.json --card PCI [--repeat 3] [--no-copies]       on the F2 card
+  open    TEXTS.json NAME TOKENS OPEN.npz                                 in place of REF, a prompt alone
+  run     OUT.run RESULT.json --card PCI [--repeat 3] [--no-copies] [--rule RULE.json]       on the F2 card
           OUT.run RESULT.json --simulator BINARY                          in RTL simulation
 
 REF comes from tools/f2/text_run.py. The run fails unless every generated token equals the reference.
+With `open` a program is made without a reference: its runs must agree with each other, and the report holds the text, marked as not yet checked.
 The time counted is from the last prompt token's result to the last generated token's, on the card's
 clock, so the host's own work between steps is included.
 """
@@ -39,7 +41,10 @@ def prepare(args):
     if args.words:                                 # another word list of the same length (compiler/guesser_list.py)
         from compiler.guesser_list import ListRows, relist
         guesser = relist(guesser, json.loads(args.words.read_text()), ListRows.load(args.rows, args.checkpoint))
-    if args.head_basis:
+    known = 'hidden' in data
+    if args.head_basis and not known:
+        spec['head_basis'] = np.load(args.head_basis)
+    elif args.head_basis:
         # The reference reads the whole head: go on only if the short list gives the same text.
         from optimizer.serving.head_study import check
         spec['head_basis'] = np.load(args.head_basis)
@@ -54,12 +59,17 @@ def prepare(args):
                                    telemetry=True, guesser=guesser, joined=args.spans, spans=args.spans)
     built = replace(built, memory=bytes(memoryview(array('I', built.memory)).cast('B')))
     with open(args.output, 'wb') as file:
-        pickle.dump(dict(program=built, version=7 if args.three else 6 if args.spans else 5 if args.head_basis else 4, prompt=prompt, text=picked[len(prompt) - 1:], source=args.reference.stem), file, protocol=5)
+        pickle.dump(dict(program=built, version=7 if args.three else 6 if args.spans else 5 if args.head_basis else 4, prompt=prompt, text=picked[len(prompt) - 1:], known=known, source=args.reference.stem), file, protocol=5)
     print(args.output, 'prompt', len(prompt), 'tokens', steps, 'commands a step', len(next(iter(built.live.steps.values()))))
 
 
+def open_text(args):
+    prompt = json.loads(args.texts.read_text())[args.name]['prompt']
+    np.savez(args.output, prompt=prompt, picked=np.zeros(len(prompt) + args.tokens, dtype=np.int64), plain=True, bytes=True)
+
+
 def run(args):
-    from compiler.copied_guess import CopiedGuess
+    from compiler.copied_guess import CopiedGuess, StepRule
     from compiler.f2_card import CLOCK_HZ, Card, PciWindows
     with args.program.open('rb') as file:          # our own file: never load one from elsewhere
         work = pickle.load(file)
@@ -79,9 +89,12 @@ def run(args):
             gc.freeze()
             gc.disable()
             for _ in range(args.repeat):
-                text, kinds, cycles = card.generate(program, tokens, copied=None if args.no_copies else CopiedGuess(work['prompt']))
+                text, kinds, cycles = card.generate(program, tokens, copied=None if args.no_copies else CopiedGuess(work['prompt']),
+                                                     rule=StepRule.load(args.rule, program.live.lead) if args.rule else None)
+                if not work.get('known', True) and not runs:
+                    work['text'] = text[:tokens + 1]
                 if text[:tokens + 1] != work['text']:
-                    raise SystemExit('FAIL: the text differs from the reference')
+                    raise SystemExit('FAIL: the text differs from ' + ('the reference' if work.get('known', True) else 'the first run'))
                 steps = cycles[program.prefill_syncs:]
                 runs.append(dict(tokens=len(text) - 1, cycles=sum(steps), prompt_cycles=sum(cycles[:program.prefill_syncs]),
                                  step_cycles=list(steps), kinds=kinds))
@@ -91,12 +104,12 @@ def run(args):
     kinds, three = runs[0]['kinds'], len(runs[0]['kinds'][0]) > 3
     right = sum(kept - 1 for _, kept, *_ in kinds) if three else sum(right for _, right, _ in kinds)
     copied = sum('copy' in kind[3:] for kind in kinds) if three else sum(c for *_, c in kinds)
-    report = dict(where='F2 card' if args.card else 'RTL simulation', source=work['source'], prompt_tokens=len(work['prompt']), copies=not args.no_copies,
+    report = dict(where='F2 card' if args.card else 'RTL simulation', source=work['source'], prompt_tokens=len(work['prompt']), copies=not args.no_copies, rule=bool(args.rule), checked=work.get('known', True), text=work['text'],
                   tokens_a_step=runs[0]['tokens'] / len(runs[0]['kinds']), runs=runs)
     if args.card:
         report.update(clock_hz=CLOCK_HZ, tokens_per_second=rate * CLOCK_HZ)
     args.output.write_text(json.dumps(report) + '\n')
-    print(f"PASS on {report['where']}: {work['source']}, {tokens} tokens equal over {len(runs)} runs, {len(runs[0]['kinds'])} steps, {right} guesses right, "
+    print(f"{'PASS' if report['checked'] else 'NOT YET CHECKED'} on {report['where']}: {work['source']}, {tokens} tokens equal over {len(runs)} runs, {len(runs[0]['kinds'])} steps, {right} guesses right, "
           f"{copied} copied; step {statistics.median(runs[0]['step_cycles']):.0f} cycles"
           + (f", {rate * CLOCK_HZ:.1f} tokens/s" if args.card else ' (simulated)'))
 
@@ -104,7 +117,11 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    first, second = commands.add_parser('prepare'), commands.add_parser('run')
+    first, second, third = (commands.add_parser(name) for name in ('prepare', 'run', 'open'))
+    third.add_argument('texts', type=Path)
+    third.add_argument('name')
+    third.add_argument('tokens', type=int)
+    third.add_argument('output', type=Path)
     first.add_argument('reference', type=Path)
     first.add_argument('guesser', type=Path)
     first.add_argument('output', type=Path)
@@ -122,8 +139,9 @@ def main():
     where.add_argument('--simulator')
     second.add_argument('--repeat', type=int, default=3)
     second.add_argument('--no-copies', action='store_true')
+    second.add_argument('--rule', type=Path, help='table of steps (compiler/copied_guess.py: StepRule)')
     args = parser.parse_args()
-    {'prepare': prepare, 'run': run}[args.command](args)
+    {'prepare': prepare, 'run': run, 'open': open_text}[args.command](args)
 
 
 if __name__ == '__main__':

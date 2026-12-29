@@ -91,7 +91,7 @@ def guesses_of(guesser, data, table):
                   for p in range(len(prompt) - 1, len(picked) - 1)}
 
 
-def three_lanes(guesser, data, table, copied=None):
+def three_lanes(guesser, data, table, copied=None, rule=None):
     """Steps of three lanes over a reference: (position, tokens kept, kind, source of lane B, of lane C)."""
     prompt, picked = data['prompt'].tolist(), data['picked'].tolist()
     text = prompt + picked[len(prompt) - 1:]
@@ -102,9 +102,9 @@ def three_lanes(guesser, data, table, copied=None):
         if copied is not None:
             for token in text[len(copied.text):position + 1]:
                 copied.add(token)
-        best, other, lead, ahead = guesser.guess_two(data['hidden'][p], np.rint(table[text[position]] * 65536).astype(np.int32),
-                                                     {layer: data[f'middle{layer}'][p] for layer in guesser.middles}, words)
-        kind, *sources, second, third = plan(copied, guesser.words, guesser.lead, best, other, lead, ahead)
+        best, other, lead, ahead, *sure = guesser.guess_two(data['hidden'][p], np.rint(table[text[position]] * 65536).astype(np.int32),
+                                                     {layer: data[f'middle{layer}'][p] for layer in guesser.middles}, words, **({'sure': True} if rule else {}))
+        kind, *sources, second, third = plan(copied, guesser.words, guesser.lead, best, other, lead, ahead, *sure, **({'rule': rule} if rule else {}))
         kept, _ = outcome(kind, (text[position + 1], text[position + 2] if position + 2 < len(text) else None), second, third)
         copy = None if copied is None else copied.find()
         if copy is not None:

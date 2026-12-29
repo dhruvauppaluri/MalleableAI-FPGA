@@ -7,6 +7,10 @@ token) may be shared between requests, and `longest` bounds the suffix length st
 CopyMemory is a bounded suffix memory for one user and one model, kept only in memory; KeptCopies uses it only while its
 guesses have been right (trust above `needed`), and its own copies otherwise.
 """
+from bisect import bisect_right
+import json
+from pathlib import Path
+
 LONGEST = 32
 MATCH, KEEP = 2, 0.8
 KEPT_LONGEST, KEPT_NEEDED, KEPT_DECAY = 8, 0.7, 0.9
@@ -96,7 +100,35 @@ class KeptCopies:
         return self.own.text
 
 
-def plan(copied, words, lead_wanted, best, other, lead, ahead):
+class StepRule:
+    """Which of the possible steps to take, from how often each kept its tokens in the past (made by live/choice.py).
+
+    A place of the table is: how far the guess leads its runner-up, what the copied guess says (none; the same; another; each with
+    or without a copy of the token after it), whether copies have been better lately, and how far the guess after the guess leads its own.
+    An entry is the best kind of step there. Only the speed depends on it, never the text.
+    """
+    KINDS = 4                                      # guess and the guess after it, two candidates, copy and the copy after it, copy and guess
+
+    def __init__(self, edges, edges_ahead, table, lead_scale=1.0, ahead_scale=1.0):
+        self.edges = [round(e * lead_scale * 65536) for e in edges]                 # natural logarithms to differences of integer scores
+        self.edges_ahead = [round(e * ahead_scale * 65536) for e in edges_ahead]
+        self.table = table
+        if (len(table) != len(edges) + 1 or any(len(a) != 5 or any(len(b) != 2 or any(len(c) != len(edges_ahead) + 1 or not all(0 <= k < self.KINDS for k in c)
+                for c in b) for b in a) for a in table)):
+            raise ValueError('invalid table of steps')
+
+    @classmethod
+    def load(cls, path, lead_wanted):
+        """From a file of live/choice.py, for guessers whose fixed threshold of ln 2 is `lead_wanted`."""
+        found = json.loads(Path(path).read_text())
+        scale = lead_wanted / 65536 / 0.6931
+        return cls(found['edges'], found['edges_ahead'], found['table'], scale, scale * found['ahead_scale'])
+
+    def kind(self, lead, state, better, sure):
+        return self.table[bisect_right(self.edges, lead)][state][better][bisect_right(self.edges_ahead, sure)]
+
+
+def plan(copied, words, lead_wanted, best, other, lead, ahead, sure=None, rule=None):
     """What lanes B and C carry in a step of three positions (ADR-0027): (kind, source of B, of C, token of B, of C).
 
     A chain puts the token after B on lane C, a fork another candidate for B's own place. `best`, `other` and
@@ -104,6 +136,17 @@ def plan(copied, words, lead_wanted, best, other, lead, ahead):
     """
     first, second, third = words[best], words[other], words[ahead]
     copy = None if copied is None else copied.find()
+    if rule is not None:
+        after = None if copy is None else copied.find(copy)
+        state = 0 if copy is None else 1 + 2 * (copy != first) + (after is not None)
+        kind = rule.kind(lead, state, copy is not None and bool(copied.better), sure)
+        if kind == 2 and after is not None:
+            return 'chain', 'copy', 'copy2', copy, after
+        if kind == 3 and state > 2:
+            return 'fork', 'copy', 'guess', copy, first
+        if kind == 0:
+            return 'chain', 'guess', 'ahead', first, third
+        return ('fork', 'guess', 'copy', first, copy) if state > 2 else ('fork', 'guess', 'other', first, second)
     if copy is not None and copied.better:
         after = copied.find(copy)
         if after is not None:

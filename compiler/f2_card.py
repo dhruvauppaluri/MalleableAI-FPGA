@@ -7,6 +7,7 @@ from a loaded AFI; sim/f2_cosim.py provides the same two from RTL simulation.
 Nothing here loads an AFI or calls AWS.
 """
 from array import array
+import fcntl
 import mmap
 import os
 from pathlib import Path
@@ -42,11 +43,14 @@ class PciWindows:
 
     Needs an AFI of this design loaded and permission on the sysfs resource
     files. HBM is mapped write-combining, so stores leave as 64-byte bursts.
+    A second program that opens the same card waits here until the first has closed it.
     """
 
     def __init__(self, address, *, root='/sys/bus/pci/devices', hbm_bytes=HBM_BYTES):
         base = Path(root)/address
         self._maps = []
+        self._lock = os.open(base/'resource0', os.O_RDONLY)
+        fcntl.flock(self._lock, fcntl.LOCK_EX)
         try:
             self._registers = self._map(base/'resource0', PAGE)
             self._memory = self._map(base/'resource4_wc', hbm_bytes)
@@ -80,6 +84,9 @@ class PciWindows:
         for window in self._maps:
             window.close()
         self._maps = []
+        if self._lock is not None:
+            os.close(self._lock)
+            self._lock = None
 
 
 def _bytes(words):
@@ -200,18 +207,19 @@ class Card:
         self._publish(most=64)                     # the card starts while the rest is written
         self._publish()
 
-    def generate(self, program, tokens, *, copied=None, timeout=60.0):
+    def generate(self, program, tokens, *, copied=None, rule=None, timeout=60.0):
         """Run a live program (ADR-0023) for `tokens` more tokens than the prompt's own.
 
         `copied`, a CopiedGuess of the prompt, may replace guesses of the network. Returns the
         generated tokens, the first of them picked by the prompt, a list of (position, guess was
-        right, guess was copied) for every step, and the cycles of every SYNC interval.
+        right, guess was copied) for every step, and the cycles of every SYNC interval. `rule`, a
+        StepRule, chooses the kind of every step of three lanes in place of the fixed threshold.
         """
         live = program.live
         if live is None or tokens < 1:
             raise ValueError('expected a live program')
         if isinstance(live, TripleSteps):
-            return self._generate_three(program, tokens, copied, timeout)
+            return self._generate_three(program, tokens, copied, rule, timeout)
         starts = [encode(part) for part in live.starts]
         steps = {position: encode(part) for position, part in live.steps.items()}
         self.load(program)
@@ -253,7 +261,7 @@ class Card:
             guess = row[3] if right else row[1]
         return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
 
-    def _generate_three(self, program, tokens, copied, timeout):
+    def _generate_three(self, program, tokens, copied, rule, timeout):
         """`generate` with three lanes (ADR-0027). A step is (position, tokens kept, kind, source of B, source of C)."""
         live = program.live
         starts = {key: encode(part) for key, part in live.starts.items()}
@@ -274,7 +282,7 @@ class Card:
             copied.add(row[0])
         while len(text) <= tokens:
             best, other, lead = row[3+3*lane:6+3*lane]
-            kind, *sources, second, third = plan(copied, live.words, live.lead, best, other, lead, row[12+3*lane])
+            kind, *sources, second, third = plan(copied, live.words, live.lead, best, other, lead, row[12+3*lane], row[14+3*lane], rule)
             for source, token in zip(sources, (second, third)):
                 if source.startswith('copy'):      # its embedding goes where the start of that name looks
                     record = live.records + token*size

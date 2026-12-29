@@ -254,3 +254,59 @@ Writing is not measured. Earlier card runs loaded a whole program of 1.25 GB in 
 Limits: development data, on which the guessers were chosen; simulated users. A program still holds one prompt, so on the card today a new request loads the whole program anyway.
 
 **Next:** the card run, whose rules are in the manifest. It needs the owner's yes. `tools/f2/users_card.sh` runs it and `tools/f2/list_cost.py` measures the writing.
+
+## E11. On the card (2026-12-28 to 29)
+
+Same image as three lanes. Rules: the manifest, "Card run of the new guessers". Every generated token of (a) and (b) equals the integer reference, over three runs each.
+
+| Rule | Found | |
+|---|---|---|
+| 1. Every token equal | 66 texts, both arms, three runs | pass |
+| 2. (a) 24 realistic requests, at least +3% | **523.2 to 545.3 tokens/s, +4.2% [+2.7, +5.7]**; 1,535 to 1,476 steps (expected +4.2%) | pass |
+| 3. (b) 42 usual texts, not more than 1% below | 596.3 to 601.5 tokens/s, +0.9% [0.0, +1.8]; 3,582 to 3,550 steps | pass |
+| 4. Changing the list, at most 5% of the first token's time | about 1.7%: choose 0.95 ms, work out 2.4 ms, write and read back 1.3 to 2.4 ms; first token 318 ms (median) | pass |
+
+Of the 24 requests 21 are faster, one the same and two slower (−1.9%, −4.5%). Of the 42 texts the worst is −5.4% (physics), the best +8.1% (debate).
+
+## E12. What more there is without a new chip (2026-12-28 to 29, development users)
+
+Tokens a step over the new guessers with the following list, floating point (`live/juice.py`):
+
+| Tried | Gain | |
+|---|---|---|
+| The list always holds the right word (ceiling) | +1.4% | two users; the list is nearly used up |
+| Related words added to the list | +0.1% | |
+| The list also changed during the answer | +0.0% | between requests is often enough |
+| Another fixed threshold (×1.3 to ×1.7) | +0.2% | |
+| Training on after every request, 1e-4 or 3e-4 | −0.2% to −4.4% | harmful |
+| The same, gentle (3e-5, 10 steps) | 5 users +0.9% [+0.5, +1.1]; **17 others +0.2% [0.0, +0.5]** | did not hold up |
+| The best kind of step always chosen (ceiling) | +8.0% | much more room here |
+| **A table that chooses the kind of step** | **+1.0% [+0.8, +1.2]**, no user slower | table from the other half of the users |
+
+**The table** (`StepRule` in `compiler/copied_guess.py`, made by `live/choice.py`). Today a step looks two words ahead when the guess leads its runner-up by ln 2, and otherwise holds a second candidate. The table also looks at how sure the
+second guess is, whether the copied guess agrees, and whether copies did well lately. Each entry is the kind of step that kept the most tokens there. The card already returns all of this, so it is a host change only; it cannot change the text.
+
+Exact integers on eight workloads the table was not made from (deployed list, development parts), tokens a step over today:
+
+| | Python | Code | Documents | Questions | Maths | JSON | German | Chinese |
+|---|---|---|---|---|---|---|---|---|
+| New guessers | +0.9% | +1.2% | +0.5% | +1.0% | +0.6% | −0.1% | +0.3% | +0.6% |
+| **With the table** | **+2.1%** | **+2.0%** | **+1.4%** | **+1.8%** | **+1.6%** | **+1.6%** | **+1.0%** | **+2.0%** |
+
+The first version of this test showed +7.4%. That was a mistake: today's threshold was in the wrong unit, which made today look worse than it is (1.911 instead of 2.066 tokens a step).
+
+## E13. How far the context goes (2026-12-29, on the card)
+
+One long text cut to length, 64 more tokens, new guessers, three runs (`live_run open`, checked against the integer reference afterwards).
+
+| Prompt tokens | 128 | 256 | 512 | 1,024 | 1,536 | 2,048 | 3,072 | 4,000 | 4,029 |
+|---|---|---|---|---|---|---|---|---|---|
+| Tokens/s | 567 | 523 | 479 | 387 | 339 | 315 | 219 | 170 | 182 |
+| One step, ms (median) | 3.2 | 3.4 | 3.9 | 4.8 | 5.7 | 6.7 | 8.5 | 10.1 | 10.2 |
+| First token, s | 0.11 | 0.23 | 0.49 | 1.13 | 1.94 | 2.89 | 5.28 | 7.97 | 8.13 |
+
+- **No cliff.** A step takes 716,000 cycles plus 449 for every past token, a straight line within 0.3%. The past costs as much as all the rest at about 1,600 tokens. Tokens/s also depend on how well the text can be guessed.
+- **What limits it:** 449 cycles are 16 a layer: the 2,048 bytes of keys and values of a past token at 128 bytes a cycle, the width of the path into the attention unit. The weights come at 1,024 bytes a cycle. HBM is neither full nor at its
+  top rate, so a wider path would move the slope. That needs a new image.
+- **The wall is 4,096 tokens**, prompt and answer together: the score memory of the attention unit has that many places. The compiler refuses more. HBM itself would hold far more.
+- **The prompt suffers first:** 0.8 ms a token when short, 2 ms a token near the wall, because three prompt tokens share a pass and each pass reads the whole past.

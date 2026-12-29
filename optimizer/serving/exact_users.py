@@ -15,7 +15,7 @@ import time
 
 import numpy as np
 
-from compiler.copied_guess import CopiedGuess
+from compiler.copied_guess import CopiedGuess, StepRule
 from compiler.guesser_list import ListRows, relist
 from optimizer.serving.guesser_export import load, three_lanes
 from optimizer.serving.user_memory import RECENT, Users, follow, over
@@ -62,10 +62,10 @@ def one(number):
         h, m = data.states(i)
         begin = len(text.prompt) - 1
         states = dict(prompt=np.array(text.prompt), picked=np.array(text.prompt[1:] + text.output), hidden=Late(h, begin), middle21=Late(m, begin))
-        for arm in ('today', 'list', 'new'):
-            if args.same_list and arm == 'list':
+        for arm in ('today', 'list', 'new', 'rule'):
+            if args.same_list and arm == 'list' or arm == 'rule' and not args.rule:
                 continue
-            base, rows = HELD['guessers']['new' if arm == 'new' else 'today']
+            base, rows = HELD['guessers']['new' if arm in ('new', 'rule') else 'today']
             clock, guesser, changed = time.perf_counter(), base, 0
             if arm != 'today' and not args.same_list:
                 words = follow(base.words, text.prompt + recent)
@@ -73,7 +73,7 @@ def one(number):
                 changed = sum(a != b for a, b in zip(last.get(arm, base.words), words))
                 last[arm] = words
             clock = time.perf_counter() - clock
-            steps = three_lanes(guesser, states, table, CopiedGuess(text.prompt))
+            steps = three_lanes(guesser, states, table, CopiedGuess(text.prompt), StepRule.load(args.rule, base.lead) if arm == 'rule' else None)
             found.append((arm, dict(user=number, place=data.rows[i].get('place', 0), main=data.rows[i].get('main'), kind=data.rows[i].get('kind'),
                                     tokens=sum(kept for _, kept, *_ in steps), steps=len(steps), changed=changed, seconds=clock)))
         recent = list(dict.fromkeys(text.output[::-1] + text.prompt[::-1] + recent))[:RECENT]
@@ -88,6 +88,7 @@ def main():
     parser.add_argument('--table', type=Path, required=True, help='the embedding as a .npy of 32-bit floats; made when missing')
     parser.add_argument('--today', type=Path, nargs=3, required=True)
     parser.add_argument('--new', type=Path, nargs=2, required=True)
+    parser.add_argument('--rule', type=Path, help='also score the new guessers with this table of steps (live/choice.py)')
     parser.add_argument('--native', type=Path)
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--limit', type=int)

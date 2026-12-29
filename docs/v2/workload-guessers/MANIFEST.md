@@ -142,3 +142,13 @@ deployed guesser. This asks what is left with exactly the deployed shapes (`user
 - **Pass, all four:** (1) every generated token equals the integer reference; (2) on (a), tokens/s over today at least +3%, interval above zero (bootstrap over texts); (3) on (b), not more than 1% below today;
   (4) changing the list (choose, work out, write, read back) takes at most 5% of the time to first token, medians.
 - **Expected** on (a), from the exact guessers on the very references of the run: 1,528 steps today, 1,467 new, +4.2% tokens a step [+2.7, +5.5]. So rule 2 should pass, but the margin is small.
+
+## Realistic sessions and breaking tests on the card
+
+**2026-12-29, while the first session ran and before any of its results were seen.** Sessions: `live/day.py`, seed 20261229, 6 simulated people, 12 requests each in order, 72 requests, 34 changes of subject (code, chat, research, Spanish,
+German, documents, questions, maths, JSON, Chinese). Development data. Nothing tells the list the subject; it follows the prompt and the last 3,000 words, the card's own answers included.
+
+- **Arms** (`tools/f2/day_run.py`): today; new guessers with the live list; the same with the table of steps. Person 0 runs twice; if two runs of a request differ by less than 1%, the others run once.
+- **Pass:** (1) every token equals the integer reference, made afterwards; (2) new over today, all requests, at least +2%, interval above zero; (3) right after a change of subject not below today by more than 1%.
+  The table has no rule of its own: expected about +1% on top.
+- **Breaking tests** (`tools/f2/list_stress.py`, `stress.py`): any wrong token or a byte that reads back different is a failure.
