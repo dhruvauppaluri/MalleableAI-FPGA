@@ -40,3 +40,7 @@ third_party/opentpu/build/
 # Evidence logs are deliberate records.
 !docs/v2/evidence/**/*.log
 .claude/worktrees/
+
+# Private local agent instruction files
+AGENTS.md
+CLAUDE.md

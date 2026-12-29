@@ -289,7 +289,6 @@ Last updated: 2026-09-30. Any of Cursor, Codex, or Claude may claim any `open` r
 
 ## Authoritative continuation — 2026-09-30
 
-Read [the complete approved plan](release-continuation-20260930.md) first.
 The current verified base is `7693ed9`; Qwen3 calibrated INT8 and LFM raw INT8
 pass validation, held-out and eight-token RTL. Tiny 100-token RTL and all ten
 LFM benchmark indices pass. Qwen3.5 validation fails at 78.125%; held-out untouched.
@@ -308,11 +307,10 @@ Older entries below are historical and cannot override this authorization/status
 ## Historical progress
 
 Latest continuation handoff (2026-09-29): user is moving execution to Cursor
-because Codex credits may run out. Use
-[the complete local Cursor prompt](cursor-quality-continuation.md), which selects
-Overnight mode on receipt, supplies exact source/candidate/commands, a durable
-full-validation launcher, eight-hour dispatch deadline, conditional ten-case
-schedule and the remaining quality/release gates. No long validation job was
+because Codex credits may run out. The plan selects Overnight mode with exact
+source/candidate/commands, a durable full-validation launcher, an eight-hour
+dispatch deadline, a conditional ten-case schedule and the remaining
+quality/release gates. No long validation job was
 started while preparing this handoff. Local Cursor must use the Zephyrus WSL
 checkout; a cloud-only Cursor session cannot access the ignored artifacts.
 `tools/run_candidate_full_validation.py` is ready for the first full validation
@@ -521,7 +519,7 @@ unfinished.
 
 ### Full ISA validation of candidate a0.5-cnone (2026-09-29, Cursor local)
 
-Overnight mode was selected by `cursor-quality-continuation.md`. First dispatch
+Overnight mode was selected. First dispatch
 2026-09-29T17:03:40Z; shared dispatch deadline (job.json `dispatch_deadline_unix`
 1790730220) = 2026-09-30T01:03:40Z. Unit `malleable-qwen3-full-validation-01`
 (launcher PID 27447, worker PID 27458, exit 0) on clean source
