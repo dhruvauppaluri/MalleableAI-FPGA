@@ -1,5 +1,9 @@
 # V2 project state
 
+## 2026-12-29 · In simulation: one program stays on the card and serves every request
+
+[ADR-0028](../adr/0028-resident-program.md): no compile and no 1.2 GB load per request, and a chat keeps its conversation in the cache. Same chip image. It passes on the simulated design; it has not run on the card.
+
 ## 2026-12-29 · The guessers follow the person: 5% faster over realistic sessions, same chip
 
 [Card run](evidence/following-guessers-20261229/README.md): new guesser weights, a word list that changes between requests with what the person does, and a table that chooses the kind of step. 538.9 to 565.8 tokens/s over 72 requests of six simulated

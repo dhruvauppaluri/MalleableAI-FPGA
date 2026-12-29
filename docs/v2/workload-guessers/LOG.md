@@ -364,3 +364,30 @@ A clean test: the table was not made from these. Three runs each, every token eq
 The eight texts of the headline number stay where they were (667.1, 664.5 and 666.9 tokens/s). The gain is on the other kinds, and above all where the list follows a person.
 
 **Next:** keep the program on the card between requests (today every request loads 1.2 GB), so that a real chat can run; a wider path into the attention unit and a larger score memory if long contexts matter, which needs a new image.
+
+## E17. Choosing the step by the odds of every guess (2026-12-29, development users)
+
+E12 left +8.0% between today and always choosing the best step, of which the table takes +1.0%. This asked how much of the rest can be had. A small network on the host says how likely each candidate is, from 20 things it knows
+(both leads, whether and how long a copy matched, how often each kind of guess was right lately), and the step with the most tokens expected is taken. It may also put a copy behind the network's guess, which the card can do and the
+table cannot ask for. Each half of the 24 users is scored by a network made from the other half (`live/odds.py`).
+
+| Tokens a step | | Over today |
+|---|---|---|
+| Today's threshold | 2.066 | |
+| The table, on the card now | 2.086 | +1.0% |
+| The odds, four sizes and lengths of training | 2.087 to 2.089 | +1.0 to +1.1% |
+| The same, also told the true probability of every candidate, which the card does not report | 2.097 to 2.098 | +1.5% |
+| Always the best step (ceiling, with the added kind of step) | 2.255 | +9.1% |
+
+**Nothing left here.** The table already has what the card's scores tell. A chip that reported full probabilities would add about 0.5%. The rest of the ceiling is luck: which guess comes right cannot be known beforehand.
+The earlier expectation of another 2 to 3% was wrong. More speed on the same chip has to come from better guesses, not from a better choice between them.
+
+## E18. A program that stays on the card (2026-12-29, simulation)
+
+[ADR-0028](../../adr/0028-resident-program.md). One program serves every request; the host adds the position to its commands and writes only new tokens. No RTL change.
+
+- **On the simulated design** (`make test-f2-resident`): seven cases, among them the configuration of the card image, with and without stalls. Seven or eight requests in a row on one load: text, steps and every used cache place equal the reference.
+- **At full size:** Qwen3 with 4,096 positions compiles once, in 33 s on the Mac (1,390 MB). In 99 parts of a program made for one prompt, every command is the same but for addresses, and what is read at those addresses is the same.
+- **The host's work** (Mac): 4.5 microseconds to place a step, 2.3 ms to place the commands of a 1,000-token prompt.
+- The older suites on the simulated design (`test-f2-three`, `test-f2-live`, `test-f2-spans`) still pass, 63 passes, and all host tests. `make test-rtl` as a whole was not run: no RTL changed.
+- Not measured: anything on the card. Rules for that run are in the manifest.

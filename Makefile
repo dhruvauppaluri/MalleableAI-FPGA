@@ -942,6 +942,17 @@ three-faults: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=2 +aborts=8
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=1 +hbm_fault_port=1 +hbm_fault_after=60
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=1 +hbm_fault_writes=1 +hbm_fault_port=4 +hbm_fault_after=3
+# One program that stays on the card and serves several requests (ADR-0028).
+.PHONY: test-f2-resident
+RESIDENT := $(foreach r,0-64 2-69,resident-32-$(r)) $(foreach r,0-78 30-91,resident-32p-$(r)) $(foreach r,0-105 2-120 0-127,resident-128p-$(r))
+.PHONY: $(RESIDENT)
+test-f2-resident: $(RESIDENT)
+resident-32-%: $(BUILD_DIR)/f2_three_32/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.resident_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
+resident-32p-%: $(BUILD_DIR)/f2_three_32p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.resident_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
+resident-128p-%: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
+	PYTHONPATH=. $(PYTHON) -m sim.resident_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
 three-32-%: $(BUILD_DIR)/f2_three_32/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.live_guess_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))
 three-32p-%: $(BUILD_DIR)/f2_three_32p/Vf2_core_tb
@@ -955,7 +966,7 @@ $(BUILD_DIR)/f2_pick/Vf2_core_tb: $(F2_CORE_RTL) $(F2_TB) sim/f2_core_tb.sv Make
 	$(VERILATOR) --binary --timing -Wno-fatal -Irtl/f2 -j 4 --top-module f2_core_tb -GHEAD_DIM=32 -GKV8=1 -GINPUTS=4 -GSIDES=2 -GBATCHED=1 \
 		-GPICK=1 -GRING_LG=10 -GWORDS=8388608 -GCHECK_WORDS=2097152 --Mdir $(BUILD_DIR)/f2_pick $(filter %.sv,$^)
 
-test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-spans test-f2-live test-f2-pick test-top-two test-f2-three
+test-rtl: test-kv8-unit test-f2-kv8 test-batched-ops test-f2-lanes test-f2-spans test-f2-live test-f2-pick test-top-two test-f2-three test-f2-resident
 
 # The weight engine alone, against exact arithmetic (ADR-0018): four words a cycle from a
 # one-cycle scratch, and eight from the two-cycle scratch of the F2 build.

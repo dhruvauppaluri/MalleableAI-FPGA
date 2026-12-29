@@ -152,3 +152,14 @@ German, documents, questions, maths, JSON, Chinese). Development data. Nothing t
 - **Pass:** (1) every token equals the integer reference, made afterwards; (2) new over today, all requests, at least +2%, interval above zero; (3) right after a change of subject not below today by more than 1%.
   The table has no rule of its own: expected about +1% on top.
 - **Breaking tests** (`tools/f2/list_stress.py`, `stress.py`): any wrong token or a byte that reads back different is a failure.
+
+## A program that stays on the card
+
+**2026-12-29, before anything of it ran on the card.** Same chip image (interface 7). One program is loaded once ([ADR-0028](../../adr/0028-resident-program.md)). Script: `tools/f2/resident_card.sh`.
+
+- **(a) Requests:** the 72 requests of the sessions above, in order, three rounds, on one load. New guessers, live list, table of steps. Every token against the exact references.
+- **(b) Chats:** six scripted chats, 30 turns, with changes of subject (`live/talks.py`), at most 160 tokens an answer. Each runs with the conversation kept in the cache and with everything read again, three rounds, order swapped.
+  Checked afterwards against the exact reference of the whole transcript.
+- **Pass, all four:** (1) every token equals the reference and both arms of (b) agree; (2) one load for everything; (3) (a) not more than 1% below the 565.8 tokens/s of the sessions;
+  (4) in (b), median time to the first token of later turns, on the host's clock and with everything included, at least halved by keeping the conversation.
+- **Expected:** the first token of a new request about where it was (159 ms and the list, median), and no 2.6 s load before it.

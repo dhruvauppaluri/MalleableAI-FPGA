@@ -196,15 +196,18 @@ class Card:
         read = self.windows.register_read
         self._start = read(DOORBELL) | read(DOORBELL+4) << 32
 
-    def _extend(self, parts):
-        """Encoded commands, with one SYNC at their end, for a program that has run out of them."""
+    def _extend(self, parts, syncs=1, stamp=False):
+        """Encoded commands with `syncs` SYNCs, one at their end, for a program that has run out of them. `stamp` notes when they started."""
         if self._state != 'complete':
             raise RuntimeError('the last commands are still running')
         self._encoded, self._issued = b''.join(parts), 0
         self._count += len(self._encoded) // SLOT_BYTES
-        self._syncs += 1
+        self._syncs += syncs
         self._state = 'running'
         self._publish(most=64)                     # the card starts while the rest is written
+        if stamp:
+            read = self.windows.register_read
+            self._start = read(DOORBELL) | read(DOORBELL+4) << 32
         self._publish()
 
     def generate(self, program, tokens, *, copied=None, rule=None, timeout=60.0):
@@ -268,6 +271,17 @@ class Card:
         steps = {key: encode(part) for key, part in live.steps.items()}
         self.load(program)
         self.execute()
+        text, kinds, *_ = self._steps_of_three(program, starts, lambda position, kind, behind: steps[position, kind, behind],
+                                               min(p for p, *_ in steps), tokens, copied, rule, timeout)
+        return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
+
+    def _steps_of_three(self, program, starts, step, position, tokens, copied, rule, timeout, stop=()):
+        """Generate from `position` once the prompt's commands run, until `tokens` more tokens than the prompt's own or one of `stop`.
+
+        Returns the text, the steps, the next position, whether the cache place before it is free, and the positions
+        whose places hold a later token: a step may leave the cache out of order there (ADR-0027).
+        """
+        live = program.live
 
         def outcome():
             end = self._clock() + timeout
@@ -276,18 +290,17 @@ class Card:
                     raise CardError('the step did not finish')
             return struct.unpack('<21I', self.windows.memory_read(4*live.outcome, 84))
         row, lane, behind = outcome(), 0, False
-        position, size = min(p for p, *_ in steps), live.record_words
-        text, kinds = [row[0]], []
+        size, text, kinds, loose = live.record_words, [row[0]], [], []
         if copied is not None:
             copied.add(row[0])
-        while len(text) <= tokens:
+        while len(text) <= tokens and not any(token in stop for token in text[-3:]):
             best, other, lead = row[3+3*lane:6+3*lane]
             kind, *sources, second, third = plan(copied, live.words, live.lead, best, other, lead, row[12+3*lane], row[14+3*lane], rule)
             for source, token in zip(sources, (second, third)):
                 if source.startswith('copy'):      # its embedding goes where the start of that name looks
                     record = live.records + token*size
                     self._store(4*(live.spare + size*(source == 'copy2')), _bytes(program.memory[record:record+size]))
-            self._extend((starts[lane, sources[0], sources[1]], steps[position, kind, behind]))
+            self._extend((starts[lane, sources[0], sources[1]], step(position, kind, behind)))
             network, copy = live.words[best], None if copied is None else copied.find()
             row = outcome()
             kept, lane = outcome_of(kind, row[:3], second, third)
@@ -301,7 +314,9 @@ class Card:
                     copied.add(token)
             behind = kind == 'fork' and lane == 2
             position += kept
-        return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
+            if behind:
+                loose.append(position)
+        return text, kinds, position, behind, loose
 
     def _publish(self, most=None):
         rest = memoryview(self._encoded)[SLOT_BYTES*self._issued:]
@@ -341,7 +356,7 @@ class Card:
             self._stamps.append(low | read(STAMP+4) << 32)
         if done < self._syncs:
             return False
-        if done != self._syncs or read(COMPLETIONS) != self._count or read(STATUS) & FAILED:
+        if done != self._syncs or read(COMPLETIONS) != self._count & 0xffffffff or read(STATUS) & FAILED:
             self._state = 'failed'
             raise CardError(f'{done} SYNCs and {read(COMPLETIONS)} commands completed, status {read(STATUS):#x}')
         self._state = 'complete'

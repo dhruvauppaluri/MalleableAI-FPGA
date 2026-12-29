@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import math
 
+import numpy as np
+
 from .codegen import emit_hardware_v1
 from .frontend import from_transformer_spec
 from .isa import Instr
@@ -16,7 +18,7 @@ class DecoderProgram:
     scratch_words: int
     telemetry: tuple = ()
     prefill_syncs: int = 0
-    live: 'LiveSteps | None' = None
+    live: 'LiveSteps | TripleSteps | ResidentSteps | None' = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,57 @@ class TripleSteps:
     record_words: int
     spare: int                                     # two records, which guesses 'copy' and 'copy2' name
     lists: tuple = ()                              # byte addresses of both word matrices, before spread_ports
+
+
+def position_template(positions, parts):
+    """(slots, change a position) of commands that differ only in fields linear in the position, from the same
+    commands at three positions. The tags, which only name a command in an error, are those of the first."""
+    def slots(commands):
+        return np.array([(c & 2**64 - 1 & ~0xff00, c >> 64, 0, 0) for c in commands], dtype='<u8')
+    first, second, last = map(slots, parts)
+    if positions[1] != positions[0] + 1 or not first.shape == second.shape == last.shape:
+        raise AssertionError('the parts do not have the same commands')
+    change = second - first                        # modulo 2**64, as every sum below
+    slot = first - change * np.uint64(positions[0])
+    if not np.array_equal(slot + change * np.uint64(positions[2]), last):
+        raise AssertionError('a command does not change evenly with the position')
+    slot[:, 0] += np.array([c & 0xff00 for c in parts[0]], dtype='<u8')
+    return slot, change
+
+
+@dataclass(frozen=True)
+class ResidentSteps:
+    """The parts of a program that stays on the card and serves any request (ADR-0028). Fields shared with TripleSteps mean the same.
+
+    `templates` holds, as (slots, change a position), the prompt parts 'three' and 'one' (positions that pick no token)
+    and 'last' (one position, its token and the first guesses), and every step by ('chain' or 'fork', fill the slot before).
+    """
+    starts: dict
+    templates: dict
+    outcome: int
+    words: tuple
+    lead: int
+    records: int
+    record_words: int
+    spare: int
+    lists: tuple
+    tokens: int                                    # word address of a request's tokens, one a position
+    capacity: int                                  # positions of the cache
+    vocab: int
+
+    def part(self, name, position):
+        """The encoded commands of a part that starts at `position`."""
+        slot, change = self.templates[name]
+        return (slot + change * np.uint64(position)).tobytes()
+
+    def prompt(self, first, stop):
+        """The parts that read positions `first` to `stop` - 1: threes, single ones, and the last. Returns (parts, SYNCs)."""
+        if not 0 <= first < stop <= self.capacity:
+            raise ValueError('the prompt does not fit')
+        threes = first + (stop - 1 - first) // 3 * 3
+        parts = [self.part('three', p) for p in range(first, threes, 3)]
+        parts += [self.part('one', p) for p in range(threes, stop - 1)] + [self.part('last', stop - 1)]
+        return parts, len(parts)
 
 
 def rope_coefficients(position, theta, head_dim=4):
