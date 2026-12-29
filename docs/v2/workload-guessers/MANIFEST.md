@@ -141,4 +141,4 @@ deployed guesser. This asks what is left with exactly the deployed shapes (`user
 - **Arms, three runs each, median run:** today (`s3t-8192.npz`, deployed list) and new (`e9-8192.npz`). In (a) the new arm's list follows the user's earlier requests, in (b) it is the deployed list. Copies on in both.
 - **Pass, all four:** (1) every generated token equals the integer reference; (2) on (a), tokens/s over today at least +3%, interval above zero (bootstrap over texts); (3) on (b), not more than 1% below today;
   (4) changing the list (choose, work out, write, read back) takes at most 5% of the time to first token, medians.
-- **Expected** from exact software: +4.5% tokens a step on (a).
+- **Expected** on (a), from the exact guessers on the very references of the run: 1,528 steps today, 1,467 new, +4.2% tokens a step [+2.7, +5.5]. So rule 2 should pass, but the margin is small.
