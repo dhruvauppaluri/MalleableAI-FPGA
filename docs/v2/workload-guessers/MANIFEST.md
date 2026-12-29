@@ -128,3 +128,6 @@ deployed guesser. This asks what is left with exactly the deployed shapes (`user
 - **Pass, all three:** (1) new guessers with the following list over today at least +2%, interval above zero, no user below −1%; (2) over the following list alone at least +1%, interval above zero;
   (3) none of the eight workloads more than 1% below today, with today's list. Intervals: bootstrap over users.
 - A pass leads to an exact-integer export and a card test, not to a claim about tokens/s.
+- **Frozen before the new users were scored (2026-12-28):** `mix-0.5-b70.pt` (sha256 2e4b670f9144a939…): `--kind none --share 0.5 --base-rate 1e-4 --steps 8000`, pool broad, more, third, texts and own-0-000…038,
+  then averaged with the deployed guessers, 70% trained and 30% deployed (`live/blend.py`). `new.requests.json` is 25e3b9c4…. Chosen on development data only, among 10 candidates: four trained pairs and six blends.
+  There: users +4.6%, coding sessions +3.2% / +2.7%, and the lowest of the eight workloads −0.2% (maths), so rule 3 is met. The first trained pair had failed rule 3 (maths −1.2%).
