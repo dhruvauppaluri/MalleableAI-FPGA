@@ -386,7 +386,8 @@ The earlier expectation of another 2 to 3% was wrong. More speed on the same chi
 
 [ADR-0028](../../adr/0028-resident-program.md). One program serves every request; the host adds the position to its commands and writes only new tokens. No RTL change.
 
-- **On the simulated design** (`make test-f2-resident`): seven cases, among them the configuration of the card image, with and without stalls. Seven or eight requests in a row on one load: text, steps and every used cache place equal the reference.
+- **On the simulated design** (`make test-f2-resident`): seven cases, among them the configuration of the card image, with and without stalls. Eight requests in a row on one load, one of them stopped early and one filling the cache:
+  text, steps and every used cache place equal the reference. Wrong input is refused. In three cases a run is also given up halfway, and a new load recovers. (The first run of this suite was no run: make skipped its phony targets and reported success. Fixed, then run.)
 - **At full size:** Qwen3 with 4,096 positions compiles once, in 33 s on the Mac (1,390 MB). In 99 parts of a program made for one prompt, every command is the same but for addresses, and what is read at those addresses is the same.
 - **The host's work** (Mac): 4.5 microseconds to place a step, 2.3 ms to place the commands of a 1,000-token prompt.
 - The older suites on the simulated design (`test-f2-three`, `test-f2-live`, `test-f2-spans`) still pass, 63 passes, and all host tests. `make test-rtl` as a whole was not run: no RTL changed.

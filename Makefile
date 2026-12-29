@@ -944,8 +944,8 @@ three-faults: $(BUILD_DIR)/f2_three_128p/Vf2_core_tb
 	$(CHECK_RTL) $< +decoder=$(BUILD_DIR)/three_spans +stall=1 +hbm_fault_writes=1 +hbm_fault_port=4 +hbm_fault_after=3
 # One program that stays on the card and serves several requests (ADR-0028).
 .PHONY: test-f2-resident
+# Not .PHONY: make skips pattern rules for phony targets, and reports success.
 RESIDENT := $(foreach r,0-64 2-69,resident-32-$(r)) $(foreach r,0-78 30-91,resident-32p-$(r)) $(foreach r,0-105 2-120 0-127,resident-128p-$(r))
-.PHONY: $(RESIDENT)
 test-f2-resident: $(RESIDENT)
 resident-32-%: $(BUILD_DIR)/f2_three_32/Vf2_core_tb
 	PYTHONPATH=. $(PYTHON) -m sim.resident_check $< $(word 2,$(subst -, ,$*)) +stall=$(word 1,$(subst -, ,$*))

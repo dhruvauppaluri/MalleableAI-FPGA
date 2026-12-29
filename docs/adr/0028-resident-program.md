@@ -37,5 +37,5 @@ After an error the driver refuses further requests until the program is loaded a
 
 ## Checks
 
-`tests/test_resident.py`, and `make test-f2-resident`: seven to eight requests in a row on the simulated design without a new load (new, going on, one token, longer, the same again, left
+`tests/test_resident.py`, and `make test-f2-resident`: eight requests in a row on the simulated design without a new load (new, going on, one token, longer, the same again, left
 in the middle, stopped, a full cache), text and steps equal to the reference, every used cache place equal, wrong input refused, and a run given up halfway.
