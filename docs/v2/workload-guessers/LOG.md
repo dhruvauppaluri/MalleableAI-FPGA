@@ -188,3 +188,38 @@ Limits: simulated users; the final ones share 8 groups of passages among them; r
 more than the deployed guesser, and their cost on the chip is not counted. The final users are used up.
 
 **Decision:** the memory does not go on the card. Next question: how much of the +3.1% stays with a guesser of exactly the deployed size, which needs new weights only.
+
+## E9. A guesser of the deployed size, trained on realistic requests: passes (2026-12-28)
+
+`user_memory.py --kind none`: nothing added to the deployed shapes. Trained on E8's 420 users and general texts, half and half, 8,000 steps, then averaged 70/30 with the deployed guessers.
+Test: 18 new users with nothing in common with earlier ones, 432 requests, 67,083 tokens, scored once with the model frozen. Tokens a step in software over today (1.977), 95% interval over users. Nothing ran on the card.
+
+| | 18 new users | Worst user | Coders / researchers / chatters |
+|---|---|---|---|
+| Following list alone | +0.9% [+0.7, +1.0] | +0.2% | +0.9 / +1.0 / +0.7 |
+| **New guessers and following list** | **+3.1% [+2.6, +3.6]** | +1.0% | +3.6 / +3.0 / +2.5 |
+
+| Rule | Found | |
+|---|---|---|
+| 1. +2% over today, no user below −1% | +3.1%, +1.0% | pass |
+| 2. +1% over the following list alone | +2.2% [+1.8, +2.6] | pass |
+| 3. None of eight workloads more than 1% below today (development data) | lowest −0.2% (maths) | pass |
+
+- The first guess is right 59.8% of the time instead of 54.5%.
+- When users leave their usual kind (last 4 requests) the gain is +1.9%, in Spanish +1.4% [+0.1, +2.5].
+- E8's bigger guesser was not better than one of the deployed size.
+- Averaging with the deployed guessers keeps most of the gain and removes most of the loss elsewhere: maths −1.0% to −0.2% for this pair, −1.2% to −0.9% for the first.
+
+| Development data | Users | Sessions apart / chat | Lowest of eight workloads |
+|---|---|---|---|
+| Trained, rate 1e-4 | +5.5% | +3.3% / +2.7% | −1.2% |
+| Trained, rate 3e-4 | +5.6% | +3.2% / +2.8% | −1.9% |
+| Rate 1e-4, 70% | +4.7% | +3.2% / +2.8% | −0.9% |
+| Half general text | +5.4% | +3.6% / +3.0% | −1.0% |
+| **Half general text, 70%** | +4.6% | +3.2% / +2.7% | **−0.2%** |
+| 70% general text | +4.9% | +3.3% / +2.8% | −0.3% |
+
+Limits: simulated users; rule 3 on data the choice was made on, about 60 texts a workload; one seed; floating point, not the card's integers; the following list needs rows of the table written between requests, whose cost
+is not measured. The new users are used up.
+
+**Next:** export to the card's integers and compare with the exact reference; measure the list's cost; then a card run, which needs the owner's yes.
