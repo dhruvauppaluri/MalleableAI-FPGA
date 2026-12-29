@@ -47,6 +47,7 @@ class TripleSteps:
     records: int
     record_words: int
     spare: int                                     # two records, which guesses 'copy' and 'copy2' name
+    lists: tuple = ()                              # byte addresses of both word matrices, before spread_ports
 
 
 def rope_coefficients(position, theta, head_dim=4):

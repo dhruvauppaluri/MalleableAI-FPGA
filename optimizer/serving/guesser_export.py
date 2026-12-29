@@ -1,11 +1,12 @@
 """Turn a guesser of short_study.py or guesser_train.py into the tensors of compiler/guesser.py, and check it.
 
   python -m optimizer.serving.guesser_export export MODEL.pt OUT.npz --checkpoint DIR [--words N] [--middle 21] [--second AHEAD.pt]
+  python -m optimizer.serving.guesser_export rows MODEL.pt SECOND.pt ROWS.npz --checkpoint DIR     for another word list
   python -m optimizer.serving.guesser_export check GUESSER.npz REF.npz... --checkpoint DIR
 
 `check` runs the exact integer guesser over references of tools/f2/text_run.py: the share of right
 guesses, and the decode steps live guessing takes for each text. A guesser that reads the state after an
-inner layer needs references made with the same --middle. `--second` adds the network of ahead_train.py that guesses
+inner layer needs references made with the same --middle. `--second` adds the network of ahead_train.py (or the pair in MODEL.pt of user_memory.py) that guesses
 the token after the guess (ADR-0027); `check` then also gives the steps of three lanes.
 """
 import argparse
@@ -51,15 +52,26 @@ def export(args):
     tensors = tensors_of(state)
     if args.second:
         found = torch.load(args.second, weights_only=True)
-        if found['memory']:
+        pair = 'second' in found                       # both guessers in one file of user_memory.py
+        if found['kind'] != 'none' if pair else found['memory']:
             raise SystemExit('the card has no memory unit for a guesser')
-        second = {name: value.double().numpy() for name, value in found['state'].items()}
+        second = {name: value.double().numpy() for name, value in found['second' if pair else 'state'].items()}
         tensors.update({'ahead.' + name: value for name, value in tensors_of(second).items()})
         tensors['ahead.note'] = second['guess.weight']
         # The integer scores leave out the trained factor: this many of them make one natural logarithm.
         tensors['lead_scale'] = 1 / state['scale']
     np.savez(args.output, ids=ids, **{name: np.asarray(value, dtype=np.float32) for name, value in tensors.items()})
     print(args.output, len(ids), 'words', *(['lead scale', float(tensors['lead_scale'])] if args.second else []))
+
+
+def rows(args):
+    """What compiler/guesser_list.py needs to make the rows of any word."""
+    import torch
+    first = torch.load(args.model, weights_only=True)
+    second = torch.load(args.second, weights_only=True)
+    spread = float(embedding_of(args.checkpoint).astype(np.float32).std(ddof=1))
+    np.savez(args.output, spread=spread, first=first['state']['out.weight'].double().numpy(),
+             second=second['second' if 'second' in second else 'state']['out.weight'].double().numpy())
 
 
 def follow(guesses, text, start, count):
@@ -122,7 +134,10 @@ def check(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    first, second = commands.add_parser('export'), commands.add_parser('check')
+    first, second, third = (commands.add_parser(name) for name in ('export', 'check', 'rows'))
+    third.add_argument('model', type=Path)
+    third.add_argument('second', type=Path)
+    third.add_argument('output', type=Path)
     first.add_argument('model', type=Path)
     first.add_argument('output', type=Path)
     first.add_argument('--words', type=int, default=4096)
@@ -130,10 +145,10 @@ def main():
     first.add_argument('--middle', type=int, default=21, help='the inner layer the model was trained with')
     second.add_argument('guesser', type=Path)
     second.add_argument('references', type=Path, nargs='+')
-    for each in (first, second):
+    for each in (first, second, third):
         each.add_argument('--checkpoint', type=Path, required=True)
     args = parser.parse_args()
-    {'export': export, 'check': check}[args.command](args)
+    {'export': export, 'check': check, 'rows': rows}[args.command](args)
 
 
 if __name__ == '__main__':

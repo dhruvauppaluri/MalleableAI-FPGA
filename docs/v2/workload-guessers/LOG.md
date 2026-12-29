@@ -223,3 +223,34 @@ Limits: simulated users; rule 3 on data the choice was made on, about 60 texts a
 is not measured. The new users are used up.
 
 **Next:** export to the card's integers and compare with the exact reference; measure the list's cost; then a card run, which needs the owner's yes.
+
+## E10. The new guessers in the card's integers, and what the list costs (2026-12-28)
+
+**Export.** `guesser_export.py export … --second` now takes both guessers from one file. It still makes the deployed `s3t-8192.npz` exactly. The new file `e9-8192.npz` has the same names, shapes and list.
+
+**Exact integers** (`exact_users.py`: the exact guessers and the card's step rules; the model's states are floating point, rounded to Q16). Tokens a step over today, 95% interval over users:
+
+| Development data | Today | Following list alone | New guessers, deployed list | **New guessers and following list** | The same in floating point (E9) |
+|---|---|---|---|---|---|
+| 24 users | 1.980 | +1.0% | +2.9% [+2.5, +3.3] | **+4.5% [+4.1, +4.9]** | +4.6% |
+| Coding sessions, apart | 2.150 | +0.7% | +2.0% [+1.6, +2.4] | **+3.3% [+2.8, +3.7]** | +3.2% |
+| Coding sessions, chat | 2.237 | +0.6% | +2.1% [+1.8, +2.4] | **+3.0% [+2.7, +3.3]** | +2.7% |
+
+- No user is below today: the worst gains 2.3%, the worst session 1.2%.
+- Eight workloads, deployed list: python +0.9, code +1.2, documents +0.5, questions +1.0, maths +0.6, JSON −0.1, German +0.3, Chinese +0.6%. JSON's interval is wide [−1.4, +1.0]. None is more than 1% below.
+- 12 texts of the card with exact states: 1,050 steps today, 1,044 with the new guessers, 1,018 when the list also follows the prompt (+0.6% and +3.1%). Texts of other kinds gain little without the list.
+
+**The list** (`compiler/guesser_list.py`). It changes only between requests, while the core is stopped, so no decode step waits for it. `patch` works out the bytes that differ. On a full-size Qwen3 program (1,168 MB) with 446 places
+changed, the patched image equals a fresh compile byte for byte, commands included. The small-model test in `tests/test_guesser_list.py` checks the same, and going back.
+
+| | Places changed over the deployed list | Bytes to write | Choose the list | Work out the bytes |
+|---|---|---|---|---|
+| Median request | 154 | 1.1 MB in 9 writes | 0.7 ms | 1.6 ms |
+| Largest of 576 | 446 | 2.2 MB in 25 writes | 0.7 ms | 2.2 ms |
+
+Times are from the Mac. They need the rows of all 151,936 words made ready once: 314 MB of host memory and about 2 s at start. From one request to the next of the same user the median is 131 places.
+Writing is not measured. Earlier card runs loaded a whole program of 1.25 GB in 2.6 s, which would put 1.1 MB near 3 ms (**estimate**).
+
+Limits: development data, on which the guessers were chosen; simulated users. A program still holds one prompt, so on the card today a new request loads the whole program anyway.
+
+**Next:** the card run, whose rules are in the manifest. It needs the owner's yes. `tools/f2/users_card.sh` runs it and `tools/f2/list_cost.py` measures the writing.

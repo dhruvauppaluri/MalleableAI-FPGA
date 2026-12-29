@@ -36,6 +36,9 @@ def prepare(args):
         raise SystemExit('three lanes go with --spans and --head-basis')
     spec, weights = workload(args, len(picked) + room)
     guesser = load(args.guesser, round(spec.get('rms_norm_eps', 1e-6) * (1 << 32)))
+    if args.words:                                 # another word list of the same length (compiler/guesser_list.py)
+        from compiler.guesser_list import ListRows, relist
+        guesser = relist(guesser, json.loads(args.words.read_text()), ListRows.load(args.rows, args.checkpoint))
     if args.head_basis:
         # The reference reads the whole head: go on only if the short list gives the same text.
         from optimizer.serving.head_study import check
@@ -110,6 +113,8 @@ def main():
     first.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024), needs interface 5')
     first.add_argument('--spans', action='store_true', help='joined passes and one attend for all heads (ADR-0025), needs interface 6')
     first.add_argument('--three', action='store_true', help='three lanes and a second guesser (ADR-0027), needs interface 7')
+    first.add_argument('--words', type=Path, help='JSON list of token ids in place of the guesser\'s own')
+    first.add_argument('--rows', type=Path, help='with --words: the ROWS.npz of the guesser (guesser_export rows)')
     second.add_argument('program', type=Path)
     second.add_argument('output', type=Path)
     where = second.add_mutually_exclusive_group(required=True)

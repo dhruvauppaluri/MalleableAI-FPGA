@@ -131,3 +131,14 @@ deployed guesser. This asks what is left with exactly the deployed shapes (`user
 - **Frozen before the new users were scored (2026-12-28):** `mix-0.5-b70.pt` (sha256 2e4b670f9144a939…): `--kind none --share 0.5 --base-rate 1e-4 --steps 8000`, pool broad, more, third, texts and own-0-000…038,
   then averaged with the deployed guessers, 70% trained and 30% deployed (`live/blend.py`). `new.requests.json` is 25e3b9c4…. Chosen on development data only, among 10 candidates: four trained pairs and six blends.
   There: users +4.6%, coding sessions +3.2% / +2.7%, and the lowest of the eight workloads −0.2% (maths), so rule 3 is met. The first trained pair had failed rule 3 (maths −1.2%).
+
+## Card run of the new guessers
+
+**2026-12-28, before anything ran on the card.** Same chip image as [three lanes](../evidence/three-lanes-20261226/README.md) (interface 7); only data in the card's memory changes. Script: `tools/f2/users_card.sh`.
+
+- **Texts:** (a) 24 requests, one of each E8 development user: user k gives request (7k + 3) mod 24, at most 160 generated tokens, never past the answer's end. (b) The 42 usual texts of the three-lanes evidence.
+  Both are development data. The question is whether the gain found in software shows up as speed, not whether it holds for strangers; E9 answered that.
+- **Arms, three runs each, median run:** today (`s3t-8192.npz`, deployed list) and new (`e9-8192.npz`). In (a) the new arm's list follows the user's earlier requests, in (b) it is the deployed list. Copies on in both.
+- **Pass, all four:** (1) every generated token equals the integer reference; (2) on (a), tokens/s over today at least +3%, interval above zero (bootstrap over texts); (3) on (b), not more than 1% below today;
+  (4) changing the list (choose, work out, write, read back) takes at most 5% of the time to first token, medians.
+- **Expected** from exact software: +4.5% tokens a step on (a).

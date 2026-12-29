@@ -1174,7 +1174,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
                            {(group[0][1], *variant): part for group, variant, part in
                             zip(groups[prompt_groups:], variants[prompt_groups:], parts[len(start_names):], strict=True)},
                            outcome_address // 4, tuple(guesser.words), guesser.lead, embedding_address // 4, records.shape[1],
-                           guess_records // 4 + len(guesser.words) * records.shape[1])
+                           guess_records // 4 + len(guesser.words) * records.shape[1],
+                           (guess_matrices['words'][0], guess_matrices['ahead.words'][0]) if wide else ())
         commands = commands[:marks[0]]
     elif guesser is not None:
         parts = [commands[a:b] for a, b in zip(marks, [*marks[1:], None])]

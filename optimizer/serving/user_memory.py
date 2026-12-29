@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from compiler.copied_guess import CopiedGuess
+from compiler.guesser_list import follow
 from optimizer.serving.adapt import DEVICE, WORDS, Net, Text, compare, load_embedding, load_first, load_second
 from optimizer.serving.ahead_train import Second, first_vector
 from optimizer.serving.stream_train import WIDTH
@@ -74,17 +75,6 @@ def vectors(net, h, e, m):
     """(z, y): the guesser's last vector and the vector whose products with the table's rows are its scores."""
     z = first_vector(net.module, h.float() / net.scale, e.float(), m.float())
     return z, net.module.scale * net.module.out(z)
-
-
-def follow(ranked, wanted):
-    """The deployed list with the words of `wanted` that it lacks in the places of its rarest words."""
-    out, need = list(ranked[:WORDS]), list(dict.fromkeys(wanted))
-    have, keep = set(out), set(need)
-    new = [w for w in need if w not in have][:WORDS // 2]
-    free = [i for i in range(WORDS - 1, -1, -1) if out[i] not in keep][:len(new)]
-    for i, w in zip(free, new):
-        out[i] = w
-    return out
 
 
 def copy_right(prompt, output):
@@ -261,7 +251,7 @@ def user_looks(z, y, later, second, scale, data, user, embedding, ranked, listin
     for i in user:
         text = data.texts[i]
         n = len(text.output)
-        words = follow(ranked, text.prompt + recent) if listing else ranked[:WORDS]
+        words = follow(ranked[:WORDS], text.prompt + recent) if listing else ranked[:WORDS]
         table = embedding[torch.tensor(words, device=DEVICE)].float()
         top = (y[at:at + n] @ table.T).topk(2, dim=-1)
         h, m = (torch.tensor(x).to(DEVICE).float() for x in data.states(i))
