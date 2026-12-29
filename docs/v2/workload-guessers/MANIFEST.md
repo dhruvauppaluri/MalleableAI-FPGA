@@ -206,3 +206,27 @@ A question that does not hold is reported as such. Expected from E8, E12 and E14
   The table of steps stays the one made for the present guessers.
 - **The driver:** the same commands and the same tokens; passes if the wait between steps, on the card's clock, is at most half of the 4% before.
 - Reported whatever comes out: tokens/s with the present guessers and the new driver, and with both changes.
+
+## Chats written by people: the final system, with every part switched off in turn
+
+**2026-12-29, before the card or any software saw these chats.** So far every user was written by a language model, the averaged guessers were adopted with a look at the eighteen people, and the full ablation ran only once and before the
+final driver. This test closes all three. Source: OpenAssistant's oasst1 (Apache 2.0). `tools/f2/public_chats.py` chose the chats at random with one seed, by length alone; `docs/v2/evidence/public-chats/chosen.json` holds the ids. Nobody picked or
+dropped a chat, and the mix of languages is the one of the source (25 of 60 threads and 26 of 96 chats are English).
+
+- **Threads:** 60 conversations of three messages. In this source nearly every thread was written by several people, so a thread stands for a conversation and not for a person. The later messages answered someone else's answer and not the card's.
+- **People:** 24 people, four chats each, one message a chat: the first messages of four trees that the person began.
+- **System:** the averaged guessers, the present table of steps and driver, the same chip image. Nothing is changed after the first run. At most 160 tokens an answer, the card's own answers in the chat.
+- **Arms**, in turned order, three runs of each: `plain`, `network`, `copies`, `list`, `full`, `full-list`, `full-copies`, `stranger`; for the people also `prompt`. The median run of each turn counts.
+- **Intervals:** bootstrap over the 60 threads, and over the 24 people.
+
+| | Question | Holds if |
+|---|---|---|
+| R1 | Is the text ever changed? | every arm and run gives the same tokens, and they equal the exact reference |
+| R2 | Is it faster on real chats? | threads: `full` over `plain`, interval above 1.3 times |
+| R3 | Does adapting help on real chats? | threads: `full` over `network`, interval above zero |
+| R4 | Is it the words of this chat? | threads: `full` over `full-list` and over `stranger`, both intervals above zero |
+| R5 | Do the copies help? | threads: `full` over `full-copies`, interval above zero |
+| R6 | Do a person's earlier chats help? | people: `full` over `prompt`, interval above zero |
+
+**Expected:** R1 to R5 hold, with smaller gains than for the eighteen people, since the messages are short (median 33 tokens) and many are in languages the guessers know less well. R6 does not hold or is near zero.
+**Whatever comes out is reported**, by language as well, and the tokens/s of the threads go into the paper's abstract beside those of the simulated users, also if they are lower. The chats are used once and never for training, tuning or choosing.
