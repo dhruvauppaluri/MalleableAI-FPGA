@@ -59,6 +59,7 @@ needs no training and no new chip, because the hardware commands name places in 
 ![Left: tokens per second for 18 simulated people: 317 without guessing, 494 with the guessers alone, 558 when they follow the person, 840 if every guess were right. Right: words missing from the standard list are guessed right 0% of the time before they come up, 51% after once, 63% after twice and 68% after three or more times](docs/images/people.png)
 
 - **It is this person's list that helps.** Their own list makes the chip 1.4% faster than a fixed list. A stranger's list gives 0.1%.
+  Nearly all of it comes from the words of the current chat; the person's earlier chats add 0.2%.
 - **It picks up new words.** Words missing from the standard list are never guessed at first. After coming up once they are guessed right
   51% of the time, and after three times 68%.
 - **Most of the gain from adapting is copying.** Repeating what followed the same words earlier in the text gives far more than the
