@@ -21,6 +21,13 @@ def loud(kind='memory'):
 
 
 class MemoryTests(unittest.TestCase):
+    def test_none_adds_nothing(self):
+        memory = Memory('none')
+        memory.add.weight.data.fill_(1.0)
+        memory.ahead.weight.data.fill_(1.0)
+        notes, _ = memory(*inputs(9), memory.start(2))
+        self.assertEqual(float(memory.add(notes).abs().sum() + memory.ahead(notes).abs().sum()), 0.0)
+
     def test_silent_before_training(self):
         for kind in ('memory', 'plain'):
             memory = Memory(kind)

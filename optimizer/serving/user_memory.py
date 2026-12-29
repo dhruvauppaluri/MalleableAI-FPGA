@@ -46,6 +46,8 @@ class Memory(nn.Module):
     def forward(self, z, y, right, valid, state):
         """The notes for each place: `add` of them goes to y, `ahead` of them to the second guesser's vector. z, y, right (embedding of the right next word): users x places x WIDTH; valid: the right word is known."""
         users, places = z.shape[:2]
+        if self.kind == 'none':                      # nothing added: guessers of the deployed size
+            return z.new_zeros(users, places, HEADS * self.size), state
         value = self.write(torch.cat([right, y], -1)).view(users, places, HEADS, self.size)
         if self.kind == 'plain':                     # the same maps, fed with this place alone: its own z in the place of the past
             value = self.write(torch.cat([z, y], -1)).view(users, places, HEADS, self.size)
@@ -177,7 +179,7 @@ def train(args):
     groups = [dict(params=fast, lr=args.rate, weight_decay=0.01), dict(params=slow, lr=args.rate * 3, weight_decay=0.0),
               dict(params=[*net.module.parameters(), *second.parameters()], lr=args.base_rate, weight_decay=0.05)]
     rates, optimizer, began, shown = [g['lr'] for g in groups], torch.optim.AdamW(groups), time.time(), []
-    print(args.kind, sum(p.numel() for p in memory.parameters()), 'new weights,', len(main.users), 'users,', len(pool.users) if pool else 0, 'made up from the pool', flush=True)
+    print(args.kind, sum(p.numel() for p in memory.parameters()) if args.kind != 'none' else 0, 'new weights,', len(main.users), 'users,', len(pool.users) if pool else 0, 'made up from the pool', flush=True)
     base = torch.tensor(ranked[:WORDS], device=DEVICE)
     from concurrent.futures import ThreadPoolExecutor
     workers = ThreadPoolExecutor(8)
@@ -344,7 +346,7 @@ def main():
     fit.add_argument('--users', nargs='+', required=True)
     fit.add_argument('--pool', nargs='*', default=[])
     fit.add_argument('--share', type=float, default=0.75, help='of the streams that are users, not pool')
-    fit.add_argument('--kind', choices=('memory', 'plain'), default='memory')
+    fit.add_argument('--kind', choices=('memory', 'plain', 'none'), default='memory')
     fit.add_argument('--size', type=int, default=SIZE, help='of the keys and values of a head')
     fit.add_argument('--later', type=float, default=0.5, help='weight of the second guesser in the loss')
     fit.add_argument('--steps', type=int, default=6000)

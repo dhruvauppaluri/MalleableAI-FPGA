@@ -116,3 +116,15 @@ subject, and 38 of its 100 test requests equal a training request except for the
 - **Frozen before the final users were scored (2026-12-28):** `users1-memory.pt` (sha256 ea5af94f…) and `users1-plain.pt` (be3983f4…): 420 users, 6,000 steps, defaults of `user_memory.py`, both guessers trained.
   `final.requests.json` is 18195a39…. No setting was changed after the development users were scored. There, over today: memory +6.3%, plain +5.3%; memory over plain +1.0% [+0.7, +1.2]; over another user's past +0.1% [−0.1, +0.3].
   So rule 1 is expected to pass, rule 2 is on the line and rule 3 is expected to fail.
+
+## A guesser of the deployed size, trained on realistic requests
+
+**2026-12-28, after E8, before the training ended and before the new test users were written.** E8's arm without memory gained +3.1% on strangers, but it had 1.57 million weights more than the
+deployed guesser. This asks what is left with exactly the deployed shapes (`user_memory.py --kind none`), so that only weights change on the card.
+
+- **Training:** the same 420 users, pool and 6,000 steps; both guessers. Two learning rates to begin with, 1e-4 and 3e-4. Choices are made on E8's development users and the 12 coding sessions of E6, both development data.
+- **Test:** 18 new users (6 of each kind, 24 requests, the last 4 of a new kind, 6 of them Spanish) whose wordings, topics, packages, notes, names and threads occur with no earlier user. Scored once, with one frozen model.
+- **Also checked, development data:** the development splits of the eight earlier workloads (Python, code, documents, questions, maths, JSON, German, Chinese), so that the users are not served at the cost of everything else.
+- **Pass, all three:** (1) new guessers with the following list over today at least +2%, interval above zero, no user below −1%; (2) over the following list alone at least +1%, interval above zero;
+  (3) none of the eight workloads more than 1% below today, with today's list. Intervals: bootstrap over users.
+- A pass leads to an exact-integer export and a card test, not to a claim about tokens/s.
