@@ -14,6 +14,7 @@ import unittest
 from optimizer.serving import coding_sessions as cs
 from optimizer.serving import user_sessions as us
 from optimizer.serving import user_wordings as uw
+from optimizer.serving import user_wordings_new as uwn
 from optimizer.serving.workloads import user
 
 REAL = Path(os.environ['USER_SESSIONS_OUT']) if os.environ.get('USER_SESSIONS_OUT') else None
@@ -316,6 +317,148 @@ class Real(unittest.TestCase):
         for items in self.items.values():
             for item in items:
                 self.assertFalse(us.personal(item['text']), item['text'][:200])
+
+
+def new_fake_pools():
+    table = {f'site:new{i}': [(f'site/new{i}/m.py', f'g_{i}_{j}', fake_code(100 + i, j)) for j in range(10)] for i in range(20)}
+    notes = {f'note:g{g}': [f'Fresh {g}.{k} holds ' + ' '.join(PROSE[(g + k + n) % len(PROSE)] for n in range(70)) + '.'
+                            for k in range(5)] for g in range(14)}
+    return us.new_pools(table, notes)
+
+
+class NewWords(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.old = fake_pools()
+        cls.new = new_fake_pools()['words']['train']
+        cls.mine = lines(dict(words=dict(x=dict(cls.new, PLANS=[]))), 'x')
+        cls.mine['STYLES'] += [s[2] for s in cls.new['STYLES']]
+        cls.mine['PLAN_LINES'] = [s for p in uwn.PLANS.values() for key in ('open', 'worry', 'change') for s in p[key]]
+
+    def test_counts(self):
+        self.assertGreaterEqual(len({w for v in self.mine.values() for w in v}), 120)
+        self.assertGreaterEqual(len(uwn.VOICES), 6)
+        self.assertGreaterEqual(len(uwn.PLANS), 6)
+        self.assertGreaterEqual(len(self.new['TOPICS']), 80)
+
+    def test_nothing_shared_or_nearly_shared(self):
+        old = [w for part in ('train', 'test') for v in lines(self.old, part).values() for w in v]
+        old += [s for p in uw.PLANS.values() for key in ('open', 'worry', 'change') for s in p[key]] + cs.FIRST + cs.FOLLOW
+        sets = [(set(norm(w).split()), w) for w in set(old)]
+        near = []
+        for w in {w for v in self.mine.values() for w in v}:
+            a = set(norm(w).split())
+            near += [(w, other) for b, other in sets if len(a & b) / len(a | b) > 0.6]
+        self.assertEqual(near, [])
+        for name in ('TOPICS', 'TOPICS_ES', 'PROJECTS', 'PEOPLE', 'PLACES', 'PLANS', 'MONTHS', 'BUDGETS', 'DAYS'):
+            older = {str(w).lower() for part in ('train', 'test') for w in self.old['words'][part][name]}
+            self.assertFalse({str(w).lower() for w in self.new[name]} & older, name)
+        for name in ('VOICES', 'STYLES'):
+            older = {w[0] for part in ('train', 'test') for w in self.old['words'][part][name]}
+            self.assertFalse({w[0] for w in self.new[name]} & older, name)
+
+
+class NewSynthetic(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pools = new_fake_pools()
+        cls.items, cls.metas = us.build_new(3, cls.pools)
+
+    def test_shape(self):
+        self.assertEqual(Counter(m['main'] for m in self.metas), {'coder': 6, 'researcher': 6, 'chatter': 6})
+        for main in us.MAIN:
+            self.assertEqual(sum(m['spanish'] for m in self.metas if m['main'] == main), 2)
+        for uid, mine in by_user(self.items).items():
+            self.assertEqual([i['place'] for i in mine], list(range(24)), uid)
+            head, tail = {i['kind'] for i in mine[:20]}, {i['kind'] for i in mine[20:]}
+            self.assertEqual(len(tail), 1)
+            self.assertFalse(head & tail)
+            self.assertTrue(0.75 <= sum(i['kind'] == i['main'] for i in mine[:20]) / 20 <= 0.85)
+            blocks = [b for i in mine for b in re.findall(r'```python\n(.*?)\n```', i['text'], re.S)]
+            self.assertLessEqual(max(Counter(blocks).values(), default=0), 3)
+            for block in blocks:
+                ast.parse(block)
+
+    def test_deterministic(self):
+        self.assertEqual(us.build_new(3, self.pools)[0], self.items)
+
+    def test_spanish_requests_have_no_english_instruction(self):
+        for item in self.items:
+            if item['kind'] == 'spanish':
+                for style in uwn.STYLES:
+                    self.assertNotIn(style[0], item['text'])
+
+    def test_slots_on_made_up_answers(self):
+        answer = ('It is mostly about patience and a little luck in the end. Call `row_total` after that.\n\n'
+                  '1. **Start very small**: one go.\n2. **Keep a diary**: daily.\n\nThat should be enough for a first week.')
+        filled = 0
+        for item in self.items:
+            if 'template' in item:
+                self.assertTrue(item['noecho'])
+                for given in (answer, '', None):
+                    text = us.fill(item, given, 'something unrelated')
+                    self.assertNotRegex(text, r'\{[a-z_]+\}')
+                    filled += text != item['text']
+        self.assertGreater(filled, 50)
+        echo = dict(text='F', template='why {quote}', noecho=True)
+        said = 'Patience matters more than raw talent.'
+        self.assertEqual(us.fill(echo, said, 'x ' + said), 'F')
+        self.assertNotEqual(us.fill(echo, said, 'x'), 'F')
+        call = dict(text='F', template='where is {name}', noecho=True)
+        self.assertEqual(us.fill(call, 'Use `row_total` here.', 'def row_total(x):'), 'F')
+        self.assertEqual(us.fill(call, 'Use `row_total` here.', 'no code'), 'where is row_total')
+        self.assertEqual(us.fill(dict(text='F', template='why {quote}'), said, said), us.fill(dict(text='F', template='why {quote}'), said))
+
+
+class NewReal(unittest.TestCase):
+    """The output of `new` next to that of `requests`, when USER_SESSIONS_OUT names it."""
+
+    @classmethod
+    def setUpClass(cls):
+        if REAL is None or not (REAL / 'new-users.json').exists():
+            raise unittest.SkipTest('set USER_SESSIONS_OUT to the output of requests and new')
+        load = lambda name: json.loads((REAL / name).read_text())
+        cls.metas, cls.items = load('new-users.json'), load('new.requests.json')
+        cls.old_metas = load('users.json')
+        cls.old_items = [i for split in ('train', 'dev', 'final') for i in load(f'{split}.requests.json')]
+        cls.notes, cls.old_notes = load('new.passages.json'), load('passages.json')
+
+    def test_counts(self):
+        self.assertEqual(len(self.metas), 18)
+        self.assertEqual(len(self.items), 432)
+        self.assertEqual(sum(m['spanish'] for m in self.metas), 6)
+        sizes = Counter(r['group'] for r in self.notes)
+        self.assertGreaterEqual(len(sizes), 12)
+        self.assertGreaterEqual(min(sizes.values()), 4)
+        self.assertLessEqual(2 * sum(g.startswith('note:') for g in sizes), len(sizes))
+
+    def test_separation(self):
+        for field in ('project', 'person', 'place', 'plan', 'voice', 'style'):
+            self.assertFalse({m[field] for m in self.metas} - {None} & {m[field] for m in self.old_metas}, field)
+        topics = lambda ms: {t for m in ms for t in m['topics'] + m['topics_es']}
+        self.assertFalse(topics(self.metas) & topics(self.old_metas))
+        top = lambda key: key.split('/')[0].split(':')[-1].lower()
+        older = {top(m[f]) for m in self.old_metas for f in ('package', 'group')} | {top(k) for k in us.excluded_packages()}
+        self.assertFalse({top(m['package']) for m in self.metas} & older)
+        self.assertFalse({r['group'] for r in self.notes} & {r['group'] for r in self.old_notes})
+
+    def test_passages_and_code_are_new(self):
+        old_text = '\n'.join(i['text'] for i in self.old_items)
+        flat = ' '.join(old_text.split())
+        for row in self.notes:
+            self.assertTrue(us.clean_prose(row['text']), row['text'][:80])
+            self.assertNotIn(row['text'][:100], {r['text'][:100] for r in self.old_notes})
+            self.assertNotIn(' '.join(row['text'][:150].split()), flat)
+        codes = us.pasted_code(self.items)
+        sessions = {code for f in cs.choose_files(1) for _, code in f['functions']}
+        for code in codes:
+            ast.parse(code)
+            self.assertNotIn(code, old_text)
+            self.assertNotIn(code, sessions)
+
+    def test_no_personal_data(self):
+        for item in self.items:
+            self.assertFalse(us.personal(item['text']), item['text'][:200])
 
 
 if __name__ == '__main__':

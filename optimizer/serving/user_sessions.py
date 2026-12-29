@@ -2,11 +2,15 @@
 
   python -m optimizer.serving.user_sessions passages TEXTS.json... [--library] [--docs DIR...] --tokenizer DIR --out PASSAGES.json
   python -m optimizer.serving.user_sessions requests OUT_DIR --passages PASSAGES.json [--train 420] [--dev 24] [--seed 2]
+  python -m optimizer.serving.user_sessions new-passages --old OUT_DIR/passages.json --out NEW_PASSAGES.json
+  python -m optimizer.serving.user_sessions new OUT_DIR --passages NEW_PASSAGES.json [--seed 3]
   python -m optimizer.serving.user_sessions answers CHECKPOINT OUT_DIR PART [--answer 256] [--batch 64] [--only N] [--seconds 0]
 
 passages: English notes for the researchers: prose answers on a topic, and (--library) docstrings and package descriptions.
 requests: OUT_DIR/{train,dev,final}.requests.json (one item per request) and users.json (who each user is). Every user has a
 kind, a voice, sometimes a standing instruction, and a thread (a project, a piece of writing, a plan) through their talks.
+new: 18 users with wordings of their own (user_wordings_new.py), packages and notes of their own: OUT_DIR/new.requests.json and
+new-users.json, strangers to the train, dev and final users found in OUT_DIR.
 A follow-up may hold a template with one slot, filled from the previous answer when that exists.
 answers: greedy answers, turn by turn over all talks of PART; OUT_DIR/PART.json, rows for states.py.
 """
@@ -24,6 +28,7 @@ import time
 
 from optimizer.serving import coding_sessions as cs
 from optimizer.serving import user_wordings as uw
+from optimizer.serving import user_wordings_new as uwn
 from optimizer.serving.workloads import free_cache, generate, save
 
 MAIN = ('coder', 'researcher', 'chatter')
@@ -141,14 +146,14 @@ def bucket_keys(seed, keys, test_share=0.12, dev_share=0.1, final_ok=lambda key:
     return out
 
 
-def word_lists():
+def word_lists(lex=uw):
     """name -> list, every pool of hand-written lines that must not be shared between final and other users."""
-    out = {name: getattr(uw, name) for name in ('CODE_FIRST', 'CODE_FOLLOW', 'RESEARCH_FIRST', 'RESEARCH_FOLLOW', 'CHAT_FIRST',
+    out = {name: getattr(lex, name) for name in ('CODE_FIRST', 'CODE_FOLLOW', 'RESEARCH_FIRST', 'RESEARCH_FOLLOW', 'CHAT_FIRST',
                                                 'CHAT_FOLLOW', 'SPANISH_FIRST', 'SPANISH_FOLLOW', 'CODE_AND', 'CODE_GOALS',
                                                 'CODE_FACTS', 'CODE_OPEN', 'CODE_BACK', 'RESEARCH_DOCS', 'RESEARCH_FACTS',
                                                 'RESEARCH_OPEN', 'RESEARCH_BACK', 'PLAN_BACK', 'STYLES', 'VOICES')}
     for name in ('CODE_STAGE', 'RESEARCH_STAGE', 'PLAN_STAGE', 'REACT'):
-        out.update({f'{name}:{k}': v for k, v in getattr(uw, name).items()})
+        out.update({f'{name}:{k}': v for k, v in getattr(lex, name).items()})
     return out
 
 
@@ -252,6 +257,8 @@ def library_name(key):
 
 
 class User:
+    lex = uw                                                           # the module of the stage and plan lines
+
     def __init__(self, seed, split, index, main, spanish, pools, uses):
         self.uid = f'{split}-{index:03d}'
         rng = self.rng = random.Random(f'{seed}:{split}:{self.uid}')
@@ -322,7 +329,7 @@ class User:
     # -- the first message of a talk: (spoken part, pasted part)
 
     def statement(self, key):
-        lines = uw.PLANS[self.plan][key]
+        lines = self.lex.PLANS[self.plan][key]
         left = [s for s in lines if s not in self.said] or lines
         s = self.rng.choice(left)
         self.said.add(s)
@@ -333,7 +340,7 @@ class User:
         """The k-th of n talks of the main kind."""
         rng = self.rng
         if self.main == 'coder':
-            stages = list(uw.CODE_STAGE)
+            stages = list(self.lex.CODE_STAGE)
             stage = stages[k * len(stages) // n]
             if k == 0:
                 lead = self.line('CODE_OPEN')
@@ -342,7 +349,7 @@ class User:
             stage = 'document' if stage == 'revisit' and not self.seen_code else stage
             return f'{lead} {self.line("CODE_STAGE:" + stage)}', self.code(stage == 'revisit', stage != 'understand')
         if self.main == 'researcher':
-            stages = list(uw.RESEARCH_STAGE)
+            stages = list(self.lex.RESEARCH_STAGE)
             stage = stages[k * len(stages) // n]
             if k == 0:
                 lead = self.line('RESEARCH_OPEN') + ' ' + self.research_facts[0]
@@ -352,7 +359,7 @@ class User:
             return f'{lead} {self.line("RESEARCH_STAGE:" + stage)}', self.passages(stage == 'compare')
         arc = PLAN_ARC if n >= len(PLAN_ARC) else ('start',) + PLAN_ARC[1:-1][:max(n - 2, 0)] + ('wrap',)
         stage = arc[k * len(arc) // n]
-        plan = uw.PLANS[self.plan]
+        plan = self.lex.PLANS[self.plan]
         if k == 0:
             lead = self.statement('open')
         else:
@@ -430,7 +437,7 @@ class User:
         return items, self.meta
 
 
-def build_split(seed, split, count, pools, uses):
+def build_split(seed, split, count, pools, uses, user=User):
     """count users, equal shares of the three main kinds; Spanish last for a third of each kind."""
     assert count % 3 == 0
     rng = random.Random(f'{seed}:{split}:order')
@@ -439,7 +446,7 @@ def build_split(seed, split, count, pools, uses):
     rng.shuffle(mains)
     items, metas = [], []
     for index, (main, spanish) in enumerate(mains):
-        mine, meta = User(seed, split, index, main, spanish, pools, uses).build()
+        mine, meta = user(seed, split, index, main, spanish, pools, uses).build()
         items += mine
         metas.append(meta)
     return items, metas
@@ -448,6 +455,127 @@ def build_split(seed, split, count, pools, uses):
 def build_all(seed, pools, train=420, dev=24, final=FINAL_USERS):
     """Use counts run over one part at a time."""
     return {split: build_split(seed, split, n, pools, Uses()) for split, n in (('train', train), ('dev', dev), ('final', final))}
+
+
+# ---- the 'new' users: strangers to every other part ------------------------------------------------------------------
+
+NEW_USERS, MAX_PASTES = 18, 3
+LEGAL = re.compile(r'(?i)warrant|licen[cs]|trademark|internet (standard|society|official)|this memo|mailing list|e-mail')
+REFERENCE = re.compile(r"'\w+'|Notify|Invalid[A-Z]|is returned|BadRequest|\bshall\b|(?i:wizard|environment. variable)")   # not explanation
+
+
+class NewUser(User):
+    """A User with the wordings of user_wordings_new, no function pasted more than 3 times, a standing instruction in the
+    language of the request, and slots that are not filled with the user's own words (the noecho key of an item)."""
+    lex = uwn
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        key = self.package.split(':', 1)[1]
+        self.facts['package'] = f'the {uwn.NAMES.get(key, key)} library'
+        self.pasted = Counter()
+
+    def code(self, revisit, allow_reuse=True):
+        rng = self.rng
+        seen = [f for f in self.seen_code if self.pasted[f] < MAX_PASTES]
+        again = seen and (revisit or (allow_reuse and rng.random() < 0.25))
+        fn = rng.choice(seen) if again else (next((f for f in self.order if f not in self.seen_code), None)
+                                             or min(self.order, key=lambda f: self.pasted[f]))
+        shown = [fn]
+        if again and rng.random() < 0.4:
+            other = next((f for f in self.order if f != fn and f not in self.seen_code), None)
+            if other and len(fn[2]) + len(other[2]) < 3200:
+                shown.append(other)
+        for f in shown:
+            self.pasted[f] += 1
+            if f not in self.seen_code:
+                self.seen_code.append(f)
+        return f'\n\n{self.line("CODE_AND")}\n\n'.join(fence(f[2]) for f in shown) if len(shown) > 1 else fence(fn[2])
+
+    def first(self, kind, spoken, pasted):
+        if kind == 'spanish':                                          # "de el mus" is said "del mus"
+            spoken = re.sub(r'\b([Dd]e|[Aa]) el\b', lambda m: 'del' if m[1].lower() == 'de' else 'al', spoken)
+        text = super().first(kind, spoken, pasted)
+        if kind == 'spanish' and self.style and text.endswith(self.style[0]):
+            text = text[:-len(self.style[0])] + self.style[2]
+        return text
+
+    def build(self):
+        items, meta = super().build()
+        for item in items:
+            if 'template' in item:
+                item['noecho'] = True
+        meta['handwritten'] = self.group.startswith('note:')
+        return items, meta
+
+
+def pasted_code(items):
+    return {code for item in items for code in re.findall(r'```python\n(.*?)\n```', item['text'], re.S)}
+
+
+def new_table(taken=frozenset(), sources=None):
+    """package_table over the other Python installations of user_wordings_new.SOURCES, without the functions in taken."""
+    table, homes = defaultdict(list), defaultdict(set)
+    for label, root, tops in uwn.SOURCES if sources is None else sources:
+        root = Path(root)
+        for rel, top in sorted(cs.site_candidates(root)):
+            if top not in tops or (label == 'std' and rel.startswith('site-packages/')):
+                continue
+            for name, code in functions(read(root / rel)):
+                key = f'{label}:{top.lower()}'
+                homes[code].add(key)
+                if code not in taken:
+                    table[key].append((f'{label}/{rel}', name, code))
+    table = {k: list({c: (f, n, c) for f, n, c in v if len(homes[c]) == 1}.values()) for k, v in sorted(table.items())}
+    return {k: v for k, v in table.items() if len(v) >= MIN_FUNCTIONS}
+
+
+def new_pools(table, notes):
+    words = word_lists(uwn)
+    words['TOPICS'] = [t.strip() for t in uwn.TOPICS.split(';')]
+    words['TOPICS_ES'] = [t.strip() for t in uwn.TOPICS_ES.split(';')]
+    words['PLANS'] = list(uwn.PLANS)
+    for name in ('PROJECTS', 'PEOPLE', 'PLACES'):
+        words[name] = getattr(uwn, name).split()
+    for name in ('MONTHS', 'BUDGETS', 'DAYS'):
+        words[name] = getattr(uwn, name)
+    return dict(functions=table, passages=notes, packages=dict(new=sorted(table)), groups=dict(new=sorted(notes)),
+                words=dict(train=words))
+
+
+def build_new(seed, pools, count=NEW_USERS):
+    return build_split(seed, 'new', count, pools, Uses(), NewUser)
+
+
+def new_passages(args):
+    """The hand-written notes and the prose of the documents of user_wordings_new, none opening like an old passage."""
+    old = {r['text'][:100] for r in json.loads(args.old.read_text())}
+    groups = {g: set(texts) for g, texts in uwn.NOTES.items()}
+    for group, pattern in uwn.DOCS.items():
+        paths = sorted(Path(uwn.CELLAR).glob(pattern))
+        if paths:
+            keep = uwn.DOC_KEEP.get(group)
+            chunks = [c for c in doc_chunks(read(paths[-1]), 25, 2) if c[:100] not in old and not LEGAL.search(c)
+                      and (c.startswith(keep) if keep else not REFERENCE.search(c))]
+            groups[group] = set(chunks[:10])
+        else:
+            print('not found:', group, flush=True)
+    out = merge_groups(groups)
+    save(args.out, out)
+    print(len(out), 'passages', dict(Counter(r['group'] for r in out)), flush=True)
+
+
+def new(args):
+    earlier = set()
+    for split in ('train', 'dev', 'final'):
+        earlier |= pasted_code(json.loads((args.out_dir / f'{split}.requests.json').read_text()))
+    earlier |= {code for f in cs.choose_files(1) for _, code in f['functions']}
+    pools = new_pools(new_table(earlier), load_passages(args.passages))
+    items, metas = build_new(args.seed, pools)
+    save(args.out_dir / 'new.requests.json', items)
+    save(args.out_dir / 'new-users.json', metas)
+    print('new', len(metas), 'users', len(items), 'requests', sum('template' in i for i in items), 'with a slot',
+          len(pools['packages']['new']), 'packages', len(pools['groups']['new']), 'passage groups', flush=True)
 
 
 # ---- follow-ups that react ------------------------------------------------------------------------------------------
@@ -524,13 +652,24 @@ def last_line_of(answer):
 SLOTS = dict(quote=quote_of, name=name_of, item=item_of, last_line=last_line_of)
 
 
-def fill(item, answer):
-    """The text of a request given the previous answer of its talk (a string): the template with its slot filled, or the fallback."""
+def echoes(slot, value, asked, answer):
+    """True when a fill would hand the user's own words back to them, or (a name) is a function and not a value."""
+    if slot == 'name':
+        return re.search(rf'\b{re.escape(value)}\(', f'{asked}\n{answer}') is not None
+    flat = lambda t: ' '.join(re.findall(r'\w+', t.lower()))
+    return flat(value) in flat(asked)
+
+
+def fill(item, answer, asked=''):
+    """The text of a request given the previous answer of its talk (a string): the template with its slot filled, or the fallback.
+    asked: the earlier requests of the talk, read for items with noecho."""
     template = item.get('template')
     if not template or answer is None:
         return item['text']
     slot = re.search(r'\{(\w+)\}', template)[1]
     value = SLOTS[slot](answer)
+    if value is not None and item.get('noecho') and echoes(slot, value, asked, answer):
+        value = None
     return item['text'] if value is None else template.replace('{' + slot + '}', value)
 
 
@@ -699,7 +838,11 @@ def item_key(item):
 
 def texts_of(tok, talk, outs, upto):
     """The final texts of turns 0 to upto of a talk, each filled from the answer before it."""
-    return [fill(talk[k], tok.decode(outs[item_key(talk[k - 1])], skip_special_tokens=True) if k else None) for k in range(upto + 1)]
+    texts = []
+    for k in range(upto + 1):
+        answer = tok.decode(outs[item_key(talk[k - 1])], skip_special_tokens=True) if k else None
+        texts.append(fill(talk[k], answer, '\n'.join(texts)))
+    return texts
 
 
 def prompt_ids(tok, talk, outs, turn, end):
@@ -793,6 +936,13 @@ def main():
     req.add_argument('--train', type=int, default=420)
     req.add_argument('--dev', type=int, default=24)
     req.add_argument('--seed', type=int, default=2)
+    fresh = sub.add_parser('new')
+    fresh.add_argument('out_dir', type=Path)
+    fresh.add_argument('--passages', type=Path, required=True)
+    fresh.add_argument('--seed', type=int, default=3)
+    notes = sub.add_parser('new-passages')
+    notes.add_argument('--old', type=Path, required=True)
+    notes.add_argument('--out', type=Path, required=True)
     pas = sub.add_parser('passages')
     pas.add_argument('texts', nargs='*', type=Path)
     pas.add_argument('--library', action='store_true')
@@ -802,7 +952,7 @@ def main():
     ans = sub.add_parser('answers')
     ans.add_argument('checkpoint')
     ans.add_argument('out_dir', type=Path)
-    ans.add_argument('part', choices=('train', 'dev', 'final'))
+    ans.add_argument('part', choices=('train', 'dev', 'final', 'new'))
     ans.add_argument('--answer', type=int, default=256)
     ans.add_argument('--batch', type=int, default=64)
     ans.add_argument('--seconds', type=float, default=0)
@@ -812,6 +962,10 @@ def main():
         requests(args)
     elif args.command == 'passages':
         passages(args)
+    elif args.command == 'new':
+        new(args)
+    elif args.command == 'new-passages':
+        new_passages(args)
     else:
         if not 1 <= args.batch <= 128:
             parser.error('--batch must be 1 to 128')
