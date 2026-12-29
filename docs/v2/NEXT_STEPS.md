@@ -1,7 +1,8 @@
-# V2 next steps · 2026-12-27
+# V2 next steps · 2026-12-29
 
-**Now:** 667.5 tokens/s on the usual texts and 578.0 on new prompts, measured on the card ([state](PROJECT_STATE.md)). The next levers are better guessers, which need no
-new image, and measuring a GPU that also guesses. The sections below are in the order they were written.
+**Now:** 667.5 tokens/s on the usual texts and 578.0 on new prompts, measured on the card ([state](PROJECT_STATE.md)). The guessers now follow the person
+([card run](evidence/following-guessers-20261229/README.md)). Next levers without a new image: keep the program on the card between requests, choose steps better (the ceiling is +8%), and measure a GPU that also guesses. With a new image:
+a wider path into the attention unit and more than 4,096 tokens of context. The sections below are in the order they were written.
 
 ## Agreed order (owner, 2026-12-22)
 

@@ -310,3 +310,57 @@ One long text cut to length, 64 more tokens, new guessers, three runs (`live_run
   top rate, so a wider path would move the slope. That needs a new image.
 - **The wall is 4,096 tokens**, prompt and answer together: the score memory of the attention unit has that many places. The compiler refuses more. HBM itself would hold far more.
 - **The prompt suffers first:** 0.8 ms a token when short, 2 ms a token near the wall, because three prompt tokens share a pass and each pass reads the whole past.
+
+## E14. Realistic sessions on the card (2026-12-29)
+
+Six simulated people, 72 requests in order, 34 changes of subject. The list is made live from the prompt and the last 3,000 words, the card's own answers included. Rules: the manifest, "Realistic sessions and breaking tests on the card".
+
+| Tokens/s | Requests | Today | New guessers, live list | **The same and the table of steps** |
+|---|---|---|---|---|
+| All | 72 | 538.9 | 562.1, +4.3% [+3.3, +5.3] | **565.8, +5.0% [+4.0, +6.0]** |
+| Right after a change of subject | 34 | 542.9 | +3.8% [+2.2, +5.4] | **+4.7% [+3.0, +6.3]** |
+| Same subject as before | 38 | 535.6 | +4.7% [+3.4, +6.2] | +5.3% [+4.0, +6.5] |
+| Code | 15 | 536.8 | +5.8% | +6.9% [+4.9, +8.7] |
+| Research | 16 | 496.6 | +4.7% | +5.2% [+3.6, +7.0] |
+| Chat | 14 | 539.0 | +4.1% | +4.4% [+2.4, +6.3] |
+| Spanish | 7 | 510.6 | +13.5% | +12.1% [+8.1, +16.5] |
+| German | 5 | 516.7 | −0.6% | +0.8% [−1.9, +2.7] |
+| JSON, maths (3 each) | 6 | 687.8, 731.6 | −1.3%, −1.5% | +2.1%, +1.1%, intervals over zero |
+
+- **All three rules pass:** 72 texts, 9,816 tokens, all equal to the integer reference made afterwards; +4.3%; no loss after a change of subject.
+- Every person gains, from +3.1% to +5.9%. The table adds 0.7% here, less than the 1% expected.
+- Two runs of the same request differ by 0.03% (median) and 0.18% at most, so persons 1 to 5 ran once.
+- Between requests 116 places change (median), 1.0 MB: 0.75 ms to choose, 1.4 ms to write and read back, against 167 ms to the first token.
+- **The table was made from all 24 development users, and most of these requests are theirs**, so its 0.7% may flatter it. E12 (other half of the users, eight other workloads) and E16 are clean tests of it. The guessers were not trained on these
+  requests but were chosen on them.
+- Limits: simulated people, all from development data. The card still loads a whole program of 1.2 GB for every request, which is not in these numbers.
+
+## E15. Trying to break it (2026-12-29, on the card)
+
+`tools/f2/list_stress.py`, eight texts, 624 runs, 87,431 tokens, **no wrong token**; 271 MB of the guessers' memory read back equal to the host's copy.
+
+| What was done to the list | Steps for the same text | Text |
+|---|---|---|
+| Lists of other people | the same | same |
+| Every word of the answer taken out | +10% to +91% | same |
+| Random bytes in every row of both guessers | +12% to +91% | same |
+| The right rows again | exactly the first number | same |
+| 60 changes of list in a row, a run after each | within 2 steps | same, memory equal |
+| Stopped halfway through a change, and in the middle of a run | the same after a fresh start | same |
+
+Tokens/s of this test are rough, because the host was preparing other programs at the same time, so the table counts steps.
+
+16 minutes more, half with normal and half with random guesses, and a minute each with only right, only wrong, random and normal guesses: 900 runs, 116,690 tokens. With E15's attacks **1,524 runs and 204,121 tokens, none wrong**.
+
+## E16. The table of steps on the 42 usual texts (2026-12-29, on the card)
+
+A clean test: the table was not made from these. Three runs each, every token equal to the reference, the deployed list.
+
+| | Today | New guessers | New guessers and the table |
+|---|---|---|---|
+| Tokens/s | 596.3 | 601.5, +0.9% [0.0, +1.8] | **605.6, +1.6% [+0.5, +2.6]** |
+| Steps | 3,582 | 3,550 | 3,523 |
+
+The eight texts of the headline number stay where they were (667.1, 664.5 and 666.9 tokens/s). The gain is on the other kinds, and above all where the list follows a person.
+
+**Next:** keep the program on the card between requests (today every request loads 1.2 GB), so that a real chat can run; a wider path into the attention unit and a larger score memory if long contexts matter, which needs a new image.

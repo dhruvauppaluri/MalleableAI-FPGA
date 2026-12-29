@@ -15,7 +15,7 @@ def main():
     folder, texts, missing, wrong, tokens = Path(sys.argv[1]), {}, set(), [], 0
     for path in map(Path, sys.argv[2:]):
         found = json.loads(path.read_text())
-        rows = [(r['name'], r['open']) for r in found if 'open' in r] if isinstance(found, list) else [(found['source'], found['text'])]
+        rows = [(r['name'], r['open']) for r in found if 'open' in r] if isinstance(found, list) else [(found['source'].removesuffix('-new').removesuffix('-today'), found['text'])]
         for name, text in rows:
             texts.setdefault(name, []).append((path.name, text))
     for name, made in sorted(texts.items()):

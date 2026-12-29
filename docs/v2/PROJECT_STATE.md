@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-29 · The guessers follow the person: 5% faster over realistic sessions, same chip
+
+[Card run](evidence/following-guessers-20261229/README.md): new guesser weights, a word list that changes between requests with what the person does, and a table that chooses the kind of step. 538.9 to 565.8 tokens/s over 72 requests of six simulated
+people (+5.0% [+4.0, +6.0]), +4.7% right after a change of subject; 596.3 to 605.6 on the 42 usual texts. The headline of 667 tokens/s on eight usual texts does not change. 1,524 stress runs, 204,121 tokens, none wrong.
+Context: 387 tokens/s at 1,024 tokens, 315 at 2,048, 182 at 4,029; the limit is 4,096 and the first token then takes 8 s.
+
 ## 2026-12-26 · 667 tokens/s with three lanes, 1.62 times plain decoding on prompts it never saw
 
 [Three lanes and a second guesser](evidence/three-lanes-20261226/README.md) (interface 7, [ADR-0027](../adr/0027-three-lanes.md)): 667.5 tokens/s on the
