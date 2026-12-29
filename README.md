@@ -2,39 +2,76 @@
 
 An FPGA accelerator for running small language models, built from scratch: my own RTL, a
 compiler that turns a Llama-style decoder into a stream of hardware commands, and a chip that
-guesses its own next word. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
+guesses its own next word and adapts its guesses to the person using it. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
 UltraScale+ VU47P with HBM), at 250 MHz.
 
-**Qwen3-0.6B writes 667 tokens/s on the card, for one user, with every token equal to plain
-greedy decoding.**
+**Qwen3-0.6B writes 674 tokens/s on the card on familiar texts and 558 tokens/s over whole chats with eighteen simulated
+people, for one user at a time. Every token equals plain greedy decoding.**
 
 [See the chip work, step by step](https://dhruvauppaluri.github.io/project-malleable-fpga-ai.html) on the project page, or
 [watch a replay of recorded runs](https://dhruvauppaluri.github.io/malleable-live.html).
 
-![Tokens per second for six versions of the design on the same eight texts: 107, 135, 248, 492, 541 and 667](docs/images/progress.png)
+![Tokens per second for seven versions of the design on the same eight texts: 107, 135, 248, 492, 541, 667 and 674](docs/images/progress.png)
 
 ## Results, measured on the card
 
-| Texts | No guessing | Two lanes | Three lanes | Gain over no guessing |
-| --- | ---: | ---: | ---: | ---: |
-| 8 texts of the usual kinds | 348.0 | 540.8 | **667.5** | 1.92× |
-| 10 other kinds (maths, German, SQL, letters, ...) | 358.8 | 515.8 | **587.8** | 1.64× |
-| 12 prompts also used to test earlier versions | 358.5 | 512.6 | **580.2** | 1.62× |
-| 12 new prompts, never used to train or to choose anything | 357.8 | 514.2 | **578.0** | 1.62× |
+### Whole chats
 
-Tokens/s, 160 generated tokens a text, three runs, host round trips included. The
-[full results](docs/v2/evidence/three-lanes-20261226/README.md) list every text. 578 is the speed to expect on new text.
+Eighteen simulated people, written after everything was fixed and used for no training or choice: 72 chats, 234 turns.
+
+| | Tokens/s | Gain |
+| --- | ---: | ---: |
+| No guessing | 317.2 | |
+| The guessers on the chip alone | 494.1 | 1.56× |
+| **Guessers that adapt to the person** | **557.6** | **1.76×** |
+| Every guess right (the limit of this chip, not a real speed) | 840.2 | 2.65× |
+
+- **Everyone gains.** The person who gains least still gets 1.61×.
+- **Quick answers.** The first token of a later turn comes after 38 ms. If the message is read while it is typed, it comes
+  after 5 ms (typing was played back from a script).
+- **Checked.** All 31,955 answer tokens equal the exact reference. Another 724 random requests, made to break it, did not
+  ([full results](docs/v2/evidence/resident-20261229/README.md)).
+
+### Single texts
+
+| Texts | No guessing | Two lanes | Three lanes | Newest guessers | Gain over no guessing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 texts of the usual kinds | 348.0 | 540.8 | 667.5 | **674.1** | 1.94× |
+| 10 other kinds (maths, German, SQL, letters, ...) | 358.8 | 515.8 | 587.8 | **620.5** | 1.73× |
+| 12 prompts also used to test earlier versions | 358.5 | 512.6 | 580.2 | **596.4** | 1.66× |
+| 12 new prompts, never used to train or to choose anything | 357.8 | 514.2 | **578.0** | not run | 1.62× |
+
+Tokens/s, 160 generated tokens a text, three runs, host round trips included. The no-guessing column is from the two-lane
+image. The [three-lane results](docs/v2/evidence/three-lanes-20261226/README.md) list every text.
 
 - **The first version on this card gave [18 to 24 tokens/s](docs/v2/evidence/f2-card-20261223/README.md)**, on a shorter
   test. The steps since then are listed below.
-- **Steady.** A step takes 3.15 ms and 99% of them finish within 3.5 ms. A 56-token prompt gets its
-  first token after 50 ms, a 243-token prompt after 217 ms.
+- **Steady.** On these texts a step takes 3.15 ms and 99% of them finish within 3.5 ms (26 December).
 - **The guesses never change the text.** They only decide how many tokens a step gives.
+
+## It adapts to the person
+
+The guessers can only name words from a list of 8,192. The host rewrites that list before every request, from the prompt and
+from what the person did recently. Code words move in for someone who codes. Spanish words move in when they switch to Spanish,
+and the code words come back when the code does. Nobody tells it the subject. The change is about 1 MB of data, takes about 5 ms and
+needs no training and no new chip, because the hardware commands name places in the list and never words.
+
+![Left: tokens per second for 18 simulated people: 317 without guessing, 494 with the guessers alone, 558 when they follow the person, 840 if every guess were right. Right: words missing from the standard list are guessed right 0% of the time before they come up, 51% after once, 63% after twice and 68% after three or more times](docs/images/people.png)
+
+- **It is this person's list that helps.** Their own list makes the chip 1.4% faster than a fixed list. A stranger's list gives 0.1%.
+- **It picks up new words.** Words missing from the standard list are never guessed at first. After coming up once they are guessed right
+  51% of the time, and after three times 68%.
+- **Most of the gain from adapting is copying.** Repeating what followed the same words earlier in the text gives far more than the
+  list. Together with a small table that decides when to look two words ahead, adapting adds 13% to the guessers alone.
+- **What did not work:** one set of guessers for each kind of work, a trained memory of the person, and training while serving
+  (0.2%). The [log](docs/v2/workload-guessers/LOG.md) has all of it.
+
+The host does the adapting, not the FPGA, and the guessers' weights do not change while it runs.
 
 ## Against a GPU
 
 Guessing is part of this design, so it counts here. With it, the card writes **1.42×** as many tokens/s as an NVIDIA GeForce RTX 5070 Ti
-Laptop on the usual texts, and **1.23×** as many on the new prompts. The GPU has about 2.6 times the memory bandwidth
+Laptop on the usual texts, and **1.23×** as many on the new prompts (both from 26 December). The GPU has about 2.6 times the memory bandwidth
 this design uses.
 
 ![Tokens per second: NVIDIA RTX 5070 Ti Laptop without guessing 469; this chip without guessing 348, with guessing 578 on twelve new prompts and 667 on eight familiar texts](docs/images/gpu.png)
@@ -59,7 +96,9 @@ token rereads all of the model's weights. So the design tries to get more than o
    tokens. If not, it checks the second-best guess instead.
 4. **Picking a token without reading the whole vocabulary.** A quick score finds a short list among 151,936 words and
    only those are computed exactly ([ADR-0024](docs/adr/0024-two-stage-head.md)).
-5. **A byte cache.** The model's memory of the text is stored in bytes, so long texts hardly slow it down
+5. **One program for every request.** The card is loaded once, in 4 seconds. After that each chat keeps its place in memory, so a new
+   turn only reads the new message ([ADR-0028](docs/adr/0028-resident-program.md)).
+6. **A byte cache.** The model's memory of the text is stored in bytes, so a past token costs little
    ([ADR-0019](docs/adr/0019-byte-key-value-cache.md)).
 
 | Step, same eight texts | Tokens/s |
@@ -71,7 +110,8 @@ token rereads all of the model's weights. So the design tries to get more than o
 | and the first guesser with copied guesses | 485.3 |
 | [and the guesser trained further](docs/v2/evidence/final-guesser-20261224/README.md) | 491.9 |
 | [and all attention heads in one command, cache writes in flight, more guesser training](docs/v2/evidence/heads-together-20261226/README.md) | 540.8 |
-| [and a third lane with a second guesser](docs/v2/evidence/three-lanes-20261226/README.md) | **667.5** |
+| [and a third lane with a second guesser](docs/v2/evidence/three-lanes-20261226/README.md) | 667.5 |
+| [and better guessers, and less waiting between steps](docs/v2/evidence/resident-20261229/README.md) | **674.1** |
 
 ## Stress test
 
@@ -90,9 +130,13 @@ With good, bad and random guesses, 615 runs gave 98,889 tokens, every one correc
 - **Without guessing, a laptop GPU is faster**, and guessing on a GPU has not been measured ([above](#against-a-gpu)).
 - **The number format costs some accuracy.** It picks the same next token as the floating-point model for 94.0% of
   test positions. Guessing adds no error to that. The two-stage head picked another token than the full head in 2 of about 4,800.
-- **Long prompts start slowly**, about 0.9 ms a token, because prompts are read three tokens at a time.
-- **The gain depends on the text.** Over the 42 texts it ranges from 1.36× to 2.47×.
-- The guessers are from one line of training runs. Power has not been measured.
+- **The people are simulated.** A language model wrote them, mostly in English. Real users may differ.
+- **Long texts slow it down.** A prompt and its answer can hold 4,096 tokens together. Speed falls to 387 tokens/s at 1,024 tokens
+  of context, 315 at 2,048 and 182 near the limit ([details](docs/v2/evidence/following-guessers-20261229/README.md)).
+- **Long prompts start slowly**, 1 to 2 ms a token, because prompts are read three tokens at a time.
+- **The gain depends on the text.** Over the 42 texts it ranged from 1.36× to 2.47× on 26 December.
+- **Training the guessers longer has levelled off.** Averaging five trained pairs gave another 0.3%.
+- Energy per token has not been measured.
 - The image meets 250 MHz with nothing to spare and uses 75% of the DSP blocks.
 
 The design went through one major rewrite. Version 1 compiled four separate hardware
