@@ -67,9 +67,8 @@ class Person:
         from compiler.guesser_list import follow
         began = time.perf_counter()
         words = follow(self.deployed, prompt + self.recent)
-        copied = CopiedGuess(prompt)
         ready = time.perf_counter() - began
-        got = self.resident.ask(prompt, tokens, copied=copied, rule=self.rule, words=words, stop=stop)
+        got = self.resident.ask(prompt, tokens, copied=lambda: CopiedGuess(prompt), rule=self.rule, words=words, stop=stop)
         text = got.text[:tokens + 1]
         ends = [i for i, token in enumerate(text) if token in stop]
         text = text[:ends[0] + 1] if ends else text

@@ -102,6 +102,10 @@ class ResidentSteps:
         parts += [self.part('one', p) for p in range(threes, stop - 1)] + [self.part('last', stop - 1)]
         return parts, len(parts)
 
+    def reads(self, first, stop):
+        """The parts that read positions `first` to `stop` - 1 and pick no token, a SYNC each."""
+        return self.prompt(first, stop + 1)[0][:-1]
+
 
 def rope_coefficients(position, theta, head_dim=4):
     """Pack adjacent Q15 coefficient pairs for one attention head."""

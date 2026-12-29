@@ -184,3 +184,25 @@ them, and nothing will be: guessers and table are the ones of E16. The third cha
 | P7 | Does a change of subject hurt? | in the third and fourth chats `full` not below `full` without the live list by more than 1% |
 
 A question that does not hold is reported as such. Expected from E8, E12 and E14: P1 to P4 and P7 hold, P6 is near zero, P5 is open.
+
+## Latency and the limit of the card
+
+**2026-12-29, before any of it ran on the card**, though after the results of the eighteen people were seen (their texts, no choice made on them).
+
+- **The adapting is hidden:** the word list and the copies are worked out and written while the card reads the prompt; only its last part looks at them (`Resident.ask`).
+- **Read while typed:** the card reads a message about a word at a time as it is typed, each time as if it were sent there (`Resident.read`). Then only its last token is left. The typing is played back, each word waited for: a person needs
+  far longer for a word than the card (about 1 to 3 ms a token). The clock starts when the message is sent.
+- **Pass:** (1) every token as before; (2) the median first token of later turns with `typed` at most half of that without (40 ms).
+- **The limit:** `ceiling` gives the card the right guess every time, from the known answer. It is the most this image can do, and never to be quoted as the speed of a task. `people/peak.json` has eight tasks chosen because their answers are
+  easy to foresee (repeat, rename, convert, count): the best case of real use, to be quoted only as that.
+
+## Averaged guessers and a shorter wait between steps
+
+**2026-12-29, before the card saw these guessers or the final driver was timed.**
+
+- **Guessers "average":** the mean of five pairs of weights, a fifth each: three pairs trained on users before (shares 0.5 and 0.3, and the longer training on the old mix), one trained today from another seed (`fresh-s3`: seed 3, rate 2e-4, share 0.4, 8,000 steps),
+  and yesterday's pair. Chosen on development data only. A second new pair was stopped before its end: the scores had levelled off.
+- **They replace the present ones if:** (1) by exact integers no workload of the eight is more than 1% below yesterday's guessers; (2) on the card, on the eighteen people, `full` is not slower than with the present ones; (3) every token is the same.
+  The table of steps stays the one made for the present guessers.
+- **The driver:** the same commands and the same tokens; passes if the wait between steps, on the card's clock, is at most half of the 4% before.
+- Reported whatever comes out: tokens/s with the present guessers and the new driver, and with both changes.

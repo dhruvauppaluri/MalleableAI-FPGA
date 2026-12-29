@@ -2,8 +2,8 @@
 
   python -m sim.resident_check SIMULATOR CASE [+plusargs]
 
-CASE is one of 64 to 127 of sim/live_guess_check.py. The requests, without a load between them: a new one, its text going on (the cache is
-kept), a shorter and a longer other one, the first again, one that leaves it in the middle, one that is stopped, and one that fills the cache. Every text
+CASE is one of 64 to 127 of sim/live_guess_check.py, or 200 to 207 for a guesser whose word list changes while the card reads. The requests, without a load between them: a new one, its text going on (the cache is
+kept), one that is read while it is typed, a shorter and a longer other one, the first again, one that leaves it in the middle, one that is stopped, and one that fills the cache. Every text
 must be that of plain greedy decoding, every step as the reference guessers say, and every place of the cache equal to the reference.
 """
 import sys
@@ -12,13 +12,23 @@ import numpy as np
 
 from compiler.copied_guess import CopiedGuess
 from compiler.f2_card import Card, CardError
+from compiler.guesser_list import relist
 from compiler.resident import Resident
 from compiler.scaled_decoder import compile_scaled_decoder
 from sim.f2_cosim import SimulatedWindows
 from sim.scaled_decoder_fixture import apply_rings
+from tests.test_guesser_list import example
 from tests.test_live_guesses import CASES, CONFIG, expected_three, random_rule, workload
 
 CAPACITY = 64
+
+
+def build_lists(case):
+    """The same with 600 of 1,024 words in the list, and the rows of all of them."""
+    spec, weights, rows, build, first, second = example()
+    program = compile_scaled_decoder(spec, weights, (0,), CAPACITY - 1, CONFIG, stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=6, sides=3,
+                                     batched=True, guesser=build(first), resident=True)
+    return (20, 21, 3), 8, spec, weights, build(first), program, rows, (first, second)
 
 
 def build(case, **more):
@@ -29,20 +39,37 @@ def build(case, **more):
     program = compile_scaled_decoder(spec, weights, (0,), CAPACITY - 1, CONFIG, **{**dict(
         stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=6, sides=3, batched=True, guesser=guesser,
         joined=spans, spans=spans, resident=True), **more})
-    return prompt, tokens, spec, weights, guesser, program
+    return prompt, tokens, spec, weights, guesser, program, None, None
 
 
 def main(simulator, case, *arguments):
     case = int(case)
-    prompt, tokens, spec, weights, guesser, program = build(case)
+    prompt, tokens, spec, weights, guesser, program, rows_of, lists = build_lists(case) if case >= 200 else build(case)
     copying, draw, vocab = case % 8 >= 4, np.random.default_rng(case), spec['vocab']
     windows = SimulatedWindows(simulator, *(arguments or ('+stall=0',)))
     notes = []
 
+    def another_list():
+        """The deployed list, another, or one with a third of its places changed."""
+        if draw.random() < 0.3:
+            return lists[draw.integers(2)]
+        words, spare = list(lists[0]), sorted(set(range(vocab)) - set(lists[0]))
+        for place, word in zip(draw.permutation(len(words))[:200], draw.permutation(spare)[:200]):
+            words[place] = int(word)
+        return words
+
+    def type_in(before, typed, tail):
+        """Read a text while it is typed: after every few tokens as if it ended there."""
+        for end in [*range(1, len(typed), 3), len(typed)]:
+            while not resident.read([*before, *typed[:end], *tail][:-1], None if lists is None else another_list()):
+                pass
+
     def ask(name, text, count, rule=None):
         copies = [CopiedGuess(text) if copying else None for _ in range(2)]
-        got = resident.ask(text, count, copied=copies[0], rule=rule)
-        wanted, kinds, model, _ = expected_three(spec, weights, guesser, text, count, copies[1], rule)
+        words = None if lists is None else another_list()
+        got = resident.ask(text, count, copied=(lambda: copies[0]) if copying else None, rule=rule, words=words)
+        now = guesser if lists is None else relist(guesser, words, rows_of)
+        wanted, kinds, model, _ = expected_three(spec, weights, now, text, count, copies[1], rule)
         both = min(len(got.text), len(wanted))
         if got.kinds != kinds or got.text[:both] != wanted[:both] or both <= count:
             raise SystemExit(f'FAIL: {name}: {got.text} by {got.kinds}, expected {wanted} by {kinds}')
@@ -70,7 +97,7 @@ def main(simulator, case, *arguments):
 
     try:
         with Card(windows, timeout=120) as card:
-            resident, loads = Resident(card, program), []
+            resident, loads = Resident(card, program, rows_of), []
             store = card.load
             card.load = lambda *a: loads.append(1) or store(*a)
             other = lambda n: draw.integers(vocab, size=n).tolist()
@@ -79,6 +106,13 @@ def main(simulator, case, *arguments):
             second = ask('goes on', talk, 7)
             if second.kept < len(prompt) + len(first.text) - 4:
                 raise SystemExit(f'FAIL: only {second.kept} tokens were kept')
+            typed, tail = other(5), other(3)
+            type_in(talk, typed, tail)
+            quick = ask('typed', talk + typed + tail, 4)
+            type_in(talk, typed[:2] + other(2), tail)                              # and then something else is sent
+            changed = ask('typed otherwise', talk + typed + tail[:1], 4)
+            if quick.kept != len(talk) + 7 or not len(talk) <= changed.kept <= len(talk) + 5:
+                raise SystemExit(f'FAIL: {quick.kept} and {changed.kept} tokens were read ahead')
             ask('one token', other(1), 3)
             ask('longer', other(17), 6, random_rule(guesser, case))
             start = list(prompt) + first.text

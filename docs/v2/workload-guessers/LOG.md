@@ -392,3 +392,85 @@ The earlier expectation of another 2 to 3% was wrong. More speed on the same chi
 - **The host's work** (Mac): 4.5 microseconds to place a step, 2.3 ms to place the commands of a 1,000-token prompt.
 - The older suites on the simulated design (`test-f2-three`, `test-f2-live`, `test-f2-spans`) still pass, 63 passes, and all host tests. `make test-rtl` as a whole was not run: no RTL changed.
 - Not measured: anything on the card. Rules for that run are in the manifest.
+
+## E19. The resident program on the card (2026-12-29)
+
+`tools/f2/resident_card.sh`, code of commit 579f335, rules in the manifest ("A program that stays on the card").
+
+| Rule | Found | |
+|---|---|---|
+| 1. Every token equal | 216 requests, 29,388 tokens; six chats, 3,795 answer tokens against the exact reference of whole transcripts; both arms of the chats agree | pass |
+| 2. One load for everything | one load of 5.1 s for the 216 requests | pass |
+| 3. Not more than 1% below 565.8 tokens/s | 560.5, −0.9% | pass, barely |
+| 4. First token of later turns at least halved | **513 ms to 40 ms** (median of 72 turns; 1,378 to 55 at most): 25 of 519 prompt tokens are read | pass |
+
+- First token of a request read from the start: 126 ms (median) with 5.6 ms for the list, against 159 ms before, and no load of 2.6 s and no compile before it.
+- **Why 0.9% slower:** the same steps (4,947 and 4,946) but 8,000 cycles more in each: the host placed the commands of a step only after the step before had ended. It now places every step that may come next while the card works (`ahead` in `compiler/f2_card.py`).
+- The live chat (`resident_run chat`) works: 534 to 644 tokens/s, first token 19 to 42 ms; it knows a name from two turns before, and no longer after `/new`.
+
+## E20. Eighteen fresh people on the card (2026-12-29)
+
+Rules, people and arms: the manifest. 234 turns, 31,873 tokens, all arms on the same image; evaluation `tools/f2/people_table.py`. Yesterday's guessers were timed again, because the first time another job of mine shared the host (526.2 instead of 530.2 tokens/s).
+
+| Arm | Tokens/s | Tokens a step | Over no guesses |
+|---|---|---|---|
+| No guesses, one position a step | 317.2 | 1.000 | |
+| Yesterday's guessers alone | 481.0 | 1.712 | 1.52x |
+| Yesterday's guessers and copies | 530.2 | 1.902 | 1.67x |
+| New guessers alone | 489.4 | 1.741 | 1.54x |
+| and copies | 537.9 | 1.928 | 1.70x |
+| and the live list | 545.7 | 1.955 | 1.72x |
+| **and the table: all of it** | **549.7** | 1.971 | **1.73x** |
+| all, without copies / without the live list | 508.3 / 542.1 | 1.807 / 1.945 | |
+| all, list from the prompt alone / from another person | 548.8 / 542.6 | 1.968 / 1.946 | |
+
+| | Question | Found | |
+|---|---|---|---|
+| P1 | Is the text ever changed? | nine arms and two pairs of guessers give the same tokens; EXACT | |
+| P2 | Faster for strangers? | +3.7% [+3.0, +4.4] over yesterday, every person at least +1.9% | holds |
+| P3 | Is it this person's words? | own list over a stranger's +1.3% [+0.9, +1.7], over the fixed one +1.4% [+1.1, +1.8]; a stranger's over the fixed one +0.1% | holds |
+| P4 | Does it learn words? | see below | holds |
+| P5 | Better inside a chat? | over the guessers alone +8.5% in turn 1, +13.1 and +14.6% in turns 3 and 4; the difference is +4.5% [+2.0, +7.2] | holds |
+| P6 | Does the past of earlier chats help? | +0.2% [+0.1, +0.3] | holds, but tiny |
+| P7 | Does a change of subject hurt? | third chat +1.2% [+0.7, +1.6] over the fixed list, fourth +1.3% [+0.7, +1.9] | holds |
+
+**P4: words that the deployed list lacks**, how often a step guessed them right, by how often the person had met them (typed or read):
+
+| | never | once | twice | three times or more |
+|---|---|---|---|---|
+| Guessers alone, fixed list | 0 of 929 | 0 of 652 | 0 of 395 | 0 of 1,168 |
+| Live list, no copies | 0 of 909 | 31% | 39% | 35% |
+| Fixed list and copies | 0 of 934 | 33% | 36% | 51% |
+| **Live list and copies** | 0 of 934 | **51%** | **63%** | **68%** |
+
+- Absolute speed falls through a chat (593 to 471 tokens/s from turn 1 to 4), because a step reads the whole past. P5 is about the gain on the same text, not about tokens/s.
+- What is learned are words and what followed them, in the host's memory, not weights. E5, E6 and E12 stay: training on while serving did not help.
+- A whole turn takes 321 ms (median) with everything and 525 ms without guesses.
+- Limits: people written by a language model, English for the most part; one model, one card, one sequence.
+
+## E21. Latency, and the limit of the card (2026-12-29)
+
+Rules: the manifest, "Latency and the limit of the card". Same people, same chip image. Every token of every arm the same as in E20.
+
+| First token after the message is sent | First turn of a chat | Later turns |
+|---|---|---|
+| Median, `full` | 60 ms | 38 ms |
+| Median, `typed`: read while typed | **4.9 ms** | **5.4 ms** |
+| Slowest, `full` / `typed` | 182 / 5.1 ms | 59 / 9.1 ms |
+
+- Both rules hold. The speed after the first token does not change (550.3 and 549.6 tokens/s).
+- The word list and the copies are changed while the card reads the prompt, so adapting no longer delays the first token of a prompt that takes longer to read than the list takes to write.
+- Limits: the typing was played back, each word waited for. The message was cut at its final tokens; a real half-typed word may cut differently, and the last one or two tokens are then read again.
+
+| | Tokens/s | Tokens a step |
+|---|---|---|
+| Eighteen people, `full` | 550.3 | 1.971 |
+| the same, every guess right: the limit of this image there | 837.9 | 2.983 |
+| Eight tasks with foreseeable answers, `full` | 768.9 | 2.460 |
+| the same, every guess right | 942.3 | 2.986 |
+
+Single tasks of the eight, tokens/s (no guesses / full / every guess right): count to 60 374 / **907** / 983; repeat code 342 / 860 / 903; repeat text 366 / 842 / 937; rename in code 339 / 824 / 890; CSV to JSON 361 / 815 / 944; times table 371 / 769 / 975;
+Markdown table 369 / 656 / 972; SQL inserts 362 / 563 / 950. They were chosen for being easy, and are the best case, not the usual speed.
+
+**The card waited for the host.** Measured on the card's own clock: 32,000 of about 830,000 cycles a step (4%) lay between the end of a step and the arrival of the next commands. The driver now looks a copy up in a few probes instead of 31 (same answers in
+270,000 random comparisons), and leaves the bookkeeping, the completion times and the count of completed commands until the next commands are on their way. No check was dropped.

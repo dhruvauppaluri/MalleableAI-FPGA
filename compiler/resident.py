@@ -21,7 +21,7 @@ class Answer:
     prompt_cycles: int
     step_cycles: tuple
     first_seconds: float                           # from the call to the first token, on the host's clock
-    list_seconds: float                            # of which changing the word list
+    list_seconds: float                            # changing the word list, most of it while the prompt is read
 
 
 class Resident:
@@ -76,11 +76,44 @@ class Resident:
         apply(self._image, writes)
         self.program = program
 
+    def read(self, text, words=None):
+        """Read `text` into the cache before the request that begins with it, for instance while its words are typed, and change the word list.
+
+        Picks no token. Tokens that turn out differently cost only the time: the next request goes on from the last common place. Returns
+        whether it started; it does not while the read before still runs, and nothing is lost by that. `ask` waits for it.
+        """
+        card, text, live = self.card, [int(token) for token in text], self.program.live
+        if not self._ready:
+            raise RuntimeError('the last request failed: load the program again')
+        if len(text) > live.capacity - 3 or text and (min(text) < 0 or max(text) >= live.vocab):
+            raise ValueError('the text does not fit')
+        if not card.poll():
+            return False
+        kept = self.kept([*text, 0])
+        if kept < len(text):
+            self._held, self._loose = text, [p for p in self._loose if p < kept]
+            card._store(4 * (live.tokens + kept), struct.pack(f'<{len(text) - kept}I', *text[kept:]))
+            parts = live.reads(kept, len(text))
+            card._extend(parts, len(parts))
+        if words is not None:                      # which the reads do not look at
+            self._ready = False
+            self.use_words(words)
+            self._ready = True
+        return True
+
+    def _settle(self):
+        end = time.monotonic() + self.timeout
+        while not self.card.poll():
+            if time.monotonic() > end:
+                self._ready = False
+                raise RuntimeError('the run did not end')
+
     def plain(self, prompt, tokens):
         """The same without any guess, one position at a time: (text, cycles of every step). The host only waits."""
         card, prompt, live = self.card, [int(token) for token in prompt], self.program.live
         if not self._ready or tokens < 1 or not prompt or len(prompt) + tokens > live.capacity:
             raise ValueError('not ready, or the prompt does not fit')
+        self._settle()
         self._ready, kept, before = False, self.kept(prompt), len(card._stamps)
         self._held, self._loose = self._held[:kept], [p for p in self._loose if p < kept]
         card._store(4 * (live.tokens + kept), struct.pack(f'<{len(prompt) - kept}I', *prompt[kept:]))
@@ -97,7 +130,10 @@ class Resident:
         return text, tuple(b - a for a, b in zip(stamps, stamps[1:]))[syncs:]
 
     def ask(self, prompt, tokens, *, copied=None, rule=None, words=None, stop=()):
-        """Generate `tokens` more tokens than the prompt's own, or up to one of `stop`. The last step may go up to two further."""
+        """Generate `tokens` more tokens than the prompt's own, or up to one of `stop`. The last step may go up to two further.
+
+        `copied` may be a function that makes the CopiedGuess: like the word list, it is then made while the card reads the prompt.
+        """
         began, card, prompt = time.monotonic(), self.card, [int(token) for token in prompt]
         live = self.program.live
         if not self._ready:
@@ -106,25 +142,47 @@ class Resident:
             raise ValueError(f'a prompt and its answer have {live.capacity - 2} positions')
         if min(prompt) < 0 or max(prompt) >= live.vocab:
             raise ValueError('not a token')
+        self._settle()
         self._ready = False                        # until this request has ended well
-        if words is not None:
-            self.use_words(words)
-        listed, kept, before = time.monotonic(), self.kept(prompt), len(card._stamps)
+        kept, before, listing = self.kept(prompt), len(card._stamps), 0.0
         self._held, self._loose = self._held[:kept], [p for p in self._loose if p < kept]
         card._store(4 * (live.tokens + kept), struct.pack(f'<{len(prompt) - kept}I', *prompt[kept:]))
         parts, syncs = live.prompt(kept, len(prompt))
-        card._extend(parts, syncs, stamp=True)
-        first = []
+        if words is not None:                      # only the last part looks at the list, so it changes while the others run
+            if syncs > 1:
+                card._extend(parts[:-1], syncs - 1, stamp=True)
+            listed = time.monotonic()
+            self.use_words(words)
+            listing = time.monotonic() - listed
+            if callable(copied) and not card.poll():
+                copied = copied()
+            if syncs > 1:
+                self._settle()
+                card._extend(parts[-1:])
+            else:
+                card._extend(parts, stamp=True)
+        else:
+            card._extend(parts, syncs, stamp=True)
+        if callable(copied):
+            copied = copied()
+        first, made = [], {}
 
-        def step(position, kind, behind):
+        def ahead(*key):
+            made[key] = live.part(key[1:], key[0])
+
+        def step(*key):
             if not first:
                 first.append(time.monotonic())
-            return live.part((kind, behind), position)
+            if key not in made:
+                ahead(*key)
+            part = made[key]
+            made.clear()
+            return part
         text, kinds, position, behind, loose = card._steps_of_three(self.program, self._starts, step, len(prompt), tokens,
-                                                                    copied, rule, self.timeout, stop)
+                                                                    copied, rule, self.timeout, stop, ahead)
         self._held = (prompt + text)[:position - behind]
         self._loose += [p for p in loose if p <= len(self._held)]
         self._ready = True
         stamps = [card._start, *card._stamps[before:]]
         cycles = tuple(b - a for a, b in zip(stamps, stamps[1:]))
-        return Answer(text, kinds, kept, sum(cycles[:syncs]), cycles[syncs:], (first or [time.monotonic()])[0] - began, listed - began)
+        return Answer(text, kinds, kept, sum(cycles[:syncs]), cycles[syncs:], (first or [time.monotonic()])[0] - began, listing)

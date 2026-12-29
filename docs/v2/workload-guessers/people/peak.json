@@ -1,0 +1,98 @@
+[
+ {
+  "person": "peak0",
+  "about": "rename in code",
+  "chats": [
+   {
+    "subject": "rename in code",
+    "turns": [
+     "In this code, rename the function book_table to reserve_table and show the whole code again.\n\ndef book_table(party, hour, tables):\n    \"\"\"Give the smallest free table that seats the party.\"\"\"\n    free = [t for t in tables if hour not in t[\"taken\"] and t[\"seats\"] >= party]\n    if not free:\n        return None\n    best = min(free, key=lambda t: t[\"seats\"])\n    best[\"taken\"].append(hour)\n    return best[\"name\"]\n\n\ndef cancel_table(name, hour, tables):\n    \"\"\"Free the table again.\"\"\"\n    for t in tables:\n        if t[\"name\"] == name and hour in t[\"taken\"]:\n            t[\"taken\"].remove(hour)\n            return True\n    return False"
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak1",
+  "about": "repeat code",
+  "chats": [
+   {
+    "subject": "repeat code",
+    "turns": [
+     "Repeat this code exactly, without any comment of your own.\n\ndef book_table(party, hour, tables):\n    \"\"\"Give the smallest free table that seats the party.\"\"\"\n    free = [t for t in tables if hour not in t[\"taken\"] and t[\"seats\"] >= party]\n    if not free:\n        return None\n    best = min(free, key=lambda t: t[\"seats\"])\n    best[\"taken\"].append(hour)\n    return best[\"name\"]\n\n\ndef cancel_table(name, hour, tables):\n    \"\"\"Free the table again.\"\"\"\n    for t in tables:\n        if t[\"name\"] == name and hour in t[\"taken\"]:\n            t[\"taken\"].remove(hour)\n            return True\n    return False"
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak2",
+  "about": "csv to json",
+  "chats": [
+   {
+    "subject": "csv to json",
+    "turns": [
+     "Turn this into a JSON list of objects.\n\nname,city,seats\nOak,Turin,40\nElm,Porto,55\nAsh,Ghent,32\nFir,Lyon,48\nYew,Graz,61\nBay,Cork,29"
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak3",
+  "about": "repeat text",
+  "chats": [
+   {
+    "subject": "repeat text",
+    "turns": [
+     "Repeat this text word for word.\n\nThe meeting moved from the blue room to the garden room because the blue room is being painted. Everyone who booked a seat keeps the same seat number. Coffee is served at ten, lunch at half past twelve, and the last talk ends at four. Please bring your badge, because the garden room has its own door and the guard checks every badge."
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak4",
+  "about": "numbers",
+  "chats": [
+   {
+    "subject": "numbers",
+    "turns": [
+     "Write the numbers from 1 to 60, separated by commas."
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak5",
+  "about": "times table",
+  "chats": [
+   {
+    "subject": "times table",
+    "turns": [
+     "Write the multiplication table of 7 from 7 x 1 to 7 x 20, one line each."
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak6",
+  "about": "sql inserts",
+  "chats": [
+   {
+    "subject": "sql inserts",
+    "turns": [
+     "Write one SQL INSERT statement for each row, table halls.\n\nname,city,seats\nOak,Turin,40\nElm,Porto,55\nAsh,Ghent,32\nFir,Lyon,48\nYew,Graz,61\nBay,Cork,29"
+    ]
+   }
+  ]
+ },
+ {
+  "person": "peak7",
+  "about": "markdown table",
+  "chats": [
+   {
+    "subject": "markdown table",
+    "turns": [
+     "Make a Markdown table of this.\n\nname,city,seats\nOak,Turin,40\nElm,Porto,55\nAsh,Ghent,32\nFir,Lyon,48\nYew,Graz,61\nBay,Cork,29"
+    ]
+   }
+  ]
+ }
+]

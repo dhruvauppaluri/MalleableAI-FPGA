@@ -19,19 +19,47 @@ KEPT_LONGEST, KEPT_NEEDED, KEPT_DECAY = 8, 0.7, 0.9
 class CopiedGuess:
     def __init__(self, text, memory=None, longest=LONGEST):
         self.text, self.longest, self.network, self.copies = [], longest, 0.5, 0.5
-        self.last = {} if memory is None else memory
+        self.last, self.whole = {} if memory is None else memory, memory is None
+        self.waiting = 0                           # tokens at the end of the text whose suffixes are not in `last` yet
         for token in text:
             self.add(token)
+        self.enter()
 
     def add(self, token):
+        self.text.append(token)
+        self.waiting += 1
+        if self.waiting > 8 or not self.whole:
+            self.enter()
+
+    def enter(self):
+        """Note what followed the suffixes before the latest tokens. The slow part of `add`: a driver does it while the card works."""
         text = self.text
-        for n in range(MATCH, min(self.longest, len(text)) + 1):
-            self.last[tuple(text[-n:])] = token
-        text.append(token)
+        for end in range(len(text) - self.waiting, len(text)):
+            for n in range(MATCH, min(self.longest, end) + 1):
+                self.last[tuple(text[end - n:end])] = text[end]
+        self.waiting = 0
+
+    def _after(self, suffix):
+        text, n = self.text, len(suffix)
+        for end in range(len(text) - 1, len(text) - 1 - self.waiting, -1):
+            if n <= end and text[end - n:end] == suffix:
+                return text[end]
+        return self.last.get(tuple(suffix))
 
     def find(self, *then):
         """The copied guess, or None. `then` are tokens taken to follow the text."""
         end = [*self.text[-self.longest:], *then]
+        if self.whole:                             # a suffix that came before did so with every shorter one: halve instead of trying all
+            low, high = MATCH, min(self.longest, len(end))
+            best = self._after(end[-low:]) if high >= low else None
+            while best is not None and low < high:
+                n = (low + high + 1) // 2
+                found = self._after(end[-n:])
+                if found is None:
+                    high = n - 1
+                else:
+                    low, best = n, found
+            return best
         for n in range(min(self.longest, len(end)), MATCH - 1, -1):
             found = self.last.get(tuple(end[-n:]))
             if found is not None:

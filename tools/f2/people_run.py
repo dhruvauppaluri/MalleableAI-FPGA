@@ -10,6 +10,8 @@ stays in the cache, and the person's last words go from one chat to the next. Ar
   network     the guessers, deployed list, no copies       full       the same with the table of steps
   copies      the guessers, deployed list, copies          full-list / full-copies    full without the live list / without copies
   prompt      full, the list follows the prompt alone      stranger   full, the list follows another person at the same place in their talks
+  typed       full, and every message is read while it is typed: after every word as if it were sent there; the clock starts when it is sent
+  ceiling     every guess right, from the known answer: what the card could do at most, not a speed anyone gets
 `stranger` needs the texts of all people, so it runs after them.
 """
 import argparse
@@ -18,9 +20,30 @@ from pathlib import Path
 import time
 
 TOKENS = 160
+TAIL = [151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271]                # what ends a message: <|im_end|> to the empty thought
 ARMS = {                                           # copies, list, table
     'plain': None, 'network': (False, None, False), 'copies': (True, None, False), 'list': (True, 'own', False), 'full': (True, 'own', True),
-    'full-list': (True, None, True), 'full-copies': (False, 'own', True), 'prompt': (True, 'prompt', True), 'stranger': (True, 'stranger', True)}
+    'full-list': (True, None, True), 'full-copies': (False, 'own', True), 'prompt': (True, 'prompt', True), 'stranger': (True, 'stranger', True),
+    'typed': (True, 'own', True), 'ceiling': (True, None, False)}
+
+
+class Known:
+    """In place of copied guesses: the answer itself."""
+    better = True
+
+    def __init__(self, prompt, answer):
+        self.text, self.answer = len(prompt), [*answer, 0, 0, 0]
+        self.start = self.text
+
+    def add(self, token):
+        self.text += 1
+
+    def find(self, *then):
+        at = self.text - self.start + len(then)
+        return self.answer[at] if at < len(self.answer) else 0
+
+    def score(self, *_):
+        pass
 
 
 def words(args):
@@ -67,12 +90,24 @@ def run(args):
                     copies, listed, table = ARMS[arm]
                     wanted = seen[session.stranger[person['person']], number, turn] if listed == 'stranger' else prompt if listed == 'prompt' else prompt + recent
                     chosen = follow(deployed, wanted) if listed else deployed
-                    got = resident.ask(prompt, TOKENS, copied=CopiedGuess(prompt) if copies else None, rule=session.rule if table else None,
+                    if arm == 'typed':
+                        tail = TAIL if typed[-len(TAIL):] == TAIL else []
+                        message = typed[:len(typed) - len(tail)]
+                        for end in [*range(2, len(message), 2), len(message)]:     # about a word at a time, each waited for as a typist would
+                            text = [*history, *message[:end], *tail][:-1]
+                            while not resident.read(text, follow(deployed, text + recent)):
+                                pass
+                        while not resident.card.poll():
+                            pass
+                        at, began = time.time(), time.perf_counter()
+                        chosen = follow(deployed, wanted)
+                    asked = time.perf_counter()
+                    got = resident.ask(prompt, TOKENS, copied=Known(prompt, known) if arm == 'ceiling' else (lambda: CopiedGuess(prompt)) if copies else None, rule=session.rule if table else None,
                                        words=chosen if session.resident.rows else None, stop=STOP)
                     text = got.text[:TOKENS + 1]
                     ends = [i for i, token in enumerate(text) if token in STOP]
                     text = text[:ends[0] + 1] if ends else text
-                    row = dict(made=len(got.text) - 1, steps=len(got.kinds), cycles=sum(got.step_cycles), kept=got.kept, first_ms=1000 * got.first_seconds,
+                    row = dict(made=len(got.text) - 1, steps=len(got.kinds), cycles=sum(got.step_cycles), kept=got.kept, first_ms=1000 * (asked - began + got.first_seconds),
                                list_ms=1000 * got.list_seconds, changed=sum(a != b for a, b in zip(chosen, deployed)), kinds=[k[1:] for k in got.kinds])
                     seen.setdefault((person['person'], number, turn), prompt + recent)
                 if known is not None and text != known:
@@ -93,8 +128,8 @@ def run(args):
             for group in (first, later):
                 for i, person in enumerate(people):
                     turned = group[(i + repeat) % len(group):] + group[:(i + repeat) % len(group)] if group else []
-                    if 'plain' in turned and not all(key(person, n) in texts for n in range(len(person['chats']))):
-                        turned = sorted(turned, key=lambda a: a == 'plain')        # its lengths come from another arm
+                    if not all(key(person, n) in texts for n in range(len(person['chats']))):
+                        turned = sorted(turned, key=lambda a: a in ('plain', 'ceiling'))      # these need the answer of another arm
                     for arm in turned:
                         talk(session, person, arm, repeat)
         load = session.load_seconds

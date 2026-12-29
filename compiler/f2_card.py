@@ -189,7 +189,7 @@ class Card:
         write(CONTROL, 0)
         self._wait(lambda: not self.windows.register_read(STATUS) & IN_RESET, 'core did not leave reset')
         self._producer = self._issued = 0
-        self._stamps = []
+        self._stamps, self._unchecked = [], None
         self._state = 'running'
         self._publish()
         # Later refills move this stamp, so take the first one now.
@@ -200,11 +200,15 @@ class Card:
         """Encoded commands with `syncs` SYNCs, one at their end, for a program that has run out of them. `stamp` notes when they started."""
         if self._state != 'complete':
             raise RuntimeError('the last commands are still running')
-        self._encoded, self._issued = b''.join(parts), 0
-        self._count += len(self._encoded) // SLOT_BYTES
+        # The card starts on the first commands while the rest is put together and written.
+        most, self._issued = 64, 0
+        self._encoded = parts[0] if len(parts) == 1 else parts[0] + parts[1][:max(0, SLOT_BYTES*most - len(parts[0]))]
+        self._count += sum(map(len, parts)) // SLOT_BYTES
         self._syncs += syncs
         self._state = 'running'
-        self._publish(most=64)                     # the card starts while the rest is written
+        self._publish(most=most, idle=True)
+        self._encoded = b''.join(parts)
+        self._check_last()
         if stamp:
             read = self.windows.register_read
             self._start = read(DOORBELL) | read(DOORBELL+4) << 32
@@ -275,20 +279,27 @@ class Card:
                                                min(p for p, *_ in steps), tokens, copied, rule, timeout)
         return text, kinds, tuple(b-a for a, b in zip([self._start]+self._stamps, self._stamps))
 
-    def _steps_of_three(self, program, starts, step, position, tokens, copied, rule, timeout, stop=()):
+    def _steps_of_three(self, program, starts, step, position, tokens, copied, rule, timeout, stop=(), ahead=None):
         """Generate from `position` once the prompt's commands run, until `tokens` more tokens than the prompt's own or one of `stop`.
 
         Returns the text, the steps, the next position, whether the cache place before it is free, and the positions
         whose places hold a later token: a step may leave the cache out of order there (ADR-0027).
+        `ahead` makes the commands of a step before it is chosen: it is called for every step that may be next, while the card works.
         """
         live = program.live
+        coming = [(position, 'chain', False), (position, 'fork', False)]
 
         def outcome():
             end = self._clock() + timeout
-            while not self.poll():
+            if copied is not None and hasattr(copied, 'enter'):
+                copied.enter()
+            while not self.poll(later=True):
+                if ahead is not None and coming:
+                    ahead(*coming.pop())
                 if self._clock() > end:
                     raise CardError('the step did not finish')
-            return struct.unpack('<21I', self.windows.memory_read(4*live.outcome, 84))
+            # Two whole lines: they come sooner than the 84 bytes alone.
+            return struct.unpack_from('<21I', self.windows.memory_read(4*live.outcome, 128))
         row, lane, behind = outcome(), 0, False
         size, text, kinds, loose = live.record_words, [row[0]], [], []
         if copied is not None:
@@ -301,6 +312,8 @@ class Card:
                     record = live.records + token*size
                     self._store(4*(live.spare + size*(source == 'copy2')), _bytes(program.memory[record:record+size]))
             self._extend((starts[lane, sources[0], sources[1]], step(position, kind, behind)))
+            coming[:] = [(position + kept, then, late) for kept, late in (((3, False), (2, False), (1, False)) if kind == 'chain' else ((2, True), (2, False), (1, False)))
+                         for then in ('chain', 'fork')]
             network, copy = live.words[best], None if copied is None else copied.find()
             row = outcome()
             kept, lane = outcome_of(kind, row[:3], second, third)
@@ -316,14 +329,15 @@ class Card:
             position += kept
             if behind:
                 loose.append(position)
+        self._check_last()
         return text, kinds, position, behind, loose
 
-    def _publish(self, most=None):
+    def _publish(self, most=None, idle=False):
         rest = memoryview(self._encoded)[SLOT_BYTES*self._issued:]
         if not rest:
             return
         step = publish_encoded(rest[:SLOT_BYTES*most] if most else rest, base=self._ring, slots=self.slots,
-                               producer=self._producer, consumer=self.windows.register_read(CONSUMER))
+                               producer=self._producer, consumer=self._producer if idle else self.windows.register_read(CONSUMER))
         if not step.count:
             return
         for address, data in step.writes:
@@ -332,8 +346,34 @@ class Card:
         self._issued += step.count
         self.windows.register_write(PRODUCER, self._producer)
 
-    def poll(self):
+    def _note_stamps(self, done):
+        # The card keeps the last 256 completion times.
+        if done - len(self._stamps) > STAMPS:
+            self._state = 'failed'
+            raise CardError('SYNC completion times were overwritten before they were read')
+        read = self.windows.register_read
+        while len(self._stamps) < done:
+            self.windows.register_write(STAMP_INDEX, len(self._stamps) % STAMPS)
+            read(STAMP_INDEX)                      # the stamp follows the index by a cycle
+            low = read(STAMP)
+            self._stamps.append(low | read(STAMP+4) << 32)
+
+    def _check_last(self):
+        """What `poll(later=True)` left to do: the completion times, and that just the published commands completed."""
+        if self._unchecked is None:
+            return
+        (syncs, count), self._unchecked, read = self._unchecked, None, self.windows.register_read
+        self._note_stamps(syncs)
+        more = read(COMPLETIONS) - count & 0xffffffff         # of the commands published since
+        if more > self._count - count or read(STATUS) & FAILED:
+            self._state = 'failed'
+            raise CardError(f'{more} commands more than {count} completed, status {read(STATUS):#x}')
+
+    def poll(self, later=False):
+        """Whether everything published has ended. With `later`, the checks that need no answer before the next commands
+        wait until these are on their way (`_extend`), or for `_check_last`."""
         if self._state == 'complete':
+            self._check_last()
             return True
         if self._state != 'running':
             raise RuntimeError('no running program')
@@ -345,15 +385,10 @@ class Card:
                             f'HBM ports {read(PORT_ERRORS):#x}, {read(COMPLETIONS)} of {self._count} commands')
         self._publish()
         done = read(SYNCS)
-        # The card keeps the last 256 completion times.
-        if done - len(self._stamps) > STAMPS:
-            self._state = 'failed'
-            raise CardError('SYNC completion times were overwritten before they were read')
-        while len(self._stamps) < done:
-            self.windows.register_write(STAMP_INDEX, len(self._stamps) % STAMPS)
-            read(STAMP_INDEX)                      # the stamp follows the index by a cycle
-            low = read(STAMP)
-            self._stamps.append(low | read(STAMP+4) << 32)
+        if later and done == self._syncs:
+            self._unchecked, self._state = (done, self._count), 'complete'
+            return True
+        self._note_stamps(done)
         if done < self._syncs:
             return False
         if done != self._syncs or read(COMPLETIONS) != self._count & 0xffffffff or read(STATUS) & FAILED:

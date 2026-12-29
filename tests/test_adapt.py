@@ -138,6 +138,7 @@ class WalkTest(unittest.TestCase):
                     old.score(right, copy_right)
                     self.assertEqual(new.better, old.better)
             self.assertEqual(new.text, old.text)
+            new.enter()                            # what it had put off
             self.assertEqual(new.last, old.last)
 
 
