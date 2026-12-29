@@ -99,7 +99,7 @@ def copy_right(prompt, output):
 class Users:
     """Texts with their states, in users: self.users is a list of rows of text numbers, in time order."""
 
-    def __init__(self, stems, pool=False, seed=0):
+    def __init__(self, stems, pool=False, seed=0, part=None):
         self.texts, self.files, self.rows, self.copied = [], [], [], {}
         self.users, by = [], defaultdict(list)
         for stem in stems:
@@ -110,7 +110,7 @@ class Users:
                 self.texts.append(Text('dev', row['prompt'], row['output'], (len(self.files) - 1, start)))
                 self.rows.append({k: v for k, v in row.items() if k not in ('prompt', 'output')})
                 start += n
-                if n > 2:
+                if n > 2 and part in (None, row.get('part')):
                     by[row.get('task', 'any') if pool else (len(self.files), row.get('user', row.get('session', row.get('source'))))].append(len(self.texts) - 1)
         if pool:                                     # made-up users: 24 texts of one task, now and then another one's
             draw, every = np.random.default_rng(seed), [i for part in by.values() for i in part]
@@ -277,13 +277,15 @@ def score(args):
     from optimizer.serving import adapt
     embedding, _ = load_embedding(args.checkpoint)
     embedding = embedding.to(DEVICE, torch.float16 if DEVICE != 'cpu' else torch.float32)
-    (first, ranked), second, data = load_first(args.first), load_second(args.second), Users([args.users])
+    (first, ranked), second, data = load_first(args.first), load_second(args.second), Users([args.users], part=args.part)
     models = {name: load(path) for name, path in (x.split('=', 1) for x in args.models)}
     users = data.users[:args.limit]
     arms = {'today': (first, second, None, 'kept', False), 'list': (first, second, None, 'kept', True)}
+    if args.same_list:                               # other work than the user's: the deployed list in every arm
+        del arms['list']
     for name, (net, ahead, memory) in models.items():
-        arms[name] = net, ahead, memory, 'kept', True
-        if memory.kind == 'memory':
+        arms[name] = net, ahead, memory, 'kept', not args.same_list
+        if memory.kind == 'memory' and not args.same_list:
             arms[name + ', emptied'], arms[name + ', another past'] = (net, ahead, memory, 'emptied', True), (net, ahead, memory, 'other', True)
     results = {name: [] for name in arms}
     for number, user in enumerate(users):
@@ -360,6 +362,8 @@ def main():
     test.add_argument('--users', required=True)
     test.add_argument('--models', nargs='+', default=[])
     test.add_argument('--limit', type=int)
+    test.add_argument('--part', help='only the rows of this part: dev of the eight workloads')
+    test.add_argument('--same-list', action='store_true')
     test.add_argument('--against', default='today')
     args = parser.parse_args()
     {'train': train, 'score': score}[args.command](args)
