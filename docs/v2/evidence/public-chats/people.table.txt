@@ -1,0 +1,24 @@
+24 people or threads, 2592 runs
+copies        554.0 tokens/s  1.757 a step  1.539x [1.476, 1.593]
+full          562.8 tokens/s  1.785 a step  1.563x [1.499, 1.619]
+full-copies   517.4 tokens/s  1.639 a step  1.437x [1.335, 1.523]
+full-list     557.4 tokens/s  1.768 a step  1.548x [1.485, 1.603]
+list          557.8 tokens/s  1.768 a step  1.549x [1.487, 1.604]
+network       508.1 tokens/s  1.609 a step  1.411x [1.317, 1.490]
+plain         360.0 tokens/s  1.000 a step
+prompt        562.2 tokens/s  1.783 a step  1.562x [1.497, 1.618]
+stranger      557.2 tokens/s  1.768 a step  1.548x [1.484, 1.603]
+full over prompt: +0.10% [-0.04, +0.23]
+full over network: +10.77% [+7.09, +15.80]
+full over full-list: +0.97% [+0.68, +1.28]
+full over stranger: +1.01% [+0.65, +1.38]
+full over full-copies: +8.78% [+4.92, +14.23]
+de         9 turns  copies 540.5  full 545.1  full-copies 522.4  full-list 541.5  list 543.0  network 515.6  plain 364.5  prompt 542.9  stranger 541.5
+en         26 turns  copies 566.6  full 575.4  full-copies 553.2  full-list 571.8  list 569.6  network 546.3  plain 365.5  prompt 575.4  stranger 571.6
+es         28 turns  copies 568.8  full 579.1  full-copies 553.5  full-list 571.6  list 573.0  network 538.3  plain 352.5  prompt 577.8  stranger 571.4
+ja         1 turns  copies 499.9  full 602.0  full-copies 503.0  full-list 602.2  list 499.8  network 503.4  plain 389.5  prompt 601.7  stranger 601.7
+pl         4 turns  copies 482.3  full 485.0  full-copies 328.4  full-list 482.3  list 483.8  network 331.4  plain 343.2  prompt 485.0  stranger 482.4
+pt-BR      4 turns  copies 543.8  full 554.5  full-copies 525.4  full-list 550.8  list 551.7  network 506.8  plain 357.9  prompt 554.5  stranger 550.8
+ru         17 turns  copies 594.0  full 605.0  full-copies 534.6  full-list 597.2  list 598.8  network 521.9  plain 363.1  prompt 606.5  stranger 596.2
+th         4 turns  copies 413.0  full 417.7  full-copies 343.7  full-list 412.0  list 417.8  network 340.6  plain 372.4  prompt 415.5  stranger 412.0
+zh         3 turns  copies 465.5  full 479.2  full-copies 465.7  full-list 476.5  list 468.2  network 455.5  plain 375.7  prompt 479.2  stranger 476.4

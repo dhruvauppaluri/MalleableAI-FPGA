@@ -496,3 +496,36 @@ Rules: the manifest, "Averaged guessers and a shorter wait between steps". Token
 - Over no guesses on the same image: **1.76x** [1.71, 1.81] over the people, worst person 1.61x.
 - The 30 usual texts are those whose exact reference was on the instance; the other 12 (set D) were not run again. The eight texts of the published 667.5 are among the 30: they now give **674.1** (corrected the same day; this line first said that they had not been run).
 - **Trying to break it:** 724 random requests in four runs (made-up tokens, texts read while typed and then changed, wrong word lists, stops, going back to the middle of a chat, up to 4,083 tokens of context), 20,465 tokens, every answer equal to the card without guesses.
+
+## E23. Chats written by people, every part switched off in turn (2026-12-29)
+
+Rules: the manifest, "Chats written by people", committed before the run (ae4a016). Final system, three runs of every arm, median run of each turn, tokens/s on the card. `docs/v2/evidence/public-chats/` has the runs, without texts.
+
+| | 60 threads | over `plain` | 24 people | over `plain` |
+|---|---|---|---|---|
+| `plain` | 329.5 | | 360.0 | |
+| `network` | 492.1 | 1.49x | 508.1 | 1.41x |
+| `copies` | 546.1 | 1.66x | 554.0 | 1.54x |
+| `list` | 552.7 | 1.68x | 557.8 | 1.55x |
+| **`full`** | **557.3** | **1.69x [1.64, 1.75]** | **562.8** | **1.56x [1.50, 1.62]** |
+| `full-copies` | 509.0 | 1.54x | 517.4 | 1.44x |
+| `full-list` | 551.0 | 1.67x | 557.4 | 1.55x |
+| `stranger` | 551.1 | 1.67x | 557.2 | 1.55x |
+| `prompt` | | | 562.2 | 1.56x |
+
+| | Rule | Result | |
+|---|---|---|---|
+| R1 | the text never changes | all arms and runs the same; 38,127 answer tokens against the exact reference, 0 wrong | holds |
+| R2 | `full` over `plain` above 1.3 | 1.69x [1.64, 1.75] | holds |
+| R3 | `full` over `network` above 0 | +13.2% [+10.0, +17.0] | holds |
+| R4 | over `full-list` and over `stranger` | +1.1% [+0.8, +1.5] and +1.1% [+0.8, +1.5] | holds |
+| R5 | `full` over `full-copies` | +9.5% [+6.7, +12.7] | holds |
+| R6 | people: `full` over `prompt` | +0.10% [-0.04, +0.23] | **does not hold**, as expected |
+
+- **I expected smaller gains than for the simulated users; the gain from adapting is the same (13%), and so is the speed.** The speedup is lower, 1.69x against 1.76x.
+- **The gain from adapting is uneven.** English threads (25): +6.0% [+3.5, +9.5]. The others (35): +18.6% [+14.1, +24.0], since the guessers alone are weaker there. In Thai, and for the four Polish chats, the guessers alone are slower than no guesses.
+  The split by language was announced, the two groups were formed afterwards.
+- Every thread and person is faster than without guesses (threads 1.28x to 2.31x, people from 1.12x). Five of 60 threads are slower than with the guessers alone, by 1.8% at most.
+- A person's earlier chats: nothing we can measure, with short chats and only four a person.
+- **The counts include up to two tokens computed past the end of an answer**, as in all earlier entries. Without them: threads 554.3 against 327.1, people 560.0 against 357.5; the gains move by at most 0.4 points.
+- Runs of one turn differ by 0.03% in the median, 0.2% at most. 193 of 276 answers stop at the cap of 160 tokens.

@@ -1,0 +1,23 @@
+60 people or threads, 4320 runs
+copies        546.1 tokens/s  1.868 a step  1.657x [1.605, 1.711]
+full          557.3 tokens/s  1.906 a step  1.691x [1.640, 1.745]
+full-copies   509.0 tokens/s  1.738 a step  1.544x [1.497, 1.587]
+full-list     551.0 tokens/s  1.885 a step  1.672x [1.620, 1.727]
+list          552.7 tokens/s  1.890 a step  1.677x [1.627, 1.729]
+network       492.1 tokens/s  1.682 a step  1.493x [1.442, 1.540]
+plain         329.5 tokens/s  1.000 a step
+stranger      551.1 tokens/s  1.885 a step  1.672x [1.620, 1.727]
+full over network: +13.23% [+10.00, +16.99]
+full over full-list: +1.13% [+0.79, +1.51]
+full over stranger: +1.12% [+0.78, +1.50]
+full over full-copies: +9.49% [+6.74, +12.69]
+list over copies: +1.22% [+0.89, +1.57]
+de         9 turns  copies 574.5  full 583.3  full-copies 489.7  full-list 576.3  list 578.4  network 470.0  plain 332.8  stranger 576.4
+en         75 turns  copies 536.3  full 546.6  full-copies 529.3  full-list 540.8  list 543.5  network 515.6  plain 328.8  stranger 540.8
+es         54 turns  copies 573.4  full 584.7  full-copies 521.8  full-list 580.9  list 577.8  network 509.0  plain 328.6  stranger 580.8
+fr         9 turns  copies 614.9  full 619.2  full-copies 496.3  full-list 611.2  list 621.3  network 446.3  plain 332.5  stranger 611.2
+pt-BR      9 turns  copies 519.0  full 533.9  full-copies 487.1  full-list 528.4  list 525.3  network 473.1  plain 327.0  stranger 529.2
+ru         12 turns  copies 552.3  full 559.7  full-copies 505.9  full-list 552.4  list 557.0  network 487.6  plain 329.7  stranger 552.5
+th         3 turns  copies 509.7  full 526.5  full-copies 321.3  full-list 514.6  list 521.7  network 302.7  plain 342.1  stranger 514.6
+vi         3 turns  copies 397.7  full 423.4  full-copies 387.0  full-list 400.2  list 415.5  network 349.6  plain 330.4  stranger 400.2
+zh         6 turns  copies 481.5  full 494.0  full-copies 452.0  full-list 487.2  list 493.3  network 440.4  plain 340.2  stranger 487.2
