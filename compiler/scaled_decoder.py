@@ -695,13 +695,13 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         if resident:
             # Every part at three positions: the first two give how its commands change with the position, the last checks it.
             samples = (2, 3, steps - 3)
-            parts_of = [(part, position) for part in ('three', 'one', 'last') for position in samples]
+            parts_of = [(part, position) for part in ('three', 'one', 'last', 'plain') for position in samples]
             prompt_groups = len(parts_of)
             parts_of += [((kind, behind), position) for kind in ('chain', 'fork') for behind in (False, True) for position in samples]
             groups, variants = [], []
             for part, position in parts_of:
                 kind, behind = (None, None) if isinstance(part, str) else part
-                ahead = {'one': (0,), 'last': (0,), 'fork': (0, 1, 1)}.get(kind or part, (0, 1, 2))
+                ahead = {'one': (0,), 'last': (0,), 'plain': (0,), 'fork': (0, 1, 1)}.get(kind or part, (0, 1, 2))
                 groups.append([(0, position + i) for i in ahead])
                 variants.append(kind and (kind, behind))
         guesses = [None] * len(groups)
@@ -897,7 +897,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             selected = None
             marks.append(len(schedule))
             lane_mode('both')
-            load('tokens', token_table + 4 * group[0][1], tokens, count)
+            if parts_of[turn][0] != 'plain':       # which goes on from the token just picked
+                load('tokens', token_table + 4 * group[0][1], tokens, count)
         elif live:
             lane_mode('both')
             if turn == prompt_groups:
@@ -928,7 +929,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             generated = position >= len(requests[owners[b]][0])
             token = next_tokens[owners[b]] if generated else first_token[owners[b]] + position
             if resident:
-                token = tokens + b
+                token = outcome if parts_of[turn][0] == 'plain' else tokens + b
             if b and (guess is not None or live):
                 token = guessed
             started = live and sides == 3          # the start has fetched the records
@@ -1135,7 +1136,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             # A prompt position before the last one picks no token.
             wanted = [position + 1 >= len(requests[owners[b]][0]) for b, position in enumerate(positions)]
             if resident:
-                wanted = [live or ends] * count
+                wanted = [live or parts_of[turn][0] in ('last', 'plain')] * count
             if any(wanted):
                 pick_tokens(prefixes, count)
                 if guesser is not None:            # which starts from every token of the batch
@@ -1187,6 +1188,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             lane_mode(together)
         if live or ends:
             (guess_two if sides == 3 else guess_next)(prefixes[-1], count)
+        if resident and parts_of[turn][0] == 'plain':       # its token becomes the next position's
+            store('token', token_table + 4 * (group[0][1] + 1), outcome, 1)
         if telemetry:
             emit('COUNTER_SNAPSHOT', prefixes[-1] + 'counters', local=counters)
             address = external([0] * (2 * len(COUNTER_NAMES)))

@@ -73,7 +73,7 @@ class ResidentSteps:
     """The parts of a program that stays on the card and serves any request (ADR-0028). Fields shared with TripleSteps mean the same.
 
     `templates` holds, as (slots, change a position), the prompt parts 'three' and 'one' (positions that pick no token)
-    and 'last' (one position, its token and the first guesses), and every step by ('chain' or 'fork', fill the slot before).
+    'last' (one position, its token and the first guesses) and 'plain' (the position after it, without guessing), and every step by ('chain' or 'fork', fill the slot before).
     """
     starts: dict
     templates: dict

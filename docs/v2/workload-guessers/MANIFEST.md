@@ -163,3 +163,24 @@ German, documents, questions, maths, JSON, Chinese). Development data. Nothing t
 - **Pass, all four:** (1) every token equals the reference and both arms of (b) agree; (2) one load for everything; (3) (a) not more than 1% below the 565.8 tokens/s of the sessions;
   (4) in (b), median time to the first token of later turns, on the host's clock and with everything included, at least halved by keeping the conversation.
 - **Expected:** the first token of a new request about where it was (159 ms and the list, median), and no 2.6 s load before it.
+
+## Eighteen fresh people on the card: what each part gives, and whether it adapts
+
+**2026-12-29, before the card saw any of these people.** 18 people, 72 chats, 234 turns (`people/people-a.json`, `people-b.json`), written by two Sonnet agents that saw no earlier text of this project. Nothing was trained, tuned or chosen on
+them, and nothing will be: guessers and table are the ones of E16. The third chat of every person is a change of subject, the fourth goes back. At most 160 tokens an answer, the card's own answers in the conversation. Script: `tools/f2/people_run.py`.
+
+- **Arms**, all on the same chip image, in turned order: `plain` (no guesses, one position a step), `network` (guessers alone), `copies`, `list` (the list follows the person), `full` (and the table), the yesterday's guessers as `network` and `copies`.
+  Controls of `full`: without the live list, without copies, list from the prompt alone, and **list from another person's talks** at the same place.
+- Intervals: bootstrap over the 18 people, tokens/s on the card's clock.
+
+| | Question | Holds if |
+|---|---|---|
+| P1 | Is the text ever changed? | every arm gives the same tokens, and they equal the exact reference |
+| P2 | Is it faster for strangers? | `full` over yesterday's `copies`: at least +2%, interval above zero |
+| P3 | Is it this person's words that help? | `full` over the list of another person, and over the fixed list: both intervals above zero |
+| P4 | Does it learn words? | without copies: of the answer's words that the deployed list lacks, the live list guesses some, and more once a word was seen; the fixed list cannot |
+| P5 | Does it get better inside a chat? | gain of `full` over `network` in turns 3 and 4 above that in turn 1, interval above zero |
+| P6 | Does the past of earlier chats help? | `full` over the list from the prompt alone: interval above zero |
+| P7 | Does a change of subject hurt? | in the third and fourth chats `full` not below `full` without the live list by more than 1% |
+
+A question that does not hold is reported as such. Expected from E8, E12 and E14: P1 to P4 and P7 hold, P6 is near zero, P5 is open.

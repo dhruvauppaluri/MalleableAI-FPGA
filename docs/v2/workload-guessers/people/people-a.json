@@ -1,0 +1,209 @@
+[
+{"person":"a1","about":"Python developer maintaining monitoring software for a chain of laundromats; terse, lower case","chats":[
+{"subject":"code","turns":[
+"this thing crashes whenever a washer sends nothing back. fix?\n\ndef poll_washers(washers, client):\n    readings = []\n    for w in washers:\n        raw = client.read(w['port'])\n        parts = raw.split(',')\n        readings.append({\n            'washer_id': w['id'],\n            'drum_rpm': int(parts[0]),\n            'water_temp': float(parts[1]),\n            'door_locked': parts[2] == '1',\n        })\n    return readings",
+"ok but i dont want to just skip it silently. if a washer is dead i need it in the list with status 'offline'",
+"now add a retry, 3 tries with a short wait between, and show the whole function again",
+"would a dataclass be better than the dict here or am i overthinking"
+]},
+{"subject":"code","turns":[
+"next bit of the same app. i get the readings from poll_washers and need to find machines stuck mid cycle\n\ndef find_stuck(history):\n    stuck = []\n    for washer_id, rows in history.items():\n        last = rows[-10:]\n        if all(r['door_locked'] for r in last) and all(r['drum_rpm'] == 0 for r in last):\n            stuck.append(washer_id)\n    return stuck\n\nflags machines that only just started, why",
+"each reading has a timestamp field 'ts' in seconds. make it require at least 15 minutes of zero rpm instead of counting rows",
+"write me two pytest tests for it, one stuck and one soaking for only 5 min"
+]},
+{"subject":"german","turns":[
+"totally different thing. moving to leipzig in spring and my german is bad. how do i tell a landlord i'm interested in the flat and ask when i can view it",
+"they replied 'Passt Ihnen Donnerstag gegen halb sechs?' what time is that exactly",
+"give me a polite reply saying thursday is fine but i'll be about ten minutes late"
+]},
+{"subject":"code","turns":[
+"back to the laundromat. owner wants a daily summary per store from this\n\ncycles = [\n  {'store':'elm','washer_id':3,'price_cents':450,'aborted':False},\n  {'store':'elm','washer_id':4,'price_cents':600,'aborted':True},\n  {'store':'quay','washer_id':1,'price_cents':450,'aborted':False},\n]\n\ndef daily_summary(cycles):\n    out = {}\n    for c in cycles:\n        out[c['store']] += c['price_cents']\n    return out",
+"aborted cycles get refunded so leave them out of revenue but count them separately per store",
+"print it as a little text table with dollars, two decimals"
+]}
+]},
+{"person":"a2","about":"TypeScript developer building the booking site for an escape room business; chatty and casual","chats":[
+{"subject":"code","turns":[
+"ok so I'm building the booking page for my cousin's escape room place and people can double book, which is super bad lol. here's the check:\n\ntype Slot = { roomId: string; start: number; end: number };\n\nfunction isFree(existing: Slot[], wanted: Slot): boolean {\n  return existing.every(s =>\n    s.roomId !== wanted.roomId ||\n    wanted.start > s.end ||\n    wanted.end < s.start ||\n    wanted.start !== s.start\n  );\n}\n\nwhat did I mess up?",
+"nice. and if we want a 15 min buffer between groups to reset the puzzles, where does that go? show me the new isFree",
+"the buffer is different per room, the pirate room takes 30 because of all the padlocks. how would you store that",
+"hmm one more, two people could still click book at the exact same second right? what do I do about that, we use postgres"
+]},
+{"subject":"code","turns":[
+"different problem same site. this component shows the countdown for the game masters and it goes crazy fast after a while\n\nfunction RoomTimer({ roomId, endsAt }: { roomId: string; endsAt: number }) {\n  const [left, setLeft] = useState(endsAt - Date.now());\n  useEffect(() => {\n    setInterval(() => {\n      setLeft(endsAt - Date.now());\n    }, 1000);\n  });\n  return <h2>{roomId}: {Math.floor(left / 60000)} min</h2>;\n}",
+"can you make it show mm:ss and stop at 00:00 instead of going negative",
+"and turn it red under five minutes"
+]},
+{"subject":"planning","turns":[
+"unrelated!! I have 4 days off in may and want to do a hut to hut hike, never done one. I can walk maybe 15 km a day, not super fit. what should I be thinking about first",
+"ok what goes in the backpack if the huts give you meals and blankets. keep it tight I hate carrying stuff",
+"my knees complain going downhill. does that change anything"
+]},
+{"subject":"code","turns":[
+"back at it. the confirmation email text builder. I want it typed properly, right now it's all any\n\nexport function buildConfirmation(booking: any, room: any) {\n  const when = new Date(booking.start).toLocaleString();\n  const extra = room.id === 'pirate' ? 'Wear closed shoes.' : '';\n  return `Hi ${booking.leadName}! Your crew of ${booking.players} is set for ${room.title} on ${when}. ${extra}`;\n}",
+"the time comes out in the server's timezone, should always be the venue's which is Europe/Lisbon",
+"instead of the if for pirate, put the note on the room itself and give me the full thing again"
+]}
+]},
+{"person":"a3","about":"Runs the database and scripts for a wholesale bakery; precise and formal","chats":[
+{"subject":"code","turns":[
+"I maintain the ordering database for a wholesale bakery. The query below is meant to list every café with the total loaves ordered this week, including cafés that ordered nothing, but those are missing from the result.\n\nSELECT c.cafe_name, SUM(o.loaf_qty) AS loaves\nFROM cafes c\nLEFT JOIN standing_orders o ON o.cafe_id = c.cafe_id\nWHERE o.delivery_date BETWEEN '2026-05-04' AND '2026-05-10'\nGROUP BY c.cafe_name;",
+"Good. Please show zero rather than NULL for those, and sort with the largest customers first.",
+"I also want a column giving each café's share of the week's total as a percentage with one decimal.",
+"Which index on standing_orders would actually help this query, and why that column order?"
+]},
+{"subject":"code","turns":[
+"A nightly shell script exports the bake sheet for the 3 a.m. shift. It failed silently last Tuesday and the bakers arrived to an empty file.\n\n#!/bin/sh\nOUT=/srv/bakery/bakesheet.csv\npsql -d ovens -c \"COPY (SELECT bread_type, SUM(loaf_qty) FROM standing_orders WHERE delivery_date = CURRENT_DATE GROUP BY bread_type) TO STDOUT CSV\" > $OUT\ncp $OUT /mnt/bakehouse/",
+"How do I make sure yesterday's sheet survives if today's export fails? Show the revised script in full.",
+"Add a line that writes a timestamped message to a log whether it succeeds or not."
+]},
+{"subject":"chat","turns":[
+"A change of topic, if I may. My neighbour has started keeping quail and offered me eggs. Are they used any differently from hen's eggs?",
+"How long would you boil them if I want the yolk still a little soft?",
+"I should like to give the neighbour something in return that is not bread, since that would feel like cheating. Any thoughts?"
+]},
+{"subject":"code","turns":[
+"Returning to the bakery. One café appears twice in cafes with slightly different spellings, 'Blue Kettle' (cafe_id 14) and 'Blue Kettle Cafe' (cafe_id 31). I need to move all orders to 14 and remove 31 without losing anything.",
+"standing_orders has a unique constraint on (cafe_id, delivery_date, bread_type), so the update fails where both ids ordered the same bread that day. How should those rows be merged?",
+"Wrap the whole procedure in a transaction and tell me what to check before I commit."
+]}
+]},
+{"person":"a4","about":"PhD student studying how soil fungi affect drought recovery in grasslands; careful writer","chats":[
+{"subject":"research","turns":[
+"Here are my notes from the first season of my greenhouse trial. Tell me whether the conclusion in the last sentence is justified.\n\n\"Forty pots of red fescue, half inoculated with arbuscular mycorrhizal fungi (the Hollow Meadow isolate, HM-3) and half given sterilised inoculum. All pots droughted for 18 days from week nine, then rewatered. Inoculated pots regrew faster: mean shoot dry mass 14 days after rewatering was 2.9 g against 2.2 g in controls. However, inoculated plants were also slightly larger before the drought began (by about 20% on tiller counts). Colonisation has not yet been scored in roots. I conclude that HM-3 improves drought recovery in red fescue.\"",
+"So the head start is the problem. What analysis could separate it from a real recovery effect with the data I already have?",
+"Rewrite my last sentence so it claims only what the data support.",
+"How many root fragments per pot is it usual to score for colonisation, and does it matter much?"
+]},
+{"subject":"research","turns":[
+"Season two design, please criticise it.\n\n\"HM-3 versus sterile control, crossed with two drought lengths (10 and 18 days) and a well-watered treatment. Eight replicates per cell, so 48 pots. To remove the pre-drought size difference, controls will receive extra phosphorus until tiller counts match. Pots will sit on one greenhouse bench arranged by treatment so that watering is easier and mistakes are less likely. Recovery is measured as regrowth of clipped shoots over 21 days.\"",
+"Fair point about the bench. How would you block it, concretely, with those 48 pots?",
+"My supervisor worries that the phosphorus addition introduces its own confound. Is the worry reasonable?"
+]},
+{"subject":"writing","turns":[
+"Nothing to do with fungi: my sister gets married in three weeks and I have to give a toast. She restores old clocks and is chronically late, which the whole family finds funny. Draft something under a minute long.",
+"Less polished please, it sounds like a greeting card. I am not a smooth speaker.",
+"Give me a better final line that gets people to raise their glasses."
+]},
+{"subject":"research","turns":[
+"The colonisation scores are finally in.\n\n\"HM-3 pots: 46% of root length colonised on average (range 18 to 71). Sterile controls: 6% (range 0 to 22), which suggests contamination in some control pots, mostly those nearest the inoculated ones. Across all 40 pots, percent colonisation correlates with shoot regrowth (r = 0.41). Within inoculated pots alone the correlation is only 0.09.\"\n\nWhat should I make of those two correlations?",
+"Should I drop the contaminated control pots from the analysis?",
+"Write two honest sentences about the contamination for the methods section."
+]}
+]},
+{"person":"a5","about":"History master's student working on toll ledgers of an invented river town; rambles a bit","chats":[
+{"subject":"research","turns":[
+"ok so I've been staring at this for hours and need a second pair of eyes. my notes:\n\n\"Ledger of the bridge toll at Varnmouth, 1611 to 1619. Salt carts are recorded by the clerk (hand A) individually until spring 1614, after which entries become monthly totals in a second hand (B). Recorded salt traffic drops by roughly a third after 1614. The town chronicle mentions plague in 1615 but nothing in 1614. The council minutes for 1614 record a complaint from the Ostry family, who held a toll exemption, about 'the new manner of reckoning'. I want to argue that the salt trade declined because of the plague.\"\n\nis the argument any good",
+"what would I need to find to tell apart an actual drop in carts from a change in how hand B was counting",
+"the Ostry complaint keeps nagging me. why would an exempt family care how the clerk counted anything?",
+"give me a more cautious thesis statement, one sentence, something my advisor won't tear apart"
+]},
+{"subject":"research","turns":[
+"found more stuff in the archive today!!\n\n\"Loose sheet tucked into the Varnmouth ledger, undated, in hand B. Lists 'carts of the Ostry' for five months, between 9 and 14 carts each, none of which appear in the monthly totals for any month I can match. The watermark is a crowned fish, which I have also seen on paper in the 1617 council minutes but not earlier. Margin note reads 'not to be summed'.\"\n\nwhat does this do to my argument",
+"can the watermark date the sheet or is that too much to hang on it",
+"how should I describe 'not to be summed' in a footnote without overinterpreting it"
+]},
+{"subject":"code","turns":[
+"random but I need help with a spreadsheet thing turned script. I have a csv with columns year, month, hand, carts and I want python to give me the average carts per month for each hand. never really coded before",
+"it says KeyError: 'carts' and I think my header is written Carts with a capital. what do I change",
+"can it also draw a simple line chart of carts over time"
+]},
+{"subject":"writing","turns":[
+"here's the opening of my chapter, it feels clunky:\n\n\"It is the case that the bridge ledger of Varnmouth, which has been preserved in a manner that is remarkably complete, offers to the historian a window through which the movement of salt can be observed, although, as will be shown, the window is one whose glass was changed in 1614.\"",
+"I like keeping the glass image. can you do one that keeps it but is half as long",
+"should a chapter open with the source or with the question? what do you think for this one"
+]}
+]},
+{"person":"a6","about":"Ecology researcher recording tree frog calls near roads; brisk and businesslike","chats":[
+{"subject":"research","turns":[
+"Sanity check on this before I send it to my co-author.\n\n\"Recorded male calls of the green tree frog at 12 ponds, 6 within 100 m of the Route 9 bypass and 6 over 1 km away. Dominant call frequency was higher at roadside ponds (mean 2.71 kHz vs 2.48 kHz). Roadside ponds were also warmer on recording nights by about 2 degrees, and the males caught there were on average smaller. 8 to 15 males per pond. We interpret the shift as vocal adjustment to traffic noise.\"",
+"Body size is the big one. Explain the mechanism in plain terms so I can put it in an email.",
+"What playback experiment would test whether individual males actually shift when noise starts?",
+"Is 12 ponds or 140 frogs my sample size here? My co-author and I disagree."
+]},
+{"subject":"research","turns":[
+"Results from the playback pilot:\n\n\"Nine males, each recorded for 3 min of silence, then 3 min of traffic noise at 65 dB, order not randomised. Call rate fell from 41 to 29 calls per minute during noise. Dominant frequency did not change (2.55 vs 2.56 kHz). Two males stopped calling altogether and were left out. Air temperature dropped about 1 degree over each session.\"\n\nWhat's wrong with it?",
+"How should the two silent males be reported? Leaving them out felt natural at the time.",
+"Draft a short limitations paragraph covering order, temperature and the dropped males."
+]},
+{"subject":"spanish","turns":[
+"Off topic. I have a field season in Spain next year. How would I ask a farmer for permission to record frogs in their pond at night? Polite, not stiff.",
+"And how do I promise we'll close the gates behind us?",
+"They answered 'Vale, pero avisadme antes de venir.' What exactly are they asking?"
+]},
+{"subject":"research","turns":[
+"Full roadside analysis is back.\n\n\"Mixed model with pond as random effect: road effect on dominant frequency 0.23 kHz without covariates, 0.06 kHz (95% interval -0.03 to 0.15) once snout-vent length is included. Temperature had no detectable effect on frequency but raised call rate.\"\n\nDoes this kill the traffic noise story?",
+"Why could roadside males be smaller in the first place? Give me a few candidates.",
+"One-sentence headline for the abstract that a reviewer can't call spin."
+]}
+]},
+{"person":"a7","about":"Retired grandparent organising a large family reunion at a lakeside campground; warm, full sentences","chats":[
+{"subject":"planning","turns":[
+"I am organising our family reunion at a lakeside campground in August. There will be about thirty-five of us, from a baby of eight months up to my brother who is eighty-three. Where on earth do I begin?",
+"We have the Saturday booked for the big gathering. Could you lay out a gentle schedule for that day, with time for the older ones to rest?",
+"My brother cannot manage the steep path down to the water. How can we make sure he doesn't feel left out of the swimming afternoon?",
+"I would love one activity that the teenagers will not roll their eyes at."
+]},
+{"subject":"writing","turns":[
+"Now I need to write the invitation that goes to all the cousins. Please mention that we are meeting at Pinewater Camp on the 15th, that each household brings one dish, and that I need to know numbers by June.",
+"That is lovely, but a bit long for my cousins, who do not read past the third line.",
+"Could you add a friendly sentence asking people to bring old photographs for a memory table?"
+]},
+{"subject":"maths","turns":[
+"Something quite different. My grandson is stuck on fractions and I want to help without just giving answers. His question is three quarters plus two fifths. How would you walk him through it?",
+"He insists the answer should be five ninths because he added tops and bottoms. How do I show him why that can't be right, perhaps with pizza?",
+"Make me three similar practice sums, easiest first, with the answers underneath for me only."
+]},
+{"subject":"planning","turns":[
+"Back to the reunion, as the numbers have come in and we are now forty-two. The campground kitchen has one oven and two hobs. How should we handle the Saturday supper?",
+"Three of the children have a nut allergy. What is a sensible rule for the potluck dishes that people will actually follow?",
+"It may well rain. Give me a plan for a wet afternoon under one large pavilion."
+]}
+]},
+{"person":"a8","about":"Keen home aquarium hobbyist; excited, lower case with typos","chats":[
+{"subject":"chat","turns":[
+"ok so i just got a 60 litre tank for my birthday and i REALLY want to put fish in it tonight. tell me why thats a bad idea lol",
+"what is this cycling thing exactly, explain it like im not a chemist",
+"my test kit says ammonia 0.5 nitrite 0 after a week. is that good or bad??",
+"can i speed it up somehow"
+]},
+{"subject":"chat","turns":[
+"its cycled!!! now i want neon tetras and maybe shrimp and a betta because the betta is so pretty. can they all live togehter",
+"ok betta is out (sad). suggest a stocking list for 60 litres with the shrimp still in it",
+"how do i get them from the shop bag into the tank without stressing them out"
+]},
+{"subject":"french","turns":[
+"not fish related for once. im going to lyon in october and i did french at school like 12 years ago. quiz me? start with ordering at a bakery",
+"je voudrais un croissant et deux pain au chocolat sil vous plait. did i get that right",
+"how do i ask if they take cards without sounding weird"
+]},
+{"subject":"chat","turns":[
+"help my biggest shrimp is just lying on its side and theres what looks like a whole other shrimp next to it?? is it dead",
+"ohh ok. do i take the empty shell out or leave it",
+"also theres tiny snails everywhere now, hundreds, where did they come from and how do i get less of them without hurting the shrimps"
+]}
+]},
+{"person":"a9","about":"Choir secretary who writes many letters; polite and measured","chats":[
+{"subject":"writing","turns":[
+"I am secretary of a small amateur choir and we have lost our rehearsal room because the community hall is raising its fee from 20 to 55 pounds an evening. I would like to write to the hall committee asking them to reconsider, without sounding aggrieved.",
+"Please work in that we have sung at their winter fair without charge for six years.",
+"The second paragraph reads as if we are threatening to leave. Soften it.",
+"What would be a reasonable compromise figure or arrangement to propose at the end?"
+]},
+{"subject":"writing","turns":[
+"The committee has agreed to 30 pounds if we give two concerts a year. I should like a short note of thanks that also confirms those terms in writing.",
+"Our treasurer, Mr. Alder as we call him in the choir, wants the dates left open. How might I phrase that?",
+"Now a brief message to the choir members announcing the news, a little more cheerful in tone."
+]},
+{"subject":"research","turns":[
+"A question quite apart from choir business. I read that the moon is slowly moving away from the Earth. Is that so, and by how much?",
+"How can anyone possibly measure something that small over such a distance?",
+"Will it ever escape altogether?"
+]},
+{"subject":"writing","turns":[
+"One of our altos, who has sung with us for nineteen years, is moving to the coast. I have been asked to write a few words to go inside her farewell card. She is known for bringing ginger biscuits and for never once finding the right page.",
+"Could it be turned into four lines of verse that rhyme?",
+"On reflection the joke about the page may sting. Offer me a kinder version of that line."
+]}
+]}
+]

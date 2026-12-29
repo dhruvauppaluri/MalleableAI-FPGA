@@ -86,7 +86,7 @@ class Session:
         from compiler.resident import Resident
         with open(args.program, 'rb') as file:     # our own file: never load one from elsewhere
             work = pickle.load(file)
-        rows = ListRows.load(args.rows, args.checkpoint).prepare()
+        rows = ListRows.load(args.rows, args.checkpoint).prepare() if args.rows else None
         self.windows = PciWindows(args.card)
         try:
             card = Card(self.windows)

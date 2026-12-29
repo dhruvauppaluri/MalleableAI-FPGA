@@ -76,6 +76,26 @@ class Resident:
         apply(self._image, writes)
         self.program = program
 
+    def plain(self, prompt, tokens):
+        """The same without any guess, one position at a time: (text, cycles of every step). The host only waits."""
+        card, prompt, live = self.card, [int(token) for token in prompt], self.program.live
+        if not self._ready or tokens < 1 or not prompt or len(prompt) + tokens > live.capacity:
+            raise ValueError('not ready, or the prompt does not fit')
+        self._ready, kept, before = False, self.kept(prompt), len(card._stamps)
+        self._held, self._loose = self._held[:kept], [p for p in self._loose if p < kept]
+        card._store(4 * (live.tokens + kept), struct.pack(f'<{len(prompt) - kept}I', *prompt[kept:]))
+        parts, syncs = live.prompt(kept, len(prompt))
+        card._extend(parts + [live.part('plain', len(prompt) + i) for i in range(tokens)], syncs + tokens, stamp=True)
+        end = time.monotonic() + self.timeout
+        while not card.poll():
+            if time.monotonic() > end:
+                raise RuntimeError('the run did not end')
+        read = card.windows.memory_read
+        text = [struct.unpack('<I', read(4 * live.outcome, 4))[0], *struct.unpack(f'<{tokens}I', read(4 * (live.tokens + len(prompt) + 1), 4 * tokens))]
+        self._held, self._ready = prompt + text[:-1], True
+        stamps = [card._start, *card._stamps[before:]]
+        return text, tuple(b - a for a, b in zip(stamps, stamps[1:]))[syncs:]
+
     def ask(self, prompt, tokens, *, copied=None, rule=None, words=None, stop=()):
         """Generate `tokens` more tokens than the prompt's own, or up to one of `stop`. The last step may go up to two further."""
         began, card, prompt = time.monotonic(), self.card, [int(token) for token in prompt]

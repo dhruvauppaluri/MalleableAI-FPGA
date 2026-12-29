@@ -86,6 +86,13 @@ def main(simulator, case, *arguments):
             left = ask('left halfway', start[:len(start) // 2] + other(5), 5)
             if not 0 < left.kept <= len(start) // 2:
                 raise SystemExit(f'FAIL: {left.kept} tokens were kept')
+            # Without guesses: the same text, and a cache the next request can go on from.
+            slow, _ = resident.plain(start, 5)
+            if slow != expected_three(spec, weights, guesser, start, 5, None)[0][:6]:
+                raise SystemExit(f'FAIL: without guesses {slow}')
+            ask('after plain', start + slow + other(1), 3)
+            resident.forget()
+            ask('and back', start, 5)
             # A stop token ends the answer early, and what was run beyond it does no harm.
             wanted = expected_three(spec, weights, guesser, start, 6, None)[0]
             early = resident.ask(start, 6, stop=(wanted[2],))
