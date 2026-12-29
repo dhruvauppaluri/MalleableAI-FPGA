@@ -330,7 +330,7 @@ Six simulated people, 72 requests in order, 34 changes of subject. The list is m
 - **All three rules pass:** 72 texts, 9,816 tokens, all equal to the integer reference made afterwards; +4.3%; no loss after a change of subject.
 - Every person gains, from +3.1% to +5.9%. The table adds 0.7% here, less than the 1% expected.
 - Two runs of the same request differ by 0.03% (median) and 0.18% at most, so persons 1 to 5 ran once.
-- Between requests 116 places change (median), 1.0 MB: 0.75 ms to choose, 1.4 ms to write and read back, against 167 ms to the first token.
+- Between requests 116 places change (median), 1.0 MB: 0.75 ms to choose, 2.6 ms to work out the bytes, 1.4 ms to write and read back, 4.7 ms in all (6.4 at most), against 167 ms to the first token.
 - **The table was made from all 24 development users, and most of these requests are theirs**, so its 0.7% may flatter it. E12 (other half of the users, eight other workloads) and E16 are clean tests of it. The guessers were not trained on these
   requests but were chosen on them.
 - Limits: simulated people, all from development data. The card still loads a whole program of 1.2 GB for every request, which is not in these numbers.

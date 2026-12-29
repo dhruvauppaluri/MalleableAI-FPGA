@@ -25,7 +25,7 @@ Tokens over decoding time, bootstrap intervals over requests. The earlier four g
 - The gain comes from following a person. On the old single texts, without the list, there is little or none.
 - Not everything gains: German +0.8% in the sessions; Japanese and physics −4.2% on the 42 texts.
 - Every token of the 66 texts equals the integer reference while running. The 72 requests and the long texts were run first and [compared afterwards](../../../../tools/f2/check_texts.py): 81 texts, 10,986 tokens, all equal (each long text counts twice, with and without copied guesses).
-- Changing the list between two requests: 116 places and 1.0 MB (medians), 0.75 ms to choose, 1.4 ms to write and read back.
+- Changing the list between two requests: 116 places and 1.0 MB (medians), 0.75 ms to choose, 2.6 ms to work out the bytes, 1.4 ms to write and read back, 4.7 ms in all (6.4 at most).
 
 ## Context length
 
