@@ -494,5 +494,5 @@ Rules: the manifest, "Averaged guessers and a shorter wait between steps". Token
 - **Another seed:** a pair trained from yesterday's with seed 3 (mixed with a fifth of yesterday's) gives +5.1, +3.5 and +2.9% on the three development sets, the present one +4.6, +3.2 and +2.7%. So the result does not hang on one lucky run. A third pair was lost at 4,200 of
   6,000 steps when the training machine shut its Linux down with my connection, was started again, and then stopped because the scores had levelled off.
 - Over no guesses on the same image: **1.76x** [1.71, 1.81] over the people, worst person 1.61x.
-- The 30 usual texts are those whose exact reference was on the instance; the other 12, and so the published eight-text figure of 667.5, were not run again.
+- The 30 usual texts are those whose exact reference was on the instance; the other 12 (set D) were not run again. The eight texts of the published 667.5 are among the 30: they now give **674.1** (corrected the same day; this line first said that they had not been run).
 - **Trying to break it:** 724 random requests in four runs (made-up tokens, texts read while typed and then changed, wrong word lists, stops, going back to the middle of a chat, up to 4,083 tokens of context), 20,465 tokens, every answer equal to the card without guesses.
