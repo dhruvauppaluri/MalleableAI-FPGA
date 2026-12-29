@@ -159,3 +159,32 @@ On the 12 sessions of E6, which are development data from here on. Tokens a step
 | Tailored to the user, never changed | −2.0% | −3.1% | −3.2% |
 | Tailored, words come back as they are used | +0.9% | −0.3% | +0.6% |
 | The same, the deployed guesser kept beside it, each used while it is right more often | **+1.6%** | **+0.0%** | **+2.1%** |
+
+## E8. A user memory: fails its rule; the training that came with it helps (2026-12-28)
+
+`optimizer/serving/user_memory.py`, `user_sessions.py`. 420 simulated users for training (10,080 answers, 1.6 million tokens), 6,000 steps, both guessers trained along. Final test: 18 new users, 432 requests,
+62,464 tokens, scored once with models frozen beforehand. Tokens a step in software, over today (1.989), 95% interval over users. Nothing ran on the card.
+
+| Arm | Final 18 users | Worst user | Development 24 users | Coding sessions, apart / chat |
+|---|---|---|---|---|
+| Following list | +0.9% [+0.7, +1.0] | +0.1% | +1.0% | +0.7% / +0.5% |
+| List, trained on, extra layer without memory | +3.1% [+2.6, +3.5] | +1.5% | +5.3% | +3.0% / +2.7% |
+| List, memory kept | **+3.9% [+3.5, +4.3]** | −0.6% | +6.3% | +3.9% / +3.0% |
+| The same, emptied at each request | +2.8% [+2.4, +3.1] | −2.7% | +5.0% | +3.0% / +2.3% |
+| The same, another user's past | +4.0% [+3.6, +4.3] | −0.4% | +6.2% | +3.9% / +3.1% |
+
+| Rule | Found | |
+|---|---|---|
+| 1. +3% over today, no user below −1%, last 4 requests not below −1% | +3.9%, −0.6%, +3.9% | pass |
+| 2. +1% over the best arm without memory | +0.86% [+0.46, +1.21], one user −2.1% | **fail** |
+| 3. Better than another user's past | −0.04% [−0.23, +0.15] | **fail** |
+
+- **The memory does not learn the user.** Any past does as well as one's own. It fits the theory in the manifest: the prompt already holds what a greedy answer depends on.
+- Emptying it costs 1.1%, but the model never saw an empty memory so often in training, so part of that is unfamiliarity and not value of the past.
+- **Training both guessers on many realistic requests helps strangers:** +2.2% over the list alone. The earlier training on narrow uses (E7, −0.5%) had 90,000 positions and only the first guesser.
+- The development scores are higher because those users share wordings and topics with training (38% of requests have a wording from training; 1.6% of 12-token runs of the answers, 11% in Spanish).
+
+Limits: simulated users; the final ones share 8 groups of passages among them; researchers' notes are mostly software documentation; one training seed. The arm without memory still has 1.57 million weights
+more than the deployed guesser, and their cost on the chip is not counted. The final users are used up.
+
+**Decision:** the memory does not go on the card. Next question: how much of the +3.1% stays with a guesser of exactly the deployed size, which needs new weights only.
