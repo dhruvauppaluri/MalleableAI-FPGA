@@ -5,8 +5,8 @@ compiler that turns a Llama-style decoder into a stream of hardware commands, an
 guesses its own next word and adapts its guesses to the person using it. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
 UltraScale+ VU47P with HBM), at 250 MHz.
 
-**Qwen3-0.6B writes 674 tokens/s on the card on familiar texts and 558 tokens/s over whole chats with eighteen simulated
-people, for one user at a time. Every token equals plain greedy decoding.**
+**Qwen3-0.6B writes 557 tokens/s on the card over 60 real conversations, and 674 tokens/s on familiar texts, for one user at
+a time. Every token equals plain greedy decoding.**
 
 [See the chip work, step by step](https://dhruvauppaluri.github.io/project-malleable-fpga-ai.html) on the project page, or
 [watch a replay of recorded runs](https://dhruvauppaluri.github.io/malleable-live.html).
@@ -15,7 +15,24 @@ people, for one user at a time. Every token equals plain greedy decoding.**
 
 ## Results, measured on the card
 
-### Whole chats
+### Real conversations
+
+60 conversations written by people, drawn at random from a public set ([OpenAssistant](https://huggingface.co/datasets/OpenAssistant/oasst1))
+after everything was fixed. 25 are in English, the others in eight more languages.
+
+| | Tokens/s | Gain |
+| --- | ---: | ---: |
+| No guessing | 329.5 | |
+| The guessers on the chip alone | 492.1 | 1.49× |
+| **Guessers that adapt to the conversation** | **557.3** | **1.69×** |
+
+- **Every conversation gains**, from 1.28× to 2.31×.
+- **Adapting gives 13%** over the guessers alone: 6% in English and 19% in other languages, where the guessers alone are weaker.
+  Five of the 60 ran up to 1.8% slower with it.
+- **Checked.** All 38,127 answer tokens, with 96 more chats by 24 people, equal the exact reference
+  ([rules](docs/v2/workload-guessers/MANIFEST.md), [results](docs/v2/workload-guessers/LOG.md)).
+
+### Longer chats with simulated people
 
 Eighteen simulated people, written after everything was fixed and used for no training or choice: 72 chats, 234 turns.
 
@@ -131,7 +148,8 @@ With good, bad and random guesses, 615 runs gave 98,889 tokens, every one correc
 - **Without guessing, a laptop GPU is faster**, and guessing on a GPU has not been measured ([above](#against-a-gpu)).
 - **The number format costs some accuracy.** It picks the same next token as the floating-point model for 94.0% of
   test positions. Guessing adds no error to that. The two-stage head picked another token than the full head in 2 of about 4,800.
-- **The people are simulated.** A language model wrote them, mostly in English. Real users may differ.
+- **The real conversations are replayed**, with at most 160 tokens an answer. Nobody typed them to the card. The longer chats
+  are by simulated people.
 - **Long texts slow it down.** A prompt and its answer can hold 4,096 tokens together. Speed falls to 387 tokens/s at 1,024 tokens
   of context, 315 at 2,048 and 182 near the limit ([details](docs/v2/evidence/following-guessers-20261229/README.md)).
 - **Long prompts start slowly**, 1 to 2 ms a token, because prompts are read three tokens at a time.
