@@ -1,8 +1,9 @@
 # V2 next steps · 2026-12-29
 
 **Now:** 667.5 tokens/s on the usual texts and 578.0 on new prompts, measured on the card ([state](PROJECT_STATE.md)). The guessers now follow the person
-([card run](evidence/following-guessers-20261229/README.md)). **Waiting for the card:** a program that stays loaded, so that a chat
-can run ([ADR-0028](../adr/0028-resident-program.md), passes in simulation, `tools/f2/resident_card.sh`). Choosing steps better is used up ([E17](workload-guessers/LOG.md)). Also without a new image: measure a GPU that also guesses. With a new image:
+([card run](evidence/following-guessers-20261229/README.md)). A program stays loaded and serves chats
+([ADR-0028](../adr/0028-resident-program.md), run on the card: 557.6 tokens/s on eighteen fresh people, first token 5 to 38 ms). Used up without a new image: choosing steps better ([E17](workload-guessers/LOG.md)), more training of the same kind (E22), the wait
+between steps (1.6% left). Open: a public prompt set, energy of the whole card. Also without a new image: measure a GPU that also guesses. With a new image:
 a wider path into the attention unit and more than 4,096 tokens of context. The sections below are in the order they were written.
 
 ## Agreed order (owner, 2026-12-22)

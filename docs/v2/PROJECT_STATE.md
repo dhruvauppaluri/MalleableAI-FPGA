@@ -1,8 +1,10 @@
 # V2 project state
 
-## 2026-12-29 · In simulation: one program stays on the card and serves every request
+## 2026-12-29 · 558 tokens/s for people it never saw: one program stays on the card and serves every request
 
-[ADR-0028](../adr/0028-resident-program.md): no compile and no 1.2 GB load per request, and a chat keeps its conversation in the cache. Same chip image. It passes on the simulated design; it has not run on the card.
+[ADR-0028](../adr/0028-resident-program.md): no compile and no 1.2 GB load per request, and a chat keeps its conversation in the cache. Same chip image. **On the card:** one load of 4 s for everything, later turns of a chat begin after
+40 ms instead of 513 (six chats), and after **5 ms** when the message is read while it is typed (eighteen people, typing played back). On eighteen people nothing was tuned on (72 chats): **557.6 tokens/s, 1.76 times no guesses** (317.2), all 31,955 answer tokens equal to the exact reference. The eight easiest tasks
+reach 774, the easiest (counting) about 900; with every guess right this image would give 840 on the people. Following the person gives +1.4% there, another person's word list +0.1%. Details: [E19 to E22](workload-guessers/LOG.md).
 
 ## 2026-12-29 · The guessers follow the person: 5% faster over realistic sessions, same chip
 

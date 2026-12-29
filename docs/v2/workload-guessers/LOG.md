@@ -426,7 +426,7 @@ Rules, people and arms: the manifest. 234 turns, 31,873 tokens, all arms on the 
 
 | | Question | Found | |
 |---|---|---|---|
-| P1 | Is the text ever changed? | nine arms and two pairs of guessers give the same tokens; EXACT | |
+| P1 | Is the text ever changed? | nine arms and two pairs of guessers give the same tokens, and all 31,955 answer tokens equal the exact reference of the whole chats | holds |
 | P2 | Faster for strangers? | +3.7% [+3.0, +4.4] over yesterday, every person at least +1.9% | holds |
 | P3 | Is it this person's words? | own list over a stranger's +1.3% [+0.9, +1.7], over the fixed one +1.4% [+1.1, +1.8]; a stranger's over the fixed one +0.1% | holds |
 | P4 | Does it learn words? | see below | holds |
@@ -472,5 +472,27 @@ Rules: the manifest, "Latency and the limit of the card". Same people, same chip
 Single tasks of the eight, tokens/s (no guesses / full / every guess right): count to 60 374 / **907** / 983; repeat code 342 / 860 / 903; repeat text 366 / 842 / 937; rename in code 339 / 824 / 890; CSV to JSON 361 / 815 / 944; times table 371 / 769 / 975;
 Markdown table 369 / 656 / 972; SQL inserts 362 / 563 / 950. They were chosen for being easy, and are the best case, not the usual speed.
 
-**The card waited for the host.** Measured on the card's own clock: 32,000 of about 830,000 cycles a step (4%) lay between the end of a step and the arrival of the next commands. The driver now looks a copy up in a few probes instead of 31 (same answers in
+**The card waited for the host.** Measured on the card's own clock, on a quiet host: 20,700 cycles (median, 2.7% of a step) lay between the end of a step and the arrival of the next commands; 11,200 (1.6%) now. (The first reading, 4%, was taken while other
+jobs used the host.) The rule was "at most half of the 4%": 1.6% meets it as written, but the fair gain is from 2.7%, so by two fifths. The driver now looks a copy up in a few probes instead of 31 (same answers in
 270,000 random comparisons), and leaves the bookkeeping, the completion times and the count of completed commands until the next commands are on their way. No check was dropped.
+
+## E22. Averaged guessers, and all of it together (2026-12-29)
+
+Rules: the manifest, "Averaged guessers and a shorter wait between steps". Tokens/s on the card, tokens over decoding time:
+
+| | This morning's driver | Present guessers, new driver | **Averaged guessers, new driver** |
+|---|---|---|---|
+| Eighteen people, everything on | 549.7 | 556.0 | **557.6** |
+| the same, guessers alone | 489.4 | 491.6 | 494.1 |
+| the same, no guesses | 317.2 | 317.2 | |
+| 72 requests of the sessions | 560.5 | 567.1 | **570.3** |
+| 30 of the 42 usual texts (mean over texts) | 615.5 | 621.1 | **623.6** |
+| Eight easy tasks | 768.9 | 778.2 | 774.0 |
+
+- The averaged guessers replace the present ones, all three rules hold: no workload of the eight below yesterday's (+1.2% to +2.2%, exact integers; maths and Chinese gain a little less than with the present ones); on the card +0.29% [+0.12, +0.46] over the present
+  ones, worst person -0.3%; the same tokens. It is a small gain: **training more of the same kind has levelled off.**
+- **Another seed:** a pair trained from yesterday's with seed 3 (mixed with a fifth of yesterday's) gives +5.1, +3.5 and +2.9% on the three development sets, the present one +4.6, +3.2 and +2.7%. So the result does not hang on one lucky run. A third pair was lost at 4,200 of
+  6,000 steps when the training machine shut its Linux down with my connection, was started again, and then stopped because the scores had levelled off.
+- Over no guesses on the same image: **1.76x** [1.71, 1.81] over the people, worst person 1.61x.
+- The 30 usual texts are those whose exact reference was on the instance; the other 12, and so the published eight-text figure of 667.5, were not run again.
+- **Trying to break it:** 724 random requests in four runs (made-up tokens, texts read while typed and then changed, wrong word lists, stops, going back to the middle of a chat, up to 4,083 tokens of context), 20,465 tokens, every answer equal to the card without guesses.

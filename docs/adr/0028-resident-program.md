@@ -1,6 +1,6 @@
 # ADR-0028: A program that stays on the card
 
-Status: passes in simulation of the card image's design (interface 7, no RTL change); not yet run on the card.
+Status: accepted; run on the card on 2026-12-29 (interface 7, no RTL change), see E19 to E22 of the [log](../v2/workload-guessers/LOG.md).
 
 A compiled program held one prompt. Every request therefore compiled for about a minute and loaded 1.2 GB in 2.6 s, although only the
 prompt's tokens and the positions differ. That made a live chat impossible.
@@ -33,7 +33,8 @@ After an error the driver refuses further requests until the program is loaded a
 - One conversation at a time is kept. Another one overwrites it.
 - 4,096 places (score memory). A step may run up to two positions past the answer, so a prompt and its answer have 4,094.
 - No counter snapshots; the times of the SYNCs remain.
-- The word list still changes between requests only.
+- The word list changes between requests, or while a prompt is read; never while an answer is written.
+- A message may be read while it is typed (`Resident.read`). What is typed otherwise later costs only the time.
 
 ## Checks
 

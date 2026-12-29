@@ -1,0 +1,14 @@
+== wait, driver before
+85 steps, wait 22062 cycles, 2.73 % max 32319
+median wait 20742 commands a step 873
+{'_store': (68716, 5.0), '_extend': (955, 77.0)}
+== usual, present
+PASS: 90 requests, 14454 tokens, one load of 4.2 s; 621.2 tokens/s; first token 50 ms (median), 219 at most; list 3.5 ms
+== usual, average
+PASS: 90 requests, 14454 tokens, one load of 4.3 s; 623.7 tokens/s; first token 50 ms (median), 219 at most; list 3.5 ms
+== break
+PASS avg.run seed 1 {'requests': 235, 'tokens': 6588, 'reads': 190, 'thrown': 0, 'kept': 27226, 'stops': 70, 'longest': 470}
+== break
+PASS avg.run seed 2 {'requests': 232, 'tokens': 6756, 'reads': 183, 'thrown': 0, 'kept': 28030, 'stops': 73, 'longest': 483}
+== break
+PASS new-plain.run seed 3 {'requests': 222, 'tokens': 6269, 'reads': 177, 'thrown': 0, 'kept': 30787, 'stops': 71, 'longest': 609}

@@ -1,0 +1,39 @@
+== wait, driver before
+  File "/home/ubuntu/ram/gap.py", line 23, in extend
+    old(self, p, *a, **k)
+  File "/home/ubuntu/ram/code5/compiler/f2_card.py", line 209, in _extend
+    self._publish(most=most, idle=True)
+TypeError: publish() got an unexpected keyword argument 'idle'
+== wait, driver now
+81 steps, wait 13485 cycles, 1.65 % max 23108
+90 steps, wait 11722 cycles, 1.5 % max 21366
+85 steps, wait 13342 cycles, 1.67 % max 21828
+median wait 11220 commands a step 873
+{'_store': (67650, 5.1), '_extend': (955, 88.0)}
+== parts
+poll that sees it              486 median    3.6 mean    3.7 us
+to plan (outcome, add)         480 median   12.0 mean   12.4 us
+plan                           480 median    4.8 mean    9.3 us
+copies stored, step made       485 median    3.9 mean   59.4 us
+total                          485 median   44.1 mean   66.7 us
+== people, present
+full         234 turns, 31873 tokens, 1.971 a step, 556.0 tokens/s
+network      234 turns, 31849 tokens, 1.741 a step, 491.6 tokens/s
+plain        234 turns, 31955 tokens, 1.000 a step, 317.2 tokens/s
+ceiling      234 turns, 31928 tokens, 2.983 a step, 840.2 tokens/s
+ALL ARMS AGREE, not yet checked against the reference
+== people, average
+full         234 turns, 31876 tokens, 1.977 a step, 557.6 tokens/s
+network      234 turns, 31850 tokens, 1.750 a step, 494.1 tokens/s
+ALL ARMS AGREE, not yet checked against the reference
+== requests, present
+PASS: 72 requests, 9796 tokens, one load of 4.3 s; 567.1 tokens/s; first token 122 ms (median), 713 at most; list 4.4 ms
+== requests, average
+PASS: 72 requests, 9800 tokens, one load of 4.3 s; 570.3 tokens/s; first token 122 ms (median), 713 at most; list 4.7 ms
+== easy tasks, average
+full         8 turns, 1089 tokens, 2.447 a step, 774.0 tokens/s
+plain        8 turns, 1091 tokens, 1.000 a step, 359.3 tokens/s
+ALL ARMS AGREE, not yet checked against the reference
+== easy tasks, present
+full         8 turns, 1090 tokens, 2.460 a step, 778.2 tokens/s
+ALL ARMS AGREE, not yet checked against the reference
