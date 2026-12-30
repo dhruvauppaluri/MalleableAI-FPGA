@@ -1,0 +1,142 @@
+[
+ {
+  "setting": "cache-3",
+  "options": "--spec-type ngram-cache --spec-draft-n-max 3",
+  "tokens_per_second": 309.6,
+  "drafted": 7305,
+  "accepted": 1247
+ },
+ {
+  "setting": "default",
+  "options": "--spec-default",
+  "tokens_per_second": 461.2,
+  "drafted": 225,
+  "accepted": 119
+ },
+ {
+  "setting": "k4v-3-4",
+  "options": "--spec-type ngram-map-k4v --spec-ngram-map-k4v-size-n 3 --spec-ngram-map-k4v-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 423.4,
+  "drafted": 1228,
+  "accepted": 582
+ },
+ {
+  "setting": "mapk-2-2",
+  "options": "--spec-type ngram-map-k --spec-ngram-map-k-size-n 2 --spec-ngram-map-k-size-m 2 --spec-draft-n-max 2",
+  "tokens_per_second": 385.6,
+  "drafted": 1414,
+  "accepted": 722
+ },
+ {
+  "setting": "mapk-3-4",
+  "options": "--spec-type ngram-map-k --spec-ngram-map-k-size-n 3 --spec-ngram-map-k-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 423.0,
+  "drafted": 1278,
+  "accepted": 592
+ },
+ {
+  "setting": "plain-gpu-sampling",
+  "options": "--backend-sampling",
+  "tokens_per_second": 492.5,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "plain",
+  "options": "",
+  "tokens_per_second": 481.2,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "simple-2-2",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 2 --spec-draft-n-max 2",
+  "tokens_per_second": 370.0,
+  "drafted": 2103,
+  "accepted": 973
+ },
+ {
+  "setting": "simple-2-4",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 362.8,
+  "drafted": 3529,
+  "accepted": 1157
+ },
+ {
+  "setting": "simple-2-8",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 8 --spec-draft-n-max 8",
+  "tokens_per_second": 336.7,
+  "drafted": 6086,
+  "accepted": 1252
+ },
+ {
+  "setting": "simple-3-2",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 3 --spec-ngram-simple-size-m 2 --spec-draft-n-max 2",
+  "tokens_per_second": 462.5,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "simple-3-4",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 3 --spec-ngram-simple-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 406.3,
+  "drafted": 1984,
+  "accepted": 844
+ },
+ {
+  "setting": "simple-3-8",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 3 --spec-ngram-simple-size-m 8 --spec-draft-n-max 8",
+  "tokens_per_second": 388.7,
+  "drafted": 3285,
+  "accepted": 971
+ },
+ {
+  "setting": "simple-4-2",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 4 --spec-ngram-simple-size-m 2 --spec-draft-n-max 2",
+  "tokens_per_second": 454.1,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "simple-4-4",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 4 --spec-ngram-simple-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 435.0,
+  "drafted": 1298,
+  "accepted": 654
+ },
+ {
+  "setting": "simple-4-8",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 4 --spec-ngram-simple-size-m 8 --spec-draft-n-max 8",
+  "tokens_per_second": 428.2,
+  "drafted": 2126,
+  "accepted": 769
+ },
+ {
+  "setting": "simple-6-2",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 6 --spec-ngram-simple-size-m 2 --spec-draft-n-max 2",
+  "tokens_per_second": 460.5,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "simple-6-4",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 6 --spec-ngram-simple-size-m 4 --spec-draft-n-max 4",
+  "tokens_per_second": 462.5,
+  "drafted": 0,
+  "accepted": 0
+ },
+ {
+  "setting": "simple-6-8",
+  "options": "--spec-type ngram-simple --spec-ngram-simple-size-n 6 --spec-ngram-simple-size-m 8 --spec-draft-n-max 8",
+  "tokens_per_second": 443.5,
+  "drafted": 1104,
+  "accepted": 471
+ },
+ {
+  "setting": "simple-default",
+  "options": "--spec-type ngram-simple",
+  "tokens_per_second": 458.2,
+  "drafted": 679,
+  "accepted": 176
+ }
+]

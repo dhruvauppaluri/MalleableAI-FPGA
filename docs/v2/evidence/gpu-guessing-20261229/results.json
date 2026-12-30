@@ -1,0 +1,54 @@
+{
+ "card": {
+  "full": 554.3,
+  "network": 490.3,
+  "plain": 327.1
+ },
+ "gpu": {
+  "plain": {
+   "tokens_per_second": 442.4,
+   "card_over_gpu": [
+    1.253,
+    1.214,
+    1.293
+   ],
+   "threads_card_faster": 59
+  },
+  "plain-gpu-sampling": {
+   "tokens_per_second": 467.9,
+   "card_over_gpu": [
+    1.185,
+    1.151,
+    1.221
+   ],
+   "threads_card_faster": 58
+  },
+  "simple-4-4": {
+   "tokens_per_second": 447.0,
+   "card_over_gpu": [
+    1.24,
+    1.201,
+    1.28
+   ],
+   "threads_card_faster": 55
+  },
+  "default": {
+   "tokens_per_second": 476.7,
+   "card_over_gpu": [
+    1.163,
+    1.125,
+    1.201
+   ],
+   "threads_card_faster": 51
+  },
+  "default-gpu-sampling": {
+   "tokens_per_second": 481.7,
+   "card_over_gpu": [
+    1.151,
+    1.114,
+    1.188
+   ],
+   "threads_card_faster": 52
+  }
+ }
+}
