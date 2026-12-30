@@ -37,9 +37,14 @@ def lib(tmp_path_factory):
 
 @pytest.mark.parametrize('seed', range(4))
 @pytest.mark.parametrize('two_stage', (False, True))
-def test_equals_the_decoder(lib, seed, two_stage):
+@pytest.mark.parametrize('two_images', (False, True))
+@pytest.mark.parametrize('byte_words', (True, False))
+def test_equals_the_decoder(lib, seed, two_stage, two_images, byte_words):
     random = np.random.default_rng(seed)
     spec, weights = small_model(seed, two_stage)
+    spec['weight_correction'] = two_images
+    if not byte_words:
+        spec['kv_shifts'] = None
     texts = [random.integers(0, spec['vocab'], size=n).tolist() for n in (9, 1, 14)]
     expected = []
     for text in texts:
@@ -72,4 +77,4 @@ def test_bounds(lib):
         with pytest.raises(ValueError):
             model.forward({0: wrong})
     with pytest.raises(ValueError):
-        BatchedReference(dict(spec, weight_correction=True), weights, lib)
+        BatchedReference(dict(spec, residual_projection=False), weights, lib)

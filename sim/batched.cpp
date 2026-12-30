@@ -188,6 +188,43 @@ extern "C" int attend_rows(const int32_t* query, i64 rows, i64 heads, i64 kv_hea
     return bad;
 }
 
+// The same with a cache of Q16 words (ScaledIntegerDecoder.attention).
+extern "C" int attend_wide(const int32_t* query, i64 rows, i64 heads, i64 kv_heads, i64 hd, const i64* sequences,
+                           const i64* positions, i64 room, const int32_t* keys, const int32_t* values,
+                           const i64* exponential, i64 scale, int32_t* out) {
+    std::atomic<int> bad{0};
+    each(rows * heads, [&, query](i64 item) {
+        i64 n = item / heads, h = item % heads, kv = h * kv_heads / heads, count = positions[n] + 1;
+        const int32_t* q = query + item * hd;
+        const int32_t *k = keys + (sequences[n] * kv_heads + kv) * room * hd;
+        const int32_t *v = values + (sequences[n] * kv_heads + kv) * room * hd;
+        std::vector<i64> scores(count);
+        i64 peak = INT64_MIN;
+        for (i64 p = 0; p < count; ++p) {
+            i128 sum = 0;
+            for (i64 j = 0; j < hd; ++j) sum += static_cast<i64>(q[j]) * k[p * hd + j];
+            i128 near = ((sum < 0 ? -sum : sum) + (1 << 15)) >> 16;
+            i128 scaled = (near * scale + (1 << 29)) >> 30;
+            scores[p] = static_cast<i64>(sum < 0 ? -scaled : scaled);
+            peak = std::max(peak, scores[p]);
+        }
+        std::vector<i128> sums(hd, 0);
+        i64 total = 0;
+        for (i64 p = 0; p < count; ++p) {
+            i64 weight = exponential[std::min<i64>(4096, nearest(peak - scores[p], 256))];
+            total += weight;
+            for (i64 j = 0; j < hd; ++j) sums[j] += weight * static_cast<i64>(v[p * hd + j]);
+        }
+        for (i64 j = 0; j < hd; ++j) {
+            i128 size = ((sums[j] < 0 ? -sums[j] : sums[j]) + total / 2) / total;
+            i64 r = static_cast<i64>(sums[j] < 0 ? -size : size);
+            if (wide(r)) bad = 1;
+            out[item * hd + j] = static_cast<int32_t>(r);
+        }
+    });
+    return bad;
+}
+
 // The two-stage pick, the largest logit, and the log of the summed exponentials of logits / 2^16.
 extern "C" void pick_rows(const int32_t* logits, const float* quick, i64 rows, i64 vocab, i64 group, const i64* order,
                           i64* picked, i64* largest, double* total) {

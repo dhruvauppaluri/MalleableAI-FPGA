@@ -52,3 +52,17 @@ def test_forms_of_a_question_are_drawn_together():
     result = together([task, task], [a, a], [b, b])
     assert result['questions'] == 4 and result['difference'][0] == 0.5
     assert result['difference'][1:] == compare(dict(kind='choice', items=task['items']), a, b)['difference'][1:]
+
+
+def test_variants(tmp_path, capsys):
+    from types import SimpleNamespace
+    from tools.quality_bench import variants
+    task = tmp_path / 'task.json'
+    task.write_text(json.dumps(dict(kind='number', items=[dict(right=1), dict(right=2)])))
+    for name, texts in (('floating', ('1', '2')), ('card', ('1', '3')), ('wide', ('1', '2'))):
+        (tmp_path / f'{name}.jsonl').write_text(''.join(json.dumps(dict(item=i, text=t)) + '\n' for i, t in enumerate(texts)))
+    variants(SimpleNamespace(task=task, floating=tmp_path / 'floating.jsonl', output=tmp_path / 'out.json',
+                             forms=[tmp_path / 'card.jsonl', tmp_path / 'wide.jsonl']))
+    out = json.loads((tmp_path / 'out.json').read_text())
+    assert out['card']['right'] == 0.5 and out['card']['against_floating'][0] == -0.5
+    assert out['wide']['against_first_form'][0] == 0.5

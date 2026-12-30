@@ -2,7 +2,9 @@
 
     prepare   parquet or JSON lines as downloaded -> one JSON file a task (needs pyarrow for parquet)
     run       one task with one model, a file of results (goes on where it stopped)
+    follow    the answers of one model -> a task in which every model reads them and predicts each next token
     report    both models side by side, with 95% intervals over questions
+    variants  forms of the integer model side by side, each against the floating model and against the first form
 
 The integer model is sim/batched_reference.py: the arithmetic of the card, bit for bit. Local files only.
 Rules, fixed before any question was seen: docs/v2/evidence/quality-tasks/RULES.md.
@@ -59,8 +61,22 @@ def prepare(args):
     print(args.output.name, args.kind, len(items), 'items')
 
 
+def follow(args):
+    import transformers
+    tokenizer = transformers.AutoTokenizer.from_pretrained(args.checkpoint, local_files_only=True)
+    task = json.loads(args.task.read_text())
+    prompts = prompts_of(task, tokenizer)[0]
+    rows = sorted((json.loads(x) for x in args.answers.read_text().splitlines()), key=lambda r: r['item'])
+    data = dict(kind='follow', source=task['source'], sha256=task['sha256'],
+                items=[dict(tokens=prompts[r['item']] + r['tokens'], start=len(prompts[r['item']])) for r in rows])
+    args.output.write_text(json.dumps(data))
+    print(args.output.name, len(rows), 'answers,', sum(len(r['tokens']) for r in rows), 'tokens')
+
+
 def prompts_of(task, tokenizer):
     """Token lists, and for choices the tokens of the letters."""
+    if task['kind'] == 'follow':
+        return [item['tokens'] for item in task['items']], None
     if task['kind'] == 'text':
         ids = tokenizer(task['items'][0]['text']).input_ids
         return [ids[i:i + WINDOW + 1] for i in range(0, len(ids) - WINDOW, WINDOW)], None
@@ -84,8 +100,11 @@ class Integer:
         from sim.batched_reference import BatchedReference, library
         from sim.qwen_checkpoint import load_qwen
         spec, weights = load_qwen(args.checkpoint, 28, args.room)
-        spec.update(compact_tied=True, residual_projection=True, weight_correction=False, kv_shifts=np.load(SHIFTS),
-                    head_basis=np.load(args.head_basis))
+        # As on the card, unless a form asks for more: a cache of Q16 words, the second weight image, the full head.
+        spec.update(compact_tied=True, residual_projection=True, weight_correction='two-images' in args.form,
+                    kv_shifts=None if 'wide-cache' in args.form else np.load(SHIFTS))
+        if 'full-head' not in args.form:
+            spec['head_basis'] = np.load(args.head_basis)
         self.model = BatchedReference(spec, weights, library(args.library), device=args.device)
 
     def losses(self, prompts, targets):
@@ -172,6 +191,10 @@ def run(args):
             if task['kind'] == 'text':
                 rows = [dict(top=np.asarray(top).tolist(), loss=np.round(loss, 6).tolist())
                         for top, loss in model.losses([t[:-1] for t in texts], [t[1:] for t in texts])]
+            elif task['kind'] == 'follow':
+                rows = [dict(top=np.asarray(top)[task['items'][i]['start'] - 1:].tolist(),
+                             loss=np.round(loss[task['items'][i]['start'] - 1:], 6).tolist())
+                        for i, (top, loss) in zip(part, model.losses([t[:-1] for t in texts], [t[1:] for t in texts]))]
             elif task['kind'] == 'choice':
                 rows = [dict(loss=np.round(loss, 6).tolist()) for _, loss in model.losses(texts, letters)]
             else:
@@ -241,6 +264,35 @@ def report(args):
     print(json.dumps(result, indent=1))
 
 
+def variants(args):
+    task, result = json.loads(args.task.read_text()), {}
+    rows = {}
+    for path in (args.floating, *args.forms):
+        rows[path.name.removesuffix('.jsonl')] = {r['item']: r for r in map(json.loads, path.read_text().splitlines())}
+    names = list(rows)
+    items = sorted(set.intersection(*(set(r) for r in rows.values())))
+    base = None
+    for name in names:
+        if task['kind'] == 'follow':
+            loss = np.array([np.mean(rows[name][i]['loss']) - np.mean(rows[names[0]][i]['loss']) for i in items])
+            same = [np.equal(rows[name][i]['top'], rows[names[0]][i]['top']) for i in items]
+            values, extra = loss, dict(same_next_token=float(np.concatenate(same).mean()))
+        else:
+            values = np.array([number(rows[name][i]['text']) == task['items'][i]['right'] for i in items], float)
+            extra = dict(right=float(values.mean()))
+            if name == names[0]:
+                floating = values
+            values = values - floating
+        result[name] = dict(items=len(items), **extra, against_floating=interval(values))
+        if name != names[0]:
+            base = values if base is None else base
+            result[name]['against_first_form'] = interval(values - base)
+    if args.output:
+        args.output.write_text(json.dumps(result, indent=1) + '\n')
+    for name, x in result.items():
+        print(name, json.dumps(x))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
@@ -257,10 +309,23 @@ def main():
     a.add_argument('--head-basis', type=Path)
     a.add_argument('--library', type=Path, default=Path('build/batched.so'))
     a.add_argument('--device', default='cpu')
+    a.add_argument('--form', nargs='*', default=[], choices=('wide-cache', 'two-images', 'full-head'))
     a.add_argument('--room', type=int, default=2048)
     a.add_argument('--batch', type=int, default=16)
     a.add_argument('--limit', type=int)
     a.set_defaults(call=run)
+    a = commands.add_parser('follow')
+    a.add_argument('task', type=Path)
+    a.add_argument('answers', type=Path)
+    a.add_argument('output', type=Path)
+    a.add_argument('--checkpoint', type=Path, required=True)
+    a.set_defaults(call=follow)
+    a = commands.add_parser('variants')
+    a.add_argument('task', type=Path)
+    a.add_argument('floating', type=Path)
+    a.add_argument('forms', type=Path, nargs='+')
+    a.add_argument('--output', type=Path)
+    a.set_defaults(call=variants)
     a = commands.add_parser('report')
     a.add_argument('results', type=Path)
     a.add_argument('output', type=Path)
