@@ -37,7 +37,7 @@ def ask(path, body=None, timeout=120):
 
 
 def serve(command, log):
-    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     for _ in range(240):
         if process.poll() is not None:
             raise RuntimeError('the server ended at once: see the log')
@@ -61,6 +61,7 @@ def main():
     parser.add_argument('--setting', action='append', required=True, help='NAME:options of llama-server')
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--limit', type=int)
+    parser.add_argument('--device', default='CUDA0', help='the server stops if it is not there')
     args = parser.parse_args()
     with open(args.texts) as file:
         texts = json.load(file)
@@ -68,7 +69,7 @@ def main():
     result = dict(model=args.model, settings={}, runs=[])
     for setting in args.setting:
         name, options = setting.split(':', 1)
-        command = [args.server, '-m', args.model, '-ngl', '99', '-fa', 'on', '-c', '4096', '-np', '1', '--host',
+        command = [args.server, '-m', args.model, '--device', args.device, '-ngl', '99', '-fa', 'on', '-c', '4096', '-np', '1', '--host',
                    '127.0.0.1', '--port', str(PORT), *shlex.split(options)]
         result['settings'][name] = options
         with open(f'{args.output}.{name}.log', 'w') as log:
