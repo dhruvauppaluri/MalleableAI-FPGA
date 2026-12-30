@@ -1,5 +1,11 @@
 # V2 project state
 
+## 2026-12-30 · Corrected cache scales on the card, standard tests, and Qwen3-1.7B on the same chip image
+
+[E24](workload-guessers/LOG.md), [evidence](evidence/corrected-card-20261230/README.md). The byte cache's value scales had been in the wrong channel order; fixed, and everything measured again (delivered tokens). **60 real chats 554.3 tokens/s, 1.69x**, as before the fix.
+**Spec-Bench 519.5, 1.71x; GSM8K 652.2, 1.89x, and 60.0% right against the original's 61.6%** (56.5% before). Simulated users 545.3 (554.9 before). [ADR-0029](../adr/0029-split-feed-forward.md) runs **Qwen3-1.7B** without a new image: 124.8 tokens/s,
+133.8 with copied guesses; it has no guessers yet. Every answer token equals the exact reference.
+
 ## 2026-12-29 · 558 tokens/s for people it never saw: one program stays on the card and serves every request
 
 [ADR-0028](../adr/0028-resident-program.md): no compile and no 1.2 GB load per request, and a chat keeps its conversation in the cache. Same chip image. **On the card:** one load of 4 s for everything, later turns of a chat begin after

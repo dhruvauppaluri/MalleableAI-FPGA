@@ -1,4 +1,6 @@
-# V2 next steps · 2026-12-29
+# V2 next steps · 2026-12-30
+
+**Newest:** guessers for Qwen3-1.7B (its step takes 0.2% longer with a guess, so they would pay almost in full), and a GPU with trained drafters. Both open. Public prompt sets are done ([E24](workload-guessers/LOG.md)).
 
 **Now:** 667.5 tokens/s on the usual texts and 578.0 on new prompts, measured on the card ([state](PROJECT_STATE.md)). The guessers now follow the person
 ([card run](evidence/following-guessers-20261229/README.md)). A program stays loaded and serves chats

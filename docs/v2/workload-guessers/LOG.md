@@ -529,3 +529,60 @@ Rules: the manifest, "Chats written by people", committed before the run (ae4a01
 - A person's earlier chats: nothing we can measure, with short chats and only four a person.
 - **The counts include up to two tokens computed past the end of an answer**, as in all earlier entries. Without them: threads 554.3 against 327.1, people 560.0 against 357.5; the gains move by at most 0.4 points.
 - Runs of one turn differ by 0.03% in the median, 0.2% at most. 193 of 276 answers stop at the cap of 160 tokens.
+
+## E24. The corrected cache scales on the card, and what reviewers asked (2026-12-30)
+
+Rules: the manifest, last section. Evidence: `docs/v2/evidence/corrected-card-20261230/`. Tokens/s here are **delivered** tokens; E23's table counts up to two tokens past the end (its delivered rates are in its last lines).
+
+**1. The same 60 threads and 24 people.**
+
+| | 60 threads, old scales | corrected | over `plain` | 24 people, old | corrected |
+|---|---|---|---|---|---|
+| `plain` | 327.1 | 327.1 | | 357.5 | 357.6 |
+| `network` | 490.3 | 491.4 | 1.50x | 506.0 | 504.7 |
+| `copies` | 543.1 | 541.1 | 1.65x | 551.2 | 546.4 |
+| `list` | 549.8 | 548.8 | 1.68x | 554.9 | 551.3 |
+| **`full`** | **554.3** | **554.3** | **1.69x [1.64, 1.75]** | **560.0** | **555.5** (1.55x [1.49, 1.60]) |
+| `full-copies` | 506.9 | 510.7 | 1.56x | 515.2 | 516.0 |
+| `full-list` | 548.1 | 547.5 | 1.67x | 554.6 | 550.2 |
+| `stranger` | 548.2 | 547.5 | 1.67x | 554.4 | 549.8 |
+
+R1 to R5 hold again (adapting +12.8% [+9.8, +16.3]; words +1.2% [+0.9, +1.6] over the fixed list and over a stranger's; copies +8.5% [+6.1, +11.4]). R6 does not hold again: +0.10% [-0.05, +0.25]. English +6.4%, the others +17.2%.
+
+**2. All of GSM8K on the card.** 1,319 problems, 652.2 against 344.4 tokens/s: **1.89x** [1.89, 1.90], every problem faster (1.37x to 2.32x). The card's own answers score **60.0%**; the original 61.6% (-1.7 [-3.7, +0.5]), the old scales 56.5%
+(+3.5 [+1.1, +5.9]). The interval leaves room for a loss of up to 3.7 points, so this is "no clear loss" and not "equal".
+
+**3. Spec-Bench, all 480 questions, never seen before.**
+
+| | `plain` | `network` | `copies` | `full` | over `plain` | over `network` |
+|---|---|---|---|---|---|---|
+| Chat of two turns | 308.8 | 511.7 | 533.7 | 544.2 | 1.76x | +6.3% |
+| Translation | 362.9 | 498.2 | 512.6 | 529.6 | 1.46x | +6.3% |
+| Summaries | 244.0 | 324.7 | 357.6 | 371.6 | 1.52x | +14.5% |
+| Questions | 363.6 | 556.8 | 578.4 | 586.9 | 1.61x | +5.4% |
+| Mathematics | 347.0 | 633.6 | 640.1 | 659.2 | 1.90x | +4.0% |
+| Retrieval | 249.6 | 368.2 | 403.4 | 416.0 | 1.67x | +13.0% |
+| **All** | 304.3 | 480.3 | 506.2 | **519.5** | **1.71x** [1.68, 1.73] | +8.1% [+7.1, +9.2] |
+
+Every question is faster. Adapting gives less than in the real chats, most where the prompt holds the answer (summaries, retrieval).
+
+**4. In software, corrected scales:** ARC 38.9% against 37.7%; Global-MMLU-Lite 38.1% against 36.8%; WikiText-2 perplexity 23.11 against 22.88 (old scales 23.42), the same next token at 94.0% of places (92.6%).
+
+**5. Qwen3-1.7B on the same chip image** (ADR-0029, its feed-forward block in two halves). Ten texts, 1,600 tokens: 124.8 tokens/s without guesses, 133.8 with copied ones (1.07x [1.04, 1.10]). All 203.7 million checked words of the runs right, on the first attempt.
+A step that also carries a guess takes 8.03 ms against 8.01. So guesses are almost free for the larger model, and what it lacks is guessers. The integer model picks the original's token at 98.2% of 1,610 places.
+
+**6. Simulated users, day, easy tasks again:** users **545.3** tokens/s (was 554.9), 1.74x [1.69, 1.78] over 314.0, +11.3% over the guessers alone; the 72 requests of the day 575.6 (1.79x); the eight easy tasks 765.5 (2.15x).
+The corrected model writes other texts, and these are a little harder to guess. First token 61 ms (first turns) and 38 ms (later ones), as before.
+
+**7. Core power:** 21.9 W idle, 30.8 W without guesses, 32.5 W with everything on, on the first 300 problems of GSM8K. Per token 89 against 50 mJ, 44% less. This is the FPGA's core supply alone: no HBM, no board, no host.
+
+**8. Speed against context,** six texts at each length, tokens/s:
+
+| Tokens of prompt | 128 | 256 | 512 | 1,024 | 1,536 | 2,048 | 3,072 | 3,900 |
+|---|---|---|---|---|---|---|---|---|
+| `full` | 610 | 576 | 494 | 394 | 317 | 292 | 210 | 182 |
+| `plain` | 348 | 320 | 279 | 222 | 184 | 157 | 122 | 103 |
+
+The gain stays between 1.72x and 1.86x at every length; both arms slow down because each step reads the whole past.
+
+**Mistakes of this session:** the first power run was given the wrong file of texts and stopped before measuring; repeated with nothing else changed. The first trial with Qwen3-1.7B did not compile (6,144 columns, the image takes 4,096), which led to ADR-0029.

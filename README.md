@@ -5,7 +5,7 @@ compiler that turns a Llama-style decoder into a stream of hardware commands, an
 guesses its own next word and adapts its guesses to the person using it. It runs on a real card, an AWS EC2 F2 instance (AMD Virtex
 UltraScale+ VU47P with HBM), at 250 MHz.
 
-**Qwen3-0.6B writes 557 tokens/s on the card over 60 real conversations, and 674 tokens/s on familiar texts, for one user at
+**Qwen3-0.6B writes 554 tokens/s on the card over 60 real conversations, and 674 tokens/s on familiar texts, for one user at
 a time. Every token equals plain greedy decoding.**
 
 [See the chip work, step by step](https://dhruvauppaluri.github.io/project-malleable-fpga-ai.html) on the project page, or
@@ -22,15 +22,32 @@ after everything was fixed. 25 are in English, the others in eight more language
 
 | | Tokens/s | Gain |
 | --- | ---: | ---: |
-| No guessing | 329.5 | |
-| The guessers on the chip alone | 492.1 | 1.49× |
-| **Guessers that adapt to the conversation** | **557.3** | **1.69×** |
+| No guessing | 327.1 | |
+| The guessers on the chip alone | 491.4 | 1.50× |
+| **Guessers that adapt to the conversation** | **554.3** | **1.69×** |
 
-- **Every conversation gains**, from 1.28× to 2.31×.
-- **Adapting gives 13%** over the guessers alone: 6% in English and 19% in other languages, where the guessers alone are weaker.
-  Five of the 60 ran up to 1.8% slower with it.
-- **Checked.** All 38,127 answer tokens, with 96 more chats by 24 people, equal the exact reference
+- **Every conversation gains**, from 1.24× to 2.34×.
+- **Adapting gives 13%** over the guessers alone: 6% in English and 17% in other languages, where the guessers alone are weaker.
+  One of the 60 ran 1.8% slower with it.
+- **Checked.** All 37,748 answer tokens, with 96 more chats by 24 people, equal the exact reference
   ([rules](docs/v2/workload-guessers/MANIFEST.md), [results](docs/v2/workload-guessers/LOG.md)).
+
+### Standard tests, answered by the card itself
+
+| | No guessing | Everything on | Gain |
+| --- | ---: | ---: | ---: |
+| [Spec-Bench](https://github.com/hemingkx/Spec-Bench), 480 questions of six kinds | 304.3 | **519.5** | **1.71×** |
+| GSM8K, 1,319 school maths problems | 344.4 | **652.2** | **1.89×** |
+
+- **Every question of both got faster.** Spec-Bench goes from 1.46× (translation) to 1.90× (maths).
+- **The chip's whole numbers cost little.** The card solves 60.0% of GSM8K, the original model 61.6%. The gap could be chance: the
+  95% interval is −3.7 to +0.5 points. Two tests with given choices show no loss.
+- **A bigger model runs on the same chip image.** Qwen3-1.7B writes 124.8 tokens/s without guessing. It has no trained guessers
+  yet; copied guesses alone give 133.8.
+- **Less energy per token.** The FPGA's core draws 32.5 W with everything on and 30.8 W without guessing, so each token takes 44% less.
+  Memory, board and host are not included.
+
+Rules and results: [manifest](docs/v2/workload-guessers/MANIFEST.md), [evidence](docs/v2/evidence/corrected-card-20261230/README.md).
 
 ### Longer chats with simulated people
 
@@ -38,15 +55,15 @@ Eighteen simulated people, written after everything was fixed and used for no tr
 
 | | Tokens/s | Gain |
 | --- | ---: | ---: |
-| No guessing | 317.2 | |
-| The guessers on the chip alone | 494.1 | 1.56× |
-| **Guessers that adapt to the person** | **557.6** | **1.76×** |
-| Every guess right (the limit of this chip, not a real speed) | 840.2 | 2.65× |
+| No guessing | 314.0 | |
+| The guessers on the chip alone | 490.1 | 1.56× |
+| **Guessers that adapt to the person** | **545.3** | **1.74×** |
+| Every guess right (the limit of this chip, not a real speed; measured just before the last fix) | about 835 | 2.65× |
 
-- **Everyone gains.** The person who gains least still gets 1.61×.
+- **Everyone gains.** The person who gains least still gets 1.54×.
 - **Quick answers.** The first token of a later turn comes after 38 ms. If the message is read while it is typed, it comes
   after 5 ms (typing was played back from a script).
-- **Checked.** All 31,955 answer tokens equal the exact reference. Another 724 random requests, made to break it, did not
+- **Checked.** All 32,120 answer tokens equal the exact reference. Another 724 random requests, made to break it, did not
   ([full results](docs/v2/evidence/resident-20261229/README.md)).
 
 ### Single texts

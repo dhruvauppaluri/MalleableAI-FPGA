@@ -1,0 +1,271 @@
+{
+ "tokens_per_second": {
+  "plain": 124.7785699384457,
+  "copies": 133.7757759771324
+ },
+ "step_ms": {
+  "plain": 8.0141966725,
+  "copies": 8.03244584284755
+ },
+ "copies_over_plain": [
+  1.07210537869704,
+  1.044722474015649,
+  1.1016532730148
+ ],
+ "checked_words": 203698974,
+ "fidelity": [
+  "chat.npz 161 0.957",
+  "debate.npz 161 0.994",
+  "german.npz 161 0.981",
+  "letter.npz 161 0.988",
+  "maths.npz 161 1.000",
+  "puzzle.npz 161 0.969",
+  "rust.npz 161 0.981",
+  "sql.npz 161 0.988",
+  "timetable.npz 161 0.981",
+  "translate.npz 161 0.981",
+  "all 1610 same 0.9820"
+ ],
+ "texts": {
+  "maths": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     321155237,
+     321161763,
+     321160926
+    ],
+    "first_token_ms": 270.341296,
+    "checked_words": 11010732
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 138,
+    "decode_cycles": [
+     278184807,
+     278188199,
+     278190294
+    ],
+    "first_token_ms": 270.34862,
+    "checked_words": 11010732
+   }
+  },
+  "translate": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     321658026,
+     321663130,
+     321658226
+    ],
+    "first_token_ms": 302.281944,
+    "checked_words": 11010753
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     321746556,
+     321748323,
+     321747414
+    ],
+    "first_token_ms": 302.284612,
+    "checked_words": 11010753
+   }
+  },
+  "letter": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     319582123,
+     319583477,
+     319583342
+    ],
+    "first_token_ms": 174.858468,
+    "checked_words": 9634401
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 147,
+    "decode_cycles": [
+     294379744,
+     294376489,
+     294378064
+    ],
+    "first_token_ms": 174.85826,
+    "checked_words": 9634401
+   }
+  },
+  "sql": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     321109015,
+     321114518,
+     321109103
+    ],
+    "first_token_ms": 270.274096,
+    "checked_words": 11010729
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 152,
+    "decode_cycles": [
+     305859840,
+     305858236,
+     305863086
+    ],
+    "first_token_ms": 270.270724,
+    "checked_words": 11010729
+   }
+  },
+  "chat": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     321444094,
+     321436805,
+     321444345
+    ],
+    "first_token_ms": 286.352792,
+    "checked_words": 11010744
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 153,
+    "decode_cycles": [
+     307715334,
+     307721316,
+     307715178
+    ],
+    "first_token_ms": 286.353112,
+    "checked_words": 11010744
+   }
+  },
+  "puzzle": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     320688135,
+     320686731,
+     320688767
+    ],
+    "first_token_ms": 238.838632,
+    "checked_words": 9634449
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 144,
+    "decode_cycles": [
+     289658194,
+     289657334,
+     289660701
+    ],
+    "first_token_ms": 238.849964,
+    "checked_words": 9634449
+   }
+  },
+  "rust": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     319585183,
+     319584967,
+     319582672
+    ],
+    "first_token_ms": 174.86346,
+    "checked_words": 9634401
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 144,
+    "decode_cycles": [
+     288415557,
+     288415074,
+     288412797
+    ],
+    "first_token_ms": 174.859152,
+    "checked_words": 9634401
+   }
+  },
+  "german": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     320474422,
+     320470371,
+     320474733
+    ],
+    "first_token_ms": 222.92422,
+    "checked_words": 9634440
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 156,
+    "decode_cycles": [
+     313014997,
+     313012324,
+     313016512
+    ],
+    "first_token_ms": 222.9281,
+    "checked_words": 9634440
+   }
+  },
+  "debate": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     319503296,
+     319503130,
+     319503343
+    ],
+    "first_token_ms": 166.974084,
+    "checked_words": 9634398
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 153,
+    "decode_cycles": [
+     306159151,
+     306155744,
+     306159320
+    ],
+    "first_token_ms": 166.967128,
+    "checked_words": 9634398
+   }
+  },
+  "timetable": {
+   "plain": {
+    "tokens": 160,
+    "steps": 160,
+    "decode_cycles": [
+     320472158,
+     320476180,
+     320471689
+    ],
+    "first_token_ms": 222.923736,
+    "checked_words": 9634440
+   },
+   "copies": {
+    "tokens": 160,
+    "steps": 142,
+    "decode_cycles": [
+     284941698,
+     284943649,
+     284939592
+    ],
+    "first_token_ms": 222.92158,
+    "checked_words": 9634440
+   }
+  }
+ }
+}
