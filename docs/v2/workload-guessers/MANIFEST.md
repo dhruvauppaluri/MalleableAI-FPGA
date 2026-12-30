@@ -260,3 +260,18 @@ Only the shifts change: same chip image, guessers, table of steps, driver. Nothi
    at the end, arms `full` and `plain`, up to 160 tokens, one run. Until now this was measured on one text with an older driver.
 
 Whatever comes out is reported.
+
+## Guessers for Qwen3-1.7B
+
+**2026-12-30, before any training.** The open question of the last card session: does the whole system, and not only the engine, carry over to a larger model on the same chip image?
+
+- **Texts:** 3 million tokens that Qwen3-1.7B writes itself (`own_texts.py`, seeds 17 and 18), with the filter that removes texts close to earlier data and to the prompts of `tools/f2/prompts`.
+  The disk limits the amount: the states take 8 KB a token. The small model's guessers saw about 10 million, so somewhat weaker guesses are expected.
+- **Guessers:** the same two networks at the model's width of 2,048, state after layer 21 as before. The first for 25 minutes, then the second for 25 minutes on the finished first. One seed. No search over
+  settings: if a run fails by a defect it is repeated and noted in the log.
+- **Development:** the part of the written texts that is held out by text. Reported: right first guesses, right second guesses, tokens a step.
+- **Goes to the card if** software gives at least 1.3 tokens a step more than plain decoding's one, that is 1.3 in all, with integers and the chat-following word list and copies on.
+- **On the card** (needs the instance, so the owner's yes): the 60 threads of oasst1 with `plain`, `network`, `copies` and `full`, at most 160 tokens an answer, three runs. Used before with the small model and they
+  choose nothing here. Holds if every token equals the exact reference of Qwen3-1.7B, and `full` over `plain` has an interval above 1.3 times.
+
+Whatever comes out is reported.
