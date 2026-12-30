@@ -20,6 +20,7 @@ import torch
 from safetensors import safe_open
 from torch import nn
 
+from optimizer.serving.guesser_export import file_with
 from optimizer.serving.stream_train import WIDTH, Guesser, Texts
 
 STATES = 256
@@ -102,7 +103,7 @@ def main():
     parser.add_argument('--pause', type=float, default=0, help='seconds of rest after a step, for a computer in use')
     args = parser.parse_args()
     texts = [Texts(stem) for stem in args.data]
-    with safe_open(next(Path(args.checkpoint).glob('*.safetensors')), 'pt') as file:
+    with safe_open(file_with(args.checkpoint), 'pt') as file:
         embedding = file.get_tensor('model.embed_tokens.weight').float()
     deviation = float(embedding.std())
     embedding = (embedding / deviation).to(DEVICE)

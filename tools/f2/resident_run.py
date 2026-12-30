@@ -35,7 +35,8 @@ def prepare(args):
     from tools.f2.text_run import workload
     args.plain_weights = True
     spec, weights = workload(args, args.capacity)
-    spec['head_basis'] = np.load(args.head_basis)
+    if args.head_basis:
+        spec['head_basis'] = np.load(args.head_basis)
     guesser = load(args.guesser, round(spec.get('rms_norm_eps', 1e-6) * (1 << 32)))
     built = compile_scaled_decoder(spec, weights, (0,), args.capacity - 1, FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv'),
                                    stream_bytes=1024, seq_engine=True, capture_logits=False, pass_inputs=6, sides=3, batched=True,
@@ -231,7 +232,7 @@ def main():
     first.add_argument('program', type=Path)
     first.add_argument('--checkpoint', type=Path, required=True)
     first.add_argument('--shifts', type=Path, required=True)
-    first.add_argument('--head-basis', type=Path, required=True)
+    first.add_argument('--head-basis', type=Path, help='two-stage head (ADR-0024), for a model of width 1,024')
     first.add_argument('--capacity', type=int, default=4096)
     second = commands.add_parser('answers')
     second.add_argument('day', type=Path)

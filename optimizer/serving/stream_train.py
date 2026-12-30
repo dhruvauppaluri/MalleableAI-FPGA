@@ -10,6 +10,7 @@ the report gives the share of right guesses on them by kind of text. ``--blocks`
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -20,8 +21,9 @@ from safetensors import safe_open
 from torch import nn
 
 from optimizer.serving.draft_train import is_validation
+from optimizer.serving.guesser_export import file_with
 
-WIDTH = 1024
+WIDTH = int(os.environ.get('GUESSER_WIDTH', 1024))          # the model's own: 1,024 for Qwen3-0.6B, 2,048 for Qwen3-1.7B
 
 
 class Guesser(nn.Module):
@@ -79,7 +81,7 @@ def main():
     parser.add_argument('--start', type=Path, help='report on this model, and train on from it unless --seconds is 0')
     args = parser.parse_args()
     texts = [Texts(stem) for stem in args.data]
-    with safe_open(next(Path(args.checkpoint).glob('*.safetensors')), 'pt') as file:
+    with safe_open(file_with(args.checkpoint), 'pt') as file:
         embedding = file.get_tensor('model.embed_tokens.weight').float()
     deviation = float(embedding.std())
     embedding = (embedding / deviation).cuda()

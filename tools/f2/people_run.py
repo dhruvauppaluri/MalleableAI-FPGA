@@ -26,7 +26,8 @@ TAIL = [151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271]              
 ARMS = {                                           # copies, list, table
     'plain': None, 'network': (False, None, False), 'copies': (True, None, False), 'list': (True, 'own', False), 'full': (True, 'own', True),
     'full-list': (True, None, True), 'full-copies': (False, 'own', True), 'prompt': (True, 'prompt', True), 'stranger': (True, 'stranger', True),
-    'typed': (True, 'own', True), 'ceiling': (True, None, False)}
+    'typed': (True, 'own', True), 'ceiling': (True, None, False), 'only-copies': (True, None, False)}
+FILLER = 151935                                    # the last row of the vocabulary, which the tokenizer never uses
 
 
 class Known:
@@ -86,7 +87,7 @@ def recent_after(recent, text, prompt, most):
 
 
 def run(args):
-    from compiler.copied_guess import CopiedGuess
+    from compiler.copied_guess import CopiedGuess, OnlyCopies
     from compiler.f2_card import CLOCK_HZ
     from compiler.guesser_list import follow
     from tools.f2.resident_run import RECENT, STOP, Session
@@ -125,7 +126,7 @@ def run(args):
                         at, began = time.time(), time.perf_counter()
                         chosen = follow(deployed, wanted)
                     asked = time.perf_counter()
-                    got = resident.ask(prompt, args.tokens, copied=Known(prompt, known) if arm == 'ceiling' else (lambda: CopiedGuess(prompt)) if copies else None, rule=session.rule if table else None,
+                    got = resident.ask(prompt, args.tokens, copied=Known(prompt, known) if arm == 'ceiling' else (lambda: OnlyCopies(prompt, FILLER)) if arm == 'only-copies' else (lambda: CopiedGuess(prompt)) if copies else None, rule=session.rule if table else None,
                                        words=chosen if session.resident.rows else None, stop=STOP)
                     text = got.text[:args.tokens + 1]
                     ends = [i for i, token in enumerate(text) if token in STOP]

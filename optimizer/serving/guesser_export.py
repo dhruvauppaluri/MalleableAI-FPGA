@@ -10,6 +10,7 @@ inner layer needs references made with the same --middle. `--second` adds the ne
 the token after the guess (ADR-0027); `check` then also gives the steps of three lanes.
 """
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +21,15 @@ from compiler.guesser import GuesserReference
 NAMES = dict(hidden='hidden', token='token', gate='gate', up='up', down='down')
 
 
+def file_with(checkpoint, name='model.embed_tokens.weight'):
+    """The file of a checkpoint, in one or several parts, that holds the tensor."""
+    index = Path(checkpoint) / 'model.safetensors.index.json'
+    return Path(checkpoint) / json.loads(index.read_text())['weight_map'][name] if index.exists() else next(Path(checkpoint).glob('*.safetensors'))
+
+
 def embedding_of(checkpoint):
     from safetensors import safe_open
-    with safe_open(next(Path(checkpoint).glob('*.safetensors')), 'pt') as file:
+    with safe_open(file_with(checkpoint), 'pt') as file:
         return file.get_tensor('model.embed_tokens.weight').double().numpy()
 
 

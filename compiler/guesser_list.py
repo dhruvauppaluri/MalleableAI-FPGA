@@ -11,7 +11,7 @@ import numpy as np
 
 from .scaled_integer import scaled_rows
 
-BEAT, GROUP, BLOCK = 1024, 256, 128 * 1024         # wide streams (ADR-0018): 256 scales, then their 256 rows, a beat each
+BEAT, GROUP, BLOCK = 1024, 256, 128 * 1024         # wide streams (ADR-0018): 256 scales, then their 256 rows, in whole beats
 ORDER = [4 * (c % 8) + c // 8 for c in range(32)]
 
 
@@ -84,16 +84,19 @@ def patch(program, words, rows):
     new, writes = np.array(words)[changed], []
     group, row = changed // GROUP, changed % GROUP
     for base, (part, scales) in zip(live.lists, rows(new)):
-        start = base + group * (GROUP + 1) * BEAT
-        places = np.concatenate((start + (1 + row) * BEAT, start))             # the beats touched: rows, then scales
+        deep = -(-part.shape[1] // BEAT)                                       # beats of a row
+        start = base + group * (GROUP * deep + 1) * BEAT
+        places = np.concatenate(((start + (1 + row * deep) * BEAT)[:, None] + np.arange(deep) * BEAT, start[:, None]), axis=None)   # the beats touched: rows, then scales
+        padded = np.zeros((len(part), deep * BEAT), dtype=np.uint8)
+        padded[:, :part.shape[1]] = part.view(np.uint8)
         blocks = np.unique(places // BLOCK)
         stored = np.stack([np.frombuffer(memory[b * BLOCK:(b + 1) * BLOCK], dtype=np.uint8) for b in blocks]).reshape(len(blocks), 32, BLOCK // BEAT, 32)
         whole = np.empty_like(stored)
         whole[:, ORDER] = stored
         whole = whole.transpose(0, 2, 1, 3).reshape(-1, BEAT).copy()            # beats in logical order
         beat = np.searchsorted(blocks, places // BLOCK) * (BLOCK // BEAT) + places % BLOCK // BEAT
-        whole[beat[:len(changed)], :part.shape[1]] = part.view(np.uint8)
-        whole.view('<u4')[beat[len(changed):], row] = scales.astype('<u4')
+        whole[beat[:-len(changed)]] = padded.reshape(-1, BEAT)
+        whole.view('<u4')[beat[-len(changed):], row] = scales.astype('<u4')
         whole = whole.reshape(len(blocks), BLOCK // BEAT, 32, 32).transpose(0, 2, 1, 3)[:, ORDER]
         writes.append((blocks, whole))
     if len(np.intersect1d(writes[0][0], writes[1][0])):                         # other matrices of the guesser lie between them

@@ -75,6 +75,19 @@ class CopiedGuess:
         return self.copies > self.network
 
 
+class OnlyCopies(CopiedGuess):
+    """Copied guesses without a network, for comparison: where nothing can be copied the lanes carry `filler`, a token that no text has."""
+    better = True
+
+    def __init__(self, text, filler):
+        super().__init__(text)
+        self.filler = filler
+
+    def find(self, *then):
+        found = None if then and then[-1] == self.filler else super().find(*then)
+        return self.filler if found is None else found
+
+
 class CopyMemory:
     """Suffix to next token for one user and one model, at most `limit` suffixes; the newer half is kept when full."""
     def __init__(self, limit=1_000_000):

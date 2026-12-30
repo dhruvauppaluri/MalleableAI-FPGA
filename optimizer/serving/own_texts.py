@@ -80,7 +80,7 @@ class Engine:
         from safetensors.torch import load_file
         c = json.load(open(checkpoint + '/config.json'))
         self.layers, self.heads, self.kv, self.size, self.eps = c['num_hidden_layers'], c['num_attention_heads'], c['num_key_value_heads'], c['head_dim'], c['rms_norm_eps']
-        self.w = {name: value.to('cuda', torch.float16) for name, value in load_file(checkpoint + '/model.safetensors').items()}
+        self.w = {name: value.to('cuda', torch.float16) for file in sorted(Path(checkpoint).glob('*.safetensors')) for name, value in load_file(file).items()}
         self.slots, self.room, self.middle = slots, room, middle
         angle = torch.arange(room)[:, None] / c['rope_theta'] ** (torch.arange(0, self.size, 2) / self.size)
         self.cos, self.sin = (f(torch.cat([angle, angle], -1)).to('cuda', torch.float16) for f in (torch.cos, torch.sin))

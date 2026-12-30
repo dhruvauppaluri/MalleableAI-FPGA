@@ -15,17 +15,19 @@ import numpy as np
 
 def main():
     from sim.batched_reference import BatchedReference, library
-    from sim.qwen_checkpoint import load_qwen
+    from tools.f2.text_run import workload
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('texts', type=Path, nargs='+')
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--shifts', type=Path, required=True)
-    parser.add_argument('--head-basis', type=Path, required=True)
+    parser.add_argument('--head-basis', type=Path, help='of a program with a two-stage head')
     parser.add_argument('--library', type=Path, required=True)
     parser.add_argument('--positions', type=int, default=6000, help='positions read at a time')
     args = parser.parse_args()
-    spec, weights = load_qwen(args.checkpoint, 28, 4096)
-    spec.update(compact_tied=True, residual_projection=True, weight_correction=False, kv_shifts=np.load(args.shifts), head_basis=np.load(args.head_basis))
+    args.plain_weights = True
+    spec, weights = workload(args, 4096)
+    if args.head_basis:
+        spec['head_basis'] = np.load(args.head_basis)
     model, bad = BatchedReference(spec, weights, library(args.library)), 0
     for path in args.texts:
         chats, checked, wrong, start = json.loads(path.read_text()), 0, 0, time.time()

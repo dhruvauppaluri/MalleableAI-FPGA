@@ -16,6 +16,7 @@ import torch
 from safetensors import safe_open
 
 from optimizer.serving.ahead_train import STATES, Second, first_vector
+from optimizer.serving.guesser_export import file_with
 from optimizer.serving.stream_train import Guesser, Texts
 
 
@@ -39,7 +40,7 @@ def main():
     parser.add_argument('--words', type=int, default=8192)
     parser.add_argument('--positions', type=int, default=20_000)
     args = parser.parse_args()
-    with safe_open(next(Path(args.checkpoint).glob('*.safetensors')), 'pt') as file:
+    with safe_open(file_with(args.checkpoint), 'pt') as file:
         embedding = file.get_tensor('model.embed_tokens.weight').float()
     embedding = (embedding / embedding.std()).cuda()
     saved = torch.load(args.first, weights_only=True)

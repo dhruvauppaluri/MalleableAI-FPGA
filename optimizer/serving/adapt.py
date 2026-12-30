@@ -31,6 +31,7 @@ from torch import nn
 
 from compiler.copied_guess import CopiedGuess, outcome, plan
 from optimizer.serving.ahead_train import Second, first_vector
+from optimizer.serving.guesser_export import file_with
 from optimizer.serving.stream_train import WIDTH, Guesser
 
 DEVICE = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
@@ -100,7 +101,7 @@ def word_list(counts, ranked, size=WORDS):
 def load_embedding(checkpoint):
     """The embedding table divided by its standard deviation (as in stream_train.py), and that deviation."""
     from safetensors import safe_open
-    with safe_open(next(Path(checkpoint).glob('*.safetensors')), 'pt') as file:
+    with safe_open(file_with(checkpoint), 'pt') as file:
         raw = file.get_tensor('model.embed_tokens.weight').float()
     deviation = float(raw.std())
     return raw / deviation, deviation

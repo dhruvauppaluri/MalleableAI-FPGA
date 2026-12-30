@@ -1,12 +1,14 @@
 """Another word list without compiling again: the patched program equals a fresh one, and gives the same guesses."""
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from compiler.fabric import FabricConfig
 from compiler.guesser import GuesserReference
-from compiler.guesser_list import ListRows, apply, patch, relist
-from compiler.scaled_decoder import compile_scaled_decoder
+from compiler.guesser_list import BLOCK, ListRows, apply, patch, relist
+from compiler.scaled_decoder import compile_scaled_decoder, spread_ports
 from tests.test_live_guesses import workload
 
 CONFIG = FabricConfig(active_columns=8, active_lanes=16, exec_mode='gemv')
@@ -87,6 +89,36 @@ class GuesserListTest(unittest.TestCase):
         for words in (self.first[:-1], self.first[:-1] + self.first[:1], self.first[:-1] + [-1]):
             with self.assertRaises(ValueError):
                 relist(old, words, self.rows)
+
+    def test_rows_of_two_beats(self):
+        """A model wider than a beat of 1,024 bytes: only the places of the bytes differ, so a small stand-in for the program is enough."""
+        width, count, record = 1536, 600, 4
+        random = np.random.default_rng(6)
+        rows = ListRows(random.normal(size=(VOCAB, width)), 0.5, [random.normal(size=(width, width)) * 0.02 for _ in range(2)])
+
+        def image(words):
+            """Both matrices as the compiler lays them out, then the records of all words and the guess table."""
+            out, lists = b'', []
+            for matrix, scales in rows(words):
+                lists.append(len(out))
+                beats = b''.join(scales[g:g + 256].astype('<u4').tobytes().ljust(1024, b'\0') + b''.join(row.tobytes().ljust(2048, b'\0') for row in matrix[g:g + 256])
+                                 for g in range(0, count, 256))
+                out += beats.ljust(-(-len(beats) // BLOCK) * BLOCK, b'\0')
+            records = np.arange(VOCAB, dtype='<u4')
+            return spread_ports(out) + records.tobytes() + records[words].tobytes(), lists, len(out) // 4
+        words = random.permutation(VOCAB).tolist()
+        first, second = words[:count], list(words[:count])
+        for place, word in zip([0, 1, 255, 256, 599], words[count:]):
+            second[place] = word
+        (old, lists, records), (wanted, _, _) = image(first), image(second)
+        live = SimpleNamespace(lists=lists, words=tuple(first), record_words=record // 4, records=records, spare=records + VOCAB + count)
+        with mock.patch('compiler.guesser_list.replace', lambda value, **fields: SimpleNamespace(**{**vars(value), **fields})):
+            new, writes = patch(SimpleNamespace(live=live, memory=old), second, rows)
+        done = bytearray(old)
+        apply(done, writes)
+        self.assertNotEqual(old, wanted)
+        self.assertEqual(bytes(done), wanted)
+        self.assertEqual(new.live.words, tuple(second))
 
 
 if __name__ == '__main__':
