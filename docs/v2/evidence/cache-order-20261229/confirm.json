@@ -1,0 +1,39 @@
+{
+ "confirm.floating": {
+  "items": 2000,
+  "right": 0.6575,
+  "against_floating": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "confirm.card": {
+  "items": 2000,
+  "right": 0.6275,
+  "against_floating": [
+   -0.03,
+   -0.0495,
+   -0.011
+  ],
+  "against_first_form": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "confirm.repair": {
+  "items": 2000,
+  "right": 0.659,
+  "against_floating": [
+   0.0015,
+   -0.0155,
+   0.019
+  ],
+  "against_first_form": [
+   0.0315,
+   0.0135,
+   0.05
+  ]
+ }
+}

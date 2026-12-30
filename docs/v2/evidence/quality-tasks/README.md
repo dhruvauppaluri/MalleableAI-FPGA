@@ -16,6 +16,6 @@ Rules fixed before the tests were fetched: [RULES.md](RULES.md). Numbers: [resul
 - The higher scores on the choice tests are not read as a gain: rounding is not expected to help, and scores near 38% separate two models only coarsely.
 - In GSM8K both models wrote a number every time, and 15 answers of each were cut at 512 tokens. The integer model's answers are shorter (190 tokens
   against 214 on average).
-- Which part causes the loss (byte cache or single weight image) was not measured on these tests. On other text, one at a time, the byte cache cost
-  about 2 points of agreement and the single weight image about 1 ([kv8-20261223](../kv8-20261223/README.md)).
+- **The cause was found the same day:** cache shifts in the wrong channel order. With corrected shifts no loss is found on 2,000 other problems
+  ([cache-order-20261229](../cache-order-20261229/README.md)). The table above stays as measured, with the old shifts.
 - Guessing plays no part: it does not change the text.

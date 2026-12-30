@@ -32,6 +32,10 @@ Channel c of head h in layer l has a constant shift e, one for keys and one for 
 
 `tools/calibrate_kv8.py` makes the shifts from local texts.
 
+**Correction, 2026-12-29.** The tool wrote value shifts in the rotary order of the keys, but values keep the checkpoint's order. The format and
+arithmetic here are unchanged; the constants were wrong. Corrected shifts and their effect:
+[evidence](../v2/evidence/cache-order-20261229/README.md).
+
 ## Arithmetic
 
 [`compiler/kv8.py`](../../compiler/kv8.py) is the definition; `rtl/attention/kv8_unit.sv` matches it bit
