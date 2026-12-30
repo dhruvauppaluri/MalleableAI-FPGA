@@ -1,4 +1,4 @@
-"""Local, offline Qwen3-0.6B scaled differential fixture. No evaluation data."""
+"""Local, offline Qwen3 loader and scaled differential fixture. No evaluation data."""
 import argparse
 import hashlib
 import json
@@ -23,11 +23,16 @@ def load_qwen(directory, layers, steps):
                 rope_theta=config['rope_theta'], rms_norm_eps=config['rms_norm_eps'],
                 tie_word_embeddings=config['tie_word_embeddings'])
     weights = {}
-    with safe_open(directory / 'model.safetensors', framework='pt', device='cpu') as tensors:
-        for key in tensors.keys():
-            if key.startswith('model.layers.') and int(key.split('.')[2]) >= layers:
-                continue
-            weights[key] = tensors.get_tensor(key).float().numpy()
+    files = [directory / 'model.safetensors']
+    if not files[0].exists():                      # larger models come in several files
+        index = json.loads((directory / 'model.safetensors.index.json').read_text())['weight_map']
+        files = [directory / name for name in sorted(set(index.values()))]
+    for file in files:
+        with safe_open(file, framework='pt', device='cpu') as tensors:
+            for key in tensors.keys():
+                if key.startswith('model.layers.') and int(key.split('.')[2]) >= layers:
+                    continue
+                weights[key] = tensors.get_tensor(key).float().numpy()
     return spec, weights
 
 

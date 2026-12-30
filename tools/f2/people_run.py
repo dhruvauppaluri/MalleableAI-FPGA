@@ -1,8 +1,9 @@
 """Chats of several people on one loaded program (ADR-0028), every part of the guessing switched off in turn, and with the wrong person's words.
 
   python -m tools.f2.people_run words PEOPLE.json... OUT.json --checkpoint DIR                      what they type, as tokens
+  python -m tools.f2.people_run bench QUESTIONS.jsonl... OUT.json --checkpoint DIR                  Spec-Bench questions, or a task of quality_bench
   python -m tools.f2.people_run run PROGRAM OUT.json --people P.json --arms A,B,... --card PCI --checkpoint DIR
-                                    [--rows ROWS.npz] [--rule RULE.json] [--texts OTHER_OUT.json] [--repeat 1]
+                                    [--rows ROWS.npz] [--rule RULE.json] [--texts OTHER_OUT.json] [--repeat 1] [--tokens 160]
 
 Every arm answers every turn, and the answers must be the same tokens: an arm can only change the speed. A person's chats run in order; a chat
 stays in the cache, and the person's last words go from one chat to the next. Arms:
@@ -20,6 +21,7 @@ from pathlib import Path
 import time
 
 TOKENS = 160
+ASK = '\nSolve this step by step. End with the final answer as one number after "Answer:".'      # as tools/quality_bench.py asks
 TAIL = [151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271]                # what ends a message: <|im_end|> to the empty thought
 ARMS = {                                           # copies, list, table
     'plain': None, 'network': (False, None, False), 'copies': (True, None, False), 'list': (True, 'own', False), 'full': (True, 'own', True),
@@ -56,6 +58,27 @@ def words(args):
     args.output.write_text(json.dumps(out) + '\n')
     turns = [t for p in out for c in p['chats'] for t in c['turns']]
     print(len(out), 'people,', sum(len(p['chats']) for p in out), 'chats,', len(turns), 'turns,', sum(map(len, turns)), 'typed tokens')
+
+
+def bench(args):
+    """Every question is a person of its own, so nothing goes from one question to the next."""
+    from tokenizers import Tokenizer
+    from tools.f2.resident_run import turn_text
+    tokenizer, out, left_out = Tokenizer.from_file(str(args.checkpoint / 'tokenizer.json')), [], []
+    for path in args.people:
+        if path.suffix == '.jsonl':
+            questions = [(f"spec-{q['question_id']}", q['category'], q['turns']) for q in map(json.loads, path.read_text().splitlines())]
+        else:
+            task = json.loads(path.read_text())
+            questions = [(f'{path.stem}-{i}', path.stem, [item['question'].strip() + ASK]) for i, item in enumerate(task['items'])]
+        for name, kind, turns in questions:
+            typed = [tokenizer.encode(turn_text(text, not i), add_special_tokens=False).ids for i, text in enumerate(turns)]
+            if sum(map(len, typed)) + len(typed) * (args.tokens + 1) > args.room:
+                left_out.append(name)
+                continue
+            out.append(dict(person=name, chats=[dict(subject=kind, turns=typed)]))
+    args.output.write_text(json.dumps(out) + '\n')
+    print(len(out), 'questions,', sum(len(t) for p in out for t in p['chats'][0]['turns']), 'tokens; too long:', left_out)
 
 
 def recent_after(recent, text, prompt, most):
@@ -102,9 +125,9 @@ def run(args):
                         at, began = time.time(), time.perf_counter()
                         chosen = follow(deployed, wanted)
                     asked = time.perf_counter()
-                    got = resident.ask(prompt, TOKENS, copied=Known(prompt, known) if arm == 'ceiling' else (lambda: CopiedGuess(prompt)) if copies else None, rule=session.rule if table else None,
+                    got = resident.ask(prompt, args.tokens, copied=Known(prompt, known) if arm == 'ceiling' else (lambda: CopiedGuess(prompt)) if copies else None, rule=session.rule if table else None,
                                        words=chosen if session.resident.rows else None, stop=STOP)
-                    text = got.text[:TOKENS + 1]
+                    text = got.text[:args.tokens + 1]
                     ends = [i for i, token in enumerate(text) if token in STOP]
                     text = text[:ends[0] + 1] if ends else text
                     row = dict(made=len(got.text) - 1, steps=len(got.kinds), cycles=sum(got.step_cycles), kept=got.kept, first_ms=1000 * (asked - began + got.first_seconds),
@@ -158,7 +181,13 @@ def main():
     second.add_argument('--rule', type=Path)
     second.add_argument('--texts', type=Path)
     second.add_argument('--repeat', type=int, default=1)
-    for one in (first, second):
+    second.add_argument('--tokens', type=int, default=TOKENS, help='longest answer after its first token')
+    third = commands.add_parser('bench')
+    third.add_argument('people', type=Path, nargs='+')
+    third.add_argument('output', type=Path)
+    third.add_argument('--tokens', type=int, default=511)
+    third.add_argument('--room', type=int, default=4090)
+    for one in (first, second, third):
         one.add_argument('--checkpoint', type=Path, required=True)
     args = parser.parse_args()
     globals()[args.command](args)
