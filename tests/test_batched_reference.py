@@ -1,5 +1,6 @@
 """The batched reference gives the numbers of ScaledIntegerDecoder, bit for bit."""
 import shutil
+import sys
 
 import numpy as np
 import pytest
@@ -12,6 +13,9 @@ torch = pytest.importorskip('torch')
 if shutil.which('c++') is None:
     pytest.skip('needs a C++ compiler', allow_module_level=True)
 from sim.batched_reference import BatchedReference, library  # noqa: E402
+
+# sim/batched.cpp uses the threads of macOS. A mark and not a skip on import, which unittest would report as an error.
+pytestmark = pytest.mark.skipif(sys.platform != 'darwin', reason='sim/batched.cpp builds on macOS only')
 
 
 def small_model(seed, two_stage):
