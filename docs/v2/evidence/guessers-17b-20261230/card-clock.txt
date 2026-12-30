@@ -1,0 +1,7 @@
+18:21:44 start
+18:21:44 prepared
+18:39:10 big first exit 0
+19:13:37 big threads exit 0
+19:23:58 small copies exit 0
+19:24:19 stages exit 0
+19:24:19 done

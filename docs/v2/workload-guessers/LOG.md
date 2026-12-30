@@ -574,7 +574,7 @@ A step that also carries a guess takes 8.03 ms against 8.01. So guesses are almo
 **6. Simulated users, day, easy tasks again:** users **545.3** tokens/s (was 554.9), 1.74x [1.69, 1.78] over 314.0, +11.3% over the guessers alone; the 72 requests of the day 575.6 (1.79x); the eight easy tasks 765.5 (2.15x).
 The corrected model writes other texts, and these are a little harder to guess. First token 61 ms (first turns) and 38 ms (later ones), as before.
 
-**7. Core power:** 21.9 W idle, 30.8 W without guesses, 32.5 W with everything on, on the first 300 problems of GSM8K. Per token 89 against 50 mJ, 44% less. This is the FPGA's core supply alone: no HBM, no board, no host.
+**7. Core power (wrong, see E27: the reading is a slow average that included idle time):** 21.9 W idle, 30.8 W without guesses, 32.5 W with everything on, on the first 300 problems of GSM8K. Per token 89 against 50 mJ, 44% less. This is the FPGA's core supply alone: no HBM, no board, no host.
 
 **8. Speed against context,** six texts at each length, tokens/s:
 
@@ -616,3 +616,34 @@ In exact integers, on 60 held-out texts of up to 128 tokens, tokens a step with 
 | and the word list that follows the text | 1.425 (1.383 to 1.477) |
 
 The rule was 1.3 with copies and word list, so it goes to the card. The word list adds nothing here: the texts are short and stay with one subject. This is not a speed.
+
+## E27. Qwen3-1.7B with its guessers on the card, copies alone, stages, and power again (2026-12-30)
+
+The 60 threads of oasst1, up to 160 tokens an answer, three runs, 95% interval over people. Same chip image. Files: `docs/v2/evidence/guessers-17b-20261230/`. Table: `tools/f2/people_ratios.py`.
+
+| Qwen3-1.7B | tokens/s | over `plain` | tokens a step |
+|---|---|---|---|
+| `plain` | 119.1 | | 1 |
+| `only-copies` | 133.3 (130.0 to 137.0) | 1.12 (1.09 to 1.15) | 1.214 |
+| `network` | 171.0 (166.5 to 175.1) | 1.44 (1.40 to 1.47) | 1.558 |
+| `copies` | 186.5 (181.9 to 191.2) | 1.57 (1.53 to 1.61) | 1.701 |
+| `full` | **188.1 (183.4 to 192.8)** | **1.58 (1.54 to 1.62)** | 1.715 |
+
+**The rule holds:** 28,228 answer tokens, 0 different from the exact reference, and the interval of `full` over `plain` is above 1.3. Adapting gives 10.0% (8.0 to 12.3) over the networks alone. A step with guesses takes
+9.09 ms against 8.35. The program is 2.7 GB and is built in 57 seconds.
+
+**Copies alone, small model:** 374.2 tokens/s (359.4 to 390.9), 1.14x, 1.292 tokens a step, which is the 1.29 that was counted in software before. `full` in the same session: 554.2, 1.69x; `plain` 327.1. 24,081 answer tokens, 0 wrong.
+The networks still ran, so the speeds of copies alone are lower bounds.
+
+**Stages of a step, small model** (12 first turns, so short contexts): the layers 87.5%, the pick 7.0%, the guessers 5.5%. Cut around the attention instead: attention 8.4%. The extra SYNCs make a step 7% longer (3.34 against 3.12 ms).
+The same trace of the larger model, which the manifest did not ask for, failed: the tool finds the pick by the mark of a two-stage head, and this model has a full one. Not repeated.
+
+**Power: the figures of the last session were wrong.** The card's "last measured" is an average since its last reset, every 300 seconds, so readings after a change still hold the time before it. The old run took all its readings,
+also those that still held idle time. Now each arm filled a whole window of 300 seconds, prompts included, on the 60 threads:
+
+| | core | answer tokens/s with prompts | mJ a token |
+|---|---|---|---|
+| `plain` | 32 W | 298.5 | 107 |
+| `full` | 33 W | 471.4 | 70 |
+
+35% less, not 44%. The reading is in whole watts, so each figure may be off by half a watt, 1.6%. Idle with the core stopped: 19 W. FPGA core supply only. A power reading of the larger model did not fill a window and is not used.

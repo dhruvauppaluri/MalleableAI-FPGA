@@ -1,0 +1,6 @@
+part0.texts.json: 5615 answer tokens, 0 wrong, 0 chats left, 420 s
+part1.texts.json: 5516 answer tokens, 0 wrong, 0 chats left, 425 s
+part2.texts.json: 5733 answer tokens, 0 wrong, 0 chats left, 433 s
+part3.texts.json: 5635 answer tokens, 0 wrong, 0 chats left, 433 s
+part4.texts.json: 5729 answer tokens, 0 wrong, 0 chats left, 440 s
+copies.texts.json: 24081 answer tokens, 0 wrong, 0 chats left, 926 s

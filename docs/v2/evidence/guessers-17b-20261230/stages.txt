@@ -1,0 +1,3 @@
+plain      926 steps, median 3.115 ms
+pick       926 steps, median 3.337 ms layers 2.916 ms (87.5%) pick 0.233 ms (7.0%) guessers 0.186 ms (5.5%)
+attention  926 steps, median 3.335 ms other 3.084 ms (91.6%) attention 0.252 ms (8.4%)

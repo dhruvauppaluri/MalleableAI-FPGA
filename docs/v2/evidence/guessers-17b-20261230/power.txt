@@ -1,0 +1,4 @@
+plain 1798660429..1798660994 565 s decode share 0.906
+  window 1798660677..1798660977 average (32, 32, 35) answer tokens/s incl prompts 298.5 mJ/token 107.2
+full 1798661004..1798661616 612 s decode share 0.845
+  window 1798661277..1798661577 average (33, 33, 35) answer tokens/s incl prompts 471.4 mJ/token 70.0

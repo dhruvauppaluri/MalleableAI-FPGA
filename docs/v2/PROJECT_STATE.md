@@ -1,5 +1,10 @@
 # V2 project state
 
+## 2026-12-30, evening · Qwen3-1.7B with its own guessers: 188.1 tokens/s, 1.58x, on the same chip image
+
+[E27](workload-guessers/LOG.md). 60 real chats, three runs: 188.1 tokens/s against 119.1 without guesses, all 28,228 answer tokens equal the exact reference. Copies alone give 1.12x there and 1.14x on the small model.
+Power measured again, because the first figures held idle time: 107 against 70 mJ of core energy an answer token, 35% less.
+
 ## 2026-12-30 · Corrected cache scales on the card, standard tests, and Qwen3-1.7B on the same chip image
 
 [E24](workload-guessers/LOG.md), [evidence](evidence/corrected-card-20261230/README.md). The byte cache's value scales had been in the wrong channel order; fixed, and everything measured again (delivered tokens). **60 real chats 554.3 tokens/s, 1.69x**, as before the fix.

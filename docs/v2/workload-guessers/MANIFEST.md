@@ -285,3 +285,5 @@ Whatever comes out is reported.
   tokens a step are those of copying alone, but the speed is a lower bound for a design that leaves the networks out. Both are reported that way. It answers how much of the speed-up needs trained networks.
 - **Stages** (`tools/f2/three_trace.py`): the first 12 first turns of the threads, small model, with extra SYNCs around the pick and around the attention of every layer. The extra SYNCs change the time, so the total
   is reported beside the undisturbed one. Every text must stay the same.
+
+**Result (E27):** holds. 1.58x (1.54 to 1.62), every token right; copies alone 1.12x on this model and 1.14x on the small one.

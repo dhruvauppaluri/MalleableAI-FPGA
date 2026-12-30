@@ -42,9 +42,10 @@ after everything was fixed. 25 are in English, the others in eight more language
 - **Every question of both got faster.** Spec-Bench goes from 1.46× (translation) to 1.90× (maths).
 - **The chip's whole numbers cost little.** The card solves 60.0% of GSM8K, the original model 61.6%. The gap could be chance: the
   95% interval is −3.7 to +0.5 points. Two tests with given choices show no loss.
-- **A bigger model runs on the same chip image.** Qwen3-1.7B writes 124.8 tokens/s without guessing. It has no trained guessers
-  yet; copied guesses alone give 133.8.
-- **Less energy per token.** The FPGA's core draws 32.5 W with everything on and 30.8 W without guessing, so each token takes 44% less.
+- **A bigger model runs on the same chip image.** Qwen3-1.7B, with guessers of its own, writes **188.1 tokens/s against 119.1 without
+  guessing: 1.58×** on the same 60 conversations. Copied guesses alone give 1.12×. All 28,228 answer tokens equal the exact reference.
+- **Less energy per token.** Over the 60 conversations, prompts included, the FPGA's core draws about 33 W with everything on and 32 W without
+  guessing: 70 against 107 mJ for each answer token, 35% less. An earlier version of this page said 44%; that run mixed idle time into its average.
   Memory, board and host are not included.
 
 Rules and results: [manifest](docs/v2/workload-guessers/MANIFEST.md), [evidence](docs/v2/evidence/corrected-card-20261230/README.md).
@@ -172,7 +173,7 @@ With good, bad and random guesses, 615 runs gave 98,889 tokens, every one correc
 - **Long prompts start slowly**, 1 to 2 ms a token, because prompts are read three tokens at a time.
 - **The gain depends on the text.** Over the 42 texts it ranged from 1.36× to 2.47× on 26 December.
 - **Training the guessers longer has levelled off.** Averaging five trained pairs gave another 0.3%.
-- Energy per token has not been measured.
+- Only the energy of the FPGA's core is measured, not that of the memory, board or host.
 - The image meets 250 MHz with nothing to spare and uses 75% of the DSP blocks.
 
 The design went through one major rewrite. Version 1 compiled four separate hardware

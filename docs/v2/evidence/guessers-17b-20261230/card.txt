@@ -1,0 +1,16 @@
+== big 60 people 3 runs
+full         188.124 [183.426, 192.826] tok/s; x plain 1.580 [1.540, 1.620]; made/step 1.715; ms/step 9.085; runs ['188.13', '188.12', '188.12'] first ms median 105.6
+network      170.963 [166.493, 175.131] tok/s; x plain 1.436 [1.398, 1.471]; made/step 1.558; ms/step 9.083; runs ['170.97', '170.96', '170.96'] first ms median 105.0
+copies       186.510 [181.913, 191.155] tok/s; x plain 1.567 [1.527, 1.606]; made/step 1.701; ms/step 9.084; runs ['186.52', '186.51', '186.50'] first ms median 104.9
+only-copies  133.291 [129.994, 136.957] tok/s; x plain 1.120 [1.091, 1.151]; made/step 1.214; ms/step 9.092; runs ['133.30', '133.29', '133.29'] first ms median 105.0
+plain        119.056 [118.754, 119.302] tok/s; x plain 1.000 [1.000, 1.000]; made/step 1.000; ms/step 8.346; runs ['119.06', '119.06', '119.06'] 
+full / network 1.100 [1.080, 1.123]
+full / copies 1.009 [1.006, 1.012]
+full / only-copies 1.411 [1.379, 1.443]
+copies / network 1.091 [1.071, 1.113]
+network / only-copies 1.283 [1.232, 1.332]
+== small 60 people 3 runs
+full         554.171 [538.614, 571.220] tok/s; x plain 1.694 [1.644, 1.748]; made/step 1.903; ms/step 3.418; runs ['554.27', '554.07', '554.17'] first ms median 35.0
+plain        327.090 [324.030, 330.050] tok/s; x plain 1.000 [1.000, 1.000]; made/step 1.000; ms/step 3.034; runs ['327.09', '327.09', '327.09'] 
+only-copies  374.245 [359.448, 390.859] tok/s; x plain 1.144 [1.098, 1.195]; made/step 1.292; ms/step 3.444; runs ['374.33', '374.16', '374.25'] first ms median 35.1
+full / only-copies 1.481 [1.437, 1.524]
