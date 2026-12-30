@@ -256,5 +256,7 @@ Only the shifts change: same chip image, guessers, table of steps, driver. Nothi
 6. **The simulated users, the day of 72 requests and the eight easy tasks again** with the corrected scales, arms `full` and `plain` (users also `network`), one run each. They were all used
    before and choose nothing. This only renews the speeds and delays that the paper states.
 7. **Core power** by the card's own sensor every 3 seconds: idle, then the first 300 problems of GSM8K with `plain` and with `full`. It is the FPGA's core supply alone, not the whole board.
+8. **Speed against context** with the final system: six texts put together from our own passages, each cut to 128, 256, 512, 1,024, 1,536, 2,048, 3,072 and 3,900 tokens with the same question
+   at the end, arms `full` and `plain`, up to 160 tokens, one run. Until now this was measured on one text with an older driver.
 
 Whatever comes out is reported.
