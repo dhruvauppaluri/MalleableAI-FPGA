@@ -601,3 +601,18 @@ are now a test (`tests/test_bookkeeping_check.py`).
 
 **Also new, for the larger model:** the word list can be changed for models wider than one beat of 1,024 bytes; the patched program of a model of width 2,048 equals a fresh one byte for byte.
 `people_run` has an arm `only-copies`: copied guesses and no network, with a token that never fits where there is nothing to copy.
+
+## E26. Guessers for Qwen3-1.7B: the software check (2026-12-30)
+
+Trained as the manifest says: 3 million own tokens, 25 minutes for each of the two networks, one seed. On held-out own texts the first guess is right in 51.0% of the places and the guess after it in 46.5% (mean of ten kinds of text;
+English 59.8 and 55.6, Chinese 42.6 and 43.2). The first guess of the small model's networks, which saw about three times as many tokens, is right in 55.8%.
+
+In exact integers, on 60 held-out texts of up to 128 tokens, tokens a step with a 95% interval over texts (`docs/v2/evidence/guessers-17b-20261230/software.json`):
+
+| | tokens a step |
+|---|---|
+| the networks | 1.308 (1.284 to 1.335) |
+| and copies | 1.423 (1.380 to 1.473) |
+| and the word list that follows the text | 1.425 (1.383 to 1.477) |
+
+The rule was 1.3 with copies and word list, so it goes to the card. The word list adds nothing here: the texts are short and stay with one subject. This is not a speed.
