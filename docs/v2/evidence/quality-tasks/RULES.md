@@ -40,3 +40,8 @@ Nothing is tuned on these tests. The byte cache's shifts and the head's basis st
 - These scores are not for comparison with published ones: prompts and the number of examples differ between papers.
 
 The files themselves stay out of the repository; `results.json` keeps names, hashes and numbers.
+
+## Changes and faults
+
+- 2026-12-29, during the first run, before any score was looked at: the floating model's GSM8K run was stopped after 32 questions, because
+  groups of 32 answers took more memory than the Mac has. The 32 answers stay; the rest runs in groups of 8.
