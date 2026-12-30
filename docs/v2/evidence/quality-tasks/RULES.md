@@ -45,3 +45,5 @@ The files themselves stay out of the repository; `results.json` keeps names, has
 
 - 2026-12-29, during the first run, before any score was looked at: the floating model's GSM8K run was stopped after 32 questions, because
   groups of 32 answers took more memory than the Mac has. The 32 answers stay; the rest runs in groups of 8.
+- 2026-12-29, after the scores of the choice tests were seen: the interval for Global-MMLU-Lite over all languages draws the 400 questions, each with
+  its six forms together. The languages hold the same questions (`sample_id`), so 2,400 separate draws would make the interval too narrow.

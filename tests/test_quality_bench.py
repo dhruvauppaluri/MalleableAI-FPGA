@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from tools.quality_bench import choice, compare, number, prepare
+from tools.quality_bench import choice, compare, number, prepare, together
 
 
 def test_numbers():
@@ -43,3 +43,12 @@ def test_text():
     other = {i: dict(loss=[1.0, 1.0], top=[1, 3]) for i in range(3)}
     result = compare(dict(kind='text'), rows, other)
     assert np.allclose(result['loss_difference'], 0.5) and np.allclose(result['same_next_token'], 0.5)
+
+
+def test_forms_of_a_question_are_drawn_together():
+    task = dict(items=[dict(options=list('ab'), right=0)] * 4)
+    good, bad = dict(loss=[0, 1]), dict(loss=[1, 0])
+    a, b = {i: good for i in range(4)}, {0: good, 1: good, 2: bad, 3: bad}
+    result = together([task, task], [a, a], [b, b])
+    assert result['questions'] == 4 and result['difference'][0] == 0.5
+    assert result['difference'][1:] == compare(dict(kind='choice', items=task['items']), a, b)['difference'][1:]

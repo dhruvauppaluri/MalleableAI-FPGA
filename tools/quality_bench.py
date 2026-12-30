@@ -216,13 +216,27 @@ def compare(task, integer, floating):
                 only_floating_right=int(((right[0] == 0) & (right[1] == 1)).sum()))
 
 
+def together(tasks, integer, floating):
+    """Several forms of the same questions (languages): the interval draws whole questions, all their forms at once."""
+    right = []
+    for rows in (integer, floating):
+        right.append(np.array([[int(np.argmin(r[i]['loss'][:len(item['options'])])) == item['right']
+                                for i, item in enumerate(task['items'])] for task, r in zip(tasks, rows, strict=True)], float))
+    return dict(forms=len(tasks), questions=right[0].shape[1], right=dict(integer=right[0].mean(), floating=right[1].mean()),
+                difference=interval((right[0] - right[1]).mean(0)))
+
+
 def report(args):
-    result = {}
+    result, kept = {}, {}
     for path in args.tasks:
         rows = [{r['item']: r for r in map(json.loads, (args.results / f'{path.stem}.{m}.jsonl').read_text().splitlines())}
                 for m in ('integer', 'floating')]
         task = json.loads(path.read_text())
         result[path.stem] = dict(source=task['source'], sha256=task['sha256'], **compare(task, *rows))
+        kept[path.stem] = task, *rows
+    if args.together:
+        parts = [kept[name] for name in kept if name.startswith(args.together + '-')]
+        result[args.together] = together(*([p[i] for p in parts] for i in range(3)))
     args.output.write_text(json.dumps(result, indent=1) + '\n')
     print(json.dumps(result, indent=1))
 
@@ -251,6 +265,7 @@ def main():
     a.add_argument('results', type=Path)
     a.add_argument('output', type=Path)
     a.add_argument('tasks', type=Path, nargs='+')
+    a.add_argument('--together', help='also give NAME-* as forms of the same questions')
     a.set_defaults(call=report)
     args = parser.parse_args()
     args.call(args)
