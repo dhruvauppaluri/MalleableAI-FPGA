@@ -21,6 +21,9 @@ import numpy as np
 def workload(args, length):
     from sim.qwen_checkpoint import load_qwen
     spec, weights = load_qwen(args.checkpoint, 28, length)
+    if spec['d_ff'] > 4096:                        # the columns that a weight pass of the image takes (ADR-0029)
+        from compiler.scaled_integer import split_feed_forward
+        spec, weights = split_feed_forward(spec, weights, -(-spec['d_ff'] // 4096))
     spec.update(compact_tied=True, residual_projection=True, weight_correction=not args.plain_weights)
     if args.shifts:
         spec['kv_shifts'] = np.load(args.shifts)

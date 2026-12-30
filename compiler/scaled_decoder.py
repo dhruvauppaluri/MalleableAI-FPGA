@@ -7,7 +7,7 @@ import numpy as np
 from .codegen import COUNTER_NAMES, LANE_MODES, SEQ_FIELDS, SEQ_MODES, emit_hardware_v1, seq_geometry
 from .decoder import DecoderProgram, LiveSteps, ResidentSteps, TripleSteps, position_template
 from .isa import Instr
-from .scaled_integer import ScaledIntegerDecoder, cache_shifts, layer_windows
+from .scaled_integer import ScaledIntegerDecoder, cache_shifts, feed_forward_parts, layer_windows
 from .two_stage_head import GROUP, QUICK, head_image
 
 WIDE_STREAM_BYTES = 1024                           # one beat of all 32 HBM ports (ADR-0018)
@@ -223,7 +223,7 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
     shapes = {
         'self_attn.q_proj': (attention_width, d), 'self_attn.k_proj': (kv_width, d),
         'self_attn.v_proj': (kv_width, d), 'self_attn.o_proj': (d, attention_width),
-        'mlp.gate_proj': (ff, d), 'mlp.up_proj': (ff, d), 'mlp.down_proj': (d, ff),
+        **{part + kind: (d, ff) if kind == 'down_proj' else (ff, d) for part in feed_forward_parts(spec) for kind in ('gate_proj', 'up_proj', 'down_proj')},
     }
     weight_capacity = max(r * ((c + 3) // 4) for r, c in [*shapes.values(), (vocab, d)])
     # Signed INT8 activation quantization uses [-127, 127]. Keeping matrix
@@ -1104,24 +1104,32 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
             observe_each([n + 'attention_residual' for n in names], residual, d)
             normalize([n + 'post_attention_layernorm.weight' for n in names], residual,
                       norms[layer][1], count, loaded=wide)
-            quantize([n + 'gate_up_input' for n in names], norm, count, d)
-            pair, warm = ['mlp.gate_proj', 'mlp.up_proj'], spec.get('seq_prefetch') and seq_engine and layer + 1 < layers and windows[layer + 1] is None
-            if warm or not project_all(pair, names, [descriptors[kind] for kind in pair], [gate, up], count):
-                projection([n + 'mlp.gate_proj.weight' for n in names], descriptors['mlp.gate_proj'],
-                           gate, count, warm_layer=layer + 1 if warm else None)
-                projection([n + 'mlp.up_proj.weight' for n in names], descriptors['mlp.up_proj'],
-                           up, count)
-            for b in range(each):
-                vector(names[b] + packed.activation, 'scaled_swiglu', gate + b * ff, gated[b], ff,
-                       auxiliary=up + b * ff, extra=gate_table)
-            observe_each([n + packed.activation for n in names], gated, ff)
-            quantize([n + 'down_input' for n in names], gated, count, ff)
-            background(names[0] + 'next.gain', norms[layer + 1][0] if layer + 1 < layers else gain_final, gains, d)
-            projection([n + 'mlp.down_proj.weight' for n in names], descriptors['mlp.down_proj'],
-                       projected, count)
-            for b in range(each):
-                vector(names[b] + 'output', 'scaled_residual', residual[b], outputs[b], d,
-                       auxiliary=projected + b * d)
+            blocks = feed_forward_parts(spec)
+            for part, block in enumerate(blocks):
+                last, name = part == len(blocks) - 1, [n + block for n in names]
+                # The layer's input is dead by now: sums of the parts alternate between it and the residual.
+                source = residual if part % 2 == 0 else inputs
+                target = outputs if last else inputs if part % 2 == 0 else residual
+                quantize([n + (block[4:] + 'gate_up_input') for n in names], norm, count, d)
+                pair, warm = [block + 'gate_proj', block + 'up_proj'], spec.get('seq_prefetch') and seq_engine and layer + 1 < layers and windows[layer + 1] is None
+                if warm or not project_all(pair, names, [descriptors[kind] for kind in pair], [gate, up], count):
+                    projection([n + 'gate_proj.weight' for n in name], descriptors[pair[0]],
+                               gate, count, warm_layer=layer + 1 if warm else None)
+                    projection([n + 'up_proj.weight' for n in name], descriptors[pair[1]],
+                               up, count)
+                acted = [n + block[4:] + packed.activation for n in names]
+                for b in range(each):
+                    vector(acted[b], 'scaled_swiglu', gate + b * ff, gated[b], ff,
+                           auxiliary=up + b * ff, extra=gate_table)
+                observe_each(acted, gated, ff)
+                quantize([n + block[4:] + 'down_input' for n in names], gated, count, ff)
+                if last:
+                    background(names[0] + 'next.gain', norms[layer + 1][0] if layer + 1 < layers else gain_final, gains, d)
+                projection([n + 'down_proj.weight' for n in name], descriptors[block + 'down_proj'],
+                           projected, count)
+                for b in range(each):
+                    vector(names[b] + 'output' + ('' if last else str(part)), 'scaled_residual', source[b], target[b], d,
+                           auxiliary=projected + b * d)
             observe_each([n + 'output' for n in names], outputs, d)
             if (live or ends) and layer + 1 in guesser.middles:
                 source, scale = middle[layer + 1]      # one position a side

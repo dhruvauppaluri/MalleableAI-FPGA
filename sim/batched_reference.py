@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from compiler import kv8, two_stage_head
-from compiler.scaled_integer import ScaledIntegerDecoder
+from compiler.scaled_integer import ScaledIntegerDecoder, feed_forward_parts
 
 COLUMNS = 1024
 HEAD_ROWS = 32
@@ -143,10 +143,11 @@ class BatchedReference:
                     kv8.score_factor(hd), pointer(context)))
             hidden = self.add(hidden, self.project(prefix + 'self_attn.o_proj.weight', context))
             x = self.norm(hidden, prefix + 'post_attention_layernorm.weight')
-            gate, up = self.project(prefix + 'mlp.gate_proj.weight', x), self.project(prefix + 'mlp.up_proj.weight', x)
-            active = np.empty_like(gate)
-            self.checked(self.lib.swiglu_rows(pointer(gate), pointer(up), *gate.shape, pointer(self.table), pointer(active)))
-            hidden = self.add(hidden, self.project(prefix + 'mlp.down_proj.weight', active))
+            for block in feed_forward_parts(self.spec):
+                gate, up = (self.project(f'{prefix}{block}{kind}_proj.weight', x) for kind in ('gate', 'up'))
+                active = np.empty_like(gate)
+                self.checked(self.lib.swiglu_rows(pointer(gate), pointer(up), *gate.shape, pointer(self.table), pointer(active)))
+                hidden = self.add(hidden, self.project(prefix + block + 'down_proj.weight', active))
         for s, t in runs.items():
             self.lengths[s] += len(t)
         return self.norm(hidden, 'model.norm.weight')

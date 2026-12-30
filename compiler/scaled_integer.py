@@ -65,6 +65,33 @@ def rotary_width(spec):
     return int(width)
 
 
+def feed_forward_parts(spec):
+    """Name prefixes of the feed-forward blocks of a layer (ADR-0029)."""
+    parts = spec.get('ff_parts', 1)
+    if type(parts) is not int or not 1 <= parts <= 8:
+        raise ValueError('invalid number of feed-forward parts')
+    return ['mlp.', *(f'mlp.part{i}.' for i in range(1, parts))]
+
+
+def split_feed_forward(spec, weights, parts):
+    """Cut the feed-forward block of every layer into `parts` narrower ones that are added up (ADR-0029).
+
+    down(act(gate x) * up x) is a sum over its hidden columns, so in real numbers nothing changes. In the integer
+    contract every part has its own activation steps and its own matrix scales, and each sum is a Q16 addition.
+    """
+    if spec.get('ff_parts', 1) != 1 or spec['d_ff'] % parts:
+        raise ValueError('the feed-forward width must divide evenly, once')
+    width, spec, out = spec['d_ff'] // parts, dict(spec), dict(weights)
+    spec.update(d_ff=width, ff_parts=parts)
+    for layer in range(spec['n_layers']):
+        for kind in ('gate_proj', 'up_proj', 'down_proj'):
+            whole = np.asarray(out.pop(f'model.layers.{layer}.mlp.{kind}.weight'))
+            for i, part in enumerate(feed_forward_parts(spec)):
+                span = slice(i * width, (i + 1) * width)
+                out[f'model.layers.{layer}.{part}{kind}.weight'] = whole[:, span] if kind == 'down_proj' else whole[span]
+    return spec, out
+
+
 def validate_model(spec, weights):
     if spec.get('family', 'llama') not in ('llama', 'tiny-dense'):
         raise ValueError('scaled decoder supports the Llama architecture')
@@ -102,8 +129,8 @@ def validate_model(spec, weights):
         for name, shape in {'input_layernorm': (dim,), 'post_attention_layernorm': (dim,),
                             'self_attn.q_proj': (attention, dim), 'self_attn.k_proj': (kv, dim),
                             'self_attn.v_proj': (kv, dim), 'self_attn.o_proj': (dim, attention),
-                            'mlp.gate_proj': (ff, dim), 'mlp.up_proj': (ff, dim),
-                            'mlp.down_proj': (dim, ff)}.items():
+                            **{part + kind: (dim, ff) if kind == 'down_proj' else (ff, dim) for part in feed_forward_parts(spec)
+                               for kind in ('gate_proj', 'up_proj', 'down_proj')}}.items():
             shapes[prefix + name + '.weight'] = shape
         if spec.get('qk_norm'):
             # Qwen3: RMSNorm over each head of q and k, before RoPE.
@@ -413,10 +440,11 @@ class ScaledIntegerDecoder:
             context = self.record(prefix + 'attention_context', context)
             hidden = self.record(prefix + 'attention_residual', hidden + project('self_attn.o_proj', context))
             x = self.norm(hidden, prefix + 'post_attention_layernorm.weight')
-            gate = project('mlp.gate_proj', x)
-            up = project('mlp.up_proj', x)
-            activation = self.record(prefix + self.activation, self.swiglu(gate, up))
-            hidden = self.record(prefix + 'output', hidden + project('mlp.down_proj', activation))
+            for part in feed_forward_parts(self.spec):
+                gate = project(part + 'gate_proj', x)
+                up = project(part + 'up_proj', x)
+                activation = self.record(prefix + part[4:] + self.activation, self.swiglu(gate, up))
+                hidden = self.record(prefix + 'output', hidden + project(part + 'down_proj', activation))
             layers.append(hidden.copy())
         final = self.norm(hidden, 'model.norm.weight')
         logits = self.project('lm_head.weight', final)

@@ -4,7 +4,7 @@ import shutil
 import numpy as np
 import pytest
 
-from compiler.scaled_integer import ScaledIntegerDecoder
+from compiler.scaled_integer import ScaledIntegerDecoder, split_feed_forward
 from sim.scaled_decoder_fixture import byte_cache
 from tests.test_fabric_decode import _spec, synthetic_weights
 
@@ -78,3 +78,21 @@ def test_bounds(lib):
             model.forward({0: wrong})
     with pytest.raises(ValueError):
         BatchedReference(dict(spec, residual_projection=False), weights, lib)
+
+
+def test_split_feed_forward(lib):
+    """Two narrower blocks: nearly the same numbers as one, and the batched model equals the decoder."""
+    spec, weights = small_model(5, False)
+    spec.pop('head_basis', None)
+    cut = split_feed_forward(spec, weights, 2)
+    assert cut[0]['d_ff'] == 550 and 'model.layers.0.mlp.part1.down_proj.weight' in cut[1]
+    whole, parts = ScaledIntegerDecoder(spec, weights), ScaledIntegerDecoder(*cut)
+    fast = BatchedReference(*cut, lib)
+    fast.start(1, 8)
+    tokens = [3, 90, 14, 14, 77]
+    states = fast.forward({0: tokens})
+    for position, token in enumerate(tokens):
+        one, _ = whole.step(token)
+        two, _ = parts.step(token)
+        assert np.abs(np.asarray(one) - np.asarray(two)).max() < 0.05 * np.abs(np.asarray(one)).max()
+        np.testing.assert_array_equal(states[position], np.asarray(parts.trace['model.norm.weight']).reshape(-1))
