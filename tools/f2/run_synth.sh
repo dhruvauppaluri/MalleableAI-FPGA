@@ -4,7 +4,7 @@
 #
 #   tools/f2/run_synth.sh LABEL [synth.tcl options]
 #
-# Examples (see docs/v2/F2_RUN_PROMPTS.md):
+# Examples:
 #   tools/f2/run_synth.sh baseline
 #   tools/f2/run_synth.sh hier -flatten none
 #   tools/f2/run_synth.sh lanes8 -generic LOCAL_WORDS=12288 -generic HEAD_DIM=8 -generic VECTOR_LANES=8

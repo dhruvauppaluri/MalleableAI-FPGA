@@ -44,3 +44,4 @@ third_party/opentpu/build/
 # Private local agent instruction files
 AGENTS.md
 CLAUDE.md
+docs/v2/F2_RUN_PROMPTS.md
