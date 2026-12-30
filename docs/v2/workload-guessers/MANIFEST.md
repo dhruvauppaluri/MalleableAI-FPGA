@@ -247,4 +247,14 @@ Only the shifts change: same chip image, guessers, table of steps, driver. Nothi
    Never seen by us before this run.
 4. **Software, on the Mac:** ARC, Global-MMLU-Lite and WikiText-2 again with the corrected scales, one run each.
 
+**Added 2026-12-30, after the first results of point 1 and before the card ran any of what follows:**
+
+5. **Qwen3-1.7B on the same chip image** ([ADR-0029](../../adr/0029-split-feed-forward.md)), the ten requests of `tools/f2/prompts/other_kinds.json`, 160 tokens each, three runs, two lanes.
+   There are no guessers for this model, so the arms are `plain` and `copies` (what followed the latest earlier place with the same ending of at least two tokens). The guesses are prepared from
+   the finished text, looking only backwards, and compiled into the program: this measures the chip and not the live host. Holds if every token and the whole cache equal the exact reference.
+   Seen before in software: it picks the original's next token at 98.2% of 1,610 places.
+6. **The simulated users, the day of 72 requests and the eight easy tasks again** with the corrected scales, arms `full` and `plain` (users also `network`), one run each. They were all used
+   before and choose nothing. This only renews the speeds and delays that the paper states.
+7. **Core power** by the card's own sensor every 3 seconds: idle, then the first 300 problems of GSM8K with `plain` and with `full`. It is the FPGA's core supply alone, not the whole board.
+
 Whatever comes out is reported.
