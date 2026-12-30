@@ -102,7 +102,7 @@ class Integer:
         spec, weights = load_qwen(args.checkpoint, 28, args.room)
         # As on the card, unless a form asks for more: a cache of Q16 words, the second weight image, the full head.
         spec.update(compact_tied=True, residual_projection=True, weight_correction='two-images' in args.form,
-                    kv_shifts=None if 'wide-cache' in args.form else np.load(SHIFTS))
+                    kv_shifts=None if 'wide-cache' in args.form else np.load(args.shifts))
         if 'full-head' not in args.form:
             spec['head_basis'] = np.load(args.head_basis)
         self.model = BatchedReference(spec, weights, library(args.library), device=args.device)
@@ -310,6 +310,7 @@ def main():
     a.add_argument('--library', type=Path, default=Path('build/batched.so'))
     a.add_argument('--device', default='cpu')
     a.add_argument('--form', nargs='*', default=[], choices=('wide-cache', 'two-images', 'full-head'))
+    a.add_argument('--shifts', type=Path, default=SHIFTS, help='scales of the byte cache')
     a.add_argument('--room', type=int, default=2048)
     a.add_argument('--batch', type=int, default=16)
     a.add_argument('--limit', type=int)

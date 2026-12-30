@@ -2,8 +2,9 @@
 
 Runs calibration texts through the floating-point model, takes the largest key (after
 RoPE) and value of every channel, and picks for each the smallest power-of-two step
-whose 127 steps cover it with a margin. Channels are written in the hardware's
-adjacent-pair rotary order. No downloads; the texts are local files.
+whose 127 steps cover it with a margin. Key channels are written in the hardware's
+adjacent-pair rotary order. Values are never rotated and keep the checkpoint's order,
+as compiler/scaled_integer.py keeps their weights. No downloads; the texts are local files.
 """
 import argparse
 import hashlib
@@ -21,6 +22,16 @@ from compiler.kv8 import MAX_SHIFT
 def rotary_order(head_dim):
     """Old channel at each new place: half-split pairs become neighbours."""
     return np.arange(head_dim).reshape(2, -1).T.reshape(-1)
+
+
+def shifts_of(peaks, margins):
+    """Largest keys and values (layers x 2 x heads x channels, checkpoint order) to shifts as the decoder reads them."""
+    steps = peaks * 65536 * np.asarray(margins)[:, None, None] / 127
+    shifts = np.ceil(np.log2(np.maximum(steps, 1))).astype(np.uint8)
+    shifts[:, 0] = shifts[:, 0][..., rotary_order(shifts.shape[-1])]
+    if shifts.max() > MAX_SHIFT:
+        raise ValueError('a channel needs a larger shift than the hardware has')
+    return shifts
 
 
 @torch.inference_mode()
@@ -53,11 +64,7 @@ def main():
         ids = tokenizer(path.read_text(errors='ignore')[:12 * args.tokens]).input_ids[:args.tokens]
         model(torch.tensor([ids], device=device), use_cache=False, logits_to_keep=1)
         used[path.name] = dict(tokens=len(ids), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-    margin = np.array([args.key_margin, args.value_margin])[:, None, None]
-    steps = peaks.cpu().double().numpy() * 65536 * margin / 127
-    shifts = np.ceil(np.log2(np.maximum(steps, 1))).astype(np.uint8)[..., rotary_order(config.head_dim)]
-    if shifts.max() > MAX_SHIFT:
-        raise ValueError('a channel needs a larger shift than the hardware has')
+    shifts = shifts_of(peaks.cpu().double().numpy(), (args.key_margin, args.value_margin))
     np.save(args.output, shifts)
     origin = dict(shifts_sha256=hashlib.sha256(shifts.tobytes()).hexdigest(), key_margin=args.key_margin,
                   value_margin=args.value_margin, texts=used, range=[int(shifts.min()), int(shifts.max())])
