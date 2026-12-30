@@ -230,3 +230,21 @@ dropped a chat, and the mix of languages is the one of the source (25 of 60 thre
 
 **Expected:** R1 to R5 hold, with smaller gains than for the eighteen people, since the messages are short (median 33 tokens) and many are in languages the guessers know less well. R6 does not hold or is near zero.
 **Whatever comes out is reported**, by language as well, and the tokens/s of the threads go into the paper's abstract beside those of the simulated users, also if they are lower. The chats are used once and never for training, tuning or choosing.
+
+## The corrected cache scales on the card, and what reviewers asked
+
+**2026-12-30, before the card ran anything with the corrected scales.** The byte cache's value shifts were in the wrong channel order
+([cache-order-20261229](../evidence/cache-order-20261229/README.md)). The correction changes the model's answers slightly, so every number that the paper states is measured again.
+Only the shifts change: same chip image, guessers, table of steps, driver. Nothing is tuned on any text below.
+
+1. **The 60 threads and 24 people again**, same arms, three runs, same six rules R1 to R6. They were used once before. They choose nothing here either: the scales were chosen on
+   other texts, and both sets of results are reported, whichever is higher.
+2. **All of GSM8K's test part on the card** (1,319 problems, answers up to 512 tokens), arms `plain` and `full`. Is the score of the integer model really the card's? Holds if
+   every token equals the software model's. The score against the original's 61.6% is reported with its interval. The test part was seen once with the old scales; the correction
+   was found and confirmed on other problems.
+3. **Spec-Bench** (480 questions of six kinds: chat of two turns, translation, summary, questions, mathematics, retrieval), the usual test of speculation, arms `plain`, `network`,
+   `copies`, `full`. Tokens/s by kind and over all, intervals over questions. Answers up to 512 tokens, context up to 4,096; questions that do not fit are left out and counted.
+   Never seen by us before this run.
+4. **Software, on the Mac:** ARC, Global-MMLU-Lite and WikiText-2 again with the corrected scales, one run each.
+
+Whatever comes out is reported.
