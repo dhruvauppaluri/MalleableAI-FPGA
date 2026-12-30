@@ -586,3 +586,18 @@ The corrected model writes other texts, and these are a little harder to guess. 
 The gain stays between 1.72x and 1.86x at every length; both arms slow down because each step reads the whole past.
 
 **Mistakes of this session:** the first power run was given the wrong file of texts and stopped before measuring; repeated with nothing else changed. The first trial with Qwen3-1.7B did not compile (6,144 columns, the image takes 4,096), which led to ADR-0029.
+
+## E25. The driver's bookkeeping on every possible outcome, and every position of the program (2026-12-30)
+
+A reviewer asked for more than tests that happened to pass. Two checks in software, on a program of two small layers with the real compiler and driver:
+
+- **`sim/bookkeeping_check.py`** runs the real driver and the real commands on a symbolic cache, where an entry is the text that it was computed from. It tries every sequence of outcomes of the steps
+  (which guesses were right), over several requests in a row, each of which may leave the last text at any place. Up to four steps over two requests and up to three over three:
+  467,216 requests, 1.26 million steps, every token kept and every entry read right. This covers the driver and the commands. That the circuit runs them as assumed is tested and not proved.
+- **`sim/position_check.py`** compares what the host sends for a position with the commands compiled for that position: 32,753 parts, every legal position up to 4,096, all equal.
+
+Four bugs were planted in the driver. Three were found. The fourth, forgetting that a lost place is free when the held text is noted, does no harm, because the list of loose places already covers it. The first three
+are now a test (`tests/test_bookkeeping_check.py`).
+
+**Also new, for the larger model:** the word list can be changed for models wider than one beat of 1,024 bytes; the patched program of a model of width 2,048 equals a fresh one byte for byte.
+`people_run` has an arm `only-copies`: copied guesses and no network, with a token that never fits where there is nothing to copy.

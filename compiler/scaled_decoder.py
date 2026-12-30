@@ -694,10 +694,12 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         parts_of = []                              # what each group of a resident program is
         if resident:
             # Every part at three positions: the first two give how its commands change with the position, the last checks it.
-            samples = (2, 3, steps - 3)
-            parts_of = [(part, position) for part in ('three', 'one', 'last', 'plain') for position in samples]
+            # sim/position_check.py asks for others: the same number for each part, by its name.
+            names = ['three', 'one', 'last', 'plain'], [(kind, behind) for kind in ('chain', 'fork') for behind in (False, True)]
+            samples = dict.fromkeys(sum(names, []), (2, 3, steps - 3)) if resident is True else resident
+            parts_of = [(part, position) for part in names[0] for position in samples[part]]
             prompt_groups = len(parts_of)
-            parts_of += [((kind, behind), position) for kind in ('chain', 'fork') for behind in (False, True) for position in samples]
+            parts_of += [(part, position) for part in names[1] for position in samples[part]]
             groups, variants = [], []
             for part, position in parts_of:
                 kind, behind = (None, None) if isinstance(part, str) else part
@@ -1224,7 +1226,8 @@ def compile_scaled_decoder(spec, weights, prompt, decode_steps, config, *,
         parts = [commands[a:b] for a, b in zip(marks, [*marks[1:], None])]
         head = prompt_groups + len(start_names)    # prompt parts, the starts, then the steps
         made = [*parts[:prompt_groups], *parts[head:]]
-        templates = {parts_of[i][0]: position_template(samples, made[i:i + 3]) for i in range(0, len(made), 3)}
+        each = len(samples['three'])
+        templates = {parts_of[i][0]: position_template(samples[parts_of[i][0]], made[i:i + each]) for i in range(0, len(made), each)}
         live = ResidentSteps(dict(zip(start_names, parts[prompt_groups:head])), templates, outcome_address // 4, tuple(guesser.words),
                              guesser.lead, embedding_address // 4, records.shape[1], guess_records // 4 + len(guesser.words) * records.shape[1],
                              (guess_matrices['words'][0], guess_matrices['ahead.words'][0]), token_table // 4, steps, vocab)
