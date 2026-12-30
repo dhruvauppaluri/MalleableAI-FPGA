@@ -274,4 +274,14 @@ Whatever comes out is reported.
 - **On the card** (needs the instance, so the owner's yes): the 60 threads of oasst1 with `plain`, `network`, `copies` and `full`, at most 160 tokens an answer, three runs. Used before with the small model and they
   choose nothing here. Holds if every token equals the exact reference of Qwen3-1.7B, and `full` over `plain` has an interval above 1.3 times.
 
+- **Table of steps** (added after training, before the software check gave any number and before the card run): `full` uses the table fitted for the small model's guessers, unchanged. Its thresholds are scaled to
+  the new guessers' own scores when it is loaded. It is not fitted again. The software check has no table, so its number is for copies and word list alone.
+
 Whatever comes out is reported.
+
+### In the same card session: copies alone, and the stages of a step
+
+- **Copies alone** (`only-copies`): both lanes hold copied tokens and no network's guess, on the 60 threads, with both models, three runs. The networks still run on the card, so a step takes as long as before: the
+  tokens a step are those of copying alone, but the speed is a lower bound for a design that leaves the networks out. Both are reported that way. It answers how much of the speed-up needs trained networks.
+- **Stages** (`tools/f2/three_trace.py`): the first 12 first turns of the threads, small model, with extra SYNCs around the pick and around the attention of every layer. The extra SYNCs change the time, so the total
+  is reported beside the undisturbed one. Every text must stay the same.
